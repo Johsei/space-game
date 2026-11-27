@@ -1,0 +1,12 @@
+build/
+build-*/
+.cache/
+__pycache__/
+*.pyc
+*.bsp
+*.tpc
+*.tls
+data/*.sgeph
+.DS_Store
+.vscode/
+.idea/
