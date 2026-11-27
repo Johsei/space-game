@@ -2,7 +2,45 @@
 
 Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. Eine Entscheidung wird nicht gelöscht, sondern durch einen neuen Eintrag ersetzt.
 
+**Status:** Einträge ohne Statuszeile sind beschlossen. Einträge mit „Status: vorgeschlagen“ stammen aus der Konzept-Überarbeitung vom 14.11.2026 und werden erst mit Jojos Bestätigung wirksam (Konzept §13). Bis dahin gilt der beschlossene Stand.
+
 ---
+
+## E-013 · 14.11.2026 · Instrumente als Daten
+
+**Status:** vorgeschlagen
+**Entscheidung:** Der Kern liefert für Karten und Lagebilder fertige Anzeige-Modelle (Linienzüge, Marker, Ellipsen, Beschriftungen). Godot und die App zeichnen sie nur.
+**Begründung:** Ein Instrument wird einmal entworfen und ohne Grafik getestet. Cockpit-Display und Handy zeigen dasselbe. Das Handy als zusätzliches Cockpit-Display ergibt sich von selbst. Konzept 8.8.
+
+## E-012 · 14.11.2026 · KI im Spiel in vier Stufen
+
+**Status:** vorgeschlagen
+**Entscheidung:** Stufe 0 deterministisch (Regeln, Vorlagen), Stufe 1 Sprachmodell auf dem Gerät, Stufe 2 kleines Cloud-Modell, Stufe 3 großes Cloud-Modell, dazu ein Selbsthoster-Endpunkt. Ein Werkzeugkatalog für alle Stufen, erzeugt aus den Typen des Kerns.
+**Begründung:** Das Spiel bleibt ohne Sprachmodell vollständig. Kosten entstehen nur dort, wo sie Wert bringen. On-Device-Modelle mit Tool-Calling sind seit iOS 26 verfügbar. Konzept 7.2 und 8.9.
+
+## E-011 · 14.11.2026 · Kein Server bis AP-08, danach Akteur pro Schiff
+
+**Status:** vorgeschlagen (Auswahl der Plattform bei AP-08)
+**Entscheidung:** Stufe 1 läuft ohne Server (das Handy rechnet). Die Andockprobe koppelt Handy und PC im Heimnetz. Ab AP-08: ein Akteur pro Schiff mit Ereignisprotokoll und Wecker zum nächsten Ereignis. Empfohlene Plattform: Cloudflare Workers mit Durable Objects (SQLite, Alarme), Kern als WASM. Alternative B: kleiner Rust-Server (axum) mit SQLite oder Postgres in Docker auf einem VPS.
+**Begründung:** Das eventbasierte Modell aus Konzept 8.6 braucht keinen dauernd laufenden Server und keinen eigenen Scheduler. Ersetzt die Annahme „FastAPI + PostgreSQL“ aus v1. Der Kern ist von der Hülle unabhängig, ein Wechsel bleibt möglich.
+
+## E-010 · 14.11.2026 · Companion mit Expo SDK 58, Kern über UniFFI
+
+**Status:** vorgeschlagen (hängt an E-008)
+**Entscheidung:** Expo SDK 58 (React Native 0.88, iOS 27). Der Rust-Kern wird über `uniffi-bindgen-react-native` als Turbo-Modul eingebunden. Dieselben Annotationen erzeugen die WASM-Anbindung für Web-Export und Tests. Instrumente mit React Native Skia.
+**Begründung:** Eine Schnittstellenbeschreibung für iOS, Android und Web mit erzeugten TypeScript-Typen. Ersetzt den Vorschlag „Nitro-Modul“ vom 12.11. Rückfallebene: C-Schnittstelle des Kerns hinter einem dünnen C++-Modul (Nitro). Das Werkzeug ist vor Version 1.0, Version festschreiben.
+
+## E-009 · 14.11.2026 · Godot 4.7.x festgeschrieben, Bestätigung nach der Andockprobe
+
+**Status:** vorgeschlagen (präzisiert E-003)
+**Entscheidung:** Client auf Godot 4.7.x, Version im Repo festgeschrieben. Kern über godot-rust (gdext), Szenenlogik in GDScript. Die endgültige Engine-Bestätigung fällt nach der Graybox „Andockprobe“ in Stufe 1, nicht erst in Stufe 2.
+**Begründung:** 4.6 und 4.7 bringen Jolt als Standardphysik, HDR-Ausgabe und Flächenlichter. Das hilft Cockpit und Belichtung. UE 5.7/5.8 hat bei KI-Werkzeugen aufgeholt, bleibt aber wegen binärer Assets, langer Iteration und fehlender Ausführbarkeit in Cloud-Sessions Fallback.
+
+## E-008 · 14.11.2026 · Sim-Kern in Rust
+
+**Status:** vorgeschlagen (würde E-002 ersetzen)
+**Entscheidung:** Der Sim-Kern wird in Rust (stable) geschrieben. Einzige Abhängigkeit zur Laufzeit ist `libm`. AP-01 und AP-02 werden portiert, Tests und Referenzzahlen bleiben. Das Format SGEPH bleibt unverändert (E-006).
+**Begründung:** Der Compiler ist eine zusätzliche Leitplanke für KI-Agenten (kein undefiniertes Verhalten, Einheiten als Typen). Cargo baut alle Ziele mit einem Werkzeug. `libm` rechnet Winkelfunktionen in Software und schließt die bekannte Determinismus-Lücke von `std::sin`/`cos`. Die Anbindungen existieren: gdext für Godot, UniFFI für die App, WASM für den Server. Der Kern ist klein, der Wechsel ist jetzt billig und später teuer. Risiko: gdext und UniFFI-Generator sind vor Version 1.0. Rückfallebene ist die C-Schnittstelle.
 
 ## E-007 · 13.10.2026 · Analytische Ephemeriden als Zwischenschritt
 
@@ -23,6 +61,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 **Entscheidung:** Kein Test-Framework als Abhängigkeit, sondern `tests/check.hpp` plus CTest.
 **Begründung:** Build funktioniert offline und auf jeder Plattform, keine Versionspflege. Bei Bedarf später auf doctest wechseln.
+*Hinweis 14.11.2026: Mit E-008 würde der eingebaute Testrahmen von Cargo diese Rolle übernehmen.*
 
 ## E-003 · 11.10.2026 · Godot 4 statt Unreal Engine 5 für den Client
 

@@ -58,6 +58,9 @@ ctest --test-dir build --output-on-failure
 - **Keine stillen Annahmen.** Vereinfachungen (z. B. „Gravitation vernachlässigt“) als Kommentar an der Funktion und im Konzept vermerken.
 - **Spielgefühl und Designentscheidungen trifft der Mensch.** Bei offenen Designfragen (`docs/KONZEPT.md`, Abschnitt 13) Optionen vorschlagen, nicht still entscheiden.
 - **Keine Begriffe aus *The Expanse*** in Code, Daten oder Texten (Schiffs-, Orts-, Antriebsnamen, Kreol usw.).
+- **Beschlossen vor vorgeschlagen.** `docs/KONZEPT.md` (v2) und die Einträge E-008 bis E-013 in `docs/ENTSCHEIDUNGEN.md` sind Vorschläge (🧑, „Status: vorgeschlagen“). Bis Jojo bestätigt, gilt der beschlossene Stand in dieser Datei, also unter anderem der C++-Kern.
+- **Zwischenstände committen und pushen,** spätestens nach jedem grünen Testlauf. Cloud-VMs können neu aufgesetzt werden, dann ist Ungepushtes weg.
+- **Docs-Spiegel.** `docs/` und diese Datei werden im claude.ai-Projekt „Spacegame“ gespiegelt (Zuordnung in `docs/README.md`). Änderst du Docs, nenne die Dateien in der PR-Beschreibung, damit der Spiegel nachgezogen wird.
 
 ## Verzeichnisse
 
@@ -67,7 +70,7 @@ ctest --test-dir build --output-on-failure
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
 | `tests/` | Unit-, Determinismus- und Golden-Tests (CTest) |
 | `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter |
-| `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate |
+| `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |
 | `app/` | Companion-PWA (ab AP-06) |

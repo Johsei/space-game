@@ -1,12 +1,31 @@
 # Stufe 1 – Fundament und Spaß-Test
 
-**Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-PWA. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?*
+**Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage seit v2: *Macht das Andocken von Hand Spaß?*
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 Vorschlag aus der Konzept-Überarbeitung vom 14.11.2026, wirksam nach Jojos Bestätigung (Konzept §13)
+
+**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-03) · M1 Erste Nacht (AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
+
+## AP-00 Infrastruktur `[ ]` 🆕 🧑
+
+- Privates GitHub-Repo, CI (Linux bei jedem Push, macOS und Windows nur für PRs auf `main`), Cloud-Umgebung, Abgleich Repo ↔ Projekt-Docs
+- Expo-Konto und Apple Developer Program (erst nötig für AP-07)
+- Details: `Arbeitsweise-und-Setup.md` §8 und §9
+
+**Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
+
+## AP-00b Kern nach Rust portieren `[ ]` 🆕 (nur bei Bestätigung von E-008)
+
+- Cargo-Workspace `core/` mit `time`, `planner`, `ephemeris` (analytisch), `chebyshev` (SGEPH lesen und schreiben), CLI `simplan`
+- Alle Tests aus AP-01/02 übernehmen, Referenzzahlen unverändert
+- `libm` für Winkelfunktionen, Einheiten als Typen an den Schnittstellen
+- `CLAUDE.md` und Entscheidungslog anpassen, C++-Stand als Tag im Repo behalten
+
+**Abnahme:** `cargo test` reproduziert alle Zahlen aus Konzept 4.3 und 4.4. `simplan` liefert für die Beispiele dieselben Ausgaben wie die C++-Fassung (Vergleichsskript).
 
 ## AP-01 Repo-Gerüst, Zeit, Reiseplaner (1D) `[x]`
 
@@ -31,14 +50,15 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Konzepttabelle 4.3 korrigiert: Erde → Mars (fern) bei 3 g sind 2,6 d, nicht 2,7 d.
 - Echte Nahbegegnungen Erde–Mars 2025–2040 liegen zwischen 57 und 101 Mio. km. Im Oktober 2026 sind es ~235 Mio. km.
 
-**Abnahme:** Plausibilitätstests grün. ✔ Golden-Test grün, sobald `tests/golden/horizons_planets.csv` lokal erzeugt und eingecheckt ist. `[ ]` 🧑 *Einmal lokal ausführen, die Sandbox hatte keinen Zugriff auf Horizons.*
+**Abnahme:** Plausibilitätstests grün. ✔ Golden-Test grün, sobald `tests/golden/horizons_planets.csv` lokal erzeugt und eingecheckt ist. `[ ]` 🧑 *Einmal lokal ausführen, die Sandbox hatte keinen Zugriff auf Horizons.* (Mit AP-00 kann das eine Cloud-Session mit freigeschalteter JPL-Domain erledigen.)
 
 ## AP-03 Genaue Ephemeriden aus SPICE `[ ]`
 
-- `tools/build_ephemeris.py` mit `spiceypy` gegen `de440s.bsp` ausführen und `data/planets.sgeph` erzeugen (Format: `docs/FORMATE.md`, C++-Leser existiert bereits)
-- `sim::ChebyshevEphemeris` implementiert das Interface `sim::Ephemeris` auf Basis von `sim::ChebyshevFile`
+- `tools/build_ephemeris.py` mit `spiceypy` gegen `de440s.bsp` ausführen und `data/planets.sgeph` erzeugen (Format: `docs/FORMATE.md`, Leser existiert bereits)
+- `ChebyshevEphemeris` implementiert das Interface `Ephemeris`
 - Monde: Erdmond, Phobos/Deimos, galileische Monde, Titan über die Satelliten-Kernels (Größe beachten, nur benötigte Zeiträume, z. B. 2020–2060)
 - Golden-Test mit enger Toleranz (< 1 km für Planeten)
+- 🆕 Der Erdmond hat Vorrang, falls das Start-Revier Erde–Mond bestätigt wird (Konzept 2.4)
 
 **Abnahme:** Golden-Test gegen Horizons mit < 1 km Abweichung für Planeten und < 10 km für Monde. Dateigröße für 2020–2060 dokumentiert.
 
@@ -47,6 +67,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Dormand-Prince (RK45, adaptiv) für ein Testpartikel im Gravitationsfeld aller Körper plus Schub
 - Abfangplanung: Startort jetzt, Zielort zur Ankunftszeit, inkl. Angleichen der Bahngeschwindigkeit des Ziels
 - Verfeinerung per Shooting-Methode, sodass das integrierte Schiff am Haltepunkt (z. B. 500 km vor dem Ziel, Relativgeschwindigkeit ≈ 0) ankommt
+- 🆕 Zusätzlicher Testfall im Revier: Erde → Mond, wo die Gravitation so groß ist wie der Schub
 
 **Abnahme:** Erde → Mars mit Ankunft in 72 h endet im Integrator innerhalb von 1.000 km und 1 m/s vom geplanten Haltepunkt. Determinismus-Test: zweimal integriert → bitgleich.
 
@@ -55,28 +76,42 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `events`: geseedete Ereignis-Priority-Queue (Wende, Ankunft, Nachrichteneingang mit Lichtlaufzeit, Systemausfall, Begegnung)
 - `rules`: minimale Regel-Engine für Standing Orders (Reserven, Weckkriterien, Default-Reaktionen)
 - Jedes Ereignis hat eine sichere Default-Reaktion (Designregel 1)
+- 🆕 Ereignisprotokoll als Wahrheit: Zustand entsteht durch Wiederabspielen (Konzept 8.7)
+- 🆕 `report`: Morgenbericht als strukturierte Daten aus dem Protokoll (Konzept 6.3)
 
 **Abnahme:** Eine 20-h-Reise ohne Spielereingriff endet bei 1.000 zufälligen Seeds immer sicher. Gleicher Seed → identisches Ereignisprotokoll.
 
-## AP-06 Kern als WebAssembly `[ ]` (parallel zu AP-05 möglich)
+## AP-05b Zeitraffer-Labor `[ ]` 🆕 (parallel zu AP-06 möglich)
 
-- Emscripten-Build des Kerns mit schlanker JS-API (`planArrival`, `bodyState`, `utcToEt`)
-- Determinismus-Vergleich nativ vs. WASM auf festen Szenarien (Abweichungen dokumentieren)
+- `lab/`: spielt Reisen im Zeitraffer durch, mit Bots für drei Spielerprofile (schaut zweimal täglich, schaut nie, Vielspieler)
+- Bericht je Lauf: Ereignisse pro Tag, längste Leerlaufstrecke, Benachrichtigungen pro Tag, Anteil sicherer Ausgänge, Verbrauch von Reaktionsmasse, Crew-Belastung
+- Läuft in der CI und als nächtlicher Langlauf
 
-**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`.
+**Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet.
 
-## AP-07 Companion-PWA, Version 0 `[ ]`
+## AP-06 Kern-Anbindung für App und Web `[ ]` (parallel zu AP-05 möglich)
+
+- Bisher: Emscripten-Build des Kerns mit schlanker JS-API (`planArrival`, `bodyState`, `utcToEt`)
+- 🆕 Bei Bestätigung von E-008 und E-010: Schnittstelle einmal mit UniFFI beschreiben, daraus Turbo-Modul für iOS/Android und WASM-Anbindung für Web und Node erzeugen. Ersetzt das am 12.11. vorgeschlagene AP-06b (Nitro-Modul).
+- Determinismus-Vergleich nativ ↔ WASM ↔ iOS auf festen Szenarien (Abweichungen dokumentieren)
+
+**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Mit UniFFI zusätzlich: Dieselben Zahlen im Development Build auf dem iPhone.
+
+## AP-07 Companion-App, Version 0 `[ ]`
 
 - 2D-Karte des aktuellen Sonnensystems (echte Positionen von heute), Schiff, Route
 - Reiseplaner mit **Ankunftszeit als Eingabe** und Schieberegler für das g-Limit, Live-Anzeige von Δv, Reaktionsmasse, Brenndauer und Gleitphase
 - Lokale Benachrichtigungen für Wende und Ankunft
+- 🆕 Als Expo-App (bei Bestätigung des Companion-Stacks), mit Home-Bildschirm-Widget (ETA) und Morgenbericht als Text
+- 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
-**Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, und die Karte zeigt die Position plausibel zur Uhrzeit.
+**Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
 ## AP-08 Spielstand und Synchronisation `[ ]`
 
 - Cloud-Save mit Event-Log, eindeutigen Befehls-IDs und Zustandsversionen (Konzept 8.7)
-- Minimales Backend (FastAPI + PostgreSQL) oder zunächst Datei-Sync – Entscheidung 🧑
+- Plattform-Entscheidung 🧑: Akteur pro Schiff auf Durable Objects (Empfehlung E-011), kleiner Rust-Server auf VPS oder zunächst Datei-Sync
+- 🆕 Für den Spaß-Test nicht zwingend. Kann hinter AP-10 rücken, solange nur das Handy spielt.
 
 **Abnahme:** Derselbe Befehl zweimal gesendet wird einmal ausgeführt. Zwei Geräte mit veraltetem Stand bekommen einen Konflikt statt eines stillen Überschreibens.
 
@@ -85,12 +120,31 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - NPC-Verkehr mit Transpondern, Regel „brennende Schiffe sind sichtbar“
 - 5–10 handgeschriebene Ereignisse mit echten Abwägungen (Konzept 3.3), eines davon ein Piratenkontakt
 - Lichtlaufzeit für alle Nachrichten
+- 🆕 Ereignisse als Dateien mit Schema unter `content/events/`
 
 **Abnahme:** 🧑 Inhaltliche Durchsicht der Ereignisse.
+
+## AP-09b Ereignis-Linter `[ ]` 🆕
+
+- Prüft jede Ereignisdatei gegen die Designregeln: mindestens zwei echte Optionen, sicherer Default, Entscheidungsfenster in Stunden, kein Zwang, Lichtlaufzeit berücksichtigt
+- Persona-Lektorat als optionaler Schritt: Ein Modell liest Ereignisketten aus dem Labor aus Sicht dreier Spielertypen und markiert Pflichtgefühl
+
+**Abnahme:** Der Linter läuft in der CI. Drei absichtlich fehlerhafte Beispielereignisse werden mit verständlicher Begründung abgelehnt.
 
 ## AP-10 Spaß-Test `[ ]` 🧑
 
 - 5–10 Testspieler, je mindestens drei Reisen über mehrere Tage
 - Messen: Wie oft wird die App ohne Benachrichtigung geöffnet? Welche Ereignisse werden als Pflicht empfunden?
+- 🆕 Zusätzlich: Wird der Morgenbericht gelesen? Erzählt jemand ungefragt von seiner Reise (Erfolgskriterium 4)?
+- 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App
 
-**Abnahme:** Entscheidung, ob der Kern-Loop trägt, und Engine-Entscheidung für Stufe 2 bestätigen.
+**Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.
+
+## AP-11 Andockprobe (Graybox) `[ ]` 🆕 🧑 (parallel ab AP-04, braucht den Heim-Runner mit GPU)
+
+- Godot-Projekt mit Kern-Anbindung, ein Schiff als Quader mit Steuerdüsen, eine Station als Quader mit Andockring, echte Erde und echter Mond als Kugeln mit NASA-Texturen
+- Andocken von Hand mit Relativanzeige, Wendemanöver, Brennstart, Übergabe an den Autopiloten
+- Szenario-Runner (`godot --headless --scenario=dock_test`) und erste Screenshot-Schleife
+- Handy als zweites Display im Heimnetz (Kopplung per QR-Code), sofern AP-07 steht
+
+**Abnahme:** 🧑 Du dockst dreimal hintereinander an und willst es ein viertes Mal tun. Der Szenario-Runner fliegt dasselbe Manöver skriptgesteuert und besteht in der CI. Danach: Godot bestätigen oder UE5 prüfen.
