@@ -71,7 +71,7 @@ ctest --test-dir build --output-on-failure
 | `core/` | Sim-Kern (C++20, ohne Abhängigkeiten; Portierung nach Rust in AP-00b) |
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
 | `tests/` | Unit-, Determinismus- und Golden-Tests (CTest) |
-| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter |
+| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |

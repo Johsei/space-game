@@ -1,6 +1,6 @@
 # Arbeitsweise und Entwicklungs-Setup
 
-*Stand: 14.11.2026 · erarbeitet im Projekt-Chat zu Arbeitsweise und Tech-Setup (12.11.), ergänzt um Abkapselung (4.1), Diagramm (6), Code-Tab (7.0) und Begriffe (12) · am 14.11. ergänzt um Abschnitt 13 „KI-gestützte Entwicklung v2“ und Hinweise zum Stack v2 (Abschnitte 2, 3, 5, 9) · Status: Empfehlung, Entscheidungen offen (Abschnitt 9 und Konzept §13) · Fakten zu Claude Code, Expo, Apple und GitHub recherchiert im November 2026*
+*Stand: 14.11.2026 · erarbeitet im Projekt-Chat zu Arbeitsweise und Tech-Setup (12.11.), ergänzt um Abkapselung (4.1), Diagramm (6), Code-Tab (7.0) und Begriffe (12) · am 14.11. ergänzt um Abschnitt 13 „KI-gestützte Entwicklung v2“ und Hinweise zum Stack v2 (Abschnitte 2, 3, 5, 9) · Status: beschlossen am 27.11.2026 (Abschnitt 9 und Konzept §13) · am 27.11. Anleitung für die Cloud-Umgebung ergänzt (8 B) · Fakten zu Claude Code, Expo, Apple und GitHub recherchiert im November 2026*
 
 ## 1. Ziel
 
@@ -212,15 +212,41 @@ flowchart TD
 ## 8. Einrichtung (einmalig)
 
 **A. GitHub**
-- [ ] Privates Repo `space-game` anlegen, den Stand aus dem Zip vom 13.10. (oder den aktuellen lokalen Stand) pushen
-- [ ] GitHub mit Claude verbinden, Claude-GitHub-App für das Repo installieren (nötig für Auto-Fix und Claude-Code-Projekte)
-- [ ] CI zuschneiden: Linux bei jedem Push, macOS und Windows nur für PRs auf `main`. Im privaten Repo zählen macOS-Minuten 10-fach und Windows-Minuten 2-fach gegen die 2.000 freien Minuten im Monat.
+- [x] Privates Repo `Johsei/space-game` angelegt, Stand AP-01/02 und Docs gepusht (27.11.2026)
+- [x] GitHub mit Claude verbunden, Claude-GitHub-App für das Repo installiert (nötig für private Repos, Auto-Fix und Claude-Code-Projekte)
+- [ ] CI zuschneiden: Linux bei jedem Push, macOS und Windows nur für PRs auf `main`. Im privaten Repo zählen macOS-Minuten 10-fach und Windows-Minuten 2-fach gegen die 2.000 freien Minuten im Monat. *Erledigt die erste Cloud-Session (Schritt B5).*
 
-**B. Cloud-Umgebung „spacegame“** (claude.ai/code → Umgebungen)
-- [ ] Netzwerk „Custom“: Standard-Allowlist plus `ssd.jpl.nasa.gov` und `naif.jpl.nasa.gov` (Horizons, SPICE-Kernels) und die Expo-Domains
-- [ ] Setup-Skript: Emscripten (emsdk) installieren. Es wird gecacht, wenn es in unter ca. 5 min durchläuft. *Mit Rust-Kern (E-008) stattdessen: Rust-Toolchain mit den Zielen `wasm32-unknown-unknown` und den iOS-Zielen, kein emsdk.*
-- [ ] Netzwerk-Secret `EXPO_TOKEN` für `api.expo.dev`. Die Session nutzt den Token, sieht ihn aber nicht.
-- [ ] *Hinweis 14.11.: Laut Änderungsübersicht vom November 2026 können Cloud-Sessions Abhängigkeiten, Netzzugriff und Schlüssel eines Repos inzwischen selbst ermitteln und die Umgebung speichern. Beim Einrichten prüfen, was davon schon greift.*
+**B. Cloud-Umgebung „spacegame“** (Anleitung Stand 27.11.2026, geprüft gegen die Doku zu Cloud-Umgebungen)
+
+Fakten aus der Doku:
+- Die VM läuft mit Ubuntu 24.04 (x86_64), ca. 4 vCPU, 16 GB RAM und 30 GB Platte. Vorinstalliert sind Rust (rustc, cargo), GCC, Clang, cmake, ninja, Python 3 mit pip, Node 20–22, Docker und `gh`.
+- Die Standardliste („Trusted“) enthält schon GitHub, crates.io, `static.rust-lang.org`, `rustup.rs`, PyPI, npm, CocoaPods und `storage.googleapis.com`. Die JPL-Domains und die Expo-Domains fehlen.
+- Das Setup-Skript läuft als root, bevor Claude startet. Es muss mit 0 enden, sonst startet die Session nicht. Läuft es in etwa 5 Minuten durch, wird das Dateisystem gecacht. Neu gebaut wird der Cache, wenn sich das Skript oder die erlaubten Domains ändern, sonst nach etwa 7 Tagen.
+- Umgebungsvariablen kann jeder lesen, der die Umgebung nutzt. Schlüssel gehören deshalb in ein **Netzwerk-Secret**: Der Proxy hängt sie an Anfragen an die eingetragenen Hosts an, die Session sieht sie nie. Ausnahmen: Anfragen aus dem Setup-Skript bekommen kein Secret, ebenso die öffentlichen Paketquellen (PyPI, npm, `index.crates.io` usw.).
+- Für GitHub braucht es weder Token noch Secret, das übernimmt der GitHub-Proxy. Er lässt keine GraphQL-Aufrufe durch, deshalb funktionieren `gh pr` und `gh issue` in der Session nicht. PRs legt Claude mit seinen eingebauten GitHub-Werkzeugen an.
+
+Schritte:
+- [ ] **B1 Dialog öffnen:** claude.ai/code im Browser öffnen (am Handy geht Safari). Im Startbildschirm für eine neue Session das erste Bedienelement unter dem Eingabefeld antippen (die Umgebungsauswahl), ganz unten **New environment**. Eine bestehende Umgebung bearbeitet man über das Zahnrad in ihrer Zeile.
+- [ ] **B2 Name und Netzwerk:** Name `spacegame`. **Network access** auf **Custom** stellen, unter **Allowed domains** eine Domain pro Zeile eintragen:
+  ```
+  ssd.jpl.nasa.gov
+  naif.jpl.nasa.gov
+  ```
+  Haken bei **Also include default list of common package managers** setzen, sonst fehlen crates.io und PyPI. Die Expo-Domains kommen erst mit AP-07 dazu.
+- [ ] **B3 Umgebungsvariablen:** vorerst keine.
+- [ ] **B4 Setup-Skript:** den Inhalt von `tools/cloud-setup.sh` ins Feld **Setup script** kopieren. Das Skript aktualisiert Rust auf die aktuelle stabile Version und installiert `clippy`, `rustfmt` und die Ziele `wasm32-unknown-unknown`, `aarch64-apple-ios` und `aarch64-apple-ios-sim`. Die iOS-Ziele dienen nur der Compile-Prüfung, gelinkt wird bei EAS oder auf einem Mac. Dazu kommen `numpy` und `spiceypy`. Fehler meldet das Skript als `SETUP WARNING`, ohne den Start zu blockieren. Mit **Add environment** speichern. *Kein emsdk mehr, seit der Rust-Kern beschlossen ist (E-008).*
+- [ ] **B5 Erste Session:** Bevor sie startet, den PR `docs/beschluesse-2026-11-27` mergen, damit die Session die Beschlüsse sieht. Dann im Code-Tab Repo `space-game`, Branch `main` und Umgebung `spacegame` wählen und diesen Auftrag geben:
+  > Lies CLAUDE.md. Erledige den Repo-Teil von AP-00 aus docs/STUFE-1.md:
+  > 1. Prüfe die Umgebung: `rustup target list --installed`, und ob `https://ssd.jpl.nasa.gov/api/horizons.api` erreichbar ist. Melde Abweichungen von `tools/cloud-setup.sh`.
+  > 2. CI zuschneiden: Linux bei jedem Push, macOS und Windows nur bei Pull Requests auf `main`.
+  > 3. `python3 tools/fetch_horizons.py` ausführen, `tests/golden/horizons_planets.csv` einchecken, `ctest` grün. Toleranzen nicht still lockern. Schlägt der Golden-Test fehl, berichte die Abweichungen.
+  > 4. docs/STUFE-1.md (AP-00, AP-02) und docs/ARBEITSWEISE.md §8 abhaken.
+  > 5. PR auf `main` öffnen, geänderte Docs in der Beschreibung nennen.
+- [ ] **B6 Abnahme AP-00:** Ist der PR aus B5 gemergt, startet AP-00b als nächste Cloud-Session vom Handy. Für die AP-00-Abnahme zählt AP-03 (Reihenfolge E-014).
+
+**Expo-Zugang (erst mit AP-07):** Bevorzugt baut EAS Workflows direkt aus GitHub (Expo-GitHub-App), dann braucht die Cloud-Umgebung gar keinen Expo-Token. Braucht eine Session doch `eas-cli`, kommt ein Netzwerk-Secret für `api.expo.dev` dazu (Typ Bearer). Dann ist zu testen, ob `eas-cli` ohne sichtbare Variable `EXPO_TOKEN` arbeitet. Die Session sieht den Schlüssel nicht, `eas-cli` prüft aber womöglich, ob die Variable gesetzt ist. Dazu die Expo-Domains in die Allowlist eintragen.
+
+*Der Hinweis vom 14.11. (Sessions ermitteln Abhängigkeiten und Schlüssel selbst und speichern die Umgebung) steht nicht in der Doku vom 27.11. und entfällt. Die Umgebung wird wie oben von Hand angelegt.*
 
 **C. Apple und Expo** 🧑
 - [ ] Apple Developer Program (99 €/Jahr), Voraussetzung für TestFlight
