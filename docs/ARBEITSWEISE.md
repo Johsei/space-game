@@ -245,9 +245,9 @@ flowchart TD
 
 ---
 
-## 9. Auswirkungen auf Konzept und Arbeitsplan (Vorschläge, Entscheidung 🧑)
+## 9. Auswirkungen auf Konzept und Arbeitsplan (beschlossen am 27.11.2026)
 
-*Stand 14.11.2026: Die Punkte sind in das Konzept v2 (§8, §10, §13) und in `Stufe-1-Arbeitspakete.md` eingearbeitet. Die Entscheidung steht weiter aus.*
+*Stand 14.11.2026: Die Punkte sind in das Konzept v2 (§8, §10, §13) und in `Stufe-1-Arbeitspakete.md` eingearbeitet. Am 27.11.2026 von Jojo bestätigt (Konzept §13, E-008, E-010, E-014).*
 
 1. **Companion-Stack:** Expo statt „PWA zuerst“. Betrifft Konzept 8.1 (Tabelle) und 8.6 (MVP: Mit Expo plant das Handy Benachrichtigungen tatsächlich lokal).
 2. **Neues AP-00 „Infrastruktur“ vor AP-03:** GitHub, CI-Schnitt, Cloud-Umgebung, Remote Control, Doku-Abgleich zwischen Repo und Projekt. *Abnahme:* AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.

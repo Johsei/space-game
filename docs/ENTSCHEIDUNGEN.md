@@ -2,9 +2,14 @@
 
 Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. Eine Entscheidung wird nicht gelöscht, sondern durch einen neuen Eintrag ersetzt.
 
-**Status:** Einträge ohne Statuszeile sind beschlossen. Einträge mit „Status: vorgeschlagen“ stammen aus der Konzept-Überarbeitung vom 14.11.2026 und werden erst mit Jojos Bestätigung wirksam (Konzept §13). Bis dahin gilt der beschlossene Stand.
+**Status:** Einträge ohne Statuszeile sind beschlossen. Einträge mit „Status: vorgeschlagen“ werden erst mit Jojos Bestätigung wirksam (Konzept §13). Bis dahin gilt der beschlossene Stand.
 
 ---
+
+## E-014 · 27.11.2026 · Setting, Start-Revier, Regisseur und Arbeitsplan
+
+**Entscheidung:** Setting „Parallele Gegenwart“ (Konzept 2.5). Start-Revier Erde–Mond (2.4). Regisseur mit Spielfenstern, abschaltbar, Umsetzung ab Stufe 2 (6.6). AP-00 „Infrastruktur“ und AP-11 „Andockprobe“ gehören zu Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03.
+**Begründung:** Empfehlungen aus der Überarbeitung vom 14.11.2026, von Jojo bestätigt. Das Setting wirkt sich nicht auf den Code aus, die Astronomie rechnet ohnehin mit dem echten Datum. Das Revier legt fest, dass AP-03 den Erdmond zuerst baut. Der Regisseur braucht vorerst nur einen Platz im Kern (`director`). Die Andockprobe beantwortet Erfolgskriterium 1 ein Jahr früher.
 
 ## E-013 · 14.11.2026 · Instrumente als Daten
 
@@ -26,7 +31,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ## E-010 · 14.11.2026 · Companion mit Expo SDK 58, Kern über UniFFI
 
-**Status:** vorgeschlagen (hängt an E-008)
+**Status:** beschlossen am 27.11.2026
 **Entscheidung:** Expo SDK 58 (React Native 0.88, iOS 27). Der Rust-Kern wird über `uniffi-bindgen-react-native` als Turbo-Modul eingebunden. Dieselben Annotationen erzeugen die WASM-Anbindung für Web-Export und Tests. Instrumente mit React Native Skia.
 **Begründung:** Eine Schnittstellenbeschreibung für iOS, Android und Web mit erzeugten TypeScript-Typen. Ersetzt den Vorschlag „Nitro-Modul“ vom 12.11. Rückfallebene: C-Schnittstelle des Kerns hinter einem dünnen C++-Modul (Nitro). Das Werkzeug ist vor Version 1.0, Version festschreiben.
 
@@ -38,7 +43,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ## E-008 · 14.11.2026 · Sim-Kern in Rust
 
-**Status:** vorgeschlagen (würde E-002 ersetzen)
+**Status:** beschlossen am 27.11.2026, ersetzt E-002. Umsetzung in AP-00b.
 **Entscheidung:** Der Sim-Kern wird in Rust (stable) geschrieben. Einzige Abhängigkeit zur Laufzeit ist `libm`. AP-01 und AP-02 werden portiert, Tests und Referenzzahlen bleiben. Das Format SGEPH bleibt unverändert (E-006).
 **Begründung:** Der Compiler ist eine zusätzliche Leitplanke für KI-Agenten (kein undefiniertes Verhalten, Einheiten als Typen). Cargo baut alle Ziele mit einem Werkzeug. `libm` rechnet Winkelfunktionen in Software und schließt die bekannte Determinismus-Lücke von `std::sin`/`cos`. Die Anbindungen existieren: gdext für Godot, UniFFI für die App, WASM für den Server. Der Kern ist klein, der Wechsel ist jetzt billig und später teuer. Risiko: gdext und UniFFI-Generator sind vor Version 1.0. Rückfallebene ist die C-Schnittstelle.
 
@@ -61,7 +66,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 **Entscheidung:** Kein Test-Framework als Abhängigkeit, sondern `tests/check.hpp` plus CTest.
 **Begründung:** Build funktioniert offline und auf jeder Plattform, keine Versionspflege. Bei Bedarf später auf doctest wechseln.
-*Hinweis 14.11.2026: Mit E-008 würde der eingebaute Testrahmen von Cargo diese Rolle übernehmen.*
+*Hinweis 27.11.2026: Mit E-008 übernimmt ab AP-00b der eingebaute Testrahmen von Cargo diese Rolle.*
 
 ## E-003 · 11.10.2026 · Godot 4 statt Unreal Engine 5 für den Client
 
@@ -72,6 +77,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 **Entscheidung:** C++20, als GDExtension, WASM (Emscripten) und im Server-Worker.
 **Begründung:** Direkte Anbindung an Godot und Emscripten. Rust bleibt Alternative.
+*Ersetzt durch E-008 am 27.11.2026. Gilt für den Code, bis AP-00b abgeschlossen ist.*
 
 ## E-001 · 10.10.2026 · Spielzeit = Echtzeit 1:1 mit echten Ephemeriden
 

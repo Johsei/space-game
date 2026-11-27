@@ -1,10 +1,10 @@
 # Weltraumspiel – Zentrales Konzeptdokument (v2)
 
-*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel offen · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026*
+*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel offen · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026 · Entscheidungen 1–6 aus §13 am 27.11.2026 bestätigt*
 
 Dieses Dokument ist die Single Source of Truth für Vision, Designregeln, Physik, Architektur und Roadmap. Es dient gleichzeitig als Grundlage für die `CLAUDE.md` des Repositories. Die Abschnittsnummern sind gegenüber v1 unverändert, damit Verweise aus den anderen Docs gültig bleiben.
 
-> **Bestätigungsstatus.** v2 ist ein Vorschlag aus der Überarbeitung vom 14.11.2026. Verbindlich bleibt alles, was v1 schon festgelegt hat und hier unverändert steht (Physik §4, Sensorik §5, Designregeln 1–8, Entscheidungen E-001 und E-003 bis E-007). Alles mit 🧑 wird erst durch Jojos Bestätigung wirksam. Die Liste steht in §13, die wichtigsten sechs Punkte ganz oben. Bis dahin arbeiten Code-Sessions nach dem bisherigen Stand (`CLAUDE.md`, Entscheidungslog).
+> **Bestätigungsstatus (27.11.2026).** Jojo hat die sechs Entscheidungen aus §13 bestätigt: Sim-Kern in Rust (E-008), Setting „Parallele Gegenwart“, Start-Revier Erde–Mond, Companion mit Expo (E-010), AP-00 und Andockprobe in Stufe 1, Regisseur mit Spielfenstern (E-014). Vorschlag bleiben die Punkte unter „Später“ in §13 und alles, was noch mit 🧑 markiert ist. Code-Sessions arbeiten nach dem beschlossenen Stand (`CLAUDE.md`, Entscheidungslog).
 
 ---
 
@@ -52,12 +52,12 @@ Hard-Sci-Fi-Sims gibt es mehrere. Neu ist die Kombination aus
 | „Am PC gibt es immer etwas zu tun“ | Behauptet, nicht entworfen. Mit Fackelantrieb zählt Handarbeit nur an den Enden einer Reise. | Reviere mit dichten Zielen, Aufbau einer PC-Sitzung, Simulator (2.4, 6.4). |
 | Cockpit-Spielspaß wird erst in Stufe 2 geprüft | Zu spät. Erfolgskriterium 1 bliebe ein Jahr ungetestet. | Graybox „Andockprobe“ parallel in Stufe 1 (§10). |
 | Piraten als emergente Dynamik | Stark, aber nur beschrieben. | Wird als Signaturerlebnis „Die Jagd“ ausgearbeitet und früh gebaut (6.5). |
-| Ereignisse passieren, wann sie passieren | Höhepunkte verpuffen, wenn sie um 3 Uhr nachts liegen. | Regisseur mit Spielfenstern (6.6) 🧑. |
+| Ereignisse passieren, wann sie passieren | Höhepunkte verpuffen, wenn sie um 3 Uhr nachts liegen. | Regisseur mit Spielfenstern (6.6). |
 | Kein Langzeitziel benannt | Lücke. | Berufe, Fortschritt ohne Levelbalken, Havarie statt Game Over (6.7, 6.8). |
 | Multiplayer erst in Stufe 4 | Echtzeit-Netcode ja. Asynchrone Nähe ist billig und früh möglich. | „Echos“ ab Stufe 2, geteilter Himmel in Stufen (6.9). |
-| Spieljahr als Etikett (z. B. 2390) über heutiger Astronomie | Erzeugt einen Widerspruch, den Hard-Sci-Fi-Fans bemerken. | Vorschlag „Parallele Gegenwart“: Spieldatum = echtes Datum (2.5) 🧑. |
+| Spieljahr als Etikett (z. B. 2390) über heutiger Astronomie | Erzeugt einen Widerspruch, den Hard-Sci-Fi-Fans bemerken. | „Parallele Gegenwart“: Spieldatum = echtes Datum (2.5). |
 | Companion ist Zubehör zum PC-Spiel | Unterschätzt. Sie ist das erste fertige Produkt. | Companion als eigenständig spielbares Spiel (7.3). |
-| Sim-Kern in C++ | Gewählt für die direkte Anbindung an Engine und Emscripten. Mit gdext, UniFFI und WASM-Server ist dieser Vorteil weg, und für KI-Entwicklung spricht mehr für Rust. | Wechsel vorgeschlagen, solange der Kern klein ist (8.1) 🧑. |
+| Sim-Kern in C++ | Gewählt für die direkte Anbindung an Engine und Emscripten. Mit gdext, UniFFI und WASM-Server ist dieser Vorteil weg, und für KI-Entwicklung spricht mehr für Rust. | Wechsel beschlossen, solange der Kern klein ist (8.1). |
 | Backend FastAPI + PostgreSQL | Braucht einen dauernd laufenden Server und einen Scheduler. Das Event-Modell passt besser zu Akteuren mit Weckern. | Bis AP-08 kein Server. Danach Durable Objects oder kleiner Rust-Server (8.6) 🧑. |
 | LLM-Gateway in der Cloud | 2026 gibt es brauchbare On-Device-Modelle mit Tool-Calling. | KI in vier Stufen, die unterste ohne LLM, die zweite kostenlos auf dem Gerät (7.2). |
 | Balancing und Spielgefühl sind nur von Hand prüfbar | Stimmt für das Gefühl, nicht für Tempo und Last. | Zeitraffer-Labor und Ereignis-Linter (§9). |
@@ -129,16 +129,16 @@ Größenordnungen für Sprünge im Revier (Brachistochrone ohne Gravitation, nac
 
 In Planetennähe ist die Gravitation so groß wie der Schub. Dort rechnet der Integrator, die Tabelle zeigt nur die Größenordnung.
 
-**Start-Revier** 🧑 (Empfehlung: Erde–Mond):
+**Start-Revier: Erde–Mond** (beschlossen am 27.11.2026). Abgewogen wurde:
 
 | Option | Dafür | Dagegen |
 |---|---|---|
 | **Erde–Mond** | Die Erde im Fenster. Sprünge von Minuten bis 6 h. Der Mond steht am echten Himmel: „Schau hoch, da ist dein Schiff.“ Mars als erste Passage. Monddaten liegen ab AP-03 vor. | Weniger exotisch |
 | **Jupitersystem** | Vier große Monde als natürliches Handelsnetz, 4–13 h von Mond zu Mond, spektakuläre Kulisse | 33–53 min Lichtlaufzeit zur Erde, Einstieg schwerer zu erklären. Besser als zweites Revier. |
 
-### 2.5 Welt und Setting 🧑
+### 2.5 Welt und Setting
 
-**Empfehlung: „Parallele Gegenwart“.** Der Fackelantrieb wurde in den 1970er-Jahren erfunden. Seitdem breitet sich die Menschheit im Sonnensystem aus. Das Spiel spielt heute, am echten Datum.
+**Beschlossen am 27.11.2026: „Parallele Gegenwart“.** Der Fackelantrieb wurde in den 1970er-Jahren erfunden. Seitdem breitet sich die Menschheit im Sonnensystem aus. Das Spiel spielt heute, am echten Datum.
 
 - Der Widerspruch zwischen Spieljahr und Astronomie verschwindet. Der 14. November 2026 im Spiel ist der 14. November 2026.
 - Echte Himmelsereignisse sind Ereignisse der Spielwelt (4.8). Der AR-Himmel zeigt, wo das Schiff *jetzt* ist, ohne Fußnote.
@@ -147,7 +147,7 @@ In Planetennähe ist die Gravitation so groß wie der Schub. Dort rechnet der In
 - Die Erde bleibt Heimat mit acht Milliarden Menschen. Briefe von zu Hause haben Gewicht.
 - Reale Politik und reale Staaten bleiben im Hintergrund. Die Akteure im All sind eigene Erfindungen.
 
-Alternative: ferne Zukunft mit Etikett (z. B. 2390) wie in v1. Vorteil: mehr gestalterische Freiheit, größere Welt. Nachteil: der genannte Widerspruch, und die Welt müsste viel dichter bevölkert sein.
+Verworfene Alternative: ferne Zukunft mit Etikett (z. B. 2390) wie in v1. Vorteil: mehr gestalterische Freiheit, größere Welt. Nachteil: der genannte Widerspruch, und die Welt müsste viel dichter bevölkert sein.
 
 **Akteure (Skizze, Namen vorläufig):**
 
@@ -189,7 +189,7 @@ Neu in v2 🧑:
 
 - **Spielzeit = Echtzeit (UTC), 1:1.** Planetenpositionen entsprechen dem heutigen Datum.
 - Kein Zeitraffer in der persistenten Welt. Fertigkeiten übt man im **Simulator** an Bord (6.4), der zeitunabhängig ist.
-- Mit dem Setting „Parallele Gegenwart“ (2.5) ist das Spieldatum das echte Datum. Bleibt es beim Zukunftssetting, ist das Spieljahr nur ein erzählerisches Etikett.
+- Mit dem Setting „Parallele Gegenwart“ (2.5) ist das Spieldatum das echte Datum.
 
 ### 4.2 Antrieb (die eine Magie)
 
@@ -423,7 +423,9 @@ Ein Bogen über 20–40 Stunden, der zeigt, was nur dieses Spiel kann.
 
 „Die Jagd“ ist das erste vollständige Szenario nach dem Spaß-Test und das Material für den ersten Trailer.
 
-### 6.6 Regisseur und Spielfenster 🧑
+### 6.6 Regisseur und Spielfenster
+
+*Beschlossen am 27.11.2026: abschaltbar, Umsetzung ab Stufe 2 (M2). Der Kern sieht dafür das Modul `director` vor.*
 
 - Der Spieler trägt freiwillig ein, wann er am PC sitzt (z. B. Di und Do ab 20 Uhr) und wann Ruhe ist.
 - Der **Regisseur** ist ein deterministisches, geseedetes Modul im Kern. Er entscheidet, *wann* NPCs handeln und *was* sie wollen, sodass Höhepunkte in Spielfenster fallen und Entscheidungsfenster in die Wachzeit.
@@ -522,9 +524,9 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 
 | Baustein | v1 | v2 (Empfehlung) | Begründung |
 |---|---|---|---|
-| **Sim-Kern** 🧑 | C++20 | **Rust** (stable), eine Bibliothek ohne Laufzeit-Abhängigkeiten außer `libm` | Der Compiler ist eine zusätzliche Leitplanke für KI-Agenten: keine Speicherfehler, kein undefiniertes Verhalten, Einheiten als Typen. Ein Build-Werkzeug (Cargo) für alle Ziele. `libm` rechnet sin/cos in Software und schließt damit die bekannte Determinismus-Lücke zwischen Plattformen. Der Kern ist noch klein (AP-01/02), jetzt ist der Wechsel billig. |
+| **Sim-Kern** (beschlossen) | C++20 | **Rust** (stable), eine Bibliothek ohne Laufzeit-Abhängigkeiten außer `libm` | Der Compiler ist eine zusätzliche Leitplanke für KI-Agenten: keine Speicherfehler, kein undefiniertes Verhalten, Einheiten als Typen. Ein Build-Werkzeug (Cargo) für alle Ziele. `libm` rechnet sin/cos in Software und schließt damit die bekannte Determinismus-Lücke zwischen Plattformen. Der Kern ist noch klein (AP-01/02), jetzt ist der Wechsel billig. |
 | **PC-Client** | Godot 4 | **Godot 4.7.x**, Version festgeschrieben, Forward+, HDR-Ausgabe, GDScript für Szenenlogik, Kern über **godot-rust (gdext)** | 4.6 brachte Jolt als Standardphysik, 4.7 HDR-Ausgabe und `AreaLight3D` (Flächenlicht, ideal für Cockpit-Displays). Textbasierte Projektdateien, headless testbar, viele MCP-Brücken für Agenten. |
-| **Companion** | PWA, dann Expo | **Expo SDK 58** (React Native 0.88, iOS 27), TypeScript, `expo-widgets`, Live Activities, lokale Benachrichtigungen, React Native Skia für Instrumente | Entscheidung vom 12.11. bleibt als Empfehlung. Neu: Skia für scharfe 2D-Instrumente, 3D-Karte zunächst mit Three.js über `expo-gl`. WebGPU in React Native (`react-native-wgpu`) beobachten. |
+| **Companion** | PWA, dann Expo | **Expo SDK 58** (React Native 0.88, iOS 27), TypeScript, `expo-widgets`, Live Activities, lokale Benachrichtigungen, React Native Skia für Instrumente | Beschlossen am 27.11.2026 (E-010). Neu: Skia für scharfe 2D-Instrumente, 3D-Karte zunächst mit Three.js über `expo-gl`. WebGPU in React Native (`react-native-wgpu`) beobachten. |
 | **Kern in der App** | WASM, Nitro-Modul | **UniFFI → Turbo-Modul** (`uniffi-bindgen-react-native`). Dieselben Annotationen erzeugen auch die WASM-Anbindung fürs Web. | Eine Schnittstellenbeschreibung für iOS, Android und Web, TypeScript-Typen werden erzeugt. Rückfallebene: Rust mit C-Schnittstelle hinter einem dünnen C++-Modul (Nitro). |
 | **Backend** 🧑 | FastAPI + PostgreSQL | **Bis AP-08 keins.** Danach Cloudflare Workers + Durable Objects: ein Objekt pro Schiff mit SQLite-Protokoll und Wecker (Alarm) zum nächsten Ereignis, Kern als WASM | Das Event-Modell aus 8.6 passt eins zu eins: Der Server wacht nur auf, wenn ein Ereignis fällig ist. Kein Betrieb, skaliert auf null. Alternative B: kleiner Rust-Server (axum) mit SQLite oder Postgres in Docker auf einem VPS. Gleicher Kern, vertrautere Umgebung, aber dauernd laufend. |
 | **KI im Spiel** | LLM-Gateway | **Vier Stufen** (7.2), Gateway als Worker | Kosten nur dort, wo sie Wert bringen |
@@ -803,14 +805,14 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 ## 13. Offene Entscheidungen
 
-**Jetzt zu entscheiden 🧑 (blockiert M0):**
+**Beschlossen am 27.11.2026:**
 
-- [ ] **1. Sim-Kern in Rust statt C++.** Empfehlung: ja, jetzt. Folge: AP-01/02 werden portiert (Tests und Zahlen bleiben), E-002 wird ersetzt, `CLAUDE.md` angepasst. (8.1)
-- [ ] **2. Setting.** „Parallele Gegenwart“ (Empfehlung) oder Zukunft mit Etikett. (2.5)
-- [ ] **3. Start-Revier.** Erde–Mond (Empfehlung) oder Jupitersystem. (2.4)
-- [ ] **4. Companion-Stack.** Expo/React Native (Empfehlung seit 12.11., jetzt mit SDK 58 und UniFFI). (8.1)
-- [ ] **5. AP-00 „Infrastruktur“ und M1b „Andockprobe“** in Stufe 1 aufnehmen. Empfehlung: ja. (§10, `Stufe-1-Arbeitspakete.md`)
-- [ ] **6. Regisseur mit Spielfenstern.** Empfehlung: ja, abschaltbar. (6.6)
+- [x] **1. Sim-Kern in Rust statt C++.** AP-01/02 werden in AP-00b portiert (Tests und Zahlen bleiben), E-008 ersetzt E-002. (8.1)
+- [x] **2. Setting „Parallele Gegenwart“.** Spieldatum = echtes Datum. (2.5)
+- [x] **3. Start-Revier Erde–Mond.** Der Erdmond hat in AP-03 Vorrang, Jupiter wird das zweite Revier. (2.4)
+- [x] **4. Companion-Stack Expo/React Native** mit SDK 58 und UniFFI (E-010). (8.1)
+- [x] **5. AP-00 „Infrastruktur“ und M1b „Andockprobe“ (AP-11)** sind Teil von Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03. (§10, `Stufe-1-Arbeitspakete.md`)
+- [x] **6. Regisseur mit Spielfenstern,** abschaltbar, Umsetzung ab Stufe 2. Der Kern sieht das Modul `director` vor. (6.6)
 
 **Später:**
 
