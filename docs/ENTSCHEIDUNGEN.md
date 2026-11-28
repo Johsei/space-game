@@ -6,6 +6,12 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-018 · 28.11.2026 · Vertikalschnitt „Erste Reise“ vor der nativen App
+
+**Entscheidung (Jojo):** Nach AP-07a kommt AP-12, ein Vertikalschnitt durch Kern und App im Revier Erde–Mond: Schiff an einer Station, Crew mit g-Grenzen, Auftragsbrett, drei Angebote aus dem Reisedreieck statt Reglern, Reise in Echtzeit, Ereignis, Morgenbericht, Spielstand im Browser. Erst danach kommen AP-06b/AP-07b (native App) und AP-03. Bestätigt sind auch drei Vereinfachungen für v0: Gravitation vernachlässigt (AP-04 ersetzt das), ein einfaches Crew-Modell mit Komfort-g und sichtbarer Belastung ohne Verletzungen, vorläufige Namen für vier Orte. Das Schiff benennt der Spieler.
+**Begründung:** Jojos Feedback zu AP-07a: technisch in Ordnung, aber ohne Spielwert. Die Bedienung war zu manuell, die g-Grenze gehört zur Crew, und statt von Planet zu Planet fliegt das eigene Schiff ein konkretes Ziel an. Der Schnitt prüft früh die Kernfrage aus Konzept §1.3 (Schaut man freiwillig nach dem Schiff?), mit einfachen Fassungen von AP-04, AP-05, AP-07 und AP-09.
+**Folgen:** Reihenfolge in `docs/STUFE-1.md` angepasst. Die Vereinfachungen stehen an den Funktionen und in der App. Benachrichtigungen kommen mit der nativen App (AP-07b).
+
 ## E-017 · 28.11.2026 · Zahlenformat: Kern liefert Zahlen, die App formatiert auf Deutsch
 
 **Entscheidung (Jojo):** Der Kern liefert an seinen Schnittstellen nur Zahlen in SI-Einheiten, keine fertigen Texte. Die App formatiert selbst auf Deutsch: Dezimalkomma, Tausenderpunkt und sinnvolle Einheiten (km, Mio. km, Mrd. km; s, min, h, d; m/s, km/s; g; Prozent). Tests vergleichen Zahlen, nicht Text. Eine Ausnahme sind Tests der Formatierung selbst. Auch Begründungen kommen als Zahlen: Ist eine Reise unmöglich, liefert der Kern Art, nötige und erlaubte Beschleunigung (`Infeasibility`). Die App formuliert daraus den Satz. Den englischen Text des Kerns gibt es nur noch für Protokolle und `simplan`.

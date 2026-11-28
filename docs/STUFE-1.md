@@ -4,9 +4,9 @@
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015): AP-00 → AP-00b → AP-06a → AP-07a → AP-06b/AP-07b → AP-03, parallel ab AP-04 die Andockprobe AP-11
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015, E-018): AP-00 → AP-00b → AP-06a → AP-07a → **AP-12a–d Vertikalschnitt „Erste Reise“** → AP-06b/AP-07b → AP-03 → AP-04/05/09 in voller Fassung, parallel ab AP-04 die Andockprobe AP-11
 
-**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-12, dann AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -101,6 +101,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Abfangplanung: Startort jetzt, Zielort zur Ankunftszeit, inkl. Angleichen der Bahngeschwindigkeit des Ziels
 - Verfeinerung per Shooting-Methode, sodass das integrierte Schiff am Haltepunkt (z. B. 500 km vor dem Ziel, Relativgeschwindigkeit ≈ 0) ankommt
 - 🆕 Zusätzlicher Testfall im Revier: Erde → Mond, wo die Gravitation so groß ist wie der Schub
+- 🆕 Ersetzt die Vereinfachung „Gravitation vernachlässigt“ aus AP-12a (E-018)
 
 **Abnahme:** Erde → Mars mit Ankunft in 72 h endet im Integrator innerhalb von 1.000 km und 1 m/s vom geplanten Haltepunkt. Determinismus-Test: zweimal integriert → bitgleich.
 
@@ -111,6 +112,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Jedes Ereignis hat eine sichere Default-Reaktion (Designregel 1)
 - 🆕 Ereignisprotokoll als Wahrheit: Zustand entsteht durch Wiederabspielen (Konzept 8.7)
 - 🆕 `report`: Morgenbericht als strukturierte Daten aus dem Protokoll (Konzept 6.3)
+- 🆕 Eine erste, einfache Fassung von Protokoll, Ereignis und Morgenbericht entsteht in AP-12b und AP-12d (E-018). AP-05 baut sie aus.
 
 **Abnahme:** Eine 20-h-Reise ohne Spielereingriff endet bei 1.000 zufälligen Seeds immer sicher. Gleicher Seed → identisches Ereignisprotokoll.
 
@@ -170,6 +172,42 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
+## AP-12 Vertikalschnitt „Erste Reise“ `[ ]` 🆕 🧑 (E-018, beschlossen am 28.11.2026)
+
+**Ziel:** aus dem Rechner ein erstes Spiel machen. Ein dünner Schnitt durch Kern und App im Revier Erde–Mond. Er nimmt einfache Fassungen von AP-04, AP-05, AP-07 und AP-09 vorweg. Testfrage: *Nimmt Jojo abends einen Auftrag an und schaut morgens freiwillig nach?*
+
+**Vereinfachungen in v0 (bewusst, im Code und in der App vermerkt):**
+- Gravitation vernachlässigt: geradlinige Brennen–Gleiten–Brennen-Profile zum Zielort zur Ankunftszeit. Das Angleichen der Bahngeschwindigkeit (einige km/s) ist vernachlässigt. AP-04 ersetzt das.
+- Einfaches Crew-Modell: Jede Person hat eine Komfort-g-Grenze. Darüber steigt eine sichtbare Belastung, in v0 ohne Verletzungen. Das ausführliche Modell bleibt in Konzept §13.
+- Orte und Namen sind vorläufig, Jojo tauscht sie aus. Das Schiff benennt der Spieler.
+
+### AP-12a Revier Erde–Mond (Kern) `[ ]`
+- Mondbahn analytisch nach Meeus, *Astronomical Algorithms*, Kap. 47 (Genauigkeit etwa 10″), geozentrisch. Golden-Test gegen Horizons (Mond relativ zur Erde).
+- Lokaler Rahmen „Revier Erde“: geozentrisch, äquatorial, ICRF/J2000, ausdrücklich benannt.
+- Orte im Revier, Positionen und Geschwindigkeiten aus dem Kern, Namen vorläufig: **Station Hochwacht** (Erdorbit, 400 km), **Werft Ankerring** (geostationär), **Depot Waage** (Lagrange-Punkt L1 zwischen Erde und Mond), **Station Selene** (niedriger Mondorbit, 100 km).
+- `voyage`: Reise von Ort A zu Ort B mit Abflugzeit und Profil. „Wo ist mein Schiff jetzt?“ liefert Position, Geschwindigkeit und Phase (angedockt, Brennen, Gleiten, Wende, Bremsen, angekommen).
+- **Abnahme:** Golden-Test Mond grün. Für Hochwacht → Selene bei 0,1 g stimmt die Dauer mit der unabhängig nachgerechneten Brachistochrone überein. Position zu jedem Zeitpunkt deterministisch.
+
+### AP-12b Schiff, Crew, Aufträge (Kern) `[ ]`
+- Schiff: Name, Trockenmasse, Fracht, Reaktionsmasse, Abgasgeschwindigkeit (Startwert 2.000 km/s)
+- Crew: drei Personen mit Rolle, Komfort-g und Höchst-g. Die niedrigste Komfortgrenze bestimmt das Standardprofil.
+- Aufträge: geseedeter Generator für 2–3 Angebote je Ort (Fracht oder Passagiere, Ziel, Masse, Frist, Lohn)
+- Drei Angebote aus dem Reisedreieck: *schnell*, *sparsam*, *schonend*, jeweils mit Ankunft, Δv, Reaktionsmasse, Crew-Belastung und Kosten. Ist ein Angebot unmöglich, liefert der Kern den Grund als Zahlen (E-017).
+- Spielzustand als Ereignisprotokoll: Befehle (Auftrag annehmen, ablegen) und Zeit ergeben den Zustand (Konzept 8.7). Einfaches Guthaben.
+- **Abnahme:** Gleiches Protokoll und gleicher Seed → gleicher Zustand. Jede angenommene Reise endet ohne Eingriff sicher am Ziel (Designregel 1).
+
+### AP-12c Brücke und laufende Reise (App) `[ ]`
+- Ansicht Brücke: Schiff, Ort, Crew, Guthaben, Auftragsbrett, die drei Angebote, Ablegen
+- Revierkarte Erde–Mond mit Orten und dem Schiff in Echtzeit, Countdown zu Wende und Ankunft, bei Ankunft Lohn und neue Aufträge
+- Spielstand als Protokoll im Browser gespeichert, Zustand rechnet der Kern
+- Die bisherige Sonnensystemkarte bleibt als zweite Ansicht.
+- **Abnahme:** 🧑 Jojo nimmt am iPhone einen Auftrag an, schließt die App, öffnet sie Stunden später, und das Schiff steht plausibel auf der Strecke.
+
+### AP-12d Ereignis und Morgenbericht `[ ]`
+- Ein Ereignis unterwegs mit echter Abwägung, Entscheidungsfenster in Stunden und sicherem Standard (Designregeln 1–3), aus dem Kern geseedet
+- Morgenbericht als Text aus dem Protokoll: Position, was geschah, was entschieden wurde, was offen ist, ein Satz zur Crew. Der Kern liefert Daten, die App formuliert (E-017).
+- **Abnahme:** 🧑 Jojo liest nach einer Nachtreise den Bericht und findet ihn lesenswert.
+
 ## AP-08 Spielstand und Synchronisation `[ ]`
 
 - Cloud-Save mit Event-Log, eindeutigen Befehls-IDs und Zustandsversionen (Konzept 8.7)
@@ -184,6 +222,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 5–10 handgeschriebene Ereignisse mit echten Abwägungen (Konzept 3.3), eines davon ein Piratenkontakt
 - Lichtlaufzeit für alle Nachrichten
 - 🆕 Ereignisse als Dateien mit Schema unter `content/events/`
+- 🆕 Das erste Ereignis entsteht in AP-12d (E-018)
 
 **Abnahme:** 🧑 Inhaltliche Durchsicht der Ereignisse.
 
