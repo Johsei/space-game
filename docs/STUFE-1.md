@@ -17,7 +17,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Details: `Arbeitsweise-und-Setup.md` §8 und §9
 - Stand 27.11.2026: privates Repo `Johsei/space-game` angelegt, Claude-GitHub-App installiert, Stand AP-01/02 und alle Docs auf `main`. Offen: CI-Schnitt, Cloud-Umgebung (JPL-Domains, Rust-Toolchain), Horizons-Golden-Daten aus AP-02, später Expo und Apple.
 - Stand 28.11.2026: Beschluss-PR #1 gemergt (CI auf allen drei Plattformen grün), Cloud-Umgebung `spacegame` angelegt. Nächster Schritt: erste Cloud-Session mit dem Auftrag aus `ARBEITSWEISE.md` §8 B5.
-- Stand 28.11.2026 (erste Cloud-Session, §8 B5): Umgebung geprüft, sie entspricht `tools/cloud-setup.sh` (Rust 1.100.1 stable mit `clippy`, `rustfmt` und den Zielen `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`; `numpy` 2.5.3, `spiceypy` 8.4.0; Horizons-API erreichbar, ein Wiederholungsversuch war wegen eines abgebrochenen Proxy-Tunnels nötig). `[x]` CI-Schnitt: Linux bei jedem Push, macOS und Windows nur bei PRs auf `main`. `[x]` Horizons-Golden-Daten eingecheckt (siehe AP-02). Offen: Expo und Apple (AP-07), Abnahme über AP-03.
+- Stand 28.11.2026 (erste Cloud-Session, §8 B5): Umgebung geprüft, sie entspricht `tools/cloud-setup.sh` (Rust 1.100.1 stable mit `clippy`, `rustfmt` und den Zielen `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`; `numpy` 2.5.3, `spiceypy` 8.4.0; Horizons-API erreichbar, ein Wiederholungsversuch war wegen eines abgebrochenen Proxy-Tunnels nötig). `[x]` CI-Schnitt: Linux bei jedem Push, macOS und Windows nur bei PRs auf `main`. `[x]` Horizons-Golden-Daten eingecheckt, Golden-Test grün (siehe AP-02). Offen: Expo und Apple (AP-07), Abnahme über AP-03.
 
 **Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
 
@@ -53,11 +53,11 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Konzepttabelle 4.3 korrigiert: Erde → Mars (fern) bei 3 g sind 2,6 d, nicht 2,7 d.
 - Echte Nahbegegnungen Erde–Mars 2025–2040 liegen zwischen 57 und 101 Mio. km. Im Oktober 2026 sind es ~235 Mio. km.
 
-**Abnahme:** Plausibilitätstests grün. ✔ Golden-Daten `tests/golden/horizons_planets.csv` erzeugt und eingecheckt (28.11.2026, 2000–2050, Schritt 73 d, 2008 Zeilen). ✔ Golden-Test **rot** `[ ]` 🧑: Jupiter und Saturn überschreiten die Richtungstoleranz, alle anderen Planeten und alle Radiusprüfungen bestehen. Entscheidung offen (siehe unten).
+**Abnahme:** Plausibilitätstests grün. ✔ Golden-Daten `tests/golden/horizons_planets.csv` erzeugt und eingecheckt (28.11.2026, 2000–2050, Schritt 73 d, 2008 Zeilen). ✔ Golden-Test grün ✔, nachdem Jojo am 28.11.2026 die Toleranzen für Jupiter und Saturn angehoben hat (Option a, siehe unten).
 
 **Golden-Test-Befund (28.11.2026):** Schlechteste heliozentrische Richtungsabweichung je Körper gegen Horizons, dazu die Toleranz im Test und JPLs eigener Nennfehler für Table 1 (heliozentrische Länge λ):
 
-| Körper | Abweichung | Toleranz | JPL-Nennfehler λ | Zeilen über Toleranz |
+| Körper | Abweichung | Toleranz (alt) | JPL-Nennfehler λ | Zeilen über alter Toleranz |
 |---|---|---|---|---|
 | Merkur | 0,0067° | 0,02° | 15″ | 0 |
 | Venus | 0,0075° | 0,02° | 20″ | 0 |
@@ -72,7 +72,8 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Die Toleranzen für Jupiter und Saturn sind enger als JPLs eigener Nennfehler. Saturn liegt innerhalb des Nennfehlers, Jupiter überschreitet ihn am Rand der Gültigkeit (2046–2049) um rund 30 %.
 - Im Spielzeitraum 2026–2031 liegen Jupiter bei höchstens 0,043° und Saturn bei 0,074°, also innerhalb der Toleranzen.
 - Nebenbefund: Neptun passt gegen den Schwerpunkt des Sonnensystems (`500@0`) viel besser (11″) als gegen die Sonne (58″). Die äußeren Elemente sind offenbar eher baryzentrisch angepasst, die inneren heliozentrisch. Für Jupiter und Saturn ändert das nichts Wesentliches.
-- Optionen 🧑: (a) Toleranzen für Jupiter auf 0,15° und Saturn auf 0,17° setzen, begründet mit dem JPL-Nennfehler plus Randüberschreitung; (b) Golden-Test für die analytischen Ephemeriden auf den Spielzeitraum (z. B. 2020–2035) begrenzen und die alten Toleranzen behalten; (c) Test rot lassen, bis AP-03 die analytischen Ephemeriden ersetzt. Toleranzen wurden nicht verändert.
+- Optionen waren: (a) Toleranzen anheben, (b) Test auf den Spielzeitraum begrenzen, (c) Test rot lassen bis AP-03.
+- **Beschlossen (Jojo, 28.11.2026): Option a.** Neue Richtungstoleranzen: Jupiter 0,15° (vorher 0,10°), Saturn 0,17° (vorher 0,15°, entspricht etwa dem Nennfehler von 600″). Alle übrigen Toleranzen bleiben. Der Testkommentar in `tests/test_golden.cpp` nennt jetzt die richtigen JPL-Nennfehler. Der alte Kommentar sprach von „~10 Bogenminuten von der Erde aus“, JPL gibt die Werte aber heliozentrisch an.
 
 ## AP-03 Genaue Ephemeriden aus SPICE `[ ]`
 
