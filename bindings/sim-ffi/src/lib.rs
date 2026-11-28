@@ -17,8 +17,12 @@
 
 use core::fmt;
 
+use sim::places::Place as CorePlace;
 use sim::planner::{Infeasible, Profile as CoreProfile};
 use sim::trip::{self, TripError, TripRequest};
+use sim::voyage::{
+    Phase, Voyage, VoyageError, plan_fastest_voyage, plan_voyage as core_plan_voyage,
+};
 use sim::{
     AnalyticEphemeris, Body as CoreBody, Ephemeris, EphemerisError, Et, MetersPerSecond,
     MetersPerSecondSquared, StateVector,
@@ -69,7 +73,7 @@ impl From<Body> for CoreBody {
 }
 
 /// Errors of the bindings. Thrown as exceptions in JavaScript.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Error)]
+#[derive(Clone, Debug, PartialEq, uniffi::Error)]
 pub enum CoreError {
     /// The text is not an ISO-8601 UTC time such as `2027-02-19T19:30Z`.
     InvalidTime {
@@ -85,6 +89,13 @@ pub enum CoreError {
         /// Reason from the core.
         message: String,
     },
+    /// Origin and target of a voyage are the same place.
+    SamePlace,
+    /// `ship_at` was asked about a voyage that cannot be flown (`plan_voyage` says why).
+    VoyageInfeasible {
+        /// The reason, as numbers (E-017).
+        infeasibility: Infeasibility,
+    },
 }
 
 impl fmt::Display for CoreError {
@@ -96,6 +107,8 @@ impl fmt::Display for CoreError {
                 f.write_str(&TripError::ArrivalNotAfterDeparture.to_string())
             }
             Self::Ephemeris { message } => f.write_str(message),
+            Self::SamePlace => f.write_str("origin and target are the same place"),
+            Self::VoyageInfeasible { infeasibility } => f.write_str(&infeasibility.message),
         }
     }
 }
@@ -114,8 +127,9 @@ impl From<TripError> for CoreError {
     }
 }
 
-/// Heliocentric state. Frame: equatorial ICRF/J2000 from `body_state`, ecliptic of J2000
-/// from `body_state_ecliptic`.
+/// A state vector. Frame: heliocentric equatorial ICRF/J2000 from `body_state`, heliocentric
+/// ecliptic of J2000 from `body_state_ecliptic`, "Revier Erde" (geocentric, equatorial
+/// ICRF/J2000) from `moon_state`, `place_state` and `ship_at`.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct BodyState {
     /// Position x in m.
@@ -409,4 +423,203 @@ pub fn determinism_fingerprint() -> String {
 #[must_use]
 pub fn reference_fingerprint() -> String {
     sim::determinism::REFERENCE_FINGERPRINT.to_string()
+}
+
+// ---------------------------------------------------------------------------------------
+// Start region Earth–Moon (AP-12a). All states in the frame "Revier Erde": geocentric
+// (Earth's centre), equatorial ICRF/J2000, inertial.
+
+/// Places of the start region (names provisional, E-018).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Place {
+    /// Station Hochwacht, circular Earth orbit 400 km, inclination 51.6°.
+    Hochwacht,
+    /// Werft Ankerring, geostationary above 10° East.
+    Ankerring,
+    /// Depot Waage, Earth–Moon Lagrange point L1.
+    Waage,
+    /// Station Selene, circular polar lunar orbit 100 km.
+    Selene,
+}
+
+impl From<Place> for CorePlace {
+    fn from(p: Place) -> Self {
+        match p {
+            Place::Hochwacht => Self::Hochwacht,
+            Place::Ankerring => Self::Ankerring,
+            Place::Waage => Self::Waage,
+            Place::Selene => Self::Selene,
+        }
+    }
+}
+
+/// What the ship is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VoyagePhase {
+    /// At the origin, before departure.
+    Docked,
+    /// First burn.
+    Accelerating,
+    /// Engine off.
+    Coasting,
+    /// Engine off, turning around before braking (last 5 min of the coast).
+    Flip,
+    /// Second burn.
+    Braking,
+    /// At the target.
+    Arrived,
+}
+
+impl From<Phase> for VoyagePhase {
+    fn from(p: Phase) -> Self {
+        match p {
+            Phase::Docked => Self::Docked,
+            Phase::Accelerating => Self::Accelerating,
+            Phase::Coasting => Self::Coasting,
+            Phase::Flip => Self::Flip,
+            Phase::Braking => Self::Braking,
+            Phase::Arrived => Self::Arrived,
+        }
+    }
+}
+
+/// A voyage request. With `arrive_et` the ship arrives then, burning at the acceleration
+/// (propellant-optimal for that g limit); without, it flies the fastest voyage
+/// (brachistochrone) at the acceleration.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct VoyageRequest {
+    /// Origin.
+    pub from: Place,
+    /// Target.
+    pub to: Place,
+    /// Departure as et.
+    pub depart_et: f64,
+    /// Arrival as et, or `None` for the fastest voyage.
+    pub arrive_et: Option<f64>,
+    /// Acceleration during the burns in m/s².
+    pub acceleration_m_per_s2: f64,
+    /// Exhaust velocity in m/s, `None` if unknown.
+    pub exhaust_velocity_m_per_s: Option<f64>,
+}
+
+/// A planned voyage.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct VoyagePlan {
+    /// Departure as et.
+    pub depart_et: f64,
+    /// Arrival as et.
+    pub arrive_et: f64,
+    /// End of the first burn as et.
+    pub burn_end_et: f64,
+    /// Start of the flip as et (equals `braking_start_et` without coast phase).
+    pub flip_start_et: f64,
+    /// Start of the braking burn as et.
+    pub braking_start_et: f64,
+    /// The burn–coast–burn profile (distance, Δv, mass ratio, …).
+    pub profile: Profile,
+}
+
+/// Result of `plan_voyage`: the plan, or why the arrival is too early (E-017).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct VoyageOutcome {
+    /// The plan, if possible.
+    pub plan: Option<VoyagePlan>,
+    /// Why not, otherwise.
+    pub infeasible: Option<Infeasibility>,
+}
+
+/// Where the ship is at a time.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct ShipState {
+    /// What it is doing.
+    pub phase: VoyagePhase,
+    /// Position and velocity (frame "Revier Erde").
+    pub state: BodyState,
+    /// Start of the current phase as et (`None` while docked before departure).
+    pub phase_start_et: Option<f64>,
+    /// End of the current phase as et (`None` after arrival).
+    pub phase_end_et: Option<f64>,
+}
+
+fn voyage(request: VoyageRequest) -> Result<Result<Voyage, Infeasible>, CoreError> {
+    let (from, to, depart) = (
+        request.from.into(),
+        request.to.into(),
+        Et(request.depart_et),
+    );
+    let a = MetersPerSecondSquared(request.acceleration_m_per_s2);
+    let ve = request.exhaust_velocity_m_per_s.map(MetersPerSecond);
+    let planned = match request.arrive_et {
+        Some(arrive) => core_plan_voyage(from, to, depart, Et(arrive), a, ve),
+        None => plan_fastest_voyage(from, to, depart, a, ve),
+    };
+    match planned {
+        Ok(v) => Ok(Ok(v)),
+        Err(VoyageError::Infeasible(e)) => Ok(Err(e)),
+        Err(VoyageError::SamePlace) => Err(CoreError::SamePlace),
+        Err(VoyageError::ArrivalNotAfterDeparture) => Err(CoreError::ArrivalNotAfterDeparture),
+    }
+}
+
+/// Geocentric state of the Moon (Meeus 47) in the frame "Revier Erde".
+#[uniffi::export]
+#[must_use]
+pub fn moon_state(et: f64) -> BodyState {
+    to_body_state(sim::moon::moon_state(Et(et)))
+}
+
+/// State of a place in the frame "Revier Erde".
+#[uniffi::export]
+#[must_use]
+pub fn place_state(place: Place, et: f64) -> BodyState {
+    to_body_state(sim::places::place_state(place.into(), Et(et)).0)
+}
+
+/// Plan a voyage between two places. Gravity and matching the orbital velocity are
+/// neglected in v0 (E-018): straight line from the origin at departure to the target at
+/// arrival.
+///
+/// # Errors
+/// [`CoreError`] for the same place or an arrival not after departure. An arrival too early
+/// for the acceleration is not an error: `infeasible` is set.
+#[uniffi::export]
+pub fn plan_voyage(request: VoyageRequest) -> Result<VoyageOutcome, CoreError> {
+    Ok(match voyage(request)? {
+        Ok(v) => {
+            let [burn_end, flip_start, braking_start] = v.milestones();
+            VoyageOutcome {
+                plan: Some(VoyagePlan {
+                    depart_et: v.depart.0,
+                    arrive_et: v.arrive.0,
+                    burn_end_et: burn_end.0,
+                    flip_start_et: flip_start.0,
+                    braking_start_et: braking_start.0,
+                    profile: v.profile.into(),
+                }),
+                infeasible: None,
+            }
+        }
+        Err(e) => VoyageOutcome {
+            plan: None,
+            infeasible: Some(e.into()),
+        },
+    })
+}
+
+/// Where the ship of a voyage is at `et`, and in which phase.
+///
+/// # Errors
+/// [`CoreError`] if the voyage cannot be planned (see `plan_voyage`).
+#[uniffi::export]
+pub fn ship_at(request: VoyageRequest, et: f64) -> Result<ShipState, CoreError> {
+    let v = voyage(request)?.map_err(|e| CoreError::VoyageInfeasible {
+        infeasibility: e.into(),
+    })?;
+    let s = v.ship_at(Et(et));
+    Ok(ShipState {
+        phase: s.phase.into(),
+        state: to_body_state(s.state.0),
+        phase_start_et: s.phase_start.map(|t| t.0),
+        phase_end_et: s.phase_end.map(|t| t.0),
+    })
 }

@@ -24,6 +24,13 @@ import {
   determinismFingerprint,
   etToUtc,
   InfeasibleKind,
+  moonState,
+  Place,
+  placeState,
+  planVoyage,
+  shipAt,
+  VoyagePhase,
+  type VoyageRequest,
   planArrival,
   referenceFingerprint,
   uniffiInitAsync,
@@ -147,5 +154,67 @@ describe("slim API", () => {
     const needed = (4 * early.distanceM) / (3600 * 3600);
     assert.ok(Math.abs(early.infeasible!.neededMPerS2! / needed - 1) < 1e-12);
     assert.match(early.infeasible!.message, /^arrival too early/);
+  });
+});
+
+describe("start region Earth–Moon (AP-12a)", () => {
+  // Filled in `before`: the module is opened by the top-level `before` hook first.
+  let depart = 0;
+  const a = 0.1 * 9.80665;
+  let request: VoyageRequest;
+  before(() => {
+    depart = utcToEt("2026-12-01T18:00Z");
+    request = {
+      from: Place.Hochwacht, to: Place.Selene, departEt: depart, arriveEt: undefined,
+      accelerationMPerS2: a, exhaustVelocityMPerS: 2_000e3,
+    };
+  });
+  const norm = (x: number, y: number, z: number) => Math.hypot(x, y, z);
+
+  it("Moon and places in the frame Revier Erde", () => {
+    const m = moonState(depart);
+    const r = norm(m.xM, m.yM, m.zM);
+    assert.ok(r > 356e6 && r < 407e6);
+    // Hochwacht 400 km above the equatorial radius 6378.137 km.
+    const h = placeState(Place.Hochwacht, depart);
+    assert.ok(Math.abs(norm(h.xM, h.yM, h.zM) - 6_778_137) < 1e-6);
+    // Ankerring geostationary: 42 164.17 km, in the equatorial plane.
+    const g = placeState(Place.Ankerring, depart);
+    assert.ok(Math.abs(norm(g.xM, g.yM, g.zM) / 1e3 - 42_164.17) < 0.01);
+    assert.equal(g.zM, 0);
+  });
+
+  it("Hochwacht -> Selene at 0.1 g: duration is the brachistochrone", () => {
+    const out = planVoyage(request);
+    const plan = out.plan!;
+    assert.equal(out.infeasible, undefined);
+    // T = 2 sqrt(d / a), d from the place states at departure and arrival.
+    const s = placeState(Place.Hochwacht, depart);
+    const e = placeState(Place.Selene, plan.arriveEt);
+    const d = norm(e.xM - s.xM, e.yM - s.yM, e.zM - s.zM);
+    const T = plan.arriveEt - plan.departEt;
+    assert.ok(Math.abs(T / (2 * Math.sqrt(d / a)) - 1) < 1e-11);
+    assert.ok(T / 3600 > 10.46 && T / 3600 < 11.44);
+  });
+
+  it("ship phases over the voyage", () => {
+    const plan = planVoyage({ ...request, to: Place.Waage, arriveEt: depart + 30 * 3600 }).plan!;
+    const r = { ...request, to: Place.Waage, arriveEt: depart + 30 * 3600 };
+    assert.equal(shipAt(r, depart - 1).phase, VoyagePhase.Docked);
+    assert.equal(shipAt(r, depart + 60).phase, VoyagePhase.Accelerating);
+    assert.equal(shipAt(r, plan.burnEndEt + 60).phase, VoyagePhase.Coasting);
+    assert.equal(shipAt(r, plan.flipStartEt + 60).phase, VoyagePhase.Flip);
+    assert.equal(shipAt(r, plan.brakingStartEt + 60).phase, VoyagePhase.Braking);
+    const end = shipAt(r, plan.arriveEt);
+    assert.equal(end.phase, VoyagePhase.Arrived);
+    assert.equal(end.phaseEndEt, undefined);
+    // Too early: the reason as numbers, ship_at refuses.
+    const early = planVoyage({ ...request, arriveEt: depart + 3600 });
+    assert.equal(early.plan, undefined);
+    assert.equal(early.infeasible!.kind, InfeasibleKind.ArrivalTooEarly);
+    assert.throws(() => shipAt({ ...request, arriveEt: depart + 3600 }, depart),
+      (e) => CoreError.VoyageInfeasible.instanceOf(e));
+    assert.throws(() => planVoyage({ ...request, to: Place.Hochwacht }),
+      (e) => CoreError.SamePlace.instanceOf(e));
   });
 });
