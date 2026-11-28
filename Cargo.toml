@@ -1,0 +1,17 @@
+[workspace]
+members = ["core", "apps/simplan"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Transcendental functions of std (f64::sin, ...) go to the platform's math library and can
+# differ in the last bit between platforms. The core uses libm instead (see clippy.toml).
+disallowed_methods = "deny"

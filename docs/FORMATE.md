@@ -25,7 +25,7 @@ Pro Körper (body_count Mal)
 - Geschwindigkeit wird analytisch aus der Ableitung der Reihe berechnet.
 - Bezugsrahmen: ICRF/J2000 äquatorial. Das Zentrum steht pro Körper im Header, damit Monde relativ zu ihrem Planeten gespeichert werden können.
 
-Leser und Schreiber: `core/include/sim/chebyshev.hpp`. Erzeugung aus SPICE: `tools/build_ephemeris.py`.
+Leser und Schreiber: `core/src/chebyshev.rs` (`sim::chebyshev::ChebyshevFile`). Erzeugung aus SPICE: `tools/build_ephemeris.py`.
 
 ## Golden-CSV (Horizons)
 

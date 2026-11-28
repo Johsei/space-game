@@ -21,18 +21,26 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
 
-## AP-00b Kern nach Rust portieren `[ ]` 🆕 (E-008, beschlossen am 27.11.2026)
+## AP-00b Kern nach Rust portieren `[x]` 🆕 (E-008, beschlossen am 27.11.2026, umgesetzt am 28.11.2026)
 
-- Cargo-Workspace `core/` mit `time`, `planner`, `ephemeris` (analytisch), `chebyshev` (SGEPH lesen und schreiben), CLI `simplan`
-- Alle Tests aus AP-01/02 übernehmen, Referenzzahlen unverändert
-- `libm` für Winkelfunktionen, Einheiten als Typen an den Schnittstellen
-- `CLAUDE.md` und Entscheidungslog anpassen, C++-Stand als Tag im Repo behalten
+- `[x]` Cargo-Workspace im Repo-Root: Crate `core/` (`sim-core`, Bibliothek `sim`) mit `time`, `planner`, `ephemeris` (analytisch), `chebyshev` (SGEPH lesen und schreiben), CLI `apps/simplan` mit denselben Optionen. Toolchain fest auf Rust 1.100.1 (`rust-toolchain.toml`).
+- `[x]` Alle Tests aus AP-01/02 übernommen, Referenzzahlen und Toleranzen unverändert (37 Tests, davon 4 neu: strengerer ISO-Parser, SGEPH-Datei über Pfad, Reisedreieck-Tabelle `compare_accelerations`, plattformübergreifender Fingerabdruck; dazu die Prüfung der Koeffizientenzahl beim Schreiben im bestehenden SGEPH-Test)
+- `[x]` `libm` 0.2.16 als einzige Abhängigkeit, Einheiten als Newtypes an den öffentlichen Schnittstellen (`sim::units`)
+- `[x]` `CLAUDE.md`, Entscheidungslog und README angepasst. Der C++-Stand liegt im Branch `archive/cpp-kern`, weil der GitHub-Proxy keine Tags zulässt.
+- `[x]` Vergleichsskript `tools/compare_simplan.sh`, CI auf Cargo umgestellt (fmt, clippy, test, `cargo check` für wasm32 und iOS)
 
-**Abnahme:** `cargo test` reproduziert alle Zahlen aus Konzept 4.3 und 4.4. `simplan` liefert für die Beispiele dieselben Ausgaben wie die C++-Fassung (Vergleichsskript).
+**Abnahme:** `cargo test` reproduziert alle Zahlen aus Konzept 4.3 und 4.4. ✔ `simplan` liefert für die Beispiele dieselben Ausgaben wie die C++-Fassung (Vergleichsskript). ✔ 25 von 25 Fällen sind byte-gleich (Ausgabe, Fehlermeldungen, Exit-Code).
+
+**Erkenntnisse:**
+- **libm schließt die sin/cos-Lücke.** `libm` (Rust-Portierung von musl) rechnet sin, cos, exp, log, atan2 und acos rein in Software aus IEEE-Grundrechenarten. Hardwarepfade nutzt es nur für Operationen, die IEEE 754 exakt rundet (sqrt, fma, floor). Rust fasst nichts still zu FMA zusammen. Gegenprobe: glibc und `libm` unterscheiden sich bei rund 3 % aller sin/cos-Werte und 10 % der exp-Werte in der letzten Stelle. Die Lücke war also real. Der Determinismus-Test liefert auf x86_64 (Debug und Release) und wasm32 (in Node) denselben Fingerabdruck. Die CI prüft ihn bei PRs auf macOS (aarch64) und Windows. iOS folgt mit AP-06. Grenzen: Gleiche Bits gibt es nur bei gleicher `libm`-Version (`Cargo.lock`) und gleicher Reihenfolge der Rechenschritte. `clippy.toml` verbietet `f64::sin` und Verwandte, damit niemand versehentlich die Plattformbibliothek nutzt.
+- **C++ und Rust rechnen fast bitgleich.** Bei einer Million Vergleichswerten (alle Planeten über 50 Jahre, Planer) sind 91,4 % bitgleich. Der Rest weicht in den letzten Bits ab (glibc gegen `libm`), Positionen um höchstens 2,2 mm. In der `simplan`-Ausgabe (0,1 Mio. km Auflösung) ist das unsichtbar.
+- **Bewusste kleine Abweichungen der Rust-Fassung:** Der ISO-8601-Parser akzeptiert nur Ziffern (C++ nahm `-1` als Stunde und `nan` als Sekunde an). `simplan` meldet ungültige Zahlen wie `--max-g abc` als Fehler, statt sie wie `atof` als 0 zu lesen. SGEPH liest Little Endian explizit, auch auf Big-Endian-Rechnern. Malformed SGEPH-Daten reservieren keinen Speicher nach ungeprüften Zählern.
+- **Fehler als Werte:** Der Planer liefert `Result<Profile, Infeasible>`, die Ephemeriden `Result<StateVector, EphemerisError>`. Die Begründungstexte sind dieselben wie in C++.
+- Der Golden-Test schlägt in der CI fehl, wenn die Daten fehlen (`SIM_REQUIRE_GOLDEN`). Lokal wird er weiter übersprungen.
 
 ## AP-01 Repo-Gerüst, Zeit, Reiseplaner (1D) `[x]`
 
-- CMake-Projekt, CTest, CI für Linux/macOS/Windows
+- CMake-Projekt, CTest, CI für Linux/macOS/Windows (seit AP-00b Cargo, siehe dort)
 - `sim::time`: UTC ↔ TDB (Sekunden seit J2000), Schaltsekundentabelle
 - `sim::planner`: Brachistochrone, Brennen–Gleiten–Brennen bei fester Ankunftszeit, Raketengleichung, Reichweite bei Δv-Budget
 - CLI `simplan`
@@ -46,7 +54,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `sim::AnalyticEphemeris` auf Basis der JPL-Näherung „Approximate Positions of the Planets“, Table 1 (gültig 1800–2050)
 - Kepler-Löser, Rotation Ekliptik → ICRF-äquatorial, Position und Geschwindigkeit
 - Plausibilitätstests mit unabhängig bekannten Ereignissen (Mars-Opposition 2025, Bahnradien)
-- Golden-Test-Rahmen (`tools/fetch_horizons.py`, `tests/test_golden.cpp`)
+- Golden-Test-Rahmen (`tools/fetch_horizons.py`, `tests/test_golden.cpp`, seit AP-00b `core/tests/golden.rs`)
 
 **Erkenntnisse:**
 - Präzisionsfalle gefunden und behoben: Die Zeit über das Julianische Datum (~2,46·10⁶ Tage) zu rechnen, quantisiert sie auf ~50 µs. Das sind beim Mars ~1 m Positionsrauschen. Jetzt wird direkt aus `et` gerechnet, ein Regressionstest sichert das ab.

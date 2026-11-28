@@ -8,37 +8,47 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem, in Echtzeit und mit dem
 
 ## Schnellstart
 
-Voraussetzungen: CMake ≥ 3.20, ein C++20-Compiler (GCC 11+, Clang 14+, MSVC 2022), optional Python 3.10+ mit `numpy`.
+Voraussetzungen: [rustup](https://rustup.rs) (installiert die in `rust-toolchain.toml` festgelegte Rust-Version beim ersten Aufruf selbst), optional Python 3.10+ mit `numpy`.
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-ctest --test-dir build --output-on-failure
+cargo test --workspace
 
 # Reise zur Mars-Opposition 2027, Ankunft nach 72 h, höchstens 1 g
-./build/apps/simplan/simplan --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
+cargo run --release -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
 
 # Ab jetzt, mit fester Ankunftszeit
-./build/apps/simplan/simplan --from earth --to venus --arrive 2026-10-20T19:30Z --max-g 2
+cargo run --release -p simplan -- --from earth --to venus --arrive 2026-10-20T19:30Z --max-g 2
 ```
 
-## Golden-Daten einmalig erzeugen
+Vor einem Push zusätzlich:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+## Golden-Daten neu erzeugen
+
+Die Daten sind eingecheckt. Neu laden nur bei Bedarf:
 
 ```bash
 python3 tools/fetch_horizons.py        # schreibt tests/golden/horizons_planets.csv
-ctest --test-dir build -R golden --output-on-failure
-git add tests/golden/horizons_planets.csv
+cargo test -p sim-core --test golden -- --nocapture
 ```
+
+## C++-Fassung
+
+Bis AP-00b war der Kern in C++ geschrieben. Dieser Stand liegt im Branch `archive/cpp-kern`. `tools/compare_simplan.sh` baut ihn und vergleicht die Ausgaben von `simplan` mit der Rust-Fassung (braucht CMake und einen C++20-Compiler).
 
 ## Struktur
 
 ```
-core/      Sim-Kern (C++20, keine Abhängigkeiten) – autoritativ für alle Physik
+core/      Sim-Kern (Rust, nur std und libm) – autoritativ für alle Physik
 apps/      Kommandozeilen-Werkzeuge (simplan)
-tests/     Unit-, Determinismus- und Golden-Tests
-tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter
+tests/     Golden-Daten (JPL Horizons); die Tests selbst liegen in core/tests/
+tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter, Vergleich mit der C++-Fassung
 docs/      Konzept, Arbeitsplan, Entscheidungen, Datenformate
 client/    Godot-4-Client (Stufe 2)
 server/    Backend (ab AP-08)
-app/       Companion-PWA (ab AP-07)
+app/       Companion-App mit Expo (ab AP-07)
 ```
