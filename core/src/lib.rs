@@ -21,6 +21,8 @@ pub mod trip;
 pub mod units;
 pub mod vec3;
 
-pub use ephemeris::{AnalyticEphemeris, Body, Ephemeris, EphemerisError};
+pub use ephemeris::{
+    AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,
+};
 pub use units::{Et, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime};
 pub use vec3::{StateVector, Vec3};

@@ -17,10 +17,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   Body,
+  bodyDistance,
   bodyState,
+  bodyStateEcliptic,
   CoreError,
   determinismFingerprint,
   etToUtc,
+  InfeasibleKind,
   planArrival,
   referenceFingerprint,
   uniffiInitAsync,
@@ -109,6 +112,21 @@ describe("slim API", () => {
     assert.ok(v > 29e3 && v < 31e3);
   });
 
+  it("bodyDistance and bodyStateEcliptic", () => {
+    // Mars close approach of 2027: 2027-02-20, about 101.4 million km.
+    const et = utcToEt("2027-02-20T00:00Z");
+    const d = bodyDistance(Body.Earth, Body.Mars, et);
+    assert.ok(Math.abs(d / 1e9 - 101.4) < 1.5);
+    assert.equal(bodyDistance(Body.Mars, Body.Earth, et), d);
+    // Same distance from the Sun in both frames; the Earth stays in the ecliptic plane.
+    const eq = bodyState(Body.Earth, et);
+    const ecl = bodyStateEcliptic(Body.Earth, et);
+    assert.ok(Math.abs(Math.hypot(eq.xM, eq.yM, eq.zM) - Math.hypot(ecl.xM, ecl.yM, ecl.zM)) < 1e-3);
+    assert.ok(Math.abs(ecl.zM) < 1e-4 * 1.495978707e11);
+    assert.throws(() => bodyDistance(Body.Earth, Body.Mars, utcToEt("2051-06-01T00:00Z")),
+      (e) => CoreError.Ephemeris.instanceOf(e));
+  });
+
   it("errors are exceptions, an early arrival is not", () => {
     const et = utcToEt("2027-02-19T19:30Z");
     assert.throws(() => bodyState(Body.Mars, utcToEt("2051-06-01T00:00Z")),
@@ -123,6 +141,11 @@ describe("slim API", () => {
       (e) => CoreError.ArrivalNotAfterDeparture.instanceOf(e));
     const early = planArrival({ ...base, arriveEt: et + 3600 });
     assert.equal(early.recommended, undefined);
-    assert.match(early.infeasible!, /^arrival too early/);
+    assert.equal(early.infeasible!.kind, InfeasibleKind.ArrivalTooEarly);
+    assert.equal(early.infeasible!.limitMPerS2, 9.80665);
+    // a_min = 4 d / T^2 with T = 3600 s, d = plan distance
+    const needed = (4 * early.distanceM) / (3600 * 3600);
+    assert.ok(Math.abs(early.infeasible!.neededMPerS2! / needed - 1) < 1e-12);
+    assert.match(early.infeasible!.message, /^arrival too early/);
   });
 });

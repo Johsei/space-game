@@ -6,6 +6,12 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-017 · 28.11.2026 · Zahlenformat: Kern liefert Zahlen, die App formatiert auf Deutsch
+
+**Entscheidung (Jojo):** Der Kern liefert an seinen Schnittstellen nur Zahlen in SI-Einheiten, keine fertigen Texte. Die App formatiert selbst auf Deutsch: Dezimalkomma, Tausenderpunkt und sinnvolle Einheiten (km, Mio. km, Mrd. km; s, min, h, d; m/s, km/s; g; Prozent). Tests vergleichen Zahlen, nicht Text. Eine Ausnahme sind Tests der Formatierung selbst. Auch Begründungen kommen als Zahlen: Ist eine Reise unmöglich, liefert der Kern Art, nötige und erlaubte Beschleunigung (`Infeasibility`). Die App formuliert daraus den Satz. Den englischen Text des Kerns gibt es nur noch für Protokolle und `simplan`.
+**Begründung:** In AP-06a fiel auf, dass Rust und JavaScript einen exakten Gleichstand unterschiedlich runden (2,625 → „2.62“ bzw. „2.63“). Zahlen sind auf allen Plattformen bitgleich, Texte nicht. Die Formatierung ist Darstellung und gehört an den Rand. So kann die App die Sprache und Einheiten wählen, ohne den Kern zu ändern.
+**Folgen:** Die Formatierung liegt in `app/src/format.ts` mit eigenen Tests. Der Textvergleich mit `simplan` aus AP-06a bleibt als Prüfung der CLI-Zahlen bestehen. Neue Schnittstellen liefern Gründe als Aufzählung plus Zahlen, nicht als Text.
+
 ## E-016 · 28.11.2026 · Kern-Anbindung über `uniffi-bindgen-react-native`, für Web und Node als `wasm2`
 
 **Entscheidung:** Die Schnittstelle des Kerns steht einmal als UniFFI-Annotationen im Bindungs-Crate `bindings/sim-ffi` (`planArrival`, `bodyState`, `utcToEt`, dazu `etToUtc` und der Determinismus-Fingerabdruck). Für Web und Node erzeugt `uniffi-bindgen-react-native` daraus mit der Variante `wasm2` das WASM-Modul und die TypeScript-Bindungen. AP-06b nutzt dasselbe Crate für iOS und Android über die JSI-Varianten des Werkzeugs. Versionen sind fest: `uniffi` 0.31.2, `uniffi-bindgen-react-native`, `@ubjs/wasm`, `@ubjs/core` und `uniffi-runtime-wasm` je 0.31.0-8. Der Kern bekommt keine neue Abhängigkeit. Die Zusammensetzung aus Ephemeride und Planer, die bisher in `simplan` stand, liegt jetzt im Kern (`sim::trip`). `simplan` und die Bindungen rufen dieselbe Funktion auf.

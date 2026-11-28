@@ -10,8 +10,9 @@
 //! (`_m`, `_s`, `_m_per_s`, `_m_per_s2`); times are `et`, TDB seconds since J2000. UTC only
 //! appears as ISO-8601 text in `utc_to_et` and `et_to_utc`.
 //!
-//! An arrival that is too early for the g limit is a normal result (`infeasible` set), not an
-//! error. Errors (thrown in JavaScript) are only invalid input or times outside the
+//! Only numbers cross the interface, the hosts format and word them themselves (E-017). An
+//! arrival that is too early for the g limit is a normal result (`infeasible` set, with the
+//! needed and the allowed acceleration), not an error. Errors (thrown in JavaScript) are only invalid input or times outside the
 //! ephemeris.
 
 use core::fmt;
@@ -19,7 +20,8 @@ use core::fmt;
 use sim::planner::{Infeasible, Profile as CoreProfile};
 use sim::trip::{self, TripError, TripRequest};
 use sim::{
-    AnalyticEphemeris, Body as CoreBody, Ephemeris, Et, MetersPerSecond, MetersPerSecondSquared,
+    AnalyticEphemeris, Body as CoreBody, Ephemeris, EphemerisError, Et, MetersPerSecond,
+    MetersPerSecondSquared, StateVector,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -112,7 +114,8 @@ impl From<TripError> for CoreError {
     }
 }
 
-/// Heliocentric state, equatorial ICRF/J2000.
+/// Heliocentric state. Frame: equatorial ICRF/J2000 from `body_state`, ecliptic of J2000
+/// from `body_state_ecliptic`.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct BodyState {
     /// Position x in m.
@@ -171,10 +174,69 @@ impl From<CoreProfile> for Profile {
     }
 }
 
-fn split(r: Result<CoreProfile, Infeasible>) -> (Option<Profile>, Option<String>) {
+fn to_body_state(s: StateVector) -> BodyState {
+    BodyState {
+        x_m: s.r.x,
+        y_m: s.r.y,
+        z_m: s.r.z,
+        vx_m_per_s: s.v.x,
+        vy_m_per_s: s.v.y,
+        vz_m_per_s: s.v.z,
+    }
+}
+
+fn ephemeris_error(e: EphemerisError) -> CoreError {
+    CoreError::Ephemeris {
+        message: e.to_string(),
+    }
+}
+
+/// Kind of [`Infeasibility`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum InfeasibleKind {
+    /// Distance, duration and acceleration must be positive.
+    InvalidInput,
+    /// The arrival needs more acceleration than the g limit allows.
+    ArrivalTooEarly,
+}
+
+/// Why a profile is not possible, as numbers (E-017: the hosts word it themselves).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Infeasibility {
+    /// What is wrong.
+    pub kind: InfeasibleKind,
+    /// For `ArrivalTooEarly`: the minimum acceleration the arrival needs, in m/s².
+    pub needed_m_per_s2: Option<f64>,
+    /// For `ArrivalTooEarly`: the allowed acceleration, in m/s².
+    pub limit_m_per_s2: Option<f64>,
+    /// The core's reason in English (as printed by `simplan`), for logs.
+    pub message: String,
+}
+
+impl From<Infeasible> for Infeasibility {
+    fn from(e: Infeasible) -> Self {
+        let message = e.to_string();
+        match e {
+            Infeasible::InvalidInput => Self {
+                kind: InfeasibleKind::InvalidInput,
+                needed_m_per_s2: None,
+                limit_m_per_s2: None,
+                message,
+            },
+            Infeasible::ArrivalTooEarly { needed, limit } => Self {
+                kind: InfeasibleKind::ArrivalTooEarly,
+                needed_m_per_s2: Some(needed.0),
+                limit_m_per_s2: Some(limit.0),
+                message,
+            },
+        }
+    }
+}
+
+fn split(r: Result<CoreProfile, Infeasible>) -> (Option<Profile>, Option<Infeasibility>) {
     match r {
         Ok(p) => (Some(p.into()), None),
-        Err(e) => (None, Some(e.to_string())),
+        Err(e) => (None, Some(e.into())),
     }
 }
 
@@ -205,7 +267,7 @@ pub struct TriangleRow {
     /// The profile, if possible.
     pub profile: Option<Profile>,
     /// Why not, otherwise.
-    pub infeasible: Option<String>,
+    pub infeasible: Option<Infeasibility>,
 }
 
 /// The planned trip (see `sim::trip::TripPlan`).
@@ -224,7 +286,7 @@ pub struct ArrivalPlan {
     /// Propellant-optimal profile within the g limit, if the arrival is possible.
     pub recommended: Option<Profile>,
     /// Why the arrival is not possible, otherwise.
-    pub infeasible: Option<String>,
+    pub infeasible: Option<Infeasibility>,
     /// Duration of the fastest trip at the g limit in s.
     pub fastest_duration_s: f64,
     /// Travel triangle: continuous acceleration, then 0.5/1/2/3 g above the minimum.
@@ -255,19 +317,33 @@ pub fn et_to_utc(et: f64) -> String {
 /// [`CoreError::Ephemeris`] outside 1800-2050.
 #[uniffi::export]
 pub fn body_state(body: Body, et: f64) -> Result<BodyState, CoreError> {
-    let s = AnalyticEphemeris
+    AnalyticEphemeris
         .state(body.into(), Et(et))
-        .map_err(|e| CoreError::Ephemeris {
-            message: e.to_string(),
-        })?;
-    Ok(BodyState {
-        x_m: s.r.x,
-        y_m: s.r.y,
-        z_m: s.r.z,
-        vx_m_per_s: s.v.x,
-        vy_m_per_s: s.v.y,
-        vz_m_per_s: s.v.z,
-    })
+        .map(to_body_state)
+        .map_err(ephemeris_error)
+}
+
+/// Heliocentric state of a body at et in the ecliptic-of-J2000 frame (for maps: x-y is the
+/// ecliptic plane).
+///
+/// # Errors
+/// [`CoreError::Ephemeris`] outside 1800-2050.
+#[uniffi::export]
+pub fn body_state_ecliptic(body: Body, et: f64) -> Result<BodyState, CoreError> {
+    sim::state_ecliptic(&AnalyticEphemeris, body.into(), Et(et))
+        .map(to_body_state)
+        .map_err(ephemeris_error)
+}
+
+/// Distance between two bodies at et in m (geometric, no light-time correction).
+///
+/// # Errors
+/// [`CoreError::Ephemeris`] outside 1800-2050.
+#[uniffi::export]
+pub fn body_distance(a: Body, b: Body, et: f64) -> Result<f64, CoreError> {
+    sim::distance_between(&AnalyticEphemeris, a.into(), b.into(), Et(et))
+        .map(|d| d.0)
+        .map_err(ephemeris_error)
 }
 
 /// Plan a trip with a fixed arrival time (analytic ephemeris, 1D model of AP-01/02).

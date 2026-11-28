@@ -8,7 +8,7 @@ use core::fmt;
 
 use crate::constants::{self, DEG_TO_RAD};
 use crate::time::jd_tdb_to_et;
-use crate::units::{Et, Radians};
+use crate::units::{Et, Meters, Radians};
 use crate::vec3::{StateVector, Vec3};
 
 /// Solar-system bodies by NAIF ID. Barycentres (1..=8) for planets with moons.
@@ -337,4 +337,34 @@ pub fn solve_kepler(mean_anomaly: Radians, eccentricity: f64) -> Radians {
         }
     }
     Radians(e_anom)
+}
+
+/// Distance between two bodies at the same `et` (geometric, no light-time correction).
+///
+/// # Errors
+/// [`EphemerisError`] if the ephemeris has no state for one of the bodies.
+pub fn distance_between(
+    eph: &impl Ephemeris,
+    a: Body,
+    b: Body,
+    et: Et,
+) -> Result<Meters, EphemerisError> {
+    Ok(eph.state(a, et)?.distance_to(&eph.state(b, et)?))
+}
+
+/// Heliocentric state in the ecliptic-of-J2000 frame, from any ephemeris. For maps: the x-y
+/// plane is the ecliptic, x points to the vernal equinox of J2000.
+///
+/// # Errors
+/// [`EphemerisError`] if the ephemeris has no state for the body.
+pub fn state_ecliptic(
+    eph: &impl Ephemeris,
+    body: Body,
+    et: Et,
+) -> Result<StateVector, EphemerisError> {
+    let s = eph.state(body, et)?;
+    Ok(StateVector {
+        r: equatorial_to_ecliptic(s.r),
+        v: equatorial_to_ecliptic(s.v),
+    })
 }

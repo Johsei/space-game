@@ -8,9 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner und Reiseplanung zwischen Körpern (`sim::trip`), dazu die CLI `apps/simplan` und die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node). `client/` (Godot), `server/` (ab AP-08) und `app/` (Expo, ab AP-07) sind noch Platzhalter.
+**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner und Reiseplanung zwischen Körpern (`sim::trip`), dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo, AP-07a: Karte und Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM) ist erledigt, nächstes Arbeitspaket ist AP-07a. AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM) und AP-07a (Web-Version der App) sind erledigt, nächstes Arbeitspaket ist AP-06b/AP-07b (native App). AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -51,6 +51,16 @@ cd bindings/sim-ffi/js && npm ci && npm run build && npm test
 ```
 
 Das Bindungs-Crate `bindings/sim-ffi` übersetzt nur Typen und rechnet nichts selbst (Regel 1). Neue Logik gehört nach `core/`. Keine `u64`-Rückgabewerte an der Schnittstelle (E-016).
+
+Companion-App (AP-07a, Expo SDK 58), nach dem WASM-Paket:
+
+```bash
+cd app && npm ci && npm run sync-core && npm run typecheck && npm test
+npx expo export -p web     # Web-Export nach app/dist
+npm start                  # Entwicklungsserver im Browser
+```
+
+Die App spricht den Kern nur über `app/src/core` an und rechnet keine Physik. Der Kern liefert Zahlen, die App formatiert auf Deutsch (`app/src/format.ts`, E-017). Abhängigkeiten mit `EXPO_OFFLINE=1 npx expo install <paket>` hinzufügen, `api.expo.dev` ist in der Cloud-Umgebung gesperrt. Deployen kann nur die CI (`EXPO_TOKEN`).
 
 Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). Unit-nahe Tests liegen als Integrationstests in `core/tests/`, gemeinsame Helfer in `core/tests/common/`.
 
@@ -93,4 +103,4 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |
-| `app/` | Companion-App mit Expo (ab AP-07) |
+| `app/` | Companion-App mit Expo SDK 58 und Expo Router (AP-07a: Web-Version mit Karte und Planer); Kern-Zugang in `src/core`, Formatierung in `src/format.ts`, Tests in `test/` |

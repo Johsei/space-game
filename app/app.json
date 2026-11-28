@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Spacegame",
+    "slug": "spacegame",
+    "owner": "joseidevs-team",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "spacegame",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#080b14",
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Spacegame",
+      "shortName": "Spacegame",
+      "themeColor": "#080b14",
+      "backgroundColor": "#080b14"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "9d2cfd76-0b5d-4612-aa66-15528dc6e458"
+      }
+    }
+  }
+}
