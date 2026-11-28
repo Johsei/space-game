@@ -735,7 +735,7 @@ Ein wöchentlicher Devlog, von der Nachtschicht aus den gemergten Pull Requests 
 
 | Stufe | Meilenstein | Zeitraum | Inhalt | Frage, die er beantwortet |
 |---|---|---|---|---|
-| 1 | **M0 Zündung** | Nov–Dez 2026 | Entscheidungen aus §13, Infrastruktur (AP-00), ggf. Kern nach Rust, genaue Ephemeriden mit Monden (AP-03) | Läuft die Entwicklung vom Handy aus? |
+| 1 | **M0 Zündung** | Nov–Dez 2026 | Entscheidungen aus §13, Infrastruktur (AP-00), Kern nach Rust (AP-00b), erste Web-Version der App (AP-06a, AP-07a), danach genaue Ephemeriden mit Monden (AP-03) | Läuft die Entwicklung vom Handy aus? |
 | 1 | **M1 Erste Nacht** | Jan–Mär 2027 | Companion v0 im Start-Revier: Reiseplaner mit Ankunftszeit, Reisen über Nacht, lokale Benachrichtigungen, Widget, Morgenbericht, 5–10 Ereignisse, Zeitraffer-Labor, Ereignis-Linter. Zielmarke: **Mars-Opposition am 20.02.2027** für die erste Marsfahrt. | Schauen Spieler freiwillig nach ihrem Schiff? |
 | 1 | **M1b Andockprobe** | parallel, 2–3 Wochen | Graybox in Godot: Andocken von Hand, Wende, Brennstart, Handy als zweites Display im Heimnetz | Macht das Fliegen am PC Spaß? Trägt Godot? |
 | 1 | **Spaß-Test** (AP-10) | Mär–Apr 2027 | 5–10 Testspieler, je drei Reisen über mehrere Tage | Trägt der Kern-Loop? |
@@ -811,7 +811,7 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 - [x] **2. Setting „Parallele Gegenwart“.** Spieldatum = echtes Datum. (2.5)
 - [x] **3. Start-Revier Erde–Mond.** Der Erdmond hat in AP-03 Vorrang, Jupiter wird das zweite Revier. (2.4)
 - [x] **4. Companion-Stack Expo/React Native** mit SDK 58 und UniFFI (E-010). (8.1)
-- [x] **5. AP-00 „Infrastruktur“ und M1b „Andockprobe“ (AP-11)** sind Teil von Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03. (§10, `Stufe-1-Arbeitspakete.md`)
+- [x] **5. AP-00 „Infrastruktur“ und M1b „Andockprobe“ (AP-11)** sind Teil von Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03. (§10, `Stufe-1-Arbeitspakete.md`) *Am 28.11.2026 geändert: Web-Version der App vor AP-03 (E-015).*
 - [x] **6. Regisseur mit Spielfenstern,** abschaltbar, Umsetzung ab Stufe 2. Der Kern sieht das Modul `director` vor. (6.6)
 
 **Später:**

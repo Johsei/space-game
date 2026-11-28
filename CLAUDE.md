@@ -10,7 +10,7 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 **Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format und Reiseplaner, dazu die CLI `apps/simplan`. `client/` (Godot), `server/` (ab AP-08) und `app/` (Expo, ab AP-07) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). Nächstes Arbeitspaket ist AP-03. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen (WASM, UniFFI, gdext) kommen erst in AP-06.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). Nächstes Arbeitspaket ist AP-06a (Kern als WASM), danach AP-07a. AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 

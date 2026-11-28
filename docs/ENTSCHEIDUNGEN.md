@@ -6,9 +6,14 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-015 · 28.11.2026 · Spielbares zuerst: Web-Version der App vor den genauen Ephemeriden
+
+**Entscheidung:** Reihenfolge AP-00 → AP-00b → AP-06a (Kern als WASM) → AP-07a (Expo-App als Web-Version mit Vorschau-Link pro PR über EAS Hosting) → AP-06b/AP-07b (native App über TestFlight) → AP-03. Die Andockprobe AP-11 kann ab AP-04 parallel laufen und wird als Mac-Build in der CI erzeugt. Die Abnahme von AP-00 hängt an AP-00b statt an AP-03. Ersetzt die Reihenfolge aus E-014.
+**Begründung:** Jojo möchte möglichst bald etwas am Handy zum Ausprobieren. Die Web-Version braucht weder Apple-Account noch TestFlight und ist derselbe Code wie die spätere native App. Für Karte und Planer reichen die analytischen Ephemeriden (Spielzeitraum 2026–2031 unter 0,08°). Nachteil: Benachrichtigungen kommen erst mit AP-07b.
+
 ## E-014 · 27.11.2026 · Setting, Start-Revier, Regisseur und Arbeitsplan
 
-**Entscheidung:** Setting „Parallele Gegenwart“ (Konzept 2.5). Start-Revier Erde–Mond (2.4). Regisseur mit Spielfenstern, abschaltbar, Umsetzung ab Stufe 2 (6.6). AP-00 „Infrastruktur“ und AP-11 „Andockprobe“ gehören zu Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03.
+**Entscheidung:** Setting „Parallele Gegenwart“ (Konzept 2.5). Start-Revier Erde–Mond (2.4). Regisseur mit Spielfenstern, abschaltbar, Umsetzung ab Stufe 2 (6.6). AP-00 „Infrastruktur“ und AP-11 „Andockprobe“ gehören zu Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03 *(Reihenfolge ersetzt durch E-015)*.
 **Begründung:** Empfehlungen aus der Überarbeitung vom 14.11.2026, von Jojo bestätigt. Das Setting wirkt sich nicht auf den Code aus, die Astronomie rechnet ohnehin mit dem echten Datum. Das Revier legt fest, dass AP-03 den Erdmond zuerst baut. Der Regisseur braucht vorerst nur einen Platz im Kern (`director`). Die Andockprobe beantwortet Erfolgskriterium 1 ein Jahr früher.
 
 ## E-013 · 14.11.2026 · Instrumente als Daten
