@@ -23,6 +23,7 @@ import {
   CoreError,
   determinismFingerprint,
   etToUtc,
+  InfeasibleKind,
   planArrival,
   referenceFingerprint,
   uniffiInitAsync,
@@ -140,6 +141,11 @@ describe("slim API", () => {
       (e) => CoreError.ArrivalNotAfterDeparture.instanceOf(e));
     const early = planArrival({ ...base, arriveEt: et + 3600 });
     assert.equal(early.recommended, undefined);
-    assert.match(early.infeasible!, /^arrival too early/);
+    assert.equal(early.infeasible!.kind, InfeasibleKind.ArrivalTooEarly);
+    assert.equal(early.infeasible!.limitMPerS2, 9.80665);
+    // a_min = 4 d / T^2 with T = 3600 s, d = plan distance
+    const needed = (4 * early.distanceM) / (3600 * 3600);
+    assert.ok(Math.abs(early.infeasible!.neededMPerS2! / needed - 1) < 1e-12);
+    assert.match(early.infeasible!.message, /^arrival too early/);
   });
 });

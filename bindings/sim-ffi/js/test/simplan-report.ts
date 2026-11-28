@@ -142,7 +142,7 @@ export function report(argv: string[]): string {
 
   const best = plan.recommended;
   if (best === undefined) {
-    out.push(`Nicht machbar: ${plan.infeasible}`);
+    out.push(`Nicht machbar: ${plan.infeasible!.message}`);
     out.push(`Schnellste Ankunft bei ${fixed(a.maxG, 2)} g: ${fmtDuration(plan.fastestDurationS)}`);
     return out.join("\n") + "\n";
   }
