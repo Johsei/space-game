@@ -15,6 +15,7 @@ pub mod chebyshev;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;
+pub mod moon;
 pub mod planner;
 pub mod time;
 pub mod trip;
