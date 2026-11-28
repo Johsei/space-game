@@ -17,6 +17,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Details: `Arbeitsweise-und-Setup.md` §8 und §9
 - Stand 27.11.2026: privates Repo `Johsei/space-game` angelegt, Claude-GitHub-App installiert, Stand AP-01/02 und alle Docs auf `main`. Offen: CI-Schnitt, Cloud-Umgebung (JPL-Domains, Rust-Toolchain), Horizons-Golden-Daten aus AP-02, später Expo und Apple.
 - Stand 28.11.2026: Beschluss-PR #1 gemergt (CI auf allen drei Plattformen grün), Cloud-Umgebung `spacegame` angelegt. Nächster Schritt: erste Cloud-Session mit dem Auftrag aus `ARBEITSWEISE.md` §8 B5.
+- Stand 28.11.2026 (erste Cloud-Session, §8 B5): Umgebung geprüft, sie entspricht `tools/cloud-setup.sh` (Rust 1.100.1 stable mit `clippy`, `rustfmt` und den Zielen `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`; `numpy` 2.5.3, `spiceypy` 8.4.0; Horizons-API erreichbar, ein Wiederholungsversuch war wegen eines abgebrochenen Proxy-Tunnels nötig). `[x]` CI-Schnitt: Linux bei jedem Push, macOS und Windows nur bei PRs auf `main`. `[x]` Horizons-Golden-Daten eingecheckt (siehe AP-02). Offen: Expo und Apple (AP-07), Abnahme über AP-03.
 
 **Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
 
@@ -52,7 +53,26 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Konzepttabelle 4.3 korrigiert: Erde → Mars (fern) bei 3 g sind 2,6 d, nicht 2,7 d.
 - Echte Nahbegegnungen Erde–Mars 2025–2040 liegen zwischen 57 und 101 Mio. km. Im Oktober 2026 sind es ~235 Mio. km.
 
-**Abnahme:** Plausibilitätstests grün. ✔ Golden-Test grün, sobald `tests/golden/horizons_planets.csv` lokal erzeugt und eingecheckt ist. `[ ]` 🧑 *Einmal lokal ausführen, die Sandbox hatte keinen Zugriff auf Horizons.* (Mit AP-00 kann das eine Cloud-Session mit freigeschalteter JPL-Domain erledigen.)
+**Abnahme:** Plausibilitätstests grün. ✔ Golden-Daten `tests/golden/horizons_planets.csv` erzeugt und eingecheckt (28.11.2026, 2000–2050, Schritt 73 d, 2008 Zeilen). ✔ Golden-Test **rot** `[ ]` 🧑: Jupiter und Saturn überschreiten die Richtungstoleranz, alle anderen Planeten und alle Radiusprüfungen bestehen. Entscheidung offen (siehe unten).
+
+**Golden-Test-Befund (28.11.2026):** Schlechteste heliozentrische Richtungsabweichung je Körper gegen Horizons, dazu die Toleranz im Test und JPLs eigener Nennfehler für Table 1 (heliozentrische Länge λ):
+
+| Körper | Abweichung | Toleranz | JPL-Nennfehler λ | Zeilen über Toleranz |
+|---|---|---|---|---|
+| Merkur | 0,0067° | 0,02° | 15″ | 0 |
+| Venus | 0,0075° | 0,02° | 20″ | 0 |
+| Erde-Mond-Schwerpunkt | 0,0062° | 0,02° | 20″ | 0 |
+| Mars | 0,0274° | 0,03° | 40″ | 0 |
+| Jupiter | **0,1434°** (516″) | 0,10° (360″) | 400″ (0,111°) | 17, alle 2046–2049 |
+| Saturn | **0,1552°** (558″) | 0,15° (540″) | 600″ (0,167°) | 14, alle 2005–2008 |
+| Uranus | 0,0314° | 0,10° | 50″ | 0 |
+| Neptun | 0,0161° | 0,05° | 10″ | 0 |
+
+- Der Code ist nicht die Ursache: Eine unabhängige Python-Nachrechnung direkt aus den Table-1-Elementen der JPL-Seite liefert dieselben Werte auf vier Stellen.
+- Die Toleranzen für Jupiter und Saturn sind enger als JPLs eigener Nennfehler. Saturn liegt innerhalb des Nennfehlers, Jupiter überschreitet ihn am Rand der Gültigkeit (2046–2049) um rund 30 %.
+- Im Spielzeitraum 2026–2031 liegen Jupiter bei höchstens 0,043° und Saturn bei 0,074°, also innerhalb der Toleranzen.
+- Nebenbefund: Neptun passt gegen den Schwerpunkt des Sonnensystems (`500@0`) viel besser (11″) als gegen die Sonne (58″). Die äußeren Elemente sind offenbar eher baryzentrisch angepasst, die inneren heliozentrisch. Für Jupiter und Saturn ändert das nichts Wesentliches.
+- Optionen 🧑: (a) Toleranzen für Jupiter auf 0,15° und Saturn auf 0,17° setzen, begründet mit dem JPL-Nennfehler plus Randüberschreitung; (b) Golden-Test für die analytischen Ephemeriden auf den Spielzeitraum (z. B. 2020–2035) begrenzen und die alten Toleranzen behalten; (c) Test rot lassen, bis AP-03 die analytischen Ephemeriden ersetzt. Toleranzen wurden nicht verändert.
 
 ## AP-03 Genaue Ephemeriden aus SPICE `[ ]`
 
