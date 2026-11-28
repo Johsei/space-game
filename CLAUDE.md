@@ -8,7 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format und Reiseplaner. `client/` (Godot), `server/` (FastAPI) und `app/` (PWA) sind noch Platzhalter. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab.
+**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, noch C++) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format und Reiseplaner. `client/` (Godot), `server/` (ab AP-08) und `app/` (Expo, ab AP-07) sind noch Platzhalter.
+
+**Beschlossen am 27.11.2026:** Der Kern wird in AP-00b nach Rust portiert (E-008), die Companion wird eine Expo-App (E-010). Bis AP-00b abgeschlossen ist, gelten die C++-Konventionen unten. AP-00b schreibt diese Datei auf Rust um. Reihenfolge: AP-00 → AP-00b → AP-03. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -58,7 +60,7 @@ ctest --test-dir build --output-on-failure
 - **Keine stillen Annahmen.** Vereinfachungen (z. B. „Gravitation vernachlässigt“) als Kommentar an der Funktion und im Konzept vermerken.
 - **Spielgefühl und Designentscheidungen trifft der Mensch.** Bei offenen Designfragen (`docs/KONZEPT.md`, Abschnitt 13) Optionen vorschlagen, nicht still entscheiden.
 - **Keine Begriffe aus *The Expanse*** in Code, Daten oder Texten (Schiffs-, Orts-, Antriebsnamen, Kreol usw.).
-- **Beschlossen vor vorgeschlagen.** `docs/KONZEPT.md` (v2) und die Einträge E-008 bis E-013 in `docs/ENTSCHEIDUNGEN.md` sind Vorschläge (🧑, „Status: vorgeschlagen“). Bis Jojo bestätigt, gilt der beschlossene Stand in dieser Datei, also unter anderem der C++-Kern.
+- **Beschlossen vor vorgeschlagen.** Was in `docs/KONZEPT.md` mit 🧑 oder in `docs/ENTSCHEIDUNGEN.md` mit „Status: vorgeschlagen“ markiert ist (derzeit E-009 und E-011 bis E-013), gilt erst nach Jojos Bestätigung.
 - **Zwischenstände committen und pushen,** spätestens nach jedem grünen Testlauf. Cloud-VMs können neu aufgesetzt werden, dann ist Ungepushtes weg.
 - **Docs-Spiegel.** `docs/` und diese Datei werden im claude.ai-Projekt „Spacegame“ gespiegelt (Zuordnung in `docs/README.md`). Änderst du Docs, nenne die Dateien in der PR-Beschreibung, damit der Spiegel nachgezogen wird.
 
@@ -66,11 +68,11 @@ ctest --test-dir build --output-on-failure
 
 | Pfad | Inhalt |
 |---|---|
-| `core/` | Sim-Kern (C++20, ohne Abhängigkeiten) |
+| `core/` | Sim-Kern (C++20, ohne Abhängigkeiten; Portierung nach Rust in AP-00b) |
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
 | `tests/` | Unit-, Determinismus- und Golden-Tests (CTest) |
-| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter |
+| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |
-| `app/` | Companion-PWA (ab AP-06) |
+| `app/` | Companion-App mit Expo (ab AP-07) |

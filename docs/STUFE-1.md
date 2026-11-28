@@ -4,21 +4,22 @@
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 Vorschlag aus der Konzept-Überarbeitung vom 14.11.2026, wirksam nach Jojos Bestätigung (Konzept §13)
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge: AP-00 → AP-00b → AP-03
 
 **Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-03) · M1 Erste Nacht (AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
-## AP-00 Infrastruktur `[ ]` 🆕 🧑
+## AP-00 Infrastruktur `[ ]` 🆕
 
 - Privates GitHub-Repo, CI (Linux bei jedem Push, macOS und Windows nur für PRs auf `main`), Cloud-Umgebung, Abgleich Repo ↔ Projekt-Docs
 - Expo-Konto und Apple Developer Program (erst nötig für AP-07)
 - Details: `Arbeitsweise-und-Setup.md` §8 und §9
+- Stand 27.11.2026: privates Repo `Johsei/space-game` angelegt, Claude-GitHub-App installiert, Stand AP-01/02 und alle Docs auf `main`. Offen: CI-Schnitt, Cloud-Umgebung (JPL-Domains, Rust-Toolchain), Horizons-Golden-Daten aus AP-02, später Expo und Apple.
 
 **Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
 
-## AP-00b Kern nach Rust portieren `[ ]` 🆕 (nur bei Bestätigung von E-008)
+## AP-00b Kern nach Rust portieren `[ ]` 🆕 (E-008, beschlossen am 27.11.2026)
 
 - Cargo-Workspace `core/` mit `time`, `planner`, `ephemeris` (analytisch), `chebyshev` (SGEPH lesen und schreiben), CLI `simplan`
 - Alle Tests aus AP-01/02 übernehmen, Referenzzahlen unverändert
@@ -58,7 +59,8 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `ChebyshevEphemeris` implementiert das Interface `Ephemeris`
 - Monde: Erdmond, Phobos/Deimos, galileische Monde, Titan über die Satelliten-Kernels (Größe beachten, nur benötigte Zeiträume, z. B. 2020–2060)
 - Golden-Test mit enger Toleranz (< 1 km für Planeten)
-- 🆕 Der Erdmond hat Vorrang, falls das Start-Revier Erde–Mond bestätigt wird (Konzept 2.4)
+- 🆕 Der Erdmond hat Vorrang (Start-Revier Erde–Mond, Konzept 2.4)
+- Umsetzung im Rust-Kern, also nach AP-00b
 
 **Abnahme:** Golden-Test gegen Horizons mit < 1 km Abweichung für Planeten und < 10 km für Monde. Dateigröße für 2020–2060 dokumentiert.
 
@@ -91,18 +93,18 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 ## AP-06 Kern-Anbindung für App und Web `[ ]` (parallel zu AP-05 möglich)
 
-- Bisher: Emscripten-Build des Kerns mit schlanker JS-API (`planArrival`, `bodyState`, `utcToEt`)
-- 🆕 Bei Bestätigung von E-008 und E-010: Schnittstelle einmal mit UniFFI beschreiben, daraus Turbo-Modul für iOS/Android und WASM-Anbindung für Web und Node erzeugen. Ersetzt das am 12.11. vorgeschlagene AP-06b (Nitro-Modul).
+- Schlanke API (`planArrival`, `bodyState`, `utcToEt`). Der ursprünglich geplante Emscripten-Build des C++-Kerns entfällt mit dem Rust-Kern.
+- 🆕 Mit E-008 und E-010 (beschlossen): Schnittstelle einmal mit UniFFI beschreiben, daraus Turbo-Modul für iOS/Android und WASM-Anbindung für Web und Node erzeugen. Ersetzt das am 12.11. vorgeschlagene AP-06b (Nitro-Modul).
 - Determinismus-Vergleich nativ ↔ WASM ↔ iOS auf festen Szenarien (Abweichungen dokumentieren)
 
-**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Mit UniFFI zusätzlich: Dieselben Zahlen im Development Build auf dem iPhone.
+**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Zusätzlich: Dieselben Zahlen im Development Build auf dem iPhone.
 
 ## AP-07 Companion-App, Version 0 `[ ]`
 
 - 2D-Karte des aktuellen Sonnensystems (echte Positionen von heute), Schiff, Route
 - Reiseplaner mit **Ankunftszeit als Eingabe** und Schieberegler für das g-Limit, Live-Anzeige von Δv, Reaktionsmasse, Brenndauer und Gleitphase
 - Lokale Benachrichtigungen für Wende und Ankunft
-- 🆕 Als Expo-App (bei Bestätigung des Companion-Stacks), mit Home-Bildschirm-Widget (ETA) und Morgenbericht als Text
+- 🆕 Als Expo-App (E-010), mit Home-Bildschirm-Widget (ETA) und Morgenbericht als Text
 - 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
