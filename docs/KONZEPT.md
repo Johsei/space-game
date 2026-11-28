@@ -543,7 +543,7 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 
 Die Engine wird nach der **Andockprobe** (§10) endgültig bestätigt. Ein späterer Wechsel betrifft nur den Client.
 
-**Zu prüfen bei der Umsetzung:** Reifegrad von gdext (Version 0.5, vor 1.0) und `uniffi-bindgen-react-native` (vor 1.0), Größenlimit für WASM in Workers, ob Godot in Cloud-Sessions mit Software-Rendering für Screenshots ausreicht.
+**Zu prüfen bei der Umsetzung:** Reifegrad von gdext (Version 0.5, vor 1.0) und `uniffi-bindgen-react-native` (vor 1.0; *für Web und Node in AP-06a geprüft, trägt mit einer Einschränkung, siehe E-016*), Größenlimit für WASM in Workers, ob Godot in Cloud-Sessions mit Software-Rendering für Screenshots ausreicht.
 
 ### 8.2 Komponenten
 
@@ -623,7 +623,7 @@ Rendering relativ zur Kamera (Floating Origin), Simulation immer in doppelter Ge
 - PC und Handy schicken Befehle an **dieselbe Autorität**.
 - **Eindeutige Befehls-IDs** (Idempotenz) und **Zustandsversionen** verhindern doppelte Ausführung und Konflikte.
 - Determinismus: feste Schrittweiten an Synchronisationspunkten, keine plattformabhängigen Mathe-Intrinsics, autoritativer State-Sync.
-- Mit Rust und `libm` wird bitgleiche Rechnung auf allen Plattformen erreichbar. Sie wird durch einen Vergleichstest nativ ↔ WASM ↔ iOS abgesichert. Der State-Sync bleibt als Sicherheitsnetz. *Stand AP-00b (28.11.2026): x86_64 und wasm32 liefern bitgleiche Ergebnisse, die CI prüft zusätzlich macOS (aarch64) und Windows, iOS folgt mit AP-06.*
+- Mit Rust und `libm` wird bitgleiche Rechnung auf allen Plattformen erreichbar. Sie wird durch einen Vergleichstest nativ ↔ WASM ↔ iOS abgesichert. Der State-Sync bleibt als Sicherheitsnetz. *Stand AP-06a (28.11.2026): x86_64 und wasm32 liefern bitgleiche Ergebnisse. Die CI prüft nativ Linux, macOS (aarch64) und Windows und dazu wasm32 in Node über die Bindungen. iOS folgt mit AP-06b.*
 - Das Ereignisprotokoll ist die Wahrheit. Zustand entsteht durch Wiederabspielen. Das erlaubt Fehleranalyse, Zeitraffer-Läufe im Labor und Reiseberichte aus denselben Daten.
 
 ### 8.8 Instrumente sind Daten (neu)

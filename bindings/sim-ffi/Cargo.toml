@@ -1,0 +1,30 @@
+[package]
+name = "sim-ffi"
+description = "Bindings of the simulation core for JavaScript (WASM, AP-06a) and later iOS/Android (AP-06b)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# cdylib: the WASM module (wasm2 flavor of uniffi-bindgen-react-native) and later the native
+# library for the JSI turbo module. lib: Rust tests and tools.
+[lib]
+name = "sim_ffi"
+crate-type = ["lib", "cdylib"]
+
+# Binding dependencies live here only, the core stays at libm (E-008, E-016).
+# Versions pinned exactly: uniffi-bindgen-react-native 0.31.0-8 is built against uniffi 0.31
+# and is pre-1.0 (E-010).
+[dependencies]
+sim-core = { path = "../../core" }
+uniffi = { version = "=0.31.2", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uniffi-runtime-wasm = "=0.31.0-8"
+uniffi_core = { version = "=0.31.2", features = ["wasm-unstable-single-threaded"] }
+
+# Not `workspace = true`: the scaffolding that uniffi generates needs `unsafe` (extern "C"
+# functions, #[unsafe(no_mangle)]), which the workspace forbids. This crate itself writes no
+# unsafe code. The libm rule of clippy.toml applies here as everywhere.
+[lints.clippy]
+disallowed_methods = "deny"

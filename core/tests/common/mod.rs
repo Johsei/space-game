@@ -1,8 +1,6 @@
 //! Shared test helpers (counterpart of the former `tests/check.hpp`).
 #![allow(dead_code)] // not every test file uses every helper
 
-pub mod scenario;
-
 use sim::time::{UtcDateTime, utc_to_et};
 use sim::{Et, Seconds};
 
