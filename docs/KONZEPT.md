@@ -623,7 +623,7 @@ Rendering relativ zur Kamera (Floating Origin), Simulation immer in doppelter Ge
 - PC und Handy schicken Befehle an **dieselbe Autorität**.
 - **Eindeutige Befehls-IDs** (Idempotenz) und **Zustandsversionen** verhindern doppelte Ausführung und Konflikte.
 - Determinismus: feste Schrittweiten an Synchronisationspunkten, keine plattformabhängigen Mathe-Intrinsics, autoritativer State-Sync.
-- Mit Rust und `libm` wird bitgleiche Rechnung auf allen Plattformen erreichbar. Sie wird durch einen Vergleichstest nativ ↔ WASM ↔ iOS abgesichert. Der State-Sync bleibt als Sicherheitsnetz.
+- Mit Rust und `libm` wird bitgleiche Rechnung auf allen Plattformen erreichbar. Sie wird durch einen Vergleichstest nativ ↔ WASM ↔ iOS abgesichert. Der State-Sync bleibt als Sicherheitsnetz. *Stand AP-00b (28.11.2026): x86_64 und wasm32 liefern bitgleiche Ergebnisse, die CI prüft zusätzlich macOS (aarch64) und Windows, iOS folgt mit AP-06.*
 - Das Ereignisprotokoll ist die Wahrheit. Zustand entsteht durch Wiederabspielen. Das erlaubt Fehleranalyse, Zeitraffer-Läufe im Labor und Reiseberichte aus denselben Daten.
 
 ### 8.8 Instrumente sind Daten (neu)
