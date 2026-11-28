@@ -181,12 +181,35 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Einfaches Crew-Modell: Jede Person hat eine Komfort-g-Grenze. Darüber steigt eine sichtbare Belastung, in v0 ohne Verletzungen. Das ausführliche Modell bleibt in Konzept §13.
 - Orte und Namen sind vorläufig, Jojo tauscht sie aus. Das Schiff benennt der Spieler.
 
-### AP-12a Revier Erde–Mond (Kern) `[ ]`
+### AP-12a Revier Erde–Mond (Kern) `[x]` (umgesetzt am 28.11.2026, E-019)
 - Mondbahn analytisch nach Meeus, *Astronomical Algorithms*, Kap. 47 (Genauigkeit etwa 10″), geozentrisch. Golden-Test gegen Horizons (Mond relativ zur Erde).
 - Lokaler Rahmen „Revier Erde“: geozentrisch, äquatorial, ICRF/J2000, ausdrücklich benannt.
 - Orte im Revier, Positionen und Geschwindigkeiten aus dem Kern, Namen vorläufig: **Station Hochwacht** (Erdorbit, 400 km), **Werft Ankerring** (geostationär), **Depot Waage** (Lagrange-Punkt L1 zwischen Erde und Mond), **Station Selene** (niedriger Mondorbit, 100 km).
 - `voyage`: Reise von Ort A zu Ort B mit Abflugzeit und Profil. „Wo ist mein Schiff jetzt?“ liefert Position, Geschwindigkeit und Phase (angedockt, Brennen, Gleiten, Wende, Bremsen, angekommen).
 - **Abnahme:** Golden-Test Mond grün. Für Hochwacht → Selene bei 0,1 g stimmt die Dauer mit der unabhängig nachgerechneten Brachistochrone überein. Position zu jedem Zeitpunkt deterministisch.
+
+Umsetzung:
+- `[x]` `sim::moon`: 60 + 60 Terme aus Meeus' Tabellen 47.A und 47.B, Präzession der Ekliptik nach Meeus 21.5 auf J2000. Das Rechenbeispiel 47.a des Buchs stimmt auf alle angegebenen Stellen. `tools/fetch_horizons.py --only moon` lädt `tests/golden/horizons_moon.csv` (301 @399, 2024–2034, Schritt 61 h, 1.438 Zeilen). ✔ Golden-Test grün: höchstens 10,9″ Länge, 4,5″ Breite, 10,2 km Entfernung, 0,14 m/s Geschwindigkeit. Toleranzen 12″, 5″, 20 km, 0,3 m/s, aus Meeus' Angabe begründet (siehe `core/tests/golden_moon.rs`).
+- `[x]` `sim::region`: Rahmen „Revier Erde“ (`EarthRegionState`), Umrechnung zum heliozentrischen Rahmen über den Erdmittelpunkt (Schwerpunkt minus Mondanteil).
+- `[x]` `sim::places`: Hochwacht, Ankerring, Waage, Selene mit Position und Geschwindigkeit. Bahnlagen und Begründung in E-019. Tests prüfen Bahnradius, Geschwindigkeit, Bahnneigung, Umlaufzeit, Erdrotationswinkel (280,46° zu J2000) und das Kräftegleichgewicht am L1.
+- `[x]` `sim::voyage`: `plan_voyage` (feste Ankunft, Brennen mit der g-Grenze) und `plan_fastest_voyage` (Brachistochrone zum bewegten Ziel, Fixpunkt-Iteration). `Voyage::ship_at(t)` liefert Position, Geschwindigkeit, Phase und Phasengrenzen. Die Wende belegt die letzten 5 Minuten der Gleitphase. Gravitation und das Angleichen der Bahngeschwindigkeit sind vernachlässigt, das steht im Modul und an den Funktionen.
+- `[x]` ✔ Hochwacht → Selene bei 0,1 g dauert 11,0 h (Abflug 01.12.2026 18:00 UTC). Das stimmt mit 2·√(d/a) aus den Ortszuständen auf 10⁻¹¹ überein, die Grenze setzt die Zeitauflösung von `et`. ✔ Phasenwechsel, Stetigkeit und Geschwindigkeit als Ableitung sind getestet. ✔ Determinismus: Das Referenzszenario enthält jetzt Mond, Orte und eine Reise. Der Fingerabdruck ist neu gesetzt, er ist in Debug und Release gleich und gleich in WASM (Node-Test). macOS und Windows prüft die CI.
+- `[x]` Über `sim-ffi` für die App: `moonState`, `placeState`, `planVoyage` (feste Ankunft oder schnellste Reise, unmögliche Wünsche mit Gründen als Zahlen) und `shipAt` (Phase, Zustand, Phasengrenzen). Dazu 3 neue Node-Tests. Die App ist unverändert, sie kommt in AP-12c.
+
+**Erkenntnisse:**
+- Reisedauern im Revier (schnellste Reise, Abflug 01.12.2026 18:00 UTC):
+
+  | Strecke | 0,1 g | 0,3 g | 1 g | Δv bei 0,1 g |
+  |---|---|---|---|---|
+  | Hochwacht → Ankerring (~43.000 km) | 3,8 h | 2,1 h | 1,2 h | 13 km/s |
+  | Waage → Selene (~59.000 km) | 4,4 h | 2,5 h | 1,4 h | 15 km/s |
+  | Hochwacht → Waage (~326.000 km) | 10,1 h | 5,9 h | 3,2 h | 36 km/s |
+  | Hochwacht → Selene (~384.000 km) | 11,0 h | 6,4 h | 3,5 h | 39 km/s |
+
+  Mit 0,1 g sind Erde–Mond-Reisen genau Nachtreisen. Die Zahlen passen zur Tabelle in Konzept 2.4 (Erde → Mond bei 1 g: 3,5 h).
+- Vernachlässigtes Angleichen der Bahngeschwindigkeit: Bei kurzen Sprüngen ist es nicht klein. Hochwacht (7,7 km/s) → Ankerring (3,1 km/s) braucht bei 0,1 g 13 km/s Δv. Das Angleichen käme mit etwa 5 km/s dazu, also gut ein Drittel. Bei Erde–Mond (39 km/s) ist es weniger als ein Zehntel. AP-04 muss das ersetzen, bevor Treibstoff knapp wird.
+- Zwei numerische Fallen gefunden: (1) Am Brachistochronen-Grenzfall ist die Brenndauer (T − √(T² − 4d/a))/2 schlecht konditioniert, 10⁻¹² Rundung macht 10⁻⁶ relativ. Die schnellste Reise rechnet deshalb direkt mit der Brachistochronen-Formel. (2) `et` um 8,5·10⁸ s löst nur ~1,2·10⁻⁷ s auf. Dauern als Differenz zweier Zeitpunkte sind deshalb nur auf etwa 3·10⁻¹² relativ genau.
+- Meeus' Reihe hat in der Länge einen mittleren Versatz von −1,5″ gegen Horizons und keine dominante Einzelperiode. Ein Tippfehler in den Tabellen würde als starke Einzelperiode auffallen.
 
 ### AP-12b Schiff, Crew, Aufträge (Kern) `[ ]`
 - Schiff: Name, Trockenmasse, Fracht, Reaktionsmasse, Abgasgeschwindigkeit (Startwert 2.000 km/s)

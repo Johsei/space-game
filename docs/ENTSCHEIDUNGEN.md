@@ -6,6 +6,17 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-019 · 28.11.2026 · Revier Erde–Mond: Mond nach Meeus, Rahmen „Revier Erde“, Bahnlagen der Orte
+
+**Entscheidung:** Für AP-12a rechnet der Kern den Mond analytisch nach Meeus, *Astronomical Algorithms*, Kap. 47. Die gekürzte ELP-2000/82-Reihe wird nach Meeus 21.5 auf die Ekliptik von J2000 präzediert und ins äquatoriale ICRF gedreht. Die Geschwindigkeit ist die zentrale Differenz über ±60 s. Der lokale Rahmen „Revier Erde“ (`sim::region`) ist geozentrisch (Erdmittelpunkt), äquatorial, ICRF/J2000 und nicht rotierend. Die Umrechnung zum heliozentrischen Rahmen ist eine reine Verschiebung um den Zustand der Erde (Erde-Mond-Schwerpunkt minus Mond · m_Mond/(m_Erde + m_Mond), DE440-Massenverhältnis). Die vier Orte (`sim::places`) sind ideale Kreisbahnen oder feste geometrische Punkte ohne Störungen:
+- **Hochwacht:** 400 km über dem Äquatorradius, 51,6° Bahnneigung, Knoten bei Rektaszension 0°. Das ist die typische Bahn einer bemannten Station, erreichbar von Startplätzen mittlerer Breite.
+- **Ankerring:** geostationär über 10° Ost (sichtbar von Europa und Afrika). Er dreht mit dem Erdrotationswinkel (IERS 2010, UT1 = UTC) um den J2000-Pol. Präzession und Nutation sind vernachlässigt, bis 2030 macht das bis zu 110 km aus.
+- **Waage:** Erde-Mond-L1 des eingeschränkten Dreikörperproblems, γ = 0,15093, auf der Linie Erde–Mond. Bei elliptischer Mondbahn wandert der Punkt mit dem Abstand mit.
+- **Selene:** 100 km über dem mittleren Mondradius, polar. Die Bahnebene enthält den Ekliptikpol und steht senkrecht zum Frühlingspunkt. Der Mondäquator ist nur 1,5° gegen die Ekliptik geneigt, die Bahn führt also über beide Mondpole (Wassereis am Südpol).
+
+**Begründung:** Meeus 47 reicht für Spielgenauigkeit, braucht keine Datendatei und keine Abhängigkeit. Die Präzision bis zu den Chebyshev-Ephemeriden aus SPICE (AP-03, Erdmond mit Vorrang) liefert der Golden-Test: höchstens 10,9″ Länge, 4,5″ Breite, 10,2 km Entfernung (2024–2034). Ein benannter geozentrischer Rahmen hält die kleinen Zahlen im Revier (Hunderte km statt 150 Mio. km). Er macht den Rahmenwechsel ausdrücklich, statt ihn in jeder Funktion zu verstecken. Die Bahnlagen sind vorläufig wie die Namen (E-018): Jojo kann sie tauschen, ohne dass sich am Modell etwas ändert.
+**Folgen:** AP-03 ersetzt die Mondbahn durch SPICE-Daten. AP-04 ersetzt die idealen Bahnen durch integrierte, sobald die Gravitation rechnet.
+
 ## E-018 · 28.11.2026 · Vertikalschnitt „Erste Reise“ vor der nativen App
 
 **Entscheidung (Jojo):** Nach AP-07a kommt AP-12, ein Vertikalschnitt durch Kern und App im Revier Erde–Mond: Schiff an einer Station, Crew mit g-Grenzen, Auftragsbrett, drei Angebote aus dem Reisedreieck statt Reglern, Reise in Echtzeit, Ereignis, Morgenbericht, Spielstand im Browser. Erst danach kommen AP-06b/AP-07b (native App) und AP-03. Bestätigt sind auch drei Vereinfachungen für v0: Gravitation vernachlässigt (AP-04 ersetzt das), ein einfaches Crew-Modell mit Komfort-g und sichtbarer Belastung ohne Verletzungen, vorläufige Namen für vier Orte. Das Schiff benennt der Spieler.

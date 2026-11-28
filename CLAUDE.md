@@ -8,9 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner und Reiseplanung zwischen Körpern (`sim::trip`), dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo, AP-07a: Karte und Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
+**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner, Reiseplanung zwischen Körpern (`sim::trip`) und dem Start-Revier Erde–Mond (Mond nach Meeus, Rahmen „Revier Erde“, vier Orte, Reisen mit Phasen: `sim::moon`, `sim::region`, `sim::places`, `sim::voyage`), dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo, AP-07a: Karte und Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM) und AP-07a (Web-Version der App) sind erledigt, nächstes Arbeitspaket ist AP-12a, der Beginn des Vertikalschnitts „Erste Reise“ (E-018). Danach AP-12b–d, dann AP-06b/AP-07b (native App), AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) und AP-12a (Revier Erde–Mond im Kern, E-019) sind erledigt, nächstes Arbeitspaket ist AP-12b im Vertikalschnitt „Erste Reise“ (E-018). Danach AP-12c–d, dann AP-06b/AP-07b (native App), AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -25,7 +25,7 @@ Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt
 - **Sprache:** Rust stable, Edition 2024, Version fest in `rust-toolchain.toml`. Code, Bezeichner und Kommentare auf Englisch. Doku in `docs/` auf Deutsch. `unsafe` ist im ganzen Workspace verboten (`forbid`).
 - **Einheiten:** SI überall (m, s, kg, m/s, m/s²). An öffentlichen Schnittstellen als Newtypes aus `sim::units` (`Meters`, `Seconds`, `MetersPerSecond`, `MetersPerSecondSquared`, `Radians`), innen `f64` über `.0`. Keine km oder AE in Schnittstellen. Umrechnung nur an den Rändern (CLI, UI) über ausdrücklich benannte Helfer wie `Meters::from_km` oder `MetersPerSecondSquared::from_g`. Konstanten in `core/src/constants.rs`.
 - **Zeit:** Intern ausschließlich `Et` (TDB-Sekunden seit J2000 als `f64`). UTC nur an den Rändern, Umrechnung über `sim::time`. Neue Schaltsekunden in `core/src/time.rs` (`LEAP_TABLE`) nachtragen.
-- **Bezugsrahmen:** Sonnensystem-Zustände sind **heliozentrisch, äquatorial, ICRF/J2000**. Lokale Rahmen (Begegnung, Innenraum) kommen später und werden explizit benannt.
+- **Bezugsrahmen:** Sonnensystem-Zustände sind **heliozentrisch, äquatorial, ICRF/J2000**. Lokale Rahmen werden explizit benannt. Bisher gibt es **„Revier Erde“** (`sim::region::EarthRegionState`): geozentrisch, äquatorial, ICRF/J2000, nicht rotierend. Der Mond, die Orte des Start-Reviers und Reisen dort (`sim::moon`, `sim::places`, `sim::voyage`) rechnen in diesem Rahmen, die Umrechnung ist eine Verschiebung um den Erdzustand (E-019). Weitere Rahmen (Begegnung, Innenraum) kommen später.
 - **Präzision:** Positionen immer `f64`. Niemals `f32` im Kern.
 - **Zufall:** Nur geseedete, explizit übergebene Generatoren. Gleicher Seed → gleiches Ergebnis.
 - **Determinismus:** Winkel-, Exponential- und Logarithmusfunktionen kommen immer aus `libm` (`libm::sin`, `libm::exp`, …), nie aus `std` (`f64::sin` usw.). `clippy.toml` verbietet die `std`-Varianten. `sqrt`, `floor`, `abs` und die Grundrechenarten dürfen aus `std` kommen, IEEE 754 rundet sie exakt. Rust fasst keine Multiplikation und Addition still zu FMA zusammen und kennt kein `-ffast-math`. `mul_add` nur bewusst einsetzen. Iterative Verfahren mit fester Maximalzahl an Schritten. Ergebnis von AP-00b: Der Determinismus-Test (`core/tests/determinism.rs`) liefert auf x86_64 und wasm32 dieselben Bits, die CI prüft ihn zusätzlich auf macOS (aarch64) und Windows. Der autoritative State-Sync bleibt als Sicherheitsnetz.
@@ -74,7 +74,7 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 
 ## Golden-Tests gegen JPL Horizons
 
-- `python3 tools/fetch_horizons.py` lädt Referenzvektoren nach `tests/golden/horizons_planets.csv` (braucht Internet).
+- `python3 tools/fetch_horizons.py` lädt Referenzvektoren nach `tests/golden/horizons_planets.csv` (Planeten) und `tests/golden/horizons_moon.csv` (Mond relativ zur Erde, seit AP-12a). Braucht Internet, `--only planets|moon` lädt nur eine Datei.
 - Fehlt die Datei, wird der Golden-Test übersprungen (er gilt dann als bestanden und meldet `[SKIP]`). Ist `SIM_REQUIRE_GOLDEN` gesetzt, wie in der CI, schlägt er fehl. Die Datei ist eingecheckt.
 - Die Toleranzen der analytischen Ephemeriden sind bewusst grob (Spielgenauigkeit, JPL-Näherung „Table 1“, gültig 1800–2050). Die genauen Tschebyschow-Ephemeriden aus SPICE ersetzen sie in Arbeitspaket AP-03.
 
@@ -98,7 +98,7 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 | `core/` | Sim-Kern, Crate `sim-core` (Rust, nur `std` und `libm`); Tests in `core/tests/` |
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
 | `bindings/sim-ffi/` | Anbindung des Kerns mit UniFFI (E-016); `js/` erzeugt daraus das WASM-Paket mit TypeScript (`uniffi-bindgen-react-native`, `wasm2`) und enthält den Node-Test |
-| `tests/golden/` | Golden-Daten von JPL Horizons |
+| `tests/golden/` | Golden-Daten von JPL Horizons (Planeten, Mond relativ zur Erde) |
 | `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |

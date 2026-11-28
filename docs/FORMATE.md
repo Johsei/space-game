@@ -36,3 +36,5 @@ naif_id,jd_tdb,x_km,y_km,z_km,vx_kms,vy_kms,vz_kms
 ```
 
 Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und km/s.
+
+`tests/golden/horizons_moon.csv` (seit AP-12a), gleiches Format und gleiches Werkzeug (`--only moon`): Mond (`301`) relativ zum Erdmittelpunkt (`500@399`), ICRF-äquatorial, geometrisch, 2024–2034 im Schritt 61 h (1.438 Zeilen). Der Schritt ist kein Vielfaches des Monats, so decken die Zeilen alle Phasen der Mondbahn ab.
