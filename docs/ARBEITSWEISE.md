@@ -250,7 +250,7 @@ Schritte:
 
 **C. Apple und Expo** 🧑
 - [ ] Apple Developer Program (99 €/Jahr), Voraussetzung für TestFlight
-- [x] Expo-Konto `joseidev` und EAS-Projekt `spacegame` (Projekt-ID `9d2cfd76-0b5d-4612-aa66-15528dc6e458`, eingetragen in `app/app.json`). Das GitHub-Secret `EXPO_TOKEN` ist hinterlegt. *Erledigt mit AP-07a am 28.11.2026.*
+- [x] Expo-Konto `joseidev`, EAS-Projekt `spacegame` im Team `joseidevs-team` (Owner in `app/app.json`, Projekt-ID `9d2cfd76-0b5d-4612-aa66-15528dc6e458`, eingetragen in `app/app.json`). Das GitHub-Secret `EXPO_TOKEN` ist hinterlegt. *Erledigt mit AP-07a am 28.11.2026.*
 - [x] Web-Vorschau: Der CI-Job `app` (GitHub Actions) exportiert die App und veröffentlicht sie mit `eas deploy` auf EAS Hosting. Bei PRs auf `main` als Vorschau mit Link im PR-Kommentar, bei Push auf `main` als Produktion unter spacegame.expo.app. Die Cloud-Umgebung braucht dafür keinen Expo-Zugang, `api.expo.dev` bleibt gesperrt.
 - [ ] Für AP-07b: Profile `development`, `preview`, `production` in `eas.json`, Runtime-Version per Fingerprint, Builds und TestFlight-Einreichung (EAS Workflows oder GitHub Actions).
 - [ ] Development-Build einmal über TestFlight aufs iPhone holen
