@@ -46,10 +46,10 @@ Bis AP-00b war der Kern in C++ geschrieben. Dieser Stand liegt im Branch `archiv
 core/      Sim-Kern (Rust, nur std und libm) – autoritativ für alle Physik
 apps/      Kommandozeilen-Werkzeuge (simplan)
 bindings/  Anbindung des Kerns (UniFFI), WASM-Paket für Web und Node mit Node-Test
+app/       Companion-App (Expo), Web-Version: spacegame.expo.app
 tests/     Golden-Daten (JPL Horizons); die Tests selbst liegen in core/tests/
 tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter, Vergleich mit der C++-Fassung
 docs/      Konzept, Arbeitsplan, Entscheidungen, Datenformate
 client/    Godot-4-Client (Stufe 2)
 server/    Backend (ab AP-08)
-app/       Companion-App mit Expo (ab AP-07)
 ```

@@ -244,13 +244,15 @@ Schritte:
   > 5. PR auf `main` öffnen, geänderte Docs in der Beschreibung nennen.
 - [ ] **B6 Abnahme AP-00:** Ist der PR aus B5 gemergt, startet AP-00b als nächste Cloud-Session vom Handy. Für die AP-00-Abnahme zählt AP-03 (Reihenfolge E-014).
 
-**Expo-Zugang (erst mit AP-07):** Bevorzugt baut EAS Workflows direkt aus GitHub (Expo-GitHub-App), dann braucht die Cloud-Umgebung gar keinen Expo-Token. Braucht eine Session doch `eas-cli`, kommt ein Netzwerk-Secret für `api.expo.dev` dazu (Typ Bearer). Dann ist zu testen, ob `eas-cli` ohne sichtbare Variable `EXPO_TOKEN` arbeitet. Die Session sieht den Schlüssel nicht, `eas-cli` prüft aber womöglich, ob die Variable gesetzt ist. Dazu die Expo-Domains in die Allowlist eintragen.
+**Expo-Zugang (erst mit AP-07):** *Stand AP-07a (28.11.2026): Deployen läuft nur über die CI mit dem GitHub-Secret `EXPO_TOKEN`. In der Session braucht `npx expo install` `EXPO_OFFLINE=1`, weil `api.expo.dev` gesperrt ist.* Bevorzugt baut EAS Workflows direkt aus GitHub (Expo-GitHub-App), dann braucht die Cloud-Umgebung gar keinen Expo-Token. Braucht eine Session doch `eas-cli`, kommt ein Netzwerk-Secret für `api.expo.dev` dazu (Typ Bearer). Dann ist zu testen, ob `eas-cli` ohne sichtbare Variable `EXPO_TOKEN` arbeitet. Die Session sieht den Schlüssel nicht, `eas-cli` prüft aber womöglich, ob die Variable gesetzt ist. Dazu die Expo-Domains in die Allowlist eintragen.
 
 *Der Hinweis vom 14.11. (Sessions ermitteln Abhängigkeiten und Schlüssel selbst und speichern die Umgebung) steht nicht in der Doku vom 27.11. und entfällt. Die Umgebung wird wie oben von Hand angelegt.*
 
 **C. Apple und Expo** 🧑
 - [ ] Apple Developer Program (99 €/Jahr), Voraussetzung für TestFlight
-- [ ] Expo-Konto und EAS-Projekt. Profile `development`, `preview`, `production`. Runtime-Version per Fingerprint. Workflows (EAS Workflows oder GitHub Actions mit `expo-github-action`) für PR-Previews und TestFlight-Einreichung.
+- [x] Expo-Konto `joseidev` und EAS-Projekt `spacegame` (Projekt-ID `9d2cfd76-0b5d-4612-aa66-15528dc6e458`, eingetragen in `app/app.json`). Das GitHub-Secret `EXPO_TOKEN` ist hinterlegt. *Erledigt mit AP-07a am 28.11.2026.*
+- [x] Web-Vorschau: Der CI-Job `app` (GitHub Actions) exportiert die App und veröffentlicht sie mit `eas deploy` auf EAS Hosting. Bei PRs auf `main` als Vorschau mit Link im PR-Kommentar, bei Push auf `main` als Produktion unter spacegame.expo.app. Die Cloud-Umgebung braucht dafür keinen Expo-Zugang, `api.expo.dev` bleibt gesperrt.
+- [ ] Für AP-07b: Profile `development`, `preview`, `production` in `eas.json`, Runtime-Version per Fingerprint, Builds und TestFlight-Einreichung (EAS Workflows oder GitHub Actions).
 - [ ] Development-Build einmal über TestFlight aufs iPhone holen
 
 **D. Heim-Runner (erst bei Bedarf, Details in Abschnitt 4.1)**
