@@ -226,15 +226,15 @@ Fakten aus der Doku:
 - Für GitHub braucht es weder Token noch Secret, das übernimmt der GitHub-Proxy. Er lässt keine GraphQL-Aufrufe durch, deshalb funktionieren `gh pr` und `gh issue` in der Session nicht. PRs legt Claude mit seinen eingebauten GitHub-Werkzeugen an.
 
 Schritte:
-- [ ] **B1 Dialog öffnen:** claude.ai/code im Browser öffnen (am Handy geht Safari). Im Startbildschirm für eine neue Session das erste Bedienelement unter dem Eingabefeld antippen (die Umgebungsauswahl), ganz unten **New environment**. Eine bestehende Umgebung bearbeitet man über das Zahnrad in ihrer Zeile.
-- [ ] **B2 Name und Netzwerk:** Name `spacegame`. **Network access** auf **Custom** stellen, unter **Allowed domains** eine Domain pro Zeile eintragen:
+- [x] **B1 Dialog öffnen:** claude.ai/code im Browser öffnen (am Handy geht Safari). Im Startbildschirm für eine neue Session das erste Bedienelement unter dem Eingabefeld antippen (die Umgebungsauswahl), ganz unten **New environment**. Eine bestehende Umgebung bearbeitet man über das Zahnrad in ihrer Zeile.
+- [x] **B2 Name und Netzwerk:** Name `spacegame`. **Network access** auf **Custom** stellen, unter **Allowed domains** eine Domain pro Zeile eintragen:
   ```
   ssd.jpl.nasa.gov
   naif.jpl.nasa.gov
   ```
   Haken bei **Also include default list of common package managers** setzen, sonst fehlen crates.io und PyPI. Die Expo-Domains kommen erst mit AP-07 dazu.
-- [ ] **B3 Umgebungsvariablen:** vorerst keine.
-- [ ] **B4 Setup-Skript:** den Inhalt von `tools/cloud-setup.sh` ins Feld **Setup script** kopieren. Das Skript aktualisiert Rust auf die aktuelle stabile Version und installiert `clippy`, `rustfmt` und die Ziele `wasm32-unknown-unknown`, `aarch64-apple-ios` und `aarch64-apple-ios-sim`. Die iOS-Ziele dienen nur der Compile-Prüfung, gelinkt wird bei EAS oder auf einem Mac. Dazu kommen `numpy` und `spiceypy`. Fehler meldet das Skript als `SETUP WARNING`, ohne den Start zu blockieren. Mit **Add environment** speichern. *Kein emsdk mehr, seit der Rust-Kern beschlossen ist (E-008).*
+- [x] **B3 Umgebungsvariablen:** vorerst keine.
+- [x] **B4 Setup-Skript** *(B1–B4 am 28.11.2026 erledigt)*: den Inhalt von `tools/cloud-setup.sh` ins Feld **Setup script** kopieren. Das Skript aktualisiert Rust auf die aktuelle stabile Version und installiert `clippy`, `rustfmt` und die Ziele `wasm32-unknown-unknown`, `aarch64-apple-ios` und `aarch64-apple-ios-sim`. Die iOS-Ziele dienen nur der Compile-Prüfung, gelinkt wird bei EAS oder auf einem Mac. Dazu kommen `numpy` und `spiceypy`. Fehler meldet das Skript als `SETUP WARNING`, ohne den Start zu blockieren. Mit **Add environment** speichern. *Kein emsdk mehr, seit der Rust-Kern beschlossen ist (E-008).*
 - [ ] **B5 Erste Session:** Bevor sie startet, den PR `docs/beschluesse-2026-11-27` mergen, damit die Session die Beschlüsse sieht. Dann im Code-Tab Repo `space-game`, Branch `main` und Umgebung `spacegame` wählen und diesen Auftrag geben:
   > Lies CLAUDE.md. Erledige den Repo-Teil von AP-00 aus docs/STUFE-1.md:
   > 1. Prüfe die Umgebung: `rustup target list --installed`, und ob `https://ssd.jpl.nasa.gov/api/horizons.api` erreichbar ist. Melde Abweichungen von `tools/cloud-setup.sh`.

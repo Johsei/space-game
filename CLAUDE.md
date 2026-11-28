@@ -62,6 +62,7 @@ ctest --test-dir build --output-on-failure
 - **Keine Begriffe aus *The Expanse*** in Code, Daten oder Texten (Schiffs-, Orts-, Antriebsnamen, Kreol usw.).
 - **Beschlossen vor vorgeschlagen.** Was in `docs/KONZEPT.md` mit 🧑 oder in `docs/ENTSCHEIDUNGEN.md` mit „Status: vorgeschlagen“ markiert ist (derzeit E-009 und E-011 bis E-013), gilt erst nach Jojos Bestätigung.
 - **Zwischenstände committen und pushen,** spätestens nach jedem grünen Testlauf. Cloud-VMs können neu aufgesetzt werden, dann ist Ungepushtes weg.
+- **Pull Requests.** Jede Änderung läuft über Branch und PR, Jojo merged selbst. Die PR-Beschreibung ist knapp und auch ohne Code-Kenntnis verständlich: was sich ändert, was dabei im Hintergrund passiert (z. B. welche CI-Läufe starten, welche Daten geladen werden) und was Jojo prüfen oder entscheiden soll.
 - **Docs-Spiegel.** `docs/` und diese Datei werden im claude.ai-Projekt „Spacegame“ gespiegelt (Zuordnung in `docs/README.md`). Änderst du Docs, nenne die Dateien in der PR-Beschreibung, damit der Spiegel nachgezogen wird.
 
 ## Verzeichnisse
