@@ -1,0 +1,12 @@
+# uniffi-bindgen-react-native (ubrn), wasm2 flavor: one cargo build for wasm32, TypeScript
+# generated from the UniFFI metadata in the .wasm (E-016).
+name: sim
+version: 0.1.0
+repository: https://github.com/Johsei/space-game
+
+rust:
+  directory: ..
+  manifestPath: Cargo.toml
+
+wasm2:
+  ts: generated

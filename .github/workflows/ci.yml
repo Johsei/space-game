@@ -43,6 +43,45 @@ jobs:
       - name: Planner smoke test
         run: cargo run -q --release --locked -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
 
+  # AP-06a: the core as WASM for web and Node. Builds the bindings with
+  # uniffi-bindgen-react-native (wasm2) and checks in Node that the numbers equal native
+  # simplan and the determinism fingerprint equals the native reference.
+  wasm:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bindings/sim-ffi/js
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install (pinned in package-lock.json)
+        run: npm ci
+      # The ubrn command line is compiled from the npm package's sources on first use
+      # (about a minute). Cache its build.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            bindings/sim-ffi/js/node_modules/uniffi-bindgen-react-native/target
+          key: ubrn-${{ runner.os }}-${{ hashFiles('bindings/sim-ffi/js/package-lock.json', 'rust-toolchain.toml') }}
+      - name: Native simplan (reference for the Node test)
+        run: cargo build --release --locked -p simplan
+      - name: Build WASM package
+        run: npm run build
+      - name: Node test
+        run: npm test
+      - name: Size
+        run: ls -l generated
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-wasm
+          path: bindings/sim-ffi/js/generated/
+
   tools:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
