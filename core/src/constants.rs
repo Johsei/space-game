@@ -45,6 +45,9 @@ pub const EARTH_RADIUS: f64 = 6_378_137.0;
 /// Mean radius of the Moon (IAU), m.
 pub const MOON_RADIUS: f64 = 1_737_400.0;
 
-/// Rotation rate of the Earth Rotation Angle (IERS 2010: 2π · 1.00273781191135448 per UT1
-/// day), rad/s.
-pub const EARTH_ROTATION_RATE: f64 = 2.0 * PI * 1.002_737_811_911_354_48 / SECONDS_PER_DAY;
+/// Rotations of the Earth Rotation Angle per UT1 day (IERS 2010: 1.00273781191135448),
+/// written in the shortest form that gives the same `f64`.
+pub const EARTH_ROTATIONS_PER_DAY: f64 = 1.002_737_811_911_354_6;
+
+/// Rotation rate of the Earth Rotation Angle, rad/s.
+pub const EARTH_ROTATION_RATE: f64 = 2.0 * PI * EARTH_ROTATIONS_PER_DAY / SECONDS_PER_DAY;

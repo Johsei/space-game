@@ -22,6 +22,7 @@ fn golden_path() -> PathBuf {
 ///   longitude, 10" = 4.8e-5 rad, at the apogee (405 500 km) gives 19.7 km (measured 10.1 km).
 /// * velocity 0.3 m/s: not from Meeus (the velocity is a numerical derivative); measured
 ///   0.14 m/s, i.e. 1.4e-4 of the orbital speed. Guards against gross errors.
+///
 /// No single period dominates the residuals (largest fitted sine ~1 km, ~0.9"), as expected
 /// from many small omitted terms; a typo in the tables would show up as one strong period.
 const TOL_LONGITUDE_ARCSEC: f64 = 12.0;
