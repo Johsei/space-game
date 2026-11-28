@@ -46,8 +46,8 @@ jobs:
   # AP-06a: the core as WASM for web and Node. Builds the bindings with
   # uniffi-bindgen-react-native (wasm2) and checks in Node that the numbers equal native
   # simplan and the determinism fingerprint equals the native reference.
+  # Runs on pushes and on PRs into main, because the app job below needs its package.
   wasm:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -81,6 +81,77 @@ jobs:
         with:
           name: sim-wasm
           path: bindings/sim-ffi/js/generated/
+
+  # AP-07a: companion app as web version. Tests and exports the Expo app with the WASM
+  # package of the wasm job, then publishes it with EAS Hosting (needs the EXPO_TOKEN secret):
+  # - pull request into main: preview deployment, link as PR comment
+  # - push to main: production deployment (spacegame.expo.app)
+  # - push to any other branch: test and export only
+  app:
+    needs: wasm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: app-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: app
+    env:
+      DEPLOY: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sim-wasm
+          path: bindings/sim-ffi/js/generated
+      - name: Install (pinned in package-lock.json)
+        run: npm ci
+      - name: Core into the app
+        run: npm run sync-core
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests (core binding, formatting)
+        run: npm test
+      - name: Export web
+        run: npx expo export -p web
+      - name: Deploy (EAS Hosting)
+        id: deploy
+        if: env.DEPLOY == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROD: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && '--prod' || '' }}
+        run: |
+          npx --yes eas-cli@27.8.0 deploy --non-interactive --json --export-dir dist \
+            --dev-domain spacegame $PROD > deploy.json
+          cat deploy.json
+          echo "url=$(jq -r '.production.url // .url' deploy.json)" >> "$GITHUB_OUTPUT"
+      - name: Preview link as PR comment
+        if: github.event_name == 'pull_request' && steps.deploy.outputs.url != ''
+        uses: actions/github-script@v7
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = "<!-- spacegame-preview -->";
+            const body = `${marker}\n**Vorschau der App:** ${process.env.URL}\n\n` +
+              `Stand ${context.payload.pull_request.head.sha.slice(0, 7)}. ` +
+              `Am iPhone in Safari öffnen.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number });
+            const old = comments.find((c) => c.body?.includes(marker));
+            if (old) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
 
   tools:
     if: github.event_name == 'push'
