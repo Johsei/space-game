@@ -172,3 +172,58 @@ fn body_names() {
     assert_eq!(Body::from_naif_id(4), Some(Body::Mars));
     assert_eq!(Body::Sun.naif_id(), 10);
 }
+
+#[test]
+fn distance_between_bodies() {
+    // Earth (Earth-Moon barycentre) to Sun: perihelion early January (~0.9833 au),
+    // aphelion early July (~1.0167 au), from the eccentricity 0.0167 of the orbit.
+    let peri = sim::distance_between(
+        &EPH,
+        Body::Sun,
+        Body::EarthMoonBarycenter,
+        et_of(2027, 1, 3),
+    );
+    let aph = sim::distance_between(
+        &EPH,
+        Body::Sun,
+        Body::EarthMoonBarycenter,
+        et_of(2027, 7, 5),
+    );
+    assert_near(peri.expect("valid").0 / AU, 0.9833, 0.0005);
+    assert_near(aph.expect("valid").0 / AU, 1.0167, 0.0005);
+    // Mars close approach of 2027: 2027-02-20, about 101.4 million km (published by NASA/ESA).
+    let d = sim::distance_between(
+        &EPH,
+        Body::EarthMoonBarycenter,
+        Body::Mars,
+        et_of(2027, 2, 20),
+    )
+    .expect("valid");
+    assert_near(d.0 / 1e9, 101.4, 1.5);
+    // Symmetric, and the error of the ephemeris is passed through.
+    let et = et_of(2027, 2, 20);
+    assert_eq!(
+        sim::distance_between(&EPH, Body::Mars, Body::EarthMoonBarycenter, et),
+        Ok(d)
+    );
+    assert_eq!(
+        sim::distance_between(&EPH, Body::Mars, Body::Venus, et_of(2051, 1, 1)),
+        Err(EphemerisError::AnalyticOutOfRange)
+    );
+}
+
+#[test]
+fn ecliptic_state_from_any_ephemeris() {
+    // Rotating the equatorial state back gives the ephemeris' native ecliptic state
+    // (two rotations by the obliquity: round-off only).
+    let et = et_of(2027, 2, 20);
+    for b in Body::PLANETS {
+        let native = EPH.state_ecliptic(b, et).expect("valid");
+        let rotated = sim::state_ecliptic(&EPH, b, et).expect("valid");
+        assert!((rotated.r - native.r).norm() < 1e-3, "{b:?}");
+        assert!((rotated.v - native.v).norm() < 1e-9, "{b:?}");
+    }
+    // The Earth-Moon barycentre stays in the ecliptic (|z| below 1e-4 au).
+    let earth = sim::state_ecliptic(&EPH, Body::EarthMoonBarycenter, et).expect("valid");
+    assert!(earth.r.z.abs() < 1e-4 * AU);
+}

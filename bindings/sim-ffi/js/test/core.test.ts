@@ -17,7 +17,9 @@ import { fileURLToPath } from "node:url";
 
 import {
   Body,
+  bodyDistance,
   bodyState,
+  bodyStateEcliptic,
   CoreError,
   determinismFingerprint,
   etToUtc,
@@ -107,6 +109,21 @@ describe("slim API", () => {
     const v = Math.hypot(s.vxMPerS, s.vyMPerS, s.vzMPerS);
     assert.ok(r > 0.98 * 1.495978707e11 && r < 1.02 * 1.495978707e11);
     assert.ok(v > 29e3 && v < 31e3);
+  });
+
+  it("bodyDistance and bodyStateEcliptic", () => {
+    // Mars close approach of 2027: 2027-02-20, about 101.4 million km.
+    const et = utcToEt("2027-02-20T00:00Z");
+    const d = bodyDistance(Body.Earth, Body.Mars, et);
+    assert.ok(Math.abs(d / 1e9 - 101.4) < 1.5);
+    assert.equal(bodyDistance(Body.Mars, Body.Earth, et), d);
+    // Same distance from the Sun in both frames; the Earth stays in the ecliptic plane.
+    const eq = bodyState(Body.Earth, et);
+    const ecl = bodyStateEcliptic(Body.Earth, et);
+    assert.ok(Math.abs(Math.hypot(eq.xM, eq.yM, eq.zM) - Math.hypot(ecl.xM, ecl.yM, ecl.zM)) < 1e-3);
+    assert.ok(Math.abs(ecl.zM) < 1e-4 * 1.495978707e11);
+    assert.throws(() => bodyDistance(Body.Earth, Body.Mars, utcToEt("2051-06-01T00:00Z")),
+      (e) => CoreError.Ephemeris.instanceOf(e));
   });
 
   it("errors are exceptions, an early arrival is not", () => {

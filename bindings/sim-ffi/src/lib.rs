@@ -19,7 +19,8 @@ use core::fmt;
 use sim::planner::{Infeasible, Profile as CoreProfile};
 use sim::trip::{self, TripError, TripRequest};
 use sim::{
-    AnalyticEphemeris, Body as CoreBody, Ephemeris, Et, MetersPerSecond, MetersPerSecondSquared,
+    AnalyticEphemeris, Body as CoreBody, Ephemeris, EphemerisError, Et, MetersPerSecond,
+    MetersPerSecondSquared, StateVector,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -112,7 +113,8 @@ impl From<TripError> for CoreError {
     }
 }
 
-/// Heliocentric state, equatorial ICRF/J2000.
+/// Heliocentric state. Frame: equatorial ICRF/J2000 from `body_state`, ecliptic of J2000
+/// from `body_state_ecliptic`.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct BodyState {
     /// Position x in m.
@@ -168,6 +170,23 @@ impl From<CoreProfile> for Profile {
             propellant_fraction: p.propellant_fraction,
             g_hours: p.g_hours,
         }
+    }
+}
+
+fn to_body_state(s: StateVector) -> BodyState {
+    BodyState {
+        x_m: s.r.x,
+        y_m: s.r.y,
+        z_m: s.r.z,
+        vx_m_per_s: s.v.x,
+        vy_m_per_s: s.v.y,
+        vz_m_per_s: s.v.z,
+    }
+}
+
+fn ephemeris_error(e: EphemerisError) -> CoreError {
+    CoreError::Ephemeris {
+        message: e.to_string(),
     }
 }
 
@@ -255,19 +274,33 @@ pub fn et_to_utc(et: f64) -> String {
 /// [`CoreError::Ephemeris`] outside 1800-2050.
 #[uniffi::export]
 pub fn body_state(body: Body, et: f64) -> Result<BodyState, CoreError> {
-    let s = AnalyticEphemeris
+    AnalyticEphemeris
         .state(body.into(), Et(et))
-        .map_err(|e| CoreError::Ephemeris {
-            message: e.to_string(),
-        })?;
-    Ok(BodyState {
-        x_m: s.r.x,
-        y_m: s.r.y,
-        z_m: s.r.z,
-        vx_m_per_s: s.v.x,
-        vy_m_per_s: s.v.y,
-        vz_m_per_s: s.v.z,
-    })
+        .map(to_body_state)
+        .map_err(ephemeris_error)
+}
+
+/// Heliocentric state of a body at et in the ecliptic-of-J2000 frame (for maps: x-y is the
+/// ecliptic plane).
+///
+/// # Errors
+/// [`CoreError::Ephemeris`] outside 1800-2050.
+#[uniffi::export]
+pub fn body_state_ecliptic(body: Body, et: f64) -> Result<BodyState, CoreError> {
+    sim::state_ecliptic(&AnalyticEphemeris, body.into(), Et(et))
+        .map(to_body_state)
+        .map_err(ephemeris_error)
+}
+
+/// Distance between two bodies at et in m (geometric, no light-time correction).
+///
+/// # Errors
+/// [`CoreError::Ephemeris`] outside 1800-2050.
+#[uniffi::export]
+pub fn body_distance(a: Body, b: Body, et: f64) -> Result<f64, CoreError> {
+    sim::distance_between(&AnalyticEphemeris, a.into(), b.into(), Et(et))
+        .map(|d| d.0)
+        .map_err(ephemeris_error)
 }
 
 /// Plan a trip with a fixed arrival time (analytic ephemeris, 1D model of AP-01/02).
