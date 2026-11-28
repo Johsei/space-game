@@ -45,6 +45,7 @@ Bis AP-00b war der Kern in C++ geschrieben. Dieser Stand liegt im Branch `archiv
 ```
 core/      Sim-Kern (Rust, nur std und libm) – autoritativ für alle Physik
 apps/      Kommandozeilen-Werkzeuge (simplan)
+bindings/  Anbindung des Kerns (UniFFI), WASM-Paket für Web und Node mit Node-Test
 tests/     Golden-Daten (JPL Horizons); die Tests selbst liegen in core/tests/
 tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter, Vergleich mit der C++-Fassung
 docs/      Konzept, Arbeitsplan, Entscheidungen, Datenformate

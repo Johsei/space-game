@@ -8,9 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format und Reiseplaner, dazu die CLI `apps/simplan`. `client/` (Godot), `server/` (ab AP-08) und `app/` (Expo, ab AP-07) sind noch Platzhalter.
+**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner und Reiseplanung zwischen Körpern (`sim::trip`), dazu die CLI `apps/simplan` und die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node). `client/` (Godot), `server/` (ab AP-08) und `app/` (Expo, ab AP-07) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). Nächstes Arbeitspaket ist AP-06a (Kern als WASM), danach AP-07a. AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM) ist erledigt, nächstes Arbeitspaket ist AP-07a. AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -42,6 +42,15 @@ cargo check -p sim-core --target wasm32-unknown-unknown
 cargo check -p sim-core --target aarch64-apple-ios
 cargo run --release -p simplan -- --from earth --to mars --arrive-in-h 72 --max-g 1
 ```
+
+WASM-Paket und Node-Test (AP-06a, braucht Node ≥ 22.18; der erste `npm run build` baut die Kommandozeile `ubrn` etwa eine Minute lang):
+
+```bash
+cargo build --release -p simplan
+cd bindings/sim-ffi/js && npm ci && npm run build && npm test
+```
+
+Das Bindungs-Crate `bindings/sim-ffi` übersetzt nur Typen und rechnet nichts selbst (Regel 1). Neue Logik gehört nach `core/`. Keine `u64`-Rückgabewerte an der Schnittstelle (E-016).
 
 Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). Unit-nahe Tests liegen als Integrationstests in `core/tests/`, gemeinsame Helfer in `core/tests/common/`.
 
@@ -75,9 +84,10 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 
 | Pfad | Inhalt |
 |---|---|
-| `Cargo.toml` | Cargo-Workspace (`core`, `apps/simplan`), Lints; `rust-toolchain.toml` und `clippy.toml` daneben |
+| `Cargo.toml` | Cargo-Workspace (`core`, `apps/simplan`, `bindings/sim-ffi`), Lints; `rust-toolchain.toml` und `clippy.toml` daneben |
 | `core/` | Sim-Kern, Crate `sim-core` (Rust, nur `std` und `libm`); Tests in `core/tests/` |
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
+| `bindings/sim-ffi/` | Anbindung des Kerns mit UniFFI (E-016); `js/` erzeugt daraus das WASM-Paket mit TypeScript (`uniffi-bindgen-react-native`, `wasm2`) und enthält den Node-Test |
 | `tests/golden/` | Golden-Daten von JPL Horizons |
 | `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |

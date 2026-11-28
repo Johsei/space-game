@@ -122,13 +122,21 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet.
 
-## AP-06a Kern als WASM für Web und Node `[ ]` 🆕 (E-015)
+## AP-06a Kern als WASM für Web und Node `[x]` 🆕 (E-015, umgesetzt am 28.11.2026)
 
-- Schlanke API (`planArrival`, `bodyState`, `utcToEt`) als WASM-Paket für Browser und Node
-- Die Schnittstelle so beschreiben, dass AP-06b sie für das native Turbo-Modul wiederverwendet (UniFFI-Annotationen, sofern deren WASM-Ausgabe trägt, sonst `wasm-bindgen` mit dünner Schicht)
-- Determinismus: Fingerabdruck des Determinismus-Szenarios in Node gleich dem nativen
+- `[x]` Schlanke API (`planArrival`, `bodyState`, `utcToEt`, dazu `etToUtc` und der Determinismus-Fingerabdruck) im Bindungs-Crate `bindings/sim-ffi` als WASM-Paket für Browser und Node. Einheiten SI, im Feldnamen genannt (`distanceM`, `burnTimeS`, `deltaVMPerS` …), Zeiten als `et`.
+- `[x]` Schnittstelle als UniFFI-Annotationen. Die WASM-Ausgabe von `uniffi-bindgen-react-native` trägt (Variante `wasm2`, Version 0.31.0-8), AP-06b übernimmt das Crate für iOS (E-016). Kein `wasm-bindgen` nötig.
+- `[x]` Kern zuerst: Die Reiseplanung (Strecke, Lichtlaufzeit, empfohlenes Profil, Reisedreieck), bisher in `simplan`, ist jetzt das Kernmodul `sim::trip` mit 6 neuen Tests gegen eine feste Test-Ephemeride. Das Determinismus-Szenario ist von den Tests nach `sim::determinism` umgezogen, damit Node und später iOS es aufrufen können. `simplan` rechnet über `sim::trip`, die Ausgabe ist unverändert (Vergleichsskript gegen C++: 25 von 25 gleich). Der Kern hängt weiter nur an `libm`.
+- `[x]` Node-Testskript `bindings/sim-ffi/js/test/core.test.ts` (21 Tests): 16 Konzept-Fälle aus 4.3 und 4.4, dieselben wie in `tools/compare_simplan.sh`, ergeben aus WASM byte-gleich dieselbe Ausgabe wie das native `simplan`. Der Fingerabdruck aus WASM gleicht der nativen Referenz. Dazu kommen Prüfungen der API und der Fehlerfälle.
+- `[x]` CI-Job `wasm` (Linux, bei jedem Push): baut das Paket, führt den Node-Test aus und lädt das Paket als Artefakt `sim-wasm` hoch.
 
-**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Die CI baut das WASM-Paket.
+**Abnahme:** Das Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. ✔ Die CI baut das WASM-Paket. ✔
+
+**Erkenntnisse:**
+- **Fehler im Werkzeug gefunden:** Ein direkt zurückgegebener `u64` kommt in JavaScript als vorzeichenbehafteter BigInt an. Der Fingerabdruck geht deshalb als Text über die Schnittstelle. Bis zur Behebung gibt es keine `u64`-Rückgabewerte an der Schnittstelle (E-016).
+- **Rundung beim Formatieren:** Rust rundet bei `{:.2}` einen exakten Gleichstand zur geraden Ziffer (2,625 d wird „2.62 d“), JavaScripts `toFixed` rundet auf („2.63 d“). Die Zahlen sind gleich, nur die Anzeige weicht ab. Der Test-Formatierer rundet wie Rust. Für AP-07a heißt das: Wo Handy und CLI dieselbe Anzeige zeigen sollen, braucht die App diese Rundung, oder der Kern liefert den formatierten Text.
+- `wasm2` läuft nicht unter Hermes (kein WebAssembly). Für Expo Web (AP-07a) passt es, für die native App gilt AP-06b mit JSI. Das Werkzeug bietet dafür auch `jsi2` an, einen generischen JSI-Player ohne erzeugten C++-Code. Das ist in AP-06b zu prüfen.
+- Das WASM-Modul ist 237 kB groß (Release, unkomprimiert). Die Kommandozeile `ubrn` wird beim ersten Aufruf aus den npm-Quellen gebaut, das dauert etwa eine Minute.
 
 ## AP-06b Kern-Anbindung nativ (iOS/Android) `[ ]` (vormals Teil von AP-06)
 
