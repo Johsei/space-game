@@ -814,12 +814,16 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 - [x] **5. AP-00 „Infrastruktur“ und M1b „Andockprobe“ (AP-11)** sind Teil von Stufe 1. Reihenfolge: AP-00 → AP-00b → AP-03. (§10, `Stufe-1-Arbeitspakete.md`) *Am 28.11.2026 geändert: Web-Version der App vor AP-03 (E-015).*
 - [x] **6. Regisseur mit Spielfenstern,** abschaltbar, Umsetzung ab Stufe 2. Der Kern sieht das Modul `director` vor. (6.6)
 
+**Beschlossen am 28.11.2026:**
+
+- [x] **7. Vertikalschnitt „Erste Reise“** im Revier Erde–Mond vor der nativen App (E-018). In v0 ist die Gravitation vernachlässigt, die Crew hat ein einfaches Modell mit Komfort-g, und die Orte tragen vorläufige Namen: Station Hochwacht, Werft Ankerring, Depot Waage, Station Selene. (`Stufe-1-Arbeitspakete.md`, AP-12)
+
 **Später:**
 
 - [ ] Neue Designregeln 9–12 bestätigen (§3)
 - [ ] Backend bei AP-08: Durable Objects (Empfehlung) oder kleiner Rust-Server auf VPS (8.1)
 - [ ] Arbeitstitel. Kandidaten: *Lichtminuten*, *Wendepunkt*, *Brennschluss*, *Sol, heute*. Namens- und Markenrecherche steht aus.
-- [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2)
+- [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2), dazu endgültige Namen der Orte im Start-Revier (vorläufig seit E-018)
 - [ ] Startwert für v_e und Massenverhältnisse von Standard-Schiffen
 - [ ] g-Gesundheitsmodell (Kurven, Erholung, Medikamente)
 - [ ] Geschäftsmodell im Detail (§11)
