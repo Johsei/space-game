@@ -82,7 +82,7 @@ fn earth_rotation_angle_and_ankerring() {
     let lon = libm::fmod(lon * RAD_TO_DEG + 540.0, 360.0) - 180.0;
     assert_near(lon, 10.0, 1e-9);
     // After one sidereal day (86 164.0905 s) at the same place (to 50 m).
-    let later = place_state(Place::Ankerring, Et(ET.0 + 86_164.0905)).0;
+    let later = place_state(Place::Ankerring, Et(ET.0 + 86_164.090_5)).0;
     assert!((later.r - s.r).norm() < 50.0);
 }
 

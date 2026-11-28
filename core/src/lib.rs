@@ -23,6 +23,7 @@ pub mod time;
 pub mod trip;
 pub mod units;
 pub mod vec3;
+pub mod voyage;
 
 pub use ephemeris::{
     AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,
