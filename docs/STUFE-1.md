@@ -4,22 +4,22 @@
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge: AP-00 → AP-00b → AP-03
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015): AP-00 → AP-00b → AP-06a → AP-07a → AP-06b/AP-07b → AP-03, parallel ab AP-04 die Andockprobe AP-11
 
-**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-03) · M1 Erste Nacht (AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
-## AP-00 Infrastruktur `[ ]` 🆕
+## AP-00 Infrastruktur `[x]` 🆕
 
 - Privates GitHub-Repo, CI (Linux bei jedem Push, macOS und Windows nur für PRs auf `main`), Cloud-Umgebung, Abgleich Repo ↔ Projekt-Docs
-- Expo-Konto und Apple Developer Program (erst nötig für AP-07)
+- Expo-Konto und Apple Developer Program: verschoben nach AP-07a (Expo) und AP-07b (Apple)
 - Details: `Arbeitsweise-und-Setup.md` §8 und §9
 - Stand 27.11.2026: privates Repo `Johsei/space-game` angelegt, Claude-GitHub-App installiert, Stand AP-01/02 und alle Docs auf `main`. Offen: CI-Schnitt, Cloud-Umgebung (JPL-Domains, Rust-Toolchain), Horizons-Golden-Daten aus AP-02, später Expo und Apple.
 - Stand 28.11.2026: Beschluss-PR #1 gemergt (CI auf allen drei Plattformen grün), Cloud-Umgebung `spacegame` angelegt. Nächster Schritt: erste Cloud-Session mit dem Auftrag aus `ARBEITSWEISE.md` §8 B5.
 - Stand 28.11.2026 (erste Cloud-Session, §8 B5): Umgebung geprüft, sie entspricht `tools/cloud-setup.sh` (Rust 1.100.1 stable mit `clippy`, `rustfmt` und den Zielen `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`; `numpy` 2.5.3, `spiceypy` 8.4.0; Horizons-API erreichbar, ein Wiederholungsversuch war wegen eines abgebrochenen Proxy-Tunnels nötig). `[x]` CI-Schnitt: Linux bei jedem Push, macOS und Windows nur bei PRs auf `main`. `[x]` Horizons-Golden-Daten eingecheckt, Golden-Test grün (siehe AP-02). Offen: Expo und Apple (AP-07), Abnahme über AP-03.
 
-**Abnahme:** AP-03 wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück.
+**Abnahme:** ~~AP-03~~ AP-00b wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück (geändert am 28.11.2026, E-015). ✔ PR #4, CI auf Linux, macOS (Apple Silicon) und Windows grün.
 
 ## AP-00b Kern nach Rust portieren `[x]` 🆕 (E-008, beschlossen am 27.11.2026, umgesetzt am 28.11.2026)
 
@@ -91,6 +91,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Golden-Test mit enger Toleranz (< 1 km für Planeten)
 - 🆕 Der Erdmond hat Vorrang (Start-Revier Erde–Mond, Konzept 2.4)
 - Umsetzung im Rust-Kern, also nach AP-00b
+- 🆕 Seit 28.11.2026 (E-015) erst nach AP-07a/b. Für Karte und Planer reichen die analytischen Ephemeriden: Im Spielzeitraum 2026–2031 liegen alle Planeten unter 0,08° (Befund AP-02).
 
 **Abnahme:** Golden-Test gegen Horizons mit < 1 km Abweichung für Planeten und < 10 km für Monde. Dateigröße für 2020–2060 dokumentiert.
 
@@ -121,15 +122,28 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet.
 
-## AP-06 Kern-Anbindung für App und Web `[ ]` (parallel zu AP-05 möglich)
+## AP-06a Kern als WASM für Web und Node `[ ]` 🆕 (E-015)
+
+- Schlanke API (`planArrival`, `bodyState`, `utcToEt`) als WASM-Paket für Browser und Node
+- Die Schnittstelle so beschreiben, dass AP-06b sie für das native Turbo-Modul wiederverwendet (UniFFI-Annotationen, sofern deren WASM-Ausgabe trägt, sonst `wasm-bindgen` mit dünner Schicht)
+- Determinismus: Fingerabdruck des Determinismus-Szenarios in Node gleich dem nativen
+
+**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Die CI baut das WASM-Paket.
+
+## AP-06b Kern-Anbindung nativ (iOS/Android) `[ ]` (vormals Teil von AP-06)
 
 - Schlanke API (`planArrival`, `bodyState`, `utcToEt`). Der ursprünglich geplante Emscripten-Build des C++-Kerns entfällt mit dem Rust-Kern.
 - 🆕 Mit E-008 und E-010 (beschlossen): Schnittstelle einmal mit UniFFI beschreiben, daraus Turbo-Modul für iOS/Android und WASM-Anbindung für Web und Node erzeugen. Ersetzt das am 12.11. vorgeschlagene AP-06b (Nitro-Modul).
 - Determinismus-Vergleich nativ ↔ WASM ↔ iOS auf festen Szenarien (Abweichungen dokumentieren)
 
-**Abnahme:** Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. Zusätzlich: Dieselben Zahlen im Development Build auf dem iPhone.
+**Abnahme:** Dieselben Zahlen wie `simplan` im Development Build auf dem iPhone.
 
 ## AP-07 Companion-App, Version 0 `[ ]`
+
+🆕 Seit 28.11.2026 (E-015) in zwei Schritten:
+- **AP-07a Web-Version:** Karte und Reiseplaner als Expo-App mit Web-Export, Kern über AP-06a. Jeder PR bekommt über EAS Hosting einen Vorschau-Link, den Jojo am Handy öffnet. Voraussetzung: Expo-Konto, `EXPO_TOKEN` als GitHub-Secret. Ohne Benachrichtigungen und Widget. *Abnahme:* 🧑 Jojo öffnet den Vorschau-Link am iPhone, plant eine Reise „Ankunft morgen 19:30“ und sieht die Position auf der Karte plausibel zur Uhrzeit.
+- **AP-07b Native App:** derselbe Code als Development Build über TestFlight, mit AP-06b, Benachrichtigungen, Widget und Morgenbericht. Voraussetzung: Apple Developer Program. Abnahme wie unten.
+
 
 - 2D-Karte des aktuellen Sonnensystems (echte Positionen von heute), Schiff, Route
 - Reiseplaner mit **Ankunftszeit als Eingabe** und Schieberegler für das g-Limit, Live-Anzeige von Δv, Reaktionsmasse, Brenndauer und Gleitphase
