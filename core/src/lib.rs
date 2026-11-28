@@ -1,0 +1,24 @@
+//! Authoritative simulation core (Stufe 1): time scales, analytic ephemerides, Chebyshev
+//! ephemeris format SGEPH and the 1D travel planner.
+//!
+//! Conventions (see `CLAUDE.md`):
+//! * SI units everywhere, as newtypes from [`units`] at the public interfaces, `f64` inside.
+//! * Internal time is [`units::Et`], TDB seconds since J2000. UTC only at the edges.
+//! * States are heliocentric, equatorial ICRF/J2000.
+//! * Transcendental functions come from `libm`, never from `std`, so results are identical
+//!   on every platform (enforced by `clippy.toml`).
+//! * Physically impossible requests return `Err` with a reason, never panic.
+
+#![warn(missing_docs)]
+
+pub mod chebyshev;
+pub mod constants;
+pub mod ephemeris;
+pub mod planner;
+pub mod time;
+pub mod units;
+pub mod vec3;
+
+pub use ephemeris::{AnalyticEphemeris, Body, Ephemeris, EphemerisError};
+pub use units::{Et, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime};
+pub use vec3::{StateVector, Vec3};

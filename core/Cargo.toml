@@ -1,0 +1,18 @@
+[package]
+name = "sim-core"
+description = "Authoritative simulation core: time, ephemerides, travel planner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sim"
+
+# The only dependency of the core (E-008): software math functions for
+# platform-independent results.
+[dependencies]
+libm = "0.2.16"
+
+[lints]
+workspace = true

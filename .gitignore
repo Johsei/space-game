@@ -10,3 +10,6 @@ data/*.sgeph
 .DS_Store
 .vscode/
 .idea/
+
+# Rust
+/target/
