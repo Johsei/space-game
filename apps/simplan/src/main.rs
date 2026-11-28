@@ -5,19 +5,20 @@
 //! simplan --from earth --to mars --arrive-in-h 72 --max-g 3 --ve 2000
 //! ```
 //!
-//! Model (AP-01/02): straight line from the origin's position at departure to the target's
-//! position at arrival, no gravity, no orbital velocity matching.
+//! Model (AP-01/02, see `sim::trip`): straight line from the origin's position at departure
+//! to the target's position at arrival, no gravity, no orbital velocity matching.
 //!
 //! This is an edge of the system: unit conversions (km, h, g) and UTC happen only here.
 
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use sim::planner::{self, Infeasible, Profile};
+use sim::planner::{Infeasible, Profile};
 use sim::time;
+use sim::trip::{self, TripError, TripRequest};
 use sim::{
-    AnalyticEphemeris, Body, Ephemeris, Et, MetersPerSecond, MetersPerSecondSquared, Seconds,
-    UnixTime, constants,
+    AnalyticEphemeris, Body, Et, MetersPerSecond, MetersPerSecondSquared, Seconds, UnixTime,
+    constants,
 };
 
 const USAGE: &str = "simplan --from <body> --to <body> (--arrive <ISO-UTC> | --arrive-in-h <hours>)
@@ -154,30 +155,26 @@ fn run(argv: &[String]) -> Result<(), ExitCode> {
         usage();
         return Err(ExitCode::from(2));
     };
-    let duration = et_arrive - et_depart;
-    if duration.0 <= 0.0 {
-        eprintln!("Ankunft liegt vor dem Abflug.");
-        return Err(ExitCode::from(2));
-    }
-
-    let eph = AnalyticEphemeris;
-    let states = (|| {
-        Ok::<_, sim::EphemerisError>((
-            eph.state(origin, et_depart)?,
-            eph.state(target, et_arrive)?,
-            eph.state(target, et_depart)?,
-        ))
-    })();
-    let (s_origin, s_target_arrival, s_target_now) = states.map_err(|e| {
-        eprintln!("Ephemeride: {e}");
-        ExitCode::from(1)
-    })?;
-
-    let distance = s_origin.distance_to(&s_target_arrival);
-    let distance_now = s_origin.distance_to(&s_target_now);
-    let ve = MetersPerSecond::from_km_per_s(args.ve_kms);
-    let light_minutes = distance_now.0 / constants::C / 60.0;
-    let dv_orbital = s_origin.relative_speed(&s_target_arrival);
+    let request = TripRequest {
+        origin,
+        target,
+        depart: et_depart,
+        arrive: et_arrive,
+        max_acceleration: MetersPerSecondSquared::from_g(args.max_g),
+        exhaust_velocity: Some(MetersPerSecond::from_km_per_s(args.ve_kms)),
+    };
+    let plan = match trip::plan_trip(&AnalyticEphemeris, request) {
+        Ok(plan) => plan,
+        Err(TripError::ArrivalNotAfterDeparture) => {
+            eprintln!("Ankunft liegt vor dem Abflug.");
+            return Err(ExitCode::from(2));
+        }
+        Err(TripError::SameBody) => unreachable!("checked above"),
+        Err(TripError::Ephemeris(e)) => {
+            eprintln!("Ephemeride: {e}");
+            return Err(ExitCode::from(1));
+        }
+    };
 
     println!("Reise {} -> {}", origin.name(), target.name());
     println!(
@@ -187,28 +184,30 @@ fn run(argv: &[String]) -> Result<(), ExitCode> {
     println!(
         "  Ankunft  {}  (Dauer {})",
         time::format_iso8601_utc(&time::et_to_utc(et_arrive)),
-        fmt_duration(duration)
+        fmt_duration(plan.duration)
     );
     println!(
         "  Strecke zum zukünftigen Zielort: {:.1} Mio. km (heute {:.1} Mio. km)",
-        distance.0 / 1e9,
-        distance_now.0 / 1e9
+        plan.distance.0 / 1e9,
+        plan.distance_now.0 / 1e9
     );
-    println!("  Lichtlaufzeit heute: {light_minutes:.1} min");
+    println!(
+        "  Lichtlaufzeit heute: {:.1} min",
+        plan.light_time_now.0 / 60.0
+    );
     println!(
         "  Bahngeschwindigkeits-Differenz (noch nicht im Profil): {:.1} km/s\n",
-        dv_orbital.as_km_per_s()
+        plan.orbital_speed_difference.as_km_per_s()
     );
 
-    let max_a = MetersPerSecondSquared::from_g(args.max_g);
-    let best = match planner::plan_fixed_arrival(distance, duration, max_a, Some(ve)) {
+    let best = match plan.recommended {
         Ok(best) => best,
         Err(reason) => {
             println!("Nicht machbar: {reason}");
             println!(
                 "Schnellste Ankunft bei {:.2} g: {}",
                 args.max_g,
-                fmt_duration(planner::brachistochrone(distance, max_a, None).duration)
+                fmt_duration(plan.fastest_duration)
             );
             return Ok(());
         }
@@ -226,20 +225,13 @@ fn run(argv: &[String]) -> Result<(), ExitCode> {
     );
 
     println!("Reisedreieck (gleiche Ankunft, andere Beschleunigung):");
-    let a_min = planner::min_acceleration(distance, duration);
-    print_profile_row(
-        "Dauerbeschleunigung",
-        &planner::profile_for_acceleration(distance, duration, a_min, Some(ve)),
-    );
-    for g in [0.5, 1.0, 2.0, 3.0] {
-        let a = MetersPerSecondSquared::from_g(g);
-        if a <= a_min {
-            continue;
-        }
-        print_profile_row(
-            &format!("Brennen/Gleiten {g:.1} g"),
-            &planner::profile_for_acceleration(distance, duration, a, Some(ve)),
-        );
+    for row in &plan.triangle {
+        let label = if row.continuous {
+            "Dauerbeschleunigung".to_owned()
+        } else {
+            format!("Brennen/Gleiten {:.1} g", row.acceleration.as_g())
+        };
+        print_profile_row(&label, &row.profile);
     }
     Ok(())
 }

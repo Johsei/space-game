@@ -1,5 +1,5 @@
 //! Authoritative simulation core (Stufe 1): time scales, analytic ephemerides, Chebyshev
-//! ephemeris format SGEPH and the 1D travel planner.
+//! ephemeris format SGEPH, the 1D travel planner and trips between bodies.
 //!
 //! Conventions (see `CLAUDE.md`):
 //! * SI units everywhere, as newtypes from [`units`] at the public interfaces, `f64` inside.
@@ -13,9 +13,11 @@
 
 pub mod chebyshev;
 pub mod constants;
+pub mod determinism;
 pub mod ephemeris;
 pub mod planner;
 pub mod time;
+pub mod trip;
 pub mod units;
 pub mod vec3;
 
