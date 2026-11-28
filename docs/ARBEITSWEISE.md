@@ -214,7 +214,7 @@ flowchart TD
 **A. GitHub**
 - [x] Privates Repo `Johsei/space-game` angelegt, Stand AP-01/02 und Docs gepusht (27.11.2026)
 - [x] GitHub mit Claude verbunden, Claude-GitHub-App für das Repo installiert (nötig für private Repos, Auto-Fix und Claude-Code-Projekte)
-- [ ] CI zuschneiden: Linux bei jedem Push, macOS und Windows nur für PRs auf `main`. Im privaten Repo zählen macOS-Minuten 10-fach und Windows-Minuten 2-fach gegen die 2.000 freien Minuten im Monat. *Erledigt die erste Cloud-Session (Schritt B5).*
+- [x] CI zuschneiden: Linux bei jedem Push, macOS und Windows nur für PRs auf `main`. Im privaten Repo zählen macOS-Minuten 10-fach und Windows-Minuten 2-fach gegen die 2.000 freien Minuten im Monat. *Erledigt in der ersten Cloud-Session (Schritt B5) am 28.11.2026.*
 
 **B. Cloud-Umgebung „spacegame“** (Anleitung Stand 27.11.2026, geprüft gegen die Doku zu Cloud-Umgebungen)
 
@@ -235,7 +235,7 @@ Schritte:
   Haken bei **Also include default list of common package managers** setzen, sonst fehlen crates.io und PyPI. Die Expo-Domains kommen erst mit AP-07 dazu.
 - [x] **B3 Umgebungsvariablen:** vorerst keine.
 - [x] **B4 Setup-Skript** *(B1–B4 am 28.11.2026 erledigt)*: den Inhalt von `tools/cloud-setup.sh` ins Feld **Setup script** kopieren. Das Skript aktualisiert Rust auf die aktuelle stabile Version und installiert `clippy`, `rustfmt` und die Ziele `wasm32-unknown-unknown`, `aarch64-apple-ios` und `aarch64-apple-ios-sim`. Die iOS-Ziele dienen nur der Compile-Prüfung, gelinkt wird bei EAS oder auf einem Mac. Dazu kommen `numpy` und `spiceypy`. Fehler meldet das Skript als `SETUP WARNING`, ohne den Start zu blockieren. Mit **Add environment** speichern. *Kein emsdk mehr, seit der Rust-Kern beschlossen ist (E-008).*
-- [ ] **B5 Erste Session:** Bevor sie startet, den PR `docs/beschluesse-2026-11-27` mergen, damit die Session die Beschlüsse sieht. Dann im Code-Tab Repo `space-game`, Branch `main` und Umgebung `spacegame` wählen und diesen Auftrag geben:
+- [x] **B5 Erste Session** *(28.11.2026 erledigt: Umgebung entspricht dem Setup-Skript, CI zugeschnitten, Golden-Daten eingecheckt; Golden-Test nach Anheben der Toleranzen für Jupiter und Saturn grün, Befund in `STUFE-1.md` AP-02)*: Bevor sie startet, den PR `docs/beschluesse-2026-11-27` mergen, damit die Session die Beschlüsse sieht. Dann im Code-Tab Repo `space-game`, Branch `main` und Umgebung `spacegame` wählen und diesen Auftrag geben:
   > Lies CLAUDE.md. Erledige den Repo-Teil von AP-00 aus docs/STUFE-1.md:
   > 1. Prüfe die Umgebung: `rustup target list --installed`, und ob `https://ssd.jpl.nasa.gov/api/horizons.api` erreichbar ist. Melde Abweichungen von `tools/cloud-setup.sh`.
   > 2. CI zuschneiden: Linux bei jedem Push, macOS und Windows nur bei Pull Requests auf `main`.

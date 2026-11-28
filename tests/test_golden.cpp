@@ -24,12 +24,21 @@ TEST_CASE("analytic ephemeris within table-1 accuracy of Horizons") {
     std::ifstream in(path);
     if (!in) SKIP("no golden data; run tools/fetch_horizons.py");
 
-    // Heliocentric direction error (deg) and relative radius error. Table 1 quotes errors of
-    // up to ~10 arcmin for the outer planets as seen from Earth; heliocentric errors are
-    // smaller. Tolerances get tightened for ChebyshevEphemeris in AP-03.
+    // Heliocentric direction error (deg) and relative radius error.
+    // JPL quotes nominal errors for Table 1 (1800-2050) in heliocentric longitude, latitude
+    // and distance (ssd.jpl.nasa.gov/planets/approx_pos.html): longitude 15" Mercury,
+    // 20" Venus, 20" EM barycentre, 40" Mars, 400" Jupiter, 600" Saturn, 50" Uranus,
+    // 10" Neptune. These are nominal, not hard bounds: against Horizons 2000-2050 (step 73 d)
+    // the worst cases are Jupiter 0.143 deg = 516" (2046-2049, near the end of validity)
+    // and Saturn 0.155 deg = 558" (2005-2008). An independent reimplementation from the
+    // published elements reproduces these values, so they are inherent to Table 1.
+    // Jupiter 0.15 deg and Saturn 0.17 deg (~ the 600" nominal) cover them; decided by the
+    // project owner on 28.11.2026 (docs/STUFE-1.md, AP-02). In 2026-2031 Jupiter stays
+    // below 0.05 deg and Saturn below 0.08 deg. Tolerances get tightened for
+    // ChebyshevEphemeris in AP-03.
     const std::map<int, std::pair<double, double>> tolerance{
         {1, {0.02, 2e-4}}, {2, {0.02, 2e-4}}, {3, {0.02, 2e-4}}, {4, {0.03, 3e-4}},
-        {5, {0.10, 1e-3}}, {6, {0.15, 2e-3}}, {7, {0.10, 1e-3}}, {8, {0.05, 1e-3}},
+        {5, {0.15, 1e-3}}, {6, {0.17, 2e-3}}, {7, {0.10, 1e-3}}, {8, {0.05, 1e-3}},
     };
 
     const AnalyticEphemeris eph;

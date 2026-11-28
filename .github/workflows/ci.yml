@@ -1,15 +1,21 @@
 name: CI
 
+# Linux runs on every push. macOS and Windows run only for pull requests
+# into main: in a private repo their minutes count 10x and 2x against the
+# free monthly quota (docs/ARBEITSWEISE.md section 8 A).
 on:
   push:
   pull_request:
+    branches: [main]
 
 jobs:
   core:
+    # On push: Linux only. On a pull request into main: macOS and Windows
+    # (Linux is already covered by the push of the PR branch).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +30,7 @@ jobs:
         run: ./build/apps/simplan/simplan --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
 
   tools:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
