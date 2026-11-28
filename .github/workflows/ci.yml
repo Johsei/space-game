@@ -8,6 +8,11 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  CARGO_TERM_COLOR: always
+  # The golden test must not be skipped in CI (tests/golden/horizons_planets.csv is checked in).
+  SIM_REQUIRE_GOLDEN: "1"
+
 jobs:
   core:
     # On push: Linux only. On a pull request into main: macOS and Windows
@@ -19,15 +24,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build --config Release -j 4
+      # rustup reads rust-toolchain.toml and installs the pinned version, clippy, rustfmt
+      # and the wasm32/iOS targets on first use.
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: cargo test --workspace --locked
+      - name: Check core for wasm32 and iOS
+        if: runner.os == 'Linux'
+        run: |
+          cargo check -p sim-core --locked --target wasm32-unknown-unknown
+          cargo check -p sim-core --locked --target aarch64-apple-ios
       - name: Planner smoke test
-        if: runner.os != 'Windows'
-        run: ./build/apps/simplan/simplan --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
+        run: cargo run -q --release --locked -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
 
   tools:
     if: github.event_name == 'push'
