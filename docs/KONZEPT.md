@@ -506,6 +506,7 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 
 - Schiffsstatus, 2D-/3D-Karte, Reiseplaner, Kurskorrekturen, Ankunft feinjustieren
 - **3D-Ansicht des Sonnensystems** (seit AP-13, Web): echte Positionen von Sonne, Planeten, Mond und sieben großen Monden der Riesenplaneten in Echtzeit, seit AP-13b mit Bildkarten echter Aufnahmen und dem echten Sternhimmel. Das eigene Schiff steht im Fokus, der Zoom reicht vom 60 m langen Rumpf bis zur Neptunbahn. Die Sonne beleuchtet alle Körper. Die Erde hat echte Kontinente und Tag und Nacht nach der echten Uhrzeit, Saturn seine Ringe in der echten Neigung. Bewusst schlicht: Die Oberflächen der übrigen Körper sind prozedural, soweit es keine frei nutzbaren Bilder gibt.
+- **Cockpit (AP-16, E-032):** dieselbe Reise in 3D aus dem Pilotensitz, mit echtem Himmel, Anzeigen, Schaltern und Hologramm
 - **Aufbau (AP-14):** Brücke (das Dringendste zuerst), Karte, Logbuch, Schiff
 - Morgenbericht (Text und Sprache), Logbuch, Reisebericht
 - Sensor-Lagebild, Radar-Scans beauftragen, Sondenbefehle
