@@ -1,0 +1,148 @@
+// The marks on the picture in a fight, drawn on a 2D canvas over it: threats with seconds to
+// go, arrows for what is outside the picture, sight and lead of the bow gun.
+export interface HudMark {
+  /** CSS pixels. */
+  x: number;
+  y: number;
+  /** Outside the picture: drawn as an arrow at its rim. */
+  inside: boolean;
+  /** Direction from the middle for the arrow, rad. */
+  angle: number;
+}
+
+export interface HudData {
+  missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
+  drones: { mark: HudMark; distance: number; armour: number }[];
+  sight?: HudMark;
+  aim?: { mark: HudMark; ready: boolean };
+  /** 0..1, red rim after a hit. */
+  pain: number;
+}
+
+const RED = "#ff5a4d";
+const AMBER = "#ffb35c";
+const BLUE = "#a9c8ff";
+
+export function hudColor(timeS: number | undefined): string {
+  return timeS !== undefined && timeS < 4 ? RED : AMBER;
+}
+
+export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: HudData): void {
+  c.clearRect(0, 0, w, h);
+  if (d.pain > 0.01) {
+    const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.55);
+    g.addColorStop(0, "rgba(255, 40, 20, 0)");
+    g.addColorStop(1, `rgba(255, 40, 20, ${0.6 * d.pain})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  }
+  c.shadowColor = "rgba(0, 0, 0, 0.9)";
+  c.shadowBlur = 3;
+  c.textAlign = "center";
+  c.font = "600 12px system-ui, -apple-system, sans-serif";
+  if (d.sight?.inside) {
+    const { x, y } = d.sight;
+    c.strokeStyle = BLUE;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.arc(x, y, 17, 0, 2 * Math.PI);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      c.moveTo(x + dx * 11, y + dy * 11);
+      c.lineTo(x + dx * 23, y + dy * 23);
+    }
+    c.stroke();
+  }
+  if (d.aim?.mark.inside) {
+    const { x, y } = d.aim.mark;
+    c.strokeStyle = c.fillStyle = d.aim.ready ? "#7dffb0" : BLUE;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(x, y, d.aim.ready ? 7 : 9, 0, 2 * Math.PI);
+    if (d.aim.ready) c.fill();
+    c.stroke();
+    if (d.sight?.inside && !d.aim.ready) {
+      c.globalAlpha = 0.35;
+      c.beginPath();
+      c.moveTo(d.sight.x, d.sight.y);
+      c.lineTo(x, y);
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+  for (const t of d.drones) {
+    c.strokeStyle = c.fillStyle = AMBER;
+    if (!t.mark.inside) {
+      arrow(c, t.mark, 9);
+      continue;
+    }
+    const { x, y } = t.mark;
+    const s = 15;
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      c.moveTo(x + a * s, y + b * (s - 7));
+      c.lineTo(x + a * s, y + b * s);
+      c.lineTo(x + a * (s - 7), y + b * s);
+    }
+    c.stroke();
+    c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
+    c.fillText(range(t.distance), x, y + s + 20);
+  }
+  for (const m of d.missiles) {
+    if (!m.onUs) continue;
+    const color = hudColor(m.timeS);
+    c.strokeStyle = c.fillStyle = color;
+    if (!m.mark.inside) {
+      arrow(c, m.mark, color === RED ? 14 : 10);
+      if (m.timeS !== undefined) {
+        const back = 26;
+        c.fillText(seconds(m.timeS), m.mark.x - Math.cos(m.mark.angle) * back, m.mark.y - Math.sin(m.mark.angle) * back + 4);
+      }
+      continue;
+    }
+    const { x, y } = m.mark;
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(x, y - 12);
+    c.lineTo(x + 12, y);
+    c.lineTo(x, y + 12);
+    c.lineTo(x - 12, y);
+    c.closePath();
+    c.stroke();
+    if (m.timeS !== undefined) c.fillText(seconds(m.timeS), x, y - 17);
+  }
+  c.shadowBlur = 0;
+}
+
+const seconds = (s: number) => (s < 10 ? s.toFixed(1).replace(".", ",") : Math.round(s).toString());
+const range = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
+
+function arrow(c: CanvasRenderingContext2D, m: HudMark, size: number): void {
+  c.save();
+  c.translate(m.x, m.y);
+  c.rotate(m.angle);
+  c.beginPath();
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.8, size * 0.75);
+  c.lineTo(-size * 0.35, 0);
+  c.lineTo(-size * 0.8, -size * 0.75);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+/** Mark for a point given in clip coordinates (`behind`: it lies behind the camera). The rim
+ *  leaves room at the bottom for the thumbs. */
+export function markFor(ndcX: number, ndcY: number, behind: boolean, w: number, h: number): HudMark {
+  const flip = behind ? -1 : 1;
+  let x = ndcX * flip;
+  let y = -ndcY * flip;
+  const inside = !behind && Math.abs(x) < 0.97 && y > -0.86 && y < 0.95;
+  const angle = Math.atan2(y * h, x * w);
+  if (!inside) {
+    // On an ellipse around the middle of the picture.
+    x = (Math.cos(angle) * (w / 2 - 34)) / (w / 2);
+    y = (Math.sin(angle) * (h * 0.3)) / (h / 2) - 0.08;
+  }
+  return { x: (x + 1) * 0.5 * w, y: (y + 1) * 0.5 * h, inside, angle };
+}

@@ -31,6 +31,8 @@ export default function ShipScreen() {
         )}
       <LinkRow title="Von Hand fliegen" hint="Übungsflug in 3D: ablegen, zum Kontor fliegen, andocken" testID="open-flight"
         onPress={() => router.navigate("/flug")} />
+      <LinkRow title="Gefechtsprobe" hint="Zwei Minuten gegen Lenkwaffen und Drohnen, von Hand geflogen" testID="open-combat"
+        onPress={() => router.navigate("/gefecht")} />
       <LinkRow title="Reiseplaner" hint="Reisen zwischen den Planeten durchrechnen" testID="open-planner"
         onPress={() => router.navigate("/planer")} />
       <LinkRow title="Einstellungen" hint="Ruhezeiten, Sicherung, Testbericht" testID="open-settings"

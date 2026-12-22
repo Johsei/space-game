@@ -389,6 +389,43 @@ export function buildDepot(m: Materials): THREE.Group {
   return group;
 }
 
+/** Attack drone, 26 m long, nose along x: a gun with engine, tanks and radiators around it. */
+export function buildDrone(m: Materials): THREE.Group {
+  const k = new Kit<Mat>();
+  k.lathe("dark", [[1.6, -9], [2.6, -8], [2.6, 3], [1.9, 7], [0.9, 8.6], [0, 8.6]], [0, 0, 0], [0, 0, 0], 6);
+  k.tube("steel", 0.34, 0.28, 9, [0, 10, 1.3], [0, 0, 0], 12);
+  k.tube("dark", 0.6, 0.6, 2.4, [0, 8.2, 1.3], [0, 0, 0], 12);
+  k.lathe("nozzle", [[0.9, -9], [1.3, -10.4], [2.1, -13]], [0, 0, 0], [0, 0, 0], 28);
+  for (let i = 0; i < 3; i++) {
+    k.within([0, 0, 0], [0, (i * 2 * Math.PI) / 3, 0], () => {
+      k.lathe("orange", [[0, -7.4], [1.1, -6.6], [1.1, -1], [0, -0.2]], [0, 0, 3.3], [0, 0, 0], 20);
+      k.box("radiator", 0.14, 7.5, 3.2, [0, -4, -4.1], [0.12, 0, 0]);
+      k.rod("steel", [0, 1, 2.2], [0, 3.4, 5.2], 0.14);
+      k.box("red", 0.4, 0.4, 0.4, [0, 3.6, 5.3]);
+    });
+  }
+  const inner = k.build(m);
+  inner.rotation.z = -Math.PI / 2;
+  const group = new THREE.Group();
+  group.add(inner);
+  return group;
+}
+
+/** Guided missile, 5 m long but drawn twice as big so that it can be seen; nose along x. */
+export function buildMissile(m: Materials): THREE.Group {
+  const k = new Kit<Mat>();
+  k.lathe("hull", [[0.42, -4.6], [0.5, -4.4], [0.5, 3.4], [0.34, 4.6], [0, 5.1]], [0, 0, 0], [0, 0, 0], 16);
+  k.torus("orange", 0.5, 0.06, [0, 2.8, 0], [Math.PI / 2, 0, 0], 6, 20);
+  for (let i = 0; i < 4; i++) {
+    k.within([0, 0, 0], [0, (i * Math.PI) / 2, 0], () => k.box("dark", 0.08, 1.5, 1, [0, -3.6, 0.9]));
+  }
+  const inner = k.build(m, false);
+  inner.rotation.z = -Math.PI / 2;
+  const group = new THREE.Group();
+  group.add(inner);
+  return group;
+}
+
 /** Where the ship's thruster nozzles sit and which way they blow, in the model's axes. */
 export function shipNozzles(): { at: THREE.Vector3; blow: THREE.Vector3 }[] {
   const all: { at: THREE.Vector3; blow: THREE.Vector3 }[] = [];

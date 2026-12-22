@@ -33,10 +33,12 @@ extern crate uniffi_runtime_wasm as _;
 uniffi::setup_scaffolding!("sim");
 
 mod chart;
+mod combat;
 mod game;
 mod pilot;
 mod scene;
 mod traffic;
+pub use combat::*;
 pub use game::*;
 pub use pilot::*;
 pub use scene::*;

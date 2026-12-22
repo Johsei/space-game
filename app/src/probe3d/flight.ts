@@ -2,13 +2,13 @@
 // (x along the flight, y away from the Earth). Nothing here decides anything: positions come
 // from the core through the flight session, this file only draws them.
 import * as THREE from "three/webgpu";
-import { exp, Fn, uv, vec3 } from "three/tsl";
 
 import { type FlightState, FlightStation, FlightStatus, type Vector } from "@/core/pilot";
 import type { FlightSession } from "@/flight/session";
 
-import { buildDepot, buildStation, shipNozzles, type Station } from "./models";
-import { type LightKey, LIGHTS, Stage, type StageOptions } from "./stage";
+import { buildDepot, buildStation, type Station } from "./models";
+import { Puffs } from "./puffs";
+import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 
 export type CameraKey = "chase" | "nose";
 
@@ -31,8 +31,6 @@ export interface FlightOptions extends StageOptions {
 }
 
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
-/** The model has its nose along y, the core along x. */
-const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
 const SPECKS = 170;
 const SPECK_BOX = 130;
 
@@ -49,13 +47,11 @@ export class FlightRenderer extends Stage {
   private look = { yaw: 0, pitch: 0, zoom: 1 };
   private readonly camQ = new THREE.Quaternion();
   private camSet = false;
+  private kick = 0;
   private readonly specks = new THREE.InstancedMesh(
     new THREE.OctahedronGeometry(0.035), new THREE.MeshBasicMaterial({ color: "#9aa3b2" }), SPECKS);
   private readonly speckAt: THREE.Vector3[] = [];
-  private readonly nozzles = shipNozzles();
-  private puffs!: THREE.InstancedMesh;
-  private readonly puffSize: number[] = this.nozzles.map(() => 0);
-  private lastRate = new THREE.Vector3();
+  private puffs?: Puffs;
 
   constructor(host: HTMLElement, protected override readonly opt: FlightOptions) {
     super(host, opt);
@@ -83,27 +79,11 @@ export class FlightRenderer extends Stage {
     }
     this.specks.frustumCulled = false;
     this.scene.add(this.specks);
-    this.buildPuffs();
+    this.puffs = new Puffs();
+    this.ship.add(this.puffs.mesh);
     this.ports.push(new THREE.Vector3(-42.6, 0, 0), depot.position.clone().add(new THREE.Vector3(36.6, 0, 0)));
     this.lightKey = this.opt.light;
     this.light(LIGHTS[this.lightKey]);
-  }
-
-  /** Cold gas from the thrusters. */
-  private buildPuffs(): void {
-    const mat = new THREE.MeshBasicNodeMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    });
-    mat.colorNode = Fn(() => vec3(0.75, 0.87, 1).mul(exp(uv().y.oneMinus().mul(-3.2))).mul(0.55))();
-    // Tip at the nozzle, opening along +y
-    const cone = new THREE.CylinderGeometry(0.85, 0.1, 4.6, 14, 1, true);
-    cone.translate(0, 2.3, 0);
-    // v = 1 at the wide end; turn it round so that the gas is bright at the nozzle.
-    const t = cone.getAttribute("uv");
-    for (let i = 0; i < t.count; i++) t.setY(i, 1 - t.getY(i));
-    this.puffs = new THREE.InstancedMesh(cone, mat, this.nozzles.length);
-    this.puffs.frustumCulled = false;
-    this.ship.add(this.puffs);
   }
 
   setLight(key: LightKey): void {
@@ -118,8 +98,6 @@ export class FlightRenderer extends Stage {
     this.camKey = key;
     this.camSet = false;
     this.resetLook();
-    this.camera.fov = key === "nose" ? 62 : 45;
-    this.fit();
   }
 
   /** Puts the camera back where it was at the start. */
@@ -184,7 +162,11 @@ export class FlightRenderer extends Stage {
     headlight.intensity = LIGHTS[this.lightKey].lamps * THREE.MathUtils.clamp((wall / 45) ** 1.3, 0.035, 1);
     this.station.spin.rotation.y = session.scene.ringRate * state.steps * session.scene.stepS;
     this.thrustGoal = state.burning ? 1 : 0;
-    this.blow(state, dt);
+    this.puffs?.update(vec(state.push), vec(state.rate), state.status === FlightStatus.Free, dt);
+    // The view widens under thrust: that makes it feel like one.
+    this.kick += (this.thrustGoal - this.kick) * (1 - Math.exp(-dt * 3));
+    this.camera.fov = (this.camKey === "nose" ? 62 : 45) + 9 * this.kick;
+    this.camera.updateProjectionMatrix();
     this.moveCamera(q, dt);
     this.moveSpecks();
     this.marks(state);
@@ -228,27 +210,6 @@ export class FlightRenderer extends Stage {
     this.speckAt.forEach((p, i) =>
       this.specks.setMatrixAt(i, m.makeTranslation(wrap(p.x, c.x), wrap(p.y, c.y), wrap(p.z, c.z))));
     this.specks.instanceMatrix.needsUpdate = true;
-  }
-
-  /** Lights the nozzles that would give the thrust and turn of this moment. */
-  private blow(state: FlightState, dt: number): void {
-    const toModel = MODEL_TURN.clone().invert();
-    const push = vec(state.push).applyQuaternion(toModel);
-    const rate = vec(state.rate);
-    const twist = rate.clone().sub(this.lastRate).divideScalar(Math.max(dt, 1e-3)).multiplyScalar(5).applyQuaternion(toModel);
-    this.lastRate = rate;
-    const m = new THREE.Matrix4();
-    const UP = new THREE.Vector3(0, 1, 0);
-    this.nozzles.forEach(({ at, blow }, i) => {
-      const force = blow.clone().negate();
-      const arm = at.clone().cross(force).divideScalar(13);
-      const want = force.dot(push) + arm.dot(twist);
-      const goal = state.status === FlightStatus.Free && want > 0.12 ? Math.min(1, 0.45 + 0.55 * want) : 0;
-      this.puffSize[i] += (goal - this.puffSize[i]) * Math.min(1, dt * 14);
-      const s = this.puffSize[i] < 0.02 ? 0 : this.puffSize[i];
-      this.puffs.setMatrixAt(i, m.compose(at, new THREE.Quaternion().setFromUnitVectors(UP, blow), new THREE.Vector3(s, s, s)));
-    });
-    this.puffs.instanceMatrix.needsUpdate = true;
   }
 
   private marks(state: FlightState): void {

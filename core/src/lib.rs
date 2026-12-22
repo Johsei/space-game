@@ -15,6 +15,7 @@
 
 pub mod chart;
 pub mod chebyshev;
+pub mod combat;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;

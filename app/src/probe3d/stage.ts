@@ -13,6 +13,9 @@ import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { buildMaterials, buildShip, type Materials, SHIP_NOZZLE_Y } from "./models";
 import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
 
+/** The model has its nose along y, the core along x. */
+export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
+
 export type LightKey = "day" | "dawn" | "night";
 
 export interface StageInfo {

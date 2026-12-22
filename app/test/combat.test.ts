@@ -1,0 +1,79 @@
+// The trial fight in the app: input, words, marks. The fight itself is tested in the core.
+import { equal, ok } from "node:assert/strict";
+import { before, test } from "node:test";
+
+import { markFor } from "../src/combat/hud";
+import { combatKeys, combatPad } from "../src/combat/keys";
+import { CombatSession, combineInputs, IDLE, isIdle, thrustThumb } from "../src/combat/session";
+import { headline } from "../src/combat/words";
+import { initCore } from "../src/core";
+import { CombatHappening, CombatOutcome } from "../src/core/combat";
+
+before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+
+test("the left thumb thrusts, brakes and dodges", () => {
+  equal(thrustThumb(0.1, 0.9).boost, true);
+  equal(thrustThumb(0.1, 0.9).right, 0, "a slightly crooked thumb does not dodge");
+  equal(thrustThumb(0, -0.9).brake, true);
+  const left = thrustThumb(-0.8, 0);
+  ok(left.right === -0.8 && !left.boost && !left.brake);
+});
+
+test("several sources add up, each stick at most 1", () => {
+  const sum = combineInputs([{ ...IDLE, yaw: 0.8 }, { ...IDLE, yaw: 0.7, boost: true }]);
+  equal(sum.yaw, 1);
+  equal(sum.boost, true);
+  ok(isIdle(IDLE) && !isIdle(sum));
+});
+
+test("keys and gamepad", () => {
+  const k = combatKeys(new Set(["KeyW", "ArrowUp", "KeyA", "Space", "KeyQ"]));
+  ok(k.boost && k.pitch === 1 && k.right === -1 && k.decoy && !k.drift);
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0 }));
+  buttons[7] = { value: 1 };
+  const p = combatPad({ axes: [0, 0, 1, -1], buttons } as unknown as Parameters<typeof combatPad>[0]);
+  ok(p.boost && p.yaw === 1 && p.pitch === 1 && !p.decoy);
+});
+
+test("marks outside the picture become arrows that point the right way", () => {
+  const inside = markFor(0, 0, false, 400, 800);
+  ok(inside.inside && inside.x === 200 && inside.y === 400);
+  const right = markFor(3, 0, false, 400, 800);
+  ok(!right.inside && right.x > 300 && Math.abs(right.angle) < 1e-9);
+  // Behind the camera the projection is mirrored: something on the right shows up on the left.
+  const behind = markFor(-0.5, 0, true, 400, 800);
+  ok(!behind.inside && behind.x > 300);
+});
+
+test("the most important happening makes the headline", () => {
+  const at = { x: 0, y: 0, z: 0 };
+  const line = headline([{ what: CombatHappening.Dodged, at }, { what: CombatHappening.MissileHit, at }]);
+  ok(line?.bad && line.text === "Treffer!");
+  equal(headline([{ what: CombatHappening.Struck, at }]), undefined);
+});
+
+test("the core's pilot holds out; a finger on the stick takes over", () => {
+  const s = new CombatSession(3);
+  s.advance(1);
+  equal(s.view.timeS, 0, "nothing happens before the start");
+  s.start(true);
+  let seen = 0;
+  for (let i = 0; i < 9000 && s.running; i++) seen += s.advance(i % 3 ? 0.016 : 0.019).events.length;
+  equal(s.view.outcome, CombatOutcome.Survived);
+  ok(seen > 10 && Math.abs(s.view.timeS - s.scene.durationS) < 0.1);
+  const t = new CombatSession(3);
+  t.start(true);
+  t.setInput("touch", { ...IDLE, yaw: 0.5 });
+  ok(!t.autopilot && t.running);
+});
+
+test("a tap on the decoy between two pictures counts, once", () => {
+  const s = new CombatSession(3);
+  s.start(false);
+  s.advance(0.05);
+  s.setInput("touch", { ...IDLE, decoy: true });
+  s.setInput("touch", IDLE);
+  s.advance(0.05);
+  s.advance(0.05);
+  equal(s.view.decoysLeft, s.scene.decoys - 1);
+});
