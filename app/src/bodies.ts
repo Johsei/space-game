@@ -32,6 +32,26 @@ export const PLANNER_BODIES: readonly BodyKey[] = [
 ];
 
 /** Names in the 3D view (AP-13): bodies, the Moon, places and the own ship. */
-export const SCENE_NAMES: Record<SceneKey, string> = { ...BODY_NAMES, moon: "Mond" };
+export const SCENE_NAMES: Record<SceneKey, string> = {
+  ...BODY_NAMES,
+  moon: "Mond",
+  io: "Io",
+  europa: "Europa",
+  ganymede: "Ganymed",
+  callisto: "Kallisto",
+  titan: "Titan",
+  titania: "Titania",
+  triton: "Triton",
+};
 
-export const SCENE_COLORS: Record<SceneKey, string> = { ...BODY_COLORS, moon: "#c9c6bd" };
+export const SCENE_COLORS: Record<SceneKey, string> = {
+  ...BODY_COLORS,
+  moon: "#c9c6bd",
+  io: "#e3d58a",
+  europa: "#d8cfc0",
+  ganymede: "#b3aca2",
+  callisto: "#8f8579",
+  titan: "#d9a95c",
+  titania: "#b7b2ab",
+  triton: "#cfc4bd",
+};

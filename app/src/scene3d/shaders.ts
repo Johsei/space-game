@@ -1,5 +1,5 @@
 // GLSL for the 3D view (AP-13). Pure presentation: the lighting direction is the Sun's
-// position from the core, surfaces are procedural (no texture except the Earth's land mask).
+// position from the core, surfaces are photo maps where there is one (public/textures/CREDITS.md), else procedural.
 // All materials use three.js' logarithmic depth buffer, the scene spans 10 orders of magnitude.
 
 const NOISE = /* glsl */ `
@@ -58,6 +58,7 @@ export const SURFACE = {
   mars: 3,
   gas: 4,
   ice: 5,
+  cracked: 6,
 } as const;
 
 export const PLANET_FRAGMENT = /* glsl */ `
@@ -72,6 +73,11 @@ uniform float uAtmoStrength;
 uniform float uBands;
 uniform float uTime;
 uniform sampler2D uLand;
+uniform sampler2D uNight;
+uniform sampler2D uMap;
+uniform float uHasMap;
+uniform vec3 uRingN;
+uniform vec3 uCenter;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec3 vLocal;
@@ -87,6 +93,7 @@ void main() {
   float lat = p.y;
   vec3 albedo;
   float spec = 0.0;
+  float cloud = 0.0;
   if (uKind == 0) {
     float n = fbm(p * 7.0);
     float craters = smoothstep(0.62, 0.7, fbm(p * 22.0));
@@ -103,11 +110,13 @@ void main() {
     float ice = smoothstep(0.90, 0.93, abs(lat) + 0.05 * (n - 0.5));
     float seaIce = smoothstep(0.965, 0.985, abs(lat));
     albedo = mix(albedo, vec3(0.88, 0.92, 0.96), max(ice * land, seaIce));
+    albedo = mix(albedo, texture2D(uMap, vUv).rgb * 1.15, uHasMap);
     spec = (1.0 - land) * (1.0 - seaIce);
     float c = fbm(p * 4.5 + vec3(uTime * 0.0004, 0.0, uTime * 0.0002));
     c = smoothstep(0.52, 0.78, c + 0.12 * fbm(p * 18.0));
     albedo = mix(albedo, vec3(0.93, 0.94, 0.96), c * 0.85);
     spec *= 1.0 - c;
+    cloud = c;
   } else if (uKind == 2) {
     float n = fbm(vec3(p.x * 2.5, p.y * 8.0, p.z * 2.5) + fbm(p * 3.0));
     albedo = mix(uColorA, uColorB, n);
@@ -122,15 +131,44 @@ void main() {
     albedo = mix(uColorA, uColorB, 0.5 + 0.45 * b);
     albedo = mix(albedo, uColorA * 0.8, polar * 0.6);
     albedo *= 0.88 + 0.24 * fbm(p * 14.0 + vec3(warp));
+  } else if (uKind == 6) {
+    // Ice crust with long dark cracks: narrow valleys of a warped noise.
+    vec3 q = p * 3.0 + 1.5 * vec3(fbm(p * 2.0), fbm(p * 2.0 + 7.0), fbm(p * 2.0 + 13.0));
+    float crack = 1.0 - smoothstep(0.0, 0.035, abs(noise3(q * 1.7) - 0.5));
+    crack = max(crack, 0.7 * (1.0 - smoothstep(0.0, 0.03, abs(noise3(q * 4.1) - 0.5))));
+    albedo = mix(uColorB * (0.85 + 0.25 * fbm(p * 6.0)), uColorA, crack * 0.75);
   } else {
     float b = sin(lat * uBands + 1.5 * fbm(p * 4.0));
     albedo = mix(uColorA, uColorB, 0.5 + 0.2 * b);
   }
+  // Photo maps (the Earth mixes its own above, under the clouds).
+  if (uKind != 1) {
+    // Bright maps (Jupiter, Saturn) would burn out at full sunlight.
+    vec3 map = texture2D(uMap, vUv).rgb;
+    albedo = mix(albedo, uKind == 0 ? map : pow(map, vec3(1.35)) * 0.92, uHasMap);
+  }
   float diff = max(ndl, 0.0);
+  // Shadow of Saturn's rings on the planet: where the way to the Sun crosses the ring plane.
+  if (dot(uRingN, uRingN) > 0.5) {
+    vec3 d = vWorldPos - uCenter;
+    float t = -dot(d, uRingN) / dot(L, uRingN);
+    float r = length(d + L * t);
+    if (t > 0.0) {
+      float shade = smoothstep(92000.0, 93500.0, r) * (1.0 - smoothstep(116500.0, 117580.0, r)) * 0.75
+        + smoothstep(122170.0, 123000.0, r) * (1.0 - smoothstep(136000.0, 136775.0, r)) * 0.5
+        + smoothstep(74658.0, 76000.0, r) * (1.0 - smoothstep(91000.0, 92000.0, r)) * 0.15;
+      diff *= 1.0 - shade;
+    }
+  }
   vec3 color = albedo * (diff * 1.15 + 0.012);
   if (spec > 0.0 && ndl > 0.0) {
     vec3 H = normalize(L + V);
     color += vec3(1.0, 0.95, 0.85) * spec * pow(max(dot(N, H), 0.0), 70.0) * 0.55;
+  }
+  if (uKind == 1) {
+    // City lights on the night side, dimmed by clouds.
+    float lights = texture2D(uNight, vUv).r * (1.0 - smoothstep(-0.15, 0.08, ndl)) * (1.0 - 0.8 * cloud);
+    color += vec3(1.0, 0.78, 0.45) * lights * 1.1;
   }
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
   color += uAtmo * uAtmoStrength * rim * smoothstep(-0.25, 0.6, ndl);

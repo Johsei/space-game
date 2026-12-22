@@ -69,7 +69,8 @@ describe("scene gateway", () => {
 
   it("orbit lines for all bodies but the Sun; the Moon's around the Earth", () => {
     const lines = orbitLines(dateToEt(start), 64);
-    assert.equal(lines.length, 9);
+    assert.equal(lines.length, 16);
+    assert.equal(lines.find((l) => l.key === "io")!.around, "jupiter");
     const moon = lines.find((l) => l.key === "moon")!;
     assert.equal(moon.around, "earth");
     assert.equal(moon.points.length, 65 * 3);

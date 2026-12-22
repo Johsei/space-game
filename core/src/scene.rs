@@ -5,7 +5,7 @@
 //! draws what this module returns and computes no positions itself.
 //!
 //! Contents: positions of the Sun, the planets, the Earth itself (not only the Earth–Moon
-//! barycentre) and the Moon; places of the Earth region moved into the scene; orbit lines;
+//! barycentre), the Moon and seven large moons of the giant planets; places of the Earth region moved into the scene; orbit lines;
 //! radii and the orientation of each body (pole and prime meridian).
 //!
 //! Simplifications (only for display):
@@ -13,6 +13,9 @@
 //!   without periodic terms. The Earth turns with the Earth rotation angle
 //!   ([`crate::region::earth_rotation_angle`], UT1 ≈ UTC), so day and night on the Earth sphere
 //!   fall on the right longitudes. The rotation of the other bodies is shown for liveliness.
+//! * The moons of the giant planets run on fitted Kepler orbits ([`MOONS`]), good to about
+//!   1.5° of their orbit between 2020 and 2050 (some thousand km), and turn one face to their
+//!   planet.
 //! * Bodies are ellipsoids of revolution (equatorial and polar radius).
 
 use crate::constants::{self, DEG_TO_RAD, GM_EARTH, GM_MOON};
@@ -45,11 +48,25 @@ pub enum SceneBody {
     Uranus,
     /// Neptune.
     Neptune,
+    /// Io, moon of Jupiter.
+    Io,
+    /// Europa, moon of Jupiter.
+    Europa,
+    /// Ganymede, moon of Jupiter.
+    Ganymede,
+    /// Callisto, moon of Jupiter.
+    Callisto,
+    /// Titan, moon of Saturn.
+    Titan,
+    /// Titania, moon of Uranus.
+    Titania,
+    /// Triton, moon of Neptune.
+    Triton,
 }
 
 impl SceneBody {
-    /// All bodies, from the Sun outwards (the Moon after the Earth).
-    pub const ALL: [Self; 10] = [
+    /// Sun, planets and Moon from the Sun outwards, then the moons of the giant planets.
+    pub const ALL: [Self; 17] = [
         Self::Sun,
         Self::Mercury,
         Self::Venus,
@@ -60,6 +77,13 @@ impl SceneBody {
         Self::Saturn,
         Self::Uranus,
         Self::Neptune,
+        Self::Io,
+        Self::Europa,
+        Self::Ganymede,
+        Self::Callisto,
+        Self::Titan,
+        Self::Titania,
+        Self::Triton,
     ];
 
     /// Stable key for interfaces.
@@ -76,6 +100,13 @@ impl SceneBody {
             Self::Saturn => "saturn",
             Self::Uranus => "uranus",
             Self::Neptune => "neptune",
+            Self::Io => "io",
+            Self::Europa => "europa",
+            Self::Ganymede => "ganymede",
+            Self::Callisto => "callisto",
+            Self::Titan => "titan",
+            Self::Titania => "titania",
+            Self::Triton => "triton",
         }
     }
 
@@ -89,7 +120,22 @@ impl SceneBody {
             Self::Saturn => Some(Body::Saturn),
             Self::Uranus => Some(Body::Uranus),
             Self::Neptune => Some(Body::Neptune),
-            Self::Sun | Self::Earth | Self::Moon => None,
+            _ => None,
+        }
+    }
+
+    /// Orbit of a moon of a giant planet.
+    fn moon_orbit(self) -> Option<&'static MoonOrbit> {
+        MOONS.iter().find(|m| m.body == self)
+    }
+
+    /// The body it circles: the Sun for planets, `None` for the Sun itself.
+    #[must_use]
+    pub fn parent(self) -> Option<Self> {
+        match self {
+            Self::Sun => None,
+            Self::Moon => Some(Self::Earth),
+            _ => Some(self.moon_orbit().map_or(Self::Sun, |m| m.parent)),
         }
     }
 
@@ -137,7 +183,7 @@ const fn figure(eq_km: f64, polar_km: f64, ra: f64, dec: f64, w0: f64, w_rate: f
 /// In the order of [`SceneBody`]. The Earth's W comes from the Earth rotation angle instead
 /// (see [`orientation`]); its numbers here are the IAU ones for reference.
 #[rustfmt::skip]
-const FIGURES: [Figure; 10] = [
+const FIGURES: [Figure; 17] = [
     figure(695_700.0, 695_700.0, 286.13, 63.87, 84.176, 14.184_400_0),          // Sun
     figure(2_440.53, 2_438.26, 281.0103, 61.4155, 329.5988, 6.138_510_8),      // Mercury
     figure(6_051.8, 6_051.8, 272.76, 67.16, 160.20, -1.481_368_8),             // Venus
@@ -148,7 +194,153 @@ const FIGURES: [Figure; 10] = [
     figure(60_268.0, 54_364.0, 40.589, 83.537, 38.90, 810.793_902_4),          // Saturn
     figure(25_559.0, 24_973.0, 257.311, -15.175, 203.81, -501.160_092_8),      // Uranus
     figure(24_764.0, 24_341.0, 299.36, 43.46, 249.978, 541.139_775_7),         // Neptune
+    // Moons: JPL mean radii. Their orientation comes from the orbit, see `orientation`.
+    figure(1_821.49, 1_821.49, 0.0, 90.0, 0.0, 0.0), // Io
+    figure(1_560.80, 1_560.80, 0.0, 90.0, 0.0, 0.0), // Europa
+    figure(2_631.20, 2_631.20, 0.0, 90.0, 0.0, 0.0), // Ganymede
+    figure(2_410.30, 2_410.30, 0.0, 90.0, 0.0, 0.0), // Callisto
+    figure(2_574.76, 2_574.76, 0.0, 90.0, 0.0, 0.0), // Titan
+    figure(788.9, 788.9, 0.0, 90.0, 0.0, 0.0), // Titania
+    figure(1_352.60, 1_352.60, 0.0, 90.0, 0.0, 0.0), // Triton
 ];
+
+/// Kepler orbit of a moon around its planet, eccentricity to first order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MoonOrbit {
+    body: SceneBody,
+    parent: SceneBody,
+    /// Orbit normal at J2000: right ascension and declination (ICRF), degrees.
+    pole_deg: (f64, f64),
+    /// Its change, degrees per Julian century.
+    pole_rate_deg: (f64, f64),
+    /// Mean longitude at J2000 from the ascending node on the ICRF equator, degrees.
+    longitude_deg: f64,
+    /// Mean motion, degrees per day.
+    rate_deg: f64,
+    /// Semi-major axis, km.
+    radius_km: f64,
+    /// e sin ϖ and e cos ϖ (ϖ: longitude of the periapsis from the same node).
+    ecc_sin: f64,
+    ecc_cos: f64,
+}
+
+/// Fitted by least squares to JPL Horizons vectors 2020-2050 (`tools/fit_moons.py`).
+static MOONS: [MoonOrbit; 7] = [
+    MoonOrbit {
+        body: SceneBody::Io,
+        parent: SceneBody::Jupiter,
+        pole_deg: (267.987_082, 64.511_465_7),
+        pole_rate_deg: (0.199_450_512, -0.043_121_417),
+        longitude_deg: 20.010_231,
+        rate_deg: 203.488_953,
+        radius_km: 421_759.8,
+        ecc_sin: -0.000_040_028,
+        ecc_cos: 0.000_092_076,
+    },
+    MoonOrbit {
+        body: SceneBody::Europa,
+        parent: SceneBody::Jupiter,
+        pole_deg: (266.678_157, 65.303_258),
+        pole_rate_deg: (3.901_103_88, -2.324_232_44),
+        longitude_deg: 215.743_854,
+        rate_deg: 101.374_629,
+        radius_km: 671_022.3,
+        ecc_sin: 0.000_106_555,
+        ecc_cos: 0.000_208_191,
+    },
+    MoonOrbit {
+        body: SceneBody::Ganymede,
+        parent: SceneBody::Jupiter,
+        pole_deg: (268.526_016, 64.217_276_7),
+        pole_rate_deg: (-1.769_568_3, 0.556_022_665),
+        longitude_deg: 221.359_959,
+        rate_deg: 50.317_651_2,
+        radius_km: 1_070_431.8,
+        ecc_sin: -0.000_060_594,
+        ecc_cos: 0.002_007_877,
+    },
+    MoonOrbit {
+        body: SceneBody::Callisto,
+        parent: SceneBody::Jupiter,
+        pole_deg: (268.158_656, 64.701_382),
+        pole_rate_deg: (0.134_614_855, 0.207_758_181),
+        longitude_deg: 80.886_486_6,
+        rate_deg: 21.571_068_7,
+        radius_km: 1_882_790.3,
+        ecc_sin: 0.002_156_201,
+        ecc_cos: 0.006_860_679,
+    },
+    MoonOrbit {
+        body: SceneBody::Titan,
+        parent: SceneBody::Saturn,
+        pole_deg: (32.943_522_4, 83.667_992),
+        pole_rate_deg: (10.933_025_6, -0.039_641_51),
+        longitude_deg: 15.189_834_8,
+        rate_deg: 22.576_676_4,
+        radius_km: 1_222_364.5,
+        ecc_sin: -0.020_551_61,
+        ecc_cos: -0.019_904_195,
+    },
+    MoonOrbit {
+        body: SceneBody::Titania,
+        parent: SceneBody::Uranus,
+        pole_deg: (77.252_588_2, 15.125_353_8),
+        pole_rate_deg: (0.222_298_574, 0.031_141_95),
+        longitude_deg: 281.556_881,
+        rate_deg: 41.351_415_3,
+        radius_km: 436_281.1,
+        ecc_sin: -0.001_353_149,
+        ecc_cos: 0.000_044_982,
+    },
+    MoonOrbit {
+        body: SceneBody::Triton,
+        parent: SceneBody::Neptune,
+        pole_deg: (118.569_225, -19.469_064_2),
+        pole_rate_deg: (21.525_531_6, -4.463_400_43),
+        longitude_deg: 60.229_065_3,
+        rate_deg: 61.257_587_1,
+        radius_km: 354_759.0,
+        ecc_sin: 0.000_125_176,
+        ecc_cos: -0.000_015_981,
+    },
+];
+
+impl MoonOrbit {
+    fn pole_and_node(&self, days: f64) -> (Vec3, Vec3) {
+        let t = days / constants::DAYS_PER_JULIAN_CENTURY;
+        let ra = (self.pole_deg.0 + self.pole_rate_deg.0 * t) * DEG_TO_RAD;
+        let dec = (self.pole_deg.1 + self.pole_rate_deg.1 * t) * DEG_TO_RAD;
+        pole_and_node(ra, dec)
+    }
+
+    /// Position relative to the planet at mean longitude `longitude` (radians) on the orbit
+    /// plane of `days` after J2000, ICRF, m. To first order in e:
+    /// r = a (1 − e cos M), ν = M + 2 e sin M.
+    fn at_longitude(&self, days: f64, longitude: f64) -> Vec3 {
+        let (pole, node) = self.pole_and_node(days);
+        let (s, c) = (libm::sin(longitude), libm::cos(longitude));
+        let r = self.radius_km * 1e3 * (1.0 - self.ecc_cos * c - self.ecc_sin * s);
+        let v = longitude + 2.0 * (self.ecc_cos * s - self.ecc_sin * c);
+        (node * libm::cos(v) + pole.cross(node) * libm::sin(v)) * r
+    }
+
+    fn at(&self, et: Et) -> Vec3 {
+        let days = et.0 / constants::SECONDS_PER_DAY;
+        let l = libm::fmod(self.longitude_deg + self.rate_deg * days, 360.0) * DEG_TO_RAD;
+        self.at_longitude(days, l)
+    }
+}
+
+/// Unit vectors to the pole at (α, δ) and to the ascending node of its equator on the ICRF
+/// equator, at α + 90°.
+fn pole_and_node(ra: f64, dec: f64) -> (Vec3, Vec3) {
+    let pole = Vec3::new(
+        libm::cos(dec) * libm::cos(ra),
+        libm::cos(dec) * libm::sin(ra),
+        libm::sin(dec),
+    );
+    (pole, Vec3::new(-libm::sin(ra), libm::cos(ra), 0.0))
+}
 
 /// Inner edge of Saturn's C ring, m.
 pub const SATURN_RING_INNER: Meters = Meters(74_658e3);
@@ -197,6 +389,9 @@ pub fn position(body: SceneBody, et: Et) -> Result<Vec3, EphemerisError> {
             Ok(earth_state(et)?.r + equatorial_to_ecliptic(moon::geocentric_position(et)))
         }
         _ => {
+            if let Some(m) = body.moon_orbit() {
+                return Ok(position(m.parent, et)? + equatorial_to_ecliptic(m.at(et)));
+            }
             let planet = body.planet().expect("every other body is a planet");
             Ok(AnalyticEphemeris.state_ecliptic(planet, et)?.r)
         }
@@ -225,8 +420,17 @@ pub struct Orientation {
 /// ascending node of the body's equator on the ICRF equator, at right ascension α₀ + 90°).
 #[must_use]
 pub fn orientation(body: SceneBody, et: Et) -> Orientation {
-    let f = body.figure();
     let days = et.0 / constants::SECONDS_PER_DAY;
+    if let Some(m) = body.moon_orbit() {
+        // Bound rotation: longitude 0 faces the planet.
+        let (pole, _) = m.pole_and_node(days);
+        let r = m.at(et);
+        return Orientation {
+            pole: equatorial_to_ecliptic(pole),
+            prime_meridian: equatorial_to_ecliptic(-r / r.norm()),
+        };
+    }
+    let f = body.figure();
     let (mut ra_deg, mut dec_deg, mut w_deg) = (
         f.pole_ra_deg,
         f.pole_dec_deg,
@@ -242,12 +446,7 @@ pub fn orientation(body: SceneBody, et: Et) -> Orientation {
         w_deg -= 0.48 * libm::sin(n);
     }
     let (ra, dec) = (ra_deg * DEG_TO_RAD, dec_deg * DEG_TO_RAD);
-    let pole = Vec3::new(
-        libm::cos(dec) * libm::cos(ra),
-        libm::cos(dec) * libm::sin(ra),
-        libm::sin(dec),
-    );
-    let node = Vec3::new(-libm::sin(ra), libm::cos(ra), 0.0);
+    let (pole, node) = pole_and_node(ra, dec);
     let w = if body == SceneBody::Earth {
         // Greenwich from the Earth rotation angle; the node of the Earth's equator lies at
         // α = 90°, so W = ERA − 90°.
@@ -267,7 +466,8 @@ pub fn orientation(body: SceneBody, et: Et) -> Orientation {
 /// Planets: the Kepler ellipse at `et`, heliocentric (see
 /// [`AnalyticEphemeris::orbit_ellipse`]). Moon: its path over one sidereal month centred on
 /// `et`, **relative to the Earth** (geocentric, ecliptic); add the Earth's position to draw
-/// it. Earth: the ellipse of the Earth–Moon barycentre. Sun: empty.
+/// it. Moons of the giant planets: the same relative to their planet
+/// ([`SceneBody::parent`]). Earth: the ellipse of the Earth–Moon barycentre. Sun: empty.
 ///
 /// # Errors
 /// [`EphemerisError`] only for the Earth line outside the valid span of the barycentre data
@@ -289,6 +489,14 @@ pub fn orbit(body: SceneBody, et: Et, samples: usize) -> Result<Vec<Vec3>, Ephem
             Ok(points)
         }
         _ => {
+            if let Some(m) = body.moon_orbit() {
+                let days = et.0 / constants::SECONDS_PER_DAY;
+                #[allow(clippy::cast_precision_loss)] // n is a few hundred
+                let at = |i: usize| (i % n) as f64 / n as f64 * 2.0 * constants::PI;
+                return Ok((0..=n)
+                    .map(|i| equatorial_to_ecliptic(m.at_longitude(days, at(i))))
+                    .collect());
+            }
             let planet = body.planet().expect("every other body is a planet");
             AnalyticEphemeris.orbit_ellipse(planet, et, n)
         }

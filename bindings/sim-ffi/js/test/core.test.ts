@@ -244,7 +244,7 @@ describe("scene (AP-13)", () => {
   it("bodies: Earth about 1 AU from the Sun, Moon about 384,000 km from the Earth", () => {
     const et = utcToEt("2027-02-20T00:00:00Z");
     const bodies = sceneBodies(et);
-    assert.equal(bodies.length, 10);
+    assert.equal(bodies.length, 17);
     const at = (b: SceneBody) => bodies.find((x) => x.body === b)!.position;
     const e = at(SceneBody.Earth);
     const m = at(SceneBody.Moon);

@@ -158,7 +158,10 @@ fn orbit_lines_pass_through_the_planets() {
                     .unwrap()
                     .r
             }
-            _ => scene::position(body, et).unwrap(),
+            _ => {
+                scene::position(body, et).unwrap()
+                    - scene::position(body.parent().unwrap(), et).unwrap()
+            }
         };
         let nearest = line
             .iter()
@@ -201,5 +204,41 @@ fn radii() {
     assert_near(r(SceneBody::Sun) / r(SceneBody::Earth), 109.1, 0.1);
     for b in SceneBody::ALL {
         assert!(b.figure().polar_radius.0 <= b.figure().equatorial_radius.0);
+    }
+}
+
+/// The moons of the giant planets against JPL Horizons 2021-2049 (tests/golden/
+/// horizons_moons.csv, other epochs than the fit used): within 1.5° of the orbit.
+/// Periods from the JPL list: Io 1.769 d, Titan 15.945 d, Triton retrograde.
+#[test]
+fn giant_planet_moons_match_horizons() {
+    let ids = [
+        (501, SceneBody::Io),
+        (502, SceneBody::Europa),
+        (503, SceneBody::Ganymede),
+        (504, SceneBody::Callisto),
+        (606, SceneBody::Titan),
+        (703, SceneBody::Titania),
+        (801, SceneBody::Triton),
+    ];
+    let Some(rows) = common::golden_rows_by_id("horizons_moons.csv") else {
+        return;
+    };
+    for (id, body) in ids {
+        let mut n = 0;
+        for (_, et, s) in rows.iter().filter(|r| r.0 == id) {
+            let parent = scene::position(body.parent().unwrap(), *et).unwrap();
+            let got = scene::position(body, *et).unwrap() - parent;
+            let want = sim::ephemeris::equatorial_to_ecliptic(s.r);
+            assert!(deg_between(got, want) < 1.5, "{body:?} at {et:?}");
+            assert!((got.norm() / want.norm() - 1.0).abs() < 0.01, "{body:?}");
+            // Orbit normal along the pole (Horizons velocity), one face to the planet.
+            let o = scene::orientation(body, *et);
+            let normal = sim::ephemeris::equatorial_to_ecliptic(s.r.cross(s.v));
+            assert!(deg_between(o.pole, normal) < 1.0, "{body:?} pole");
+            assert!(deg_between(o.prime_meridian, -want) < 1.5, "{body:?} face");
+            n += 1;
+        }
+        assert!(n > 50, "{body:?}: {n} rows");
     }
 }

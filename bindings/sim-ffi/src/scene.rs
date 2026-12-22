@@ -30,6 +30,20 @@ pub enum SceneBody {
     Uranus,
     /// Neptune.
     Neptune,
+    /// Io.
+    Io,
+    /// Europa.
+    Europa,
+    /// Ganymede.
+    Ganymede,
+    /// Callisto.
+    Callisto,
+    /// Titan.
+    Titan,
+    /// Titania.
+    Titania,
+    /// Triton.
+    Triton,
 }
 
 impl From<SceneBody> for CoreSceneBody {
@@ -45,6 +59,13 @@ impl From<SceneBody> for CoreSceneBody {
             SceneBody::Saturn => Self::Saturn,
             SceneBody::Uranus => Self::Uranus,
             SceneBody::Neptune => Self::Neptune,
+            SceneBody::Io => Self::Io,
+            SceneBody::Europa => Self::Europa,
+            SceneBody::Ganymede => Self::Ganymede,
+            SceneBody::Callisto => Self::Callisto,
+            SceneBody::Titan => Self::Titan,
+            SceneBody::Titania => Self::Titania,
+            SceneBody::Triton => Self::Triton,
         }
     }
 }
@@ -62,6 +83,13 @@ impl From<CoreSceneBody> for SceneBody {
             CoreSceneBody::Saturn => Self::Saturn,
             CoreSceneBody::Uranus => Self::Uranus,
             CoreSceneBody::Neptune => Self::Neptune,
+            CoreSceneBody::Io => Self::Io,
+            CoreSceneBody::Europa => Self::Europa,
+            CoreSceneBody::Ganymede => Self::Ganymede,
+            CoreSceneBody::Callisto => Self::Callisto,
+            CoreSceneBody::Titan => Self::Titan,
+            CoreSceneBody::Titania => Self::Titania,
+            CoreSceneBody::Triton => Self::Triton,
         }
     }
 }
@@ -135,8 +163,8 @@ pub fn scene_bodies(et: f64) -> Result<Vec<SceneBodyView>, CoreError> {
         .collect()
 }
 
-/// Orbit line of a body, closed polyline with `samples` + 1 points. The Moon's line is
-/// relative to the Earth (add the Earth's position), all others are heliocentric.
+/// Orbit line of a body, closed polyline with `samples` + 1 points. The lines of
+/// moons are relative to their planet (add its position), all others are heliocentric.
 ///
 /// # Errors
 /// [`CoreError::Ephemeris`] if the ephemeris has no data.

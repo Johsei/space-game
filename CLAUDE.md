@@ -10,7 +10,7 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 **Stufe 1 – Fundament.** Es existiert der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Mond nach Meeus (`sim::moon`), Tschebyschow-Format, Reiseplaner, Reiseplanung zwischen Körpern (`sim::trip`), dem Revier Erde–Mond mit Orten (`sim::region`), Reisen unter Schwerkraft (`sim::voyage`, Integrator und Abfangproblem in `sim::flight`), dem Darstellungsmodell der 3D-Ansicht (`sim::scene`) und dem ersten Spiel als Ereignisprotokoll (`sim::game`: Schiff, Crew, Aufträge, Angebote, Ereignisse, `replay`). Dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo; Brücke, 3D-Sonnensystem mit three.js, Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) AP-12a–d (Vertikalschnitt „Erste Reise“, E-018, E-020), AP-13 (3D-Ansicht, E-021) und AP-04 (Schwerkraft, E-023) sind erledigt. Was als Nächstes kommt, steht in `docs/STATUS.md`. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) AP-12a–d (Vertikalschnitt „Erste Reise“, E-018, E-020), AP-13 (3D-Ansicht, E-021), AP-04 (Schwerkraft, E-023) und AP-13b (Bilder, Sterne, Monde, E-024) sind erledigt. Was als Nächstes kommt, steht in `docs/STATUS.md`. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -102,7 +102,7 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
 | `bindings/sim-ffi/` | Anbindung des Kerns mit UniFFI (E-016); `js/` erzeugt daraus das WASM-Paket mit TypeScript (`uniffi-bindgen-react-native`, `wasm2`) und enthält den Node-Test |
 | `tests/golden/` | Golden-Daten von JPL Horizons |
-| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `make_earth_texture.py` (Landmaske der Erde aus Natural Earth); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
+| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `make_earth_texture.py` (Landmaske der Erde aus Natural Earth); `make_sky_assets.py` (Planetenbilder und Sternkatalog); `fit_moons.py` (Mondbahnen); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |

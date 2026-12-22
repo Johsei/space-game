@@ -1,7 +1,7 @@
 // The solar system in 3D (AP-13): real positions right now, the own ship in focus. Drag to
 // turn, pinch or scroll to zoom from the ship's hull out to Neptune's orbit.
 import { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SCENE_NAMES } from "@/bodies";
@@ -73,7 +73,14 @@ export default function SolarSystemScreen() {
           ))}
         </ScrollView>
         <Text style={styles.hint}>
-          Ziehen dreht, zwei Finger oder Mausrad zoomen. Namen antippen. Positionen in Echtzeit.
+          Ziehen dreht, zwei Finger oder Mausrad zoomen. Namen antippen. Positionen in Echtzeit.{" "}
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => void Linking.openURL("/textures/CREDITS.md")}
+          >
+            Bildnachweis
+          </Text>
         </Text>
       </View>
     </View>
@@ -81,6 +88,7 @@ export default function SolarSystemScreen() {
 }
 
 const styles = StyleSheet.create({
+  link: { textDecorationLine: "underline" },
   root: { flex: 1, backgroundColor: "#000" },
   top: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: space.l },
   title: { color: colors.text, fontSize: 22, fontWeight: "700" },
