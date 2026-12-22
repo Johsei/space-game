@@ -53,8 +53,8 @@ export default function RootLayout() {
 function AppTabs() {
   const insets = useSafeAreaInsets();
   const { save, result } = useGame();
-  // The graphics probe wants the whole screen.
-  const bare = usePathname() === "/grafikprobe";
+  // Flight mode and graphics probe want the whole screen.
+  const bare = ["/flug", "/grafikprobe"].includes(usePathname());
   const asks = result?.ok === true && (result.view.openEvent !== undefined || hasNews(save!, result.view));
   return (
     <Tabs style={styles.root}>
@@ -75,6 +75,7 @@ function AppTabs() {
         {/* Reached from the ship screen; the router wants a trigger for every route. */}
         <TabTrigger name="planer" href="/planer" style={styles.hidden} />
         <TabTrigger name="einstellungen" href="/einstellungen" style={styles.hidden} />
+        <TabTrigger name="flug" href="/flug" style={styles.hidden} />
         <TabTrigger name="grafikprobe" href="/grafikprobe" style={styles.hidden} />
       </TabList>
     </Tabs>

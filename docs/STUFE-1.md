@@ -305,22 +305,26 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.
 
-## AP-11a Grafikprobe im Browser `[x]` bis auf 🧑 (E-028)
+## AP-11a Grafikprobe im Browser `[x]` (E-028)
 
 - `[x]` Seite „Grafikprobe“ in den Einstellungen (`app/src/probe3d`): Schiff vor Hochwacht, 400 km über der Erde, frei drehbar, ohne Steuerung
 - `[x]` WebGPU mit three.js, umschaltbar auf WebGL 2; drei Qualitätsstufen; drei Lichtstimmungen; Triebwerk
 - `[x]` Schiff und Station als detaillierte Modelle im Code, Oberflächen beim Start berechnet, Erde in 4K mit Wolken und Atmosphäre
 - `[x]` Messung aller drei Stufen mit kopierbarem Ergebnis, sonst automatische Anpassung der Auflösung
 - **Grenzen:** reine Kulisse. Lage, Licht und Drehung sind gestellt und kommen nicht aus dem Kern. Geprüft ist die Probe nur mit Software-Grafik im Testbrowser, über das Tempo auf echten Geräten sagt das nichts.
-- **Abnahme:** 🧑 Jojo misst am iPhone, wählt die Standardstufe und sagt, ob der Stil passt.
+- **Messung am iPhone (Safari 27, WebGPU):** Niedrig, Mittel und Hoch je 60 Bilder/s, in den langsamsten Momenten 41, 28 und 46. WebGL 2 deutlich langsamer. Standard ist „Hoch“.
+- **Abnahme:** `[x]` Jojo: „Die Grafik ist geil“, nur die Erde sollte schärfer sein (umgesetzt in AP-11).
 
-## AP-11 Andockprobe im Browser `[ ]` 🧑 (nach AP-11a, E-027)
+## AP-11 Andockprobe im Browser `[x]` bis auf 🧑 (E-027, E-029)
 
-*Seit E-027 zuerst als Flugmodus der Web-App: Der Kern rechnet die Flugphysik als WASM, three.js zeichnet, am Handy steuern zwei Daumenfelder. Die Punkte zu Godot gelten für die spätere PC-Fassung.*
+- `[x]` Kern `sim::pilot`: Flug unter Schwerkraft mit festem Schritt, Triebwerk und Steuerdüsen, Ausrichten, Flughilfe, Kontakt, Andocken, Hinweise, Autopilot. Geprüft gegen die geschlossene Lösung der Clohessy-Wiltshire-Gleichungen und mit Flügen von Dock zu Dock (`core/tests/pilot.rs`, ersetzt den Szenario-Runner)
+- `[x]` Seite „Von Hand fliegen“ (Tab Schiff): zwei Daumenfelder, Tastatur, Gamepad, Außen- und Bugkamera, Andockanzeige
+- `[x]` Zweite Station „Kontor“ (Arbeitsname), Gasstöße der Steuerdüsen, Sonne und Boden wandern mit der Umlaufbahn
+- `[x]` Scharfe Karte von Europa mit echten Wolken
+- **Erkenntnis:** Drei Kilometer reichen für einen Flug von rund vier Minuten. Ohne Flughilfe ist die Bahnmechanik schon auf dieser Strecke deutlich zu spüren.
+- **Grenzen:** Das Tempo auf echten Geräten ist nur für die Grafikprobe gemessen, nicht für den Flugmodus. Ein Gamepad ist nur im Test mit nachgestellten Werten geprüft.
 
-- Godot-Projekt mit Kern-Anbindung, ein Schiff als Quader mit Steuerdüsen, eine Station als Quader mit Andockring, echte Erde und echter Mond als Kugeln mit NASA-Texturen
-- Andocken von Hand mit Relativanzeige, Wendemanöver, Brennstart, Übergabe an den Autopiloten
-- Szenario-Runner (`godot --headless --scenario=dock_test`) und erste Screenshot-Schleife
-- Handy als zweites Display im Heimnetz (Kopplung per QR-Code), sofern AP-07 steht
+*Für die spätere PC-Fassung mit Godot bleibt: Kern-Anbindung, Szenario-Runner (`godot --headless --scenario=dock_test`), Screenshot-Schleife, Handy als zweites Display.*
 
-**Abnahme:** 🧑 Du dockst dreimal hintereinander an und willst es ein viertes Mal tun. Der Szenario-Runner fliegt dasselbe Manöver skriptgesteuert und besteht in der CI. Danach: Godot bestätigen oder UE5 prüfen.
+**Abnahme:** 🧑 Du dockst dreimal hintereinander an und willst es ein viertes Mal tun.
+

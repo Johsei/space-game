@@ -21,6 +21,7 @@ pub mod ephemeris;
 pub mod flight;
 pub mod game;
 pub mod moon;
+pub mod pilot;
 pub mod planner;
 pub mod region;
 pub mod rng;

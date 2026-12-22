@@ -1,4 +1,4 @@
-// Ship and station of the graphics probe, built from parts at real size in metres. The outline
+// Ship and stations of flight mode and graphics probe, built from parts at real size in metres. The outline
 // follows the simple models of the map (scene3d/models.ts): ship 60 m long, thrust axis y, nose
 // up; the station's ring has a radius of 90 m. A proposal for the look, not a decided design.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -331,6 +331,79 @@ export function buildStation(m: Materials): Station {
   label.position.y = 17.2;
   group.add(label, spin);
   return { group, spin };
+}
+
+/** The freight depot ("Kontor"): tanks and containers along a spine, docking port at +y. Its
+ *  outline for contacts is in the core (sim::pilot, `solids`). */
+export function buildDepot(m: Materials): THREE.Group {
+  const k = new Kit<Mat>();
+  k.lathe("steel", [[4.4, 31.6], [3.6, 33.4], [3.2, 34.2], [3.2, 36.4], [2.7, 36.6], [2.2, 36.6], [1.6, 35.4], [0, 35.4]]);
+  k.torus("dark", 3.2, 0.24, [0, 36.3, 0], [Math.PI / 2, 0, 0], 8);
+  k.torus("orange", 4.45, 0.24, [0, 29.4, 0], [Math.PI / 2, 0, 0], 8);
+  k.tube("hull", 4.4, 4.4, 15.6, [0, 23.8, 0]);
+  k.lathe("dark", [[2, 14.6], [3.8, 14.8], [4.4, 16]]);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    k.box(i % 3 ? "lamp" : "green", 0.26, 0.16, 0.26, [3.7 * Math.sin(a), 33.5, 3.7 * Math.cos(a)]);
+    k.within([0, 27.2, 0], [0, a, 0], () => k.box("window", 0.9, 0.7, 0.12, [0, 0, 4.4]));
+  }
+  clutter(k, 51, 4.4, 17, 25.5, 30);
+  k.truss("steel", -46, 15, 2, 0.13);
+  k.tube("dark", 0.9, 0.9, 60, [0, -15.5, 0], [0, 0, 0], 16);
+  // Four big tanks
+  for (const [x, z, mat] of [[1, 1, "foil"], [1, -1, "hull"], [-1, 1, "hull"], [-1, -1, "gold"]] as const) {
+    const at = (y: number): [number, number, number] => [9.5 * x, y, 9.5 * z];
+    const cap = Array.from({ length: 17 }, (_, j) => {
+      const t = (j / 16) * Math.PI - Math.PI / 2;
+      return [7 * Math.cos(t), 7 * Math.sin(t) + (j > 8 ? 14 : -14)] as const;
+    });
+    k.lathe(mat, cap, at(-8));
+    for (const y of [-20, -14, -8, -2, 4]) k.torus("dark", 7.05, 0.16, at(y), [Math.PI / 2, 0, 0], 8, 48);
+    for (const y of [-20, 4]) k.rod("steel", [1.8 * x, y, 1.8 * z], [4.8 * x, y, 4.8 * z], 0.4, 10);
+    k.rod("steel", at(13), [2 * x, 15.4, 2 * z], 0.2, 8);
+  }
+  // Containers behind the tanks
+  const paint: Mat[] = ["orange", "sand", "blue", "hull", "sand", "dark", "hull", "orange"];
+  for (let i = 0; i < 4; i++) {
+    k.within([0, -32.6, 0], [0, (i * Math.PI) / 2, 0], () => {
+      k.box(paint[i], 4.2, 4.6, 2.4, [0, 0, 3.3], [0, 0, 0], 0.1);
+      k.box("steel", 4.3, 0.16, 2.5, [0, 1.6, 3.3]);
+      k.box("steel", 4.3, 0.16, 2.5, [0, -1.6, 3.3]);
+    });
+  }
+  // Solar wings
+  for (const side of [-1, 1]) {
+    k.within([0, -38, 0], [0, 0, (-side * Math.PI) / 2], () => {
+      k.truss("steel", 2, 58, 0.6, 0.07);
+      for (let p = 0; p < 6; p++) {
+        for (const s of [-1, 1]) k.box("solar", 0.12, 7.4, 5.4, [0, 14 + p * 8, s * 3.6]);
+      }
+      for (const s of [-1, 1]) k.rod("steel", [0, 10, s * 6.4], [0, 58, s * 6.4], 0.08);
+    });
+  }
+  k.lathe("dark", [[0, -46], [2.4, -46], [2.4, -45], [0, -45]]);
+  const group = k.build(m);
+  const label = decal("KONTOR", "#2a3442", 4.46, 1.3);
+  label.position.y = 21;
+  group.add(label);
+  return group;
+}
+
+/** Where the ship's thruster nozzles sit and which way they blow, in the model's axes. */
+export function shipNozzles(): { at: THREE.Vector3; blow: THREE.Vector3 }[] {
+  const all: { at: THREE.Vector3; blow: THREE.Vector3 }[] = [];
+  for (const [y, z] of [[15.6, 4.45], [-10.2, 7.9]]) {
+    for (let i = 0; i < 4; i++) {
+      const turn = new THREE.Euler(0, (i * Math.PI) / 2 + Math.PI / 4, 0);
+      for (const [x, up] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
+        all.push({
+          at: new THREE.Vector3(0.85 * x, 0.85 * up, z).applyEuler(turn).add(new THREE.Vector3(0, y, 0)),
+          blow: new THREE.Vector3(x, up, 0).applyEuler(turn),
+        });
+      }
+    }
+  }
+  return all;
 }
 
 /** Torn plates and struts, tumbling freely around the scene. */

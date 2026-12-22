@@ -31,8 +31,8 @@ export default function SettingsScreen() {
       </Card>
       <Card title="Grafikprobe">
         <Text style={text.body}>
-          Dein Schiff vor Hochwacht, so wie es im geplanten Flugmodus aussehen könnte. Zum Ansehen und
-          Messen, ohne Steuerung. Lädt etwa 4 MB.
+          Dein Schiff vor Hochwacht, zum Ansehen und Messen, wie schnell dein Gerät die Grafik zeichnet.
+          Lädt etwa 9 MB.
         </Text>
         <Button title="Ansehen" kind="secondary" testID="open-probe"
           onPress={() => router.navigate("/grafikprobe")} />

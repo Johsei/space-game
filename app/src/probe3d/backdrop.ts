@@ -1,12 +1,13 @@
-// The background of the graphics probe: Earth from 400 km, its air, the Sun and the stars, as
+// The background of flight mode and graphics probe: Earth from 400 km, its air, the Sun and the stars, as
 // node materials (TSL), which three.js translates for WebGPU and WebGL 2 alike.
 //
 // It is drawn at 1:1000 around the camera and before everything else, without depth: one unit
-// is 1 km here and 1 m for ship and station. Nobody can get close enough to notice. This is a
-// stage set for judging graphics; position and lighting are not taken from the core.
+// is 1 km here and 1 m for ship and station. Nobody can get close enough to notice. A stage set:
+// place and lighting are chosen for the look, not taken from the core. Ground, Sun and stars
+// turn together about +z as the ship goes round the Earth.
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, color, cross, dot, exp, Fn, float,
-  length, max, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
+  attribute, cameraPosition, clamp, cameraProjectionMatrix, color, cross, dot, exp, Fn, float,
+  length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -17,6 +18,8 @@ const EARTH_R = 6371;
 const ORBIT_R = EARTH_R + 400;
 /** Radiance of the sunlit white surface; the scene's sunlight uses the same value. */
 export const SUN_LIGHT = 5.5;
+/** Sharp map of Europe and its clouds (tools/make_earth_region.py): west, south, east, north. */
+const REGION = [-14, 24, 40, 57] as const;
 /** Mean motion on a circular orbit at 400 km, rad/s (one turn in about 92.5 minutes). */
 const TURN_RATE = 0.00113;
 
@@ -29,6 +32,8 @@ export class Backdrop {
   private readonly start = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
   private readonly disc: THREE.Mesh;
+  private readonly sunAtStart = new THREE.Vector3(0, 1, 0);
+  private stars?: THREE.Mesh;
   private readonly trash: { dispose(): void }[] = [];
 
   constructor(textures: string, starsUrl: string, detail: boolean, onError: (what: string) => void) {
@@ -44,6 +49,22 @@ export class Backdrop {
     const day = load("earth-day-4k.jpg", true);
     const lights = load("earth-lights-4k.jpg", false);
     const surface = load("earth-surface-4k.jpg", false);
+    // Only one channel: a quarter of the memory.
+    const region = detail ? { day: load("earth-europe.jpg", true), clouds: load("earth-europe-clouds.jpg", false) } : undefined;
+    if (region) {
+      region.clouds.format = THREE.RedFormat;
+      for (const t of Object.values(region)) t.wrapS = THREE.ClampToEdgeWrapping;
+    }
+    /** Place in the region's map, 0..1 inside. */
+    const inRegion = (at: THREE.Node<"vec2">) => {
+      const [w, s, e, n] = REGION;
+      return at.mul(vec2(360, 180)).sub(vec2(180 + w, 90 + s)).div(vec2(e - w, n - s));
+    };
+    /** 1 inside the region, fading out towards its edge. */
+    const within = Fn(([q]: [THREE.Node<"vec2">]) => {
+      const edge = min(min(q.x, q.x.oneMinus()), min(q.y, q.y.oneMinus()));
+      return smoothstep(0, 0.09, edge);
+    });
     const grain = noiseTexture(512);
     this.trash.push(grain);
 
@@ -57,7 +78,12 @@ export class Backdrop {
       const a = texture(grain, at.mul(vec2(60, 30))).r;
       const b = texture(grain, at.mul(vec2(233, 117))).g;
       const ragged = a.sub(0.5).mul(0.75).add(b.sub(0.5).mul(0.5));
-      return smoothstep(0.16, 0.85, base.add(ragged.mul(smoothstep(0.03, 0.3, base))));
+      const coarse = smoothstep(0.16, 0.85, base.add(ragged.mul(smoothstep(0.03, 0.3, base))));
+      const q = inRegion(at);
+      const real = texture(region!.clouds, q).r;
+      // Below the resolution of the satellite: fray the edges a little.
+      const frayed = real.add(b.sub(0.5).mul(0.22).mul(smoothstep(0.02, 0.2, real)).mul(smoothstep(1, 0.6, real)));
+      return mix(coarse, smoothstep(0.04, 1, frayed), within(q));
     });
 
     const ground = new THREE.MeshBasicNodeMaterial();
@@ -71,25 +97,34 @@ export class Backdrop {
       const cloud = clouds(at).toVar();
       // Shadow of the clouds: look up the cover a little towards the Sun.
       let shade: THREE.Node<"float"> = float(1);
+      let relief: THREE.Node<"float"> = float(1);
       if (detail) {
         const east = normalize(cross(this.pole, N));
         const north = cross(N, east);
         const cosLat = max(length(cross(this.pole, N)), 0.1);
         const reach = float(9 / EARTH_R).div(max(ndl, 0.18));
         const step = vec2(dot(sun, east).div(cosLat).mul(reach).div(2 * Math.PI), dot(sun, north).mul(reach).div(Math.PI));
-        shade = float(1).sub(clouds(at.add(step)).mul(0.6));
+        const towardsSun = clouds(at.add(step)).toVar();
+        shade = float(1).sub(towardsSun.mul(0.6));
+        // Towers catch the light on the side of the Sun and shade what is behind them.
+        relief = clamp(cloud.sub(towardsSun).mul(0.75).add(1), 0.5, 1.35);
       }
       const fine = detail ? texture(grain, at.mul(vec2(120, 60))).b.mul(0.5).add(0.75) : float(1);
       const water = smoothstep(0.5, 0.1, data.g);
-      const land = texture(day, at).rgb.mul(mix(fine, 1, water)).mul(1.25);
+      let land: THREE.Node<"vec3"> = texture(day, at).rgb.mul(mix(fine, 1, water)).mul(1.25);
+      if (region) {
+        const q = inRegion(at);
+        const speck = texture(grain, at.mul(vec2(900, 450))).b.mul(0.16).add(0.92);
+        land = mix(land, texture(region.day, q).rgb.mul(mix(speck, 1, water)).mul(1.15), within(q));
+      }
       // Low light is reddened by the long way through the air.
       const light = mix(vec3(1, 0.42, 0.16), vec3(1, 0.97, 0.93), smoothstep(0.0, 0.3, ndl))
         .mul(smoothstep(-0.03, 0.12, ndl)).mul(max(ndl, 0.05)).mul(SUN_LIGHT / Math.PI).toVar();
       const half = normalize(sun.add(V));
       const ndh = max(dot(N, half), 0);
       const glint = ndh.pow(90).mul(0.5).add(ndh.pow(700).mul(2.2)).mul(water).mul(shade);
-      const puff = mix(0.72, 0.98, cloud);
-      const lit = mix(land.mul(shade).add(glint), vec3(puff), cloud.mul(0.94)).mul(light);
+      const puff = mix(0.42, 0.86, cloud.pow(1.3)).mul(relief);
+      const lit = mix(land.mul(shade).add(glint), vec3(puff), smoothstep(0, 0.75, cloud).mul(0.95)).mul(light);
       const night = smoothstep(0.04, -0.12, ndl);
       const city = texture(lights, at).r.pow(1.4).mul(night).mul(float(1).sub(cloud.mul(0.85)));
       // Streets and districts below the resolution of the map.
@@ -156,13 +191,16 @@ export class Backdrop {
     const below = new THREE.Vector3(Math.cos(p) * Math.cos(l), Math.sin(p), -Math.cos(p) * Math.sin(l));
     this.start.setFromUnitVectors(below, new THREE.Vector3(0, 1, 0));
     this.start.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (heading * Math.PI) / 180));
-    this.sun.value.copy(sun).normalize();
+    this.sunAtStart.copy(sun).normalize();
+    this.sun.value.copy(this.sunAtStart);
     this.starLight.value = stars;
   }
 
   update(t: number, camera: THREE.Camera): void {
     this.turn.setFromAxisAngle(new THREE.Vector3(0, 0, 1), TURN_RATE * t);
     this.earth.quaternion.copy(this.start).premultiply(this.turn);
+    this.sun.value.copy(this.sunAtStart).applyQuaternion(this.turn);
+    this.stars?.quaternion.copy(this.turn);
     this.pole.value.set(0, 1, 0).applyQuaternion(this.earth.quaternion);
     this.group.position.copy(camera.position);
     this.earth.position.y = -ORBIT_R;
@@ -196,7 +234,7 @@ export class Backdrop {
     const starDir = attribute<"vec3">("starDir", "vec3");
     const starLook = attribute<"vec4">("starLook", "vec4");
     mat.vertexNode = Fn(() => {
-      const view = cameraViewMatrix.mul(vec4(starDir, 0)).xyz.mul(8000);
+      const view = modelViewMatrix.mul(vec4(starDir, 0)).xyz.mul(8000);
       return cameraProjectionMatrix.mul(vec4(view.add(vec3(positionGeometry.xy.mul(starLook.w).mul(17), 0)), 1));
     })();
     mat.colorNode = Fn(() => {
@@ -206,6 +244,7 @@ export class Backdrop {
     const stars = new THREE.Mesh(g, mat);
     stars.frustumCulled = false;
     stars.renderOrder = -40;
+    this.stars = stars;
     this.group.add(stars);
     this.trash.push(g, mat);
   }

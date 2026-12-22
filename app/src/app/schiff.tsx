@@ -29,6 +29,8 @@ export default function ShipScreen() {
               onChange={(orders) => command({ type: "orders", orders })} />
           </>
         )}
+      <LinkRow title="Von Hand fliegen" hint="Übungsflug in 3D: ablegen, zum Kontor fliegen, andocken" testID="open-flight"
+        onPress={() => router.navigate("/flug")} />
       <LinkRow title="Reiseplaner" hint="Reisen zwischen den Planeten durchrechnen" testID="open-planner"
         onPress={() => router.navigate("/planer")} />
       <LinkRow title="Einstellungen" hint="Ruhezeiten, Sicherung, Testbericht" testID="open-settings"

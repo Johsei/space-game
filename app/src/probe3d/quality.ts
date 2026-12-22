@@ -1,4 +1,4 @@
-// Quality levels and frame statistics of the graphics probe (AP-11a). Plain logic, no three.js.
+// Quality levels and frame statistics of flight mode and graphics probe (AP-11a). Plain logic, no three.js.
 
 export type QualityKey = "low" | "medium" | "high";
 
@@ -21,6 +21,12 @@ export const QUALITY: Record<QualityKey, Quality> = {
   medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, cloudDetail: true },
   high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, cloudDetail: true },
 };
+
+/** Level to start with. An iPhone with WebGPU holds 60 frames per second at the highest one
+ *  (measured in AP-11a); without WebGPU the same picture is much slower. */
+export function bestQuality(webgpu: boolean): QualityKey {
+  return webgpu ? "high" : "medium";
+}
 
 export interface FrameStats {
   /** Mean frames per second. */

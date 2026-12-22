@@ -106,6 +106,8 @@ export interface Settings {
   /** Hours of the day in which reminders stay silent. */
   quietFrom: number;
   quietTo: number;
+  /** Graphics level of the flight mode; unset until chosen. */
+  graphics?: "low" | "medium" | "high";
 }
 
 export function loadSettings(): Settings {

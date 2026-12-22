@@ -12,7 +12,7 @@ import { loadSave } from "@/save";
 import { colors, space } from "@/theme";
 
 const QUALITIES: [QualityKey, string][] = [["low", "Niedrig"], ["medium", "Mittel"], ["high", "Hoch"]];
-const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Abend"], ["night", "Nacht"]];
+const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
 const VIEWS: [ViewKey, string][] = [["ship", "Schiff"], ["close", "Nah"], ["station", "Station"]];
 const MEASURE_S = 12;
 
@@ -21,7 +21,7 @@ interface Result { quality: string; stats: FrameStats; info: ProbeInfo }
 export default function GraphicsProbeScreen() {
   const insets = useSafeAreaInsets();
   const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
-  const [quality, setQuality] = useState<QualityKey>("medium");
+  const [quality, setQuality] = useState<QualityKey>("high");
   const [webgl, setWebgl] = useState(false);
   const [run, setRun] = useState(0);
   const [light, setLight] = useState<LightKey>("day");

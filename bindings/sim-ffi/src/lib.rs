@@ -34,9 +34,11 @@ uniffi::setup_scaffolding!("sim");
 
 mod chart;
 mod game;
+mod pilot;
 mod scene;
 mod traffic;
 pub use game::*;
+pub use pilot::*;
 pub use scene::*;
 
 /// Solar-system bodies (barycentres for planets with moons).
