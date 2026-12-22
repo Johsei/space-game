@@ -4,7 +4,7 @@
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015, E-018): AP-00 → AP-00b → AP-06a → AP-07a → **AP-12a–d Vertikalschnitt „Erste Reise“** → AP-06b/AP-07b → AP-03 → AP-04/05/09 in voller Fassung, parallel ab AP-04 die Andockprobe AP-11
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015, E-018): AP-00 → AP-00b → AP-06a → AP-07a → **AP-12a–d Vertikalschnitt „Erste Reise“** → AP-13 3D-Ansicht (eingeschoben am 22.12.2026) → AP-06b/AP-07b → AP-03 → AP-04/05/09 in voller Fassung, parallel ab AP-04 die Andockprobe AP-11
 
 **Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-12 erledigt bis auf Jojos Test, dann AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
@@ -215,6 +215,22 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Vereinfachung Geschwindigkeit:** Hochwacht fliegt 7,7 km/s, die Reise beginnt und endet in Ruhe im Revier-Rahmen. Bei Hochwacht → Selene mit 0,1 g wären das zusätzlich etwa 25 % Δv. AP-04 holt das nach.
 - **Instrumente als Daten (E-013):** Die Revierkarte projiziert in der App (reine Darstellung, wie die Sonnensystemkarte). Mit AP-04 sollte der Kern die Kartenmodelle liefern.
 - Das WASM-Modul ist jetzt 348 kB groß (vorher 237 kB).
+
+## AP-13 3D-Ansicht des Sonnensystems `[x]` 🆕 🧑 (Wunsch von Jojo am 22.12.2026, E-021)
+
+**Ziel:** Das Spiel fängt an, cool auszusehen. Eine zoombare, drehbare 3D-Ansicht mit dem echten Stand von jetzt, standardmäßig auf das eigene Schiff gerichtet. Die Sonne leuchtet und beleuchtet die Planeten. Läuft auf dem Handy.
+
+- `[x]` Kern (`sim::scene`): Erde selbst (Schwerpunkt minus μ*·Mond), Mond heliozentrisch, Ausrichtung nach IAU/WGCCRE (Erde mit dem Erddrehwinkel), Radien nach JPL, Bahnlinien als Kepler-Ellipse der oskulierenden Elemente (funktionieren auch nach 2050), Mondbahn über einen siderischen Monat, Orte des Reviers in der Szene, Saturnringe. 10 Tests gegen unabhängige Werte.
+- `[x]` Anbindung: `scene_bodies`, `scene_orbit`, `scene_from_region`, `saturn_rings`. Node-Test ergänzt.
+- `[x]` App: Tab „Sonnensystem“ in 3D (three.js, E-021). Fokus-Chips (Schiff, Erde, Mond, Sonne, Übersicht, Planeten), Flug zwischen den Zielen, Antippen eines Namens fokussiert. Route und Triebwerksglühen während der Reise. Shader für Erde, Gasriesen, Mars, Venus, Gesteinskörper, Sonne mit Glühen, Ringe mit Planetenschatten.
+- `[x]` Landmaske der Erde aus Natural Earth (`tools/make_earth_texture.py`, `app/public/textures/earth-land.png`).
+- **Abnahme:** 🧑 Jojo öffnet die Vorschau am iPhone. Das Schiff ist im Bild, Zoom und Drehen laufen flüssig, und die Ansicht fühlt sich cool an. *Offen.* Im Browser (Playwright, iPhone-Format, Software-Grafik) durchgespielt: Schiff angedockt und unterwegs, Zoom bis an den Rumpf und hinaus bis Saturn, Antippen, alle Chips.
+
+**Erkenntnisse:**
+- **Prüfwerte ohne Grafik:** Die Ausrichtung lässt sich gegen echte Ereignisse testen: Saturns Ringebene stand am 23.03.2025 genau auf der Erde und am 11.08.2009 auf der Sonne. Mittag in Greenwich mit der Zeitgleichung. Schiefe der Planetenachsen gegen ihre Bahn.
+- **Konventionen:** Die IAU legt den Nordpol auf die Nordseite der invariablen Ebene. Bei Venus und Uranus zeigt er gegen die Drehachse (Schiefe 180° minus Faktenblatt-Wert). Beim Mars fehlt dem Modell von 2015 ohne seine periodischen Terme 1,3° am Pol, deshalb gilt dort das Modell von 2009. Neptuns Pol schwankt um mehr als 0,5°, dieser Term ist drin.
+- **Zahlen im Bild:** Saturns Ringe stehen Ende 2026 nur wenige Grad offen (Durchgang 2025). Das sieht flach aus, ist aber richtig.
+- **Offen für später:** echte Sterne (Katalog), Monde der Gasriesen, Planetentexturen, native Fassung, kleineres Paket (three.js wird noch ganz geladen).
 
 ## AP-08 Spielstand und Synchronisation `[ ]`
 

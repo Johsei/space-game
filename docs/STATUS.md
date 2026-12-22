@@ -5,8 +5,8 @@
 ## Aktueller Stand
 
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
-- **Erledigt:** AP-00, AP-00b, AP-01, AP-02, AP-06a, AP-07a, AP-12a–d (Vertikalschnitt „Erste Reise“, E-018). Die Web-App liegt unter `spacegame.expo.app`. Sie startet jetzt auf der Brücke: Auftrag annehmen, eine von drei Reisen wählen, ablegen, und das Schiff fliegt in Echtzeit im Revier Erde–Mond.
-- **Wartet auf Jojo:** 🧑 Spieltest von AP-12 am iPhone (Auftrag abends annehmen, morgens nachsehen, Bericht lesen). Auswahl von Arbeitstitel und Ortsnamen (Vorschläge in Konzept §13).
+- **Erledigt:** AP-00, AP-00b, AP-01, AP-02, AP-06a, AP-07a, AP-12a–d (Vertikalschnitt „Erste Reise“, E-018), AP-13 (3D-Ansicht des Sonnensystems, E-021). Die Web-App liegt unter `spacegame.expo.app`. Sie startet jetzt auf der Brücke: Auftrag annehmen, eine von drei Reisen wählen, ablegen, und das Schiff fliegt in Echtzeit im Revier Erde–Mond.
+- **Wartet auf Jojo:** 🧑 Spieltest von AP-12 am iPhone (Auftrag abends annehmen, morgens nachsehen, Bericht lesen). 🧑 Eindruck der 3D-Ansicht am iPhone (AP-13). Auswahl von Arbeitstitel und Ortsnamen (Vorschläge in Konzept §13).
 - **Als Nächstes:** Nach dem Spieltest Feinschliff von AP-12 nach Jojos Eindruck. Da das Apple Developer Program warten soll, ist die native App (AP-06b/AP-07b) blockiert. Vorschlag: AP-03 (genaue Ephemeriden) oder AP-04 (Bahnmechanik statt geradliniger Strecken) vorziehen. Jojo entscheidet.
 - **Beschlüsse:** `ENTSCHEIDUNGEN.md` und Konzept §13. Seit 22.12.2026 beschlossen: E-009, E-011 bis E-013 und die Designregeln 9–12. Offen sind die Vorschläge und die Punkte unter „Später“ in §13.
 - **Expo:** Slug und Project ID stehen in `app/app.json`. `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -26,3 +26,4 @@
 | 22.12.2026 | Arbeitsweise und Tech-Setup (Fortsetzung) | Jojo empfindet den Ablauf mit Kopieren zwischen Projekt-Chat und Code-Sessions als ineffizient. Recherche zum Stand der Technik bei autonomen Coding-Agenten (Dezember 2026). Vorschlag Arbeitsweise v3: Claude-Code-Projekt mit Koordinator statt Kopieren, Rückfallebene `/goal` in einer Cloud-Session. |
 | 22.12.2026 | Umzug | Jojo zieht das Projekt in ein Claude-Code-Projekt um (E-019). Der Leitfaden aus dem claude.ai-Projekt ist in `CLAUDE.md` und diese Datei aufgegangen. |
 | 22.12.2026 | AP-12 im Claude-Code-Projekt | Jojo bestätigt die offenen Vorschläge (E-009, E-011 bis E-013, Designregeln 9–12) und die Startwerte der Orte. Umgesetzt: Mond nach Meeus mit Golden-Test, Revier Erde–Mond mit vier Orten, Reisen mit Phasen, Schiff, Crew mit Belastung, Auftragsbrett, drei Angebote, Spiel als Ereignisprotokoll, zwei Ereignisse, Morgenbericht; in der App die Brücke mit Revierkarte (E-020). Vorschläge für Arbeitstitel und Ortsnamen in Konzept §13. Apple Developer Program vorerst nicht. |
+| 22.12.2026 | AP-13 im Claude-Code-Projekt | Jojo wünscht als Nächstes eine 3D-Ansicht. Umgesetzt: Darstellungsmodell im Kern (`sim::scene`), 3D-Tab mit three.js, Fokus auf dem eigenen Schiff, Shader für Sonne, Erde (echte Kontinente) und Planeten (E-021). Läuft im selben PR wie AP-12. |

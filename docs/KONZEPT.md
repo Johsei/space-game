@@ -488,6 +488,7 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 ### 7.1 Funktionen
 
 - Schiffsstatus, 2D-/3D-Karte, Reiseplaner, Kurskorrekturen, Ankunft feinjustieren
+- **3D-Ansicht des Sonnensystems** (seit AP-13, Web): echte Positionen von Sonne, Planeten, Erde und Mond in Echtzeit. Das eigene Schiff steht im Fokus, der Zoom reicht vom 60 m langen Rumpf bis zur Neptunbahn. Die Sonne beleuchtet alle Körper. Die Erde hat echte Kontinente und Tag und Nacht nach der echten Uhrzeit, Saturn seine Ringe in der echten Neigung. Bewusst schlicht: Die Oberflächen der übrigen Körper sind prozedural, Monde der Gasriesen und echte Sterne fehlen noch.
 - Morgenbericht (Text und Sprache), Logbuch, Reisebericht
 - Sensor-Lagebild, Radar-Scans beauftragen, Sondenbefehle
 - Funk und Nachrichten (lichtverzögert), Crew-Chat
@@ -637,6 +638,7 @@ Cockpit-Displays am PC und Ansichten am Handy zeigen dasselbe: Karte, Bahnen, Ko
 - Ein Instrument wird einmal im Kern entworfen und getestet.
 - Das Handy als zusätzliches Cockpit-Display ergibt sich von selbst.
 - Agenten können Instrumente ohne Grafik prüfen (Schnappschuss-Tests auf den Anzeige-Modellen).
+- Erste Umsetzung: `sim::scene` (AP-13) liefert der 3D-Ansicht Positionen, Ausrichtungen, Radien und Bahnlinien. Die App zeichnet nur und interpoliert zwischen Abfragen im Sekundentakt.
 
 ### 8.9 KI-Schicht
 

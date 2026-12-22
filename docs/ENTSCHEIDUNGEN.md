@@ -6,6 +6,15 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-021 · 22.12.2026 · 3D-Ansicht mit three.js im Browser, Kern liefert die Szene
+
+**Entscheidung (AP-13, auf Jojos Wunsch vorgezogen):**
+- **Werkzeug:** three.js (0.188) direkt, ohne React-Three-Fiber. Die Ansicht läuft vorerst nur im Browser (WebGL, auch Safari auf dem iPhone). Die native App bekommt später eine eigene Leinwand (expo-gl oder Skia), der Renderer ist dafür von React getrennt (`app/src/scene3d/`).
+- **Kern zuerst (E-013):** `sim::scene` liefert Positionen (die Erde selbst statt des Schwerpunkts Erde–Mond), Pol und Nullmeridian nach IAU, Radien nach JPL und Bahnlinien als Kepler-Ellipsen. Die App rechnet keine Bahnen. Sie fragt den Kern einmal pro Sekunde und interpoliert dazwischen linear (Fehler unter 1 m selbst in der niedrigen Erdbahn).
+- **Darstellung:** gleitender Ursprung im fokussierten Objekt (in km, damit float32 auf der GPU genügt), logarithmischer Tiefenpuffer, eigene schlichte Shader statt Texturen. Einzige Textur ist die Landmaske der Erde aus Natural Earth (gemeinfrei, `tools/make_earth_texture.py`).
+**Begründung:** Jojo will die Ansicht als ersten „Wow-Moment“ am Handy. three.js ist im Web ausgereift, braucht keine weitere Abhängigkeit im Kern und läuft auf dem iPhone. React-Three-Fiber brächte für zehn Körper kaum Nutzen, aber eine zweite Abstraktion.
+**Folgen:** Das Sonnensystem-Paket der App wächst um etwa 900 kB (lädt erst beim Öffnen des Tabs). Die frühere 2D-Karte entfällt, der Planer bleibt.
+
 ## E-020 · 22.12.2026 · Erste Reise: Mond nach Meeus, Spielstand als Protokoll, Zufall im Kern
 
 **Entscheidung (umgesetzt in AP-12, technische Wahl ohne Spielfolgen):**
