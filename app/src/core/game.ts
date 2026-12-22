@@ -6,6 +6,8 @@
 import {
   type BodyState,
   type Call,
+  type ChartPoint,
+  chartPoint,
   type ContactView,
   equatorialToEcliptic,
   GameCommand,
@@ -23,13 +25,20 @@ import {
   placeState,
   RejectionKind,
   type ReportView,
+  type RouteChartPoint,
+  type HeightView,
+  heightOf,
   rulesVersion,
   Traffic,
+  Phase,
 } from "./generated/index";
 import { dateToEt } from "./index";
 
 export {
   type Call,
+  type ChartPoint,
+  type RouteChartPoint,
+  type HeightView,
   type ContactView,
   ContractKind,
   type ContractView,
@@ -150,7 +159,7 @@ function rejected(e: unknown): { ok: false; index: number; kind: RejectionKind }
 
 // Opening a save plans its voyages again (some milliseconds each), so the last session is
 // kept. It is a pure function of the log: the cache changes nothing but the time it takes.
-type Session = Pick<GameSession, "view" | "offers" | "route" | "withCommand" | "report" | "calls">;
+type Session = Pick<GameSession, "view" | "offers" | "route" | "withCommand" | "report" | "calls" | "chartRoute">;
 let opened: { key: string; session: Session } | undefined;
 
 const logKey = (save: SaveGame) => JSON.stringify([save.setup, save.entries]);
@@ -185,6 +194,17 @@ function lastEt(save: SaveGame): number {
 /** The three offers to `destination` now. */
 export function offersAt(save: SaveGame, now: Date, destination: Place): OfferView[] {
   return session(save).offers(dateToEt(now), destination);
+}
+
+/** The path on the chart of the region, with phases (empty when docked). */
+export function chartRouteOf(save: SaveGame, samples: number): RouteChartPoint[] {
+  return session(save).chartRoute(samples);
+}
+
+/** Height of the ship above the Earth or, close to it, the Moon. */
+export function heightOfShip(view: GameView): HeightView {
+  const { xM, yM, zM } = view.position;
+  return heightOf({ xM, yM, zM }, view.nowEt);
 }
 
 /** Path of the current voyage, geocentric in the ecliptic of J2000 (empty when docked). */
@@ -275,27 +295,22 @@ export function giveCommand(save: SaveGame, c: SavedCommand, now: Date): Command
   }
 }
 
-export interface RegionPoint {
-  key: PlaceKey | "moon" | "ship";
-  /** Geocentric position in the ecliptic of J2000, in m. */
-  xM: number;
-  yM: number;
+/** The places on the chart at one instant. The Moon is always at (0, 1). */
+export function chartPlaces(et: number): Record<PlaceKey, ChartPoint> {
+  const at = (k: PlaceKey) => {
+    const { xM, yM, zM } = placeState(PLACES[k], et);
+    return chartPoint({ xM, yM, zM }, et);
+  };
+  return Object.fromEntries(PLACE_KEYS.map((k) => [k, at(k)])) as Record<PlaceKey, ChartPoint>;
 }
 
-function ecliptic(key: RegionPoint["key"], s: BodyState): RegionPoint {
-  const e = equatorialToEcliptic(s);
-  return { key, xM: e.xM, yM: e.yM };
+export function chartShip(view: GameView): ChartPoint {
+  const { xM, yM, zM } = view.position;
+  return chartPoint({ xM, yM, zM }, view.nowEt);
 }
 
-/** Moon and places for the region map at one instant (ecliptic of J2000, geocentric). */
-export function regionPoints(et: number): RegionPoint[] {
-  return [
-    ecliptic("moon", moonState(et)),
-    ...PLACE_KEYS.map((k) => ecliptic(k, placeState(PLACES[k], et))),
-  ];
-}
-
-/** The ship for the region map. */
-export function shipPoint(view: GameView): RegionPoint {
-  return ecliptic("ship", view.position);
+/** The place whose orbit the ship is on: docked, or cast off and waiting for its window. */
+export function orbitOfShip(view: GameView): PlaceKey | undefined {
+  if (view.dockedAt !== undefined) return placeKey(view.dockedAt);
+  return view.phase === Phase.Holding ? placeKey(view.voyage!.origin) : undefined;
 }

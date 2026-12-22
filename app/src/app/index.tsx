@@ -13,6 +13,9 @@ import { Screen } from "@/components/screen";
 import { etToDate } from "@/core";
 import {
   callsOf,
+  chartPlaces,
+  chartRouteOf,
+  chartShip,
   contactsOf,
   type ContractView,
   ContractKind,
@@ -22,12 +25,9 @@ import {
   offersAt,
   type OfferView,
   placeKey,
-  regionPoints,
   reportAt,
-  routeOf,
   type SavedCommand,
   type SaveGame,
-  shipPoint,
 } from "@/core/game";
 import { credits, distance, duration, gForce, mass, num, shortTime, speed } from "@/format";
 import {
@@ -112,14 +112,14 @@ export default function BridgeScreen() {
       {view.voyage !== undefined ? (
         <>
           <VoyageCard view={view} save={save} now={now} />
-          <MapCard view={view} save={save} />
+          <MapCard view={view} save={save} now={now} />
         </>
       ) : view.accepted !== undefined ? (
         <DepartCard view={view} save={save} now={now} give={give} />
       ) : (
         <BoardCard view={view} now={now} give={give} />
       )}
-      {view.voyage === undefined && <MapCard view={view} save={save} />}
+      {view.voyage === undefined && <MapCard view={view} save={save} now={now} />}
     </Screen>
   );
 }
@@ -362,25 +362,27 @@ function BoardCard({ view, now, give }: { view: GameView; now: Date; give: Give 
   );
 }
 
-function MapCard({ view, save }: { view: GameView; save: SaveGame }) {
+function MapCard({ view, save, now }: { view: GameView; save: SaveGame; now: Date }) {
   const { width } = useWindowDimensions();
-  const size = Math.min(width, maxContentWidth) - 2 * space.l;
-  const points = regionPoints(view.nowEt);
+  const size = Math.min(width, maxContentWidth) - 4 * space.l - 2;
   const departEt = view.voyage?.departEt;
   // The path only changes with a new voyage.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const route = useMemo(() => routeOf(save, 300), [departEt]);
+  const route = useMemo(() => chartRouteOf(save, 400), [departEt]);
+  const goal = view.voyage?.destination ?? view.accepted?.destination;
   const contacts = useMemo(() => contactsOf(save, view), [save, view]);
   const moving = contacts.filter((c) => c.dockedAt === undefined);
   const near = [...contacts].sort((a, b) => a.distanceM - b.distanceM);
   return (
     <>
-      <View style={styles.map}>
-        <RegionMap points={points} ship={shipPoint(view)} route={route} size={size}
-          contacts={moving.map((c) => ({ id: c.id, xM: c.position.xM, yM: c.position.yM, burning: c.burning }))}
-          docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined} />
-        <Text style={text.note}>Blick von Norden, Abstände zur Erde gestaucht.</Text>
-      </View>
+      <Card title="Übersicht">
+        <RegionMap width={size} places={chartPlaces(view.nowEt)} ship={chartShip(view)} route={route}
+          nowEt={view.nowEt} contacts={moving.map((c) => c.chart)}
+          docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined}
+          destination={goal !== undefined ? placeKey(goal) : undefined}
+          destinationNote={view.voyage && `Ankunft ${shortTime(etToDate(view.voyage.arriveEt), now)}`} />
+        <Text style={text.note}>Blick von Norden, der Mond ist immer oben. Abstände sind gestaucht.</Text>
+      </Card>
       <Foldable title="Schiffe in der Umgebung" testID="contacts"
         summary={`${moving.length} unterwegs, ${contacts.length - moving.length} angedockt`}>
         {near.map((c) => (
@@ -459,7 +461,6 @@ const styles = StyleSheet.create({
   job: { gap: space.xs, paddingBottom: space.m },
   jobHead: { flexDirection: "row", gap: space.m, alignItems: "baseline" },
   pay: { color: colors.good, fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  map: { alignItems: "center", gap: space.s },
   input: {
     minHeight: 48,
     borderRadius: 10,

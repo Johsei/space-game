@@ -67,9 +67,12 @@ describe("scene gateway", () => {
     assert.ok(dist(s.ship!.position, hochwacht) > 1e6);
   });
 
-  it("orbit lines for all bodies but the Sun; the Moon's around the Earth", () => {
+  it("orbit lines for all bodies but the Sun and for the stations", () => {
     const lines = orbitLines(dateToEt(start), 64);
-    assert.equal(lines.length, 16);
+    // 16 bodies, and the three places that circle something.
+    assert.equal(lines.length, 19);
+    assert.equal(lines.find((l) => l.key === "hochwacht")!.around, "earth");
+    assert.equal(lines.find((l) => l.key === "selene")!.around, "moon");
     assert.equal(lines.find((l) => l.key === "io")!.around, "jupiter");
     const moon = lines.find((l) => l.key === "moon")!;
     assert.equal(moon.around, "earth");

@@ -1047,6 +1047,46 @@ impl GameSession {
             _ => Vec::new(),
         }
     }
+
+    /// The same path on the chart of the region (`chart_point`), with the phase of the flight
+    /// at each point.
+    #[must_use]
+    pub fn chart_route(&self, samples: u32) -> Vec<RouteChartPoint> {
+        match &self.base.location {
+            Location::Underway(v) if samples > 0 => (0..=samples)
+                .map(|i| {
+                    let x = f64::from(i) / f64::from(samples);
+                    let at = v.ignition + (v.arrive - v.ignition) * x;
+                    let p = sim::chart::point(v.path.at(at).r, at);
+                    let phase = if i == samples {
+                        CorePhase::Braking
+                    } else {
+                        v.fix(at).phase
+                    };
+                    RouteChartPoint {
+                        x: p.x,
+                        y: p.y,
+                        at_et: at.0,
+                        phase: phase.into(),
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// A point of the voyage on the chart.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct RouteChartPoint {
+    /// To the right.
+    pub x: f64,
+    /// Towards the Moon.
+    pub y: f64,
+    /// When the ship is there, as et.
+    pub at_et: f64,
+    /// Phase of the flight there.
+    pub phase: Phase,
 }
 
 /// A moment when the ship's computer asks the player.

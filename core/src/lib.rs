@@ -13,6 +13,7 @@
 
 #![warn(missing_docs)]
 
+pub mod chart;
 pub mod chebyshev;
 pub mod constants;
 pub mod determinism;

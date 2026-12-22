@@ -116,7 +116,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 interface Frame {
   bodies: Map<SceneKey, { position: Vec; pole: Vec; prime: Vec; eqR: number; polR: number }>;
   places: Map<PlaceKey, Vec>;
-  ship?: { position: Vec; nose: Vec; thrust: boolean; route?: Vec[]; dockedAt?: PlaceKey };
+  ship?: { position: Vec; nose: Vec; thrust: boolean; route?: Vec[]; dockedAt?: PlaceKey; orbitOf?: PlaceKey };
   contacts: Map<string, { position: Vec; name?: string; burning: boolean }>;
 }
 
@@ -136,7 +136,7 @@ export class SolarRenderer {
   private readonly materials: THREE.ShaderMaterial[] = [];
   private readonly textures: THREE.Texture[] = [];
   private readonly stations = new Map<PlaceKey, THREE.Group>();
-  private readonly orbitObjects = new Map<SceneKey, { line: THREE.Line; radiusKm: number; around: SceneKey }>();
+  private readonly orbitObjects = new Map<SceneKey | PlaceKey, { line: THREE.Line; radiusKm: number; around: SceneKey }>();
   private readonly ring: THREE.Mesh;
   private readonly ringMaterial: THREE.ShaderMaterial;
   private readonly glow: THREE.Mesh;
@@ -441,6 +441,7 @@ export class SolarRenderer {
         thrust: sa.accelerationMPerS2 !== 0,
         route: sa.route,
         dockedAt: sa.dockedAt,
+        orbitOf: sa.orbitOf,
       };
     }
     const contacts: Frame["contacts"] = new Map();
@@ -472,7 +473,7 @@ export class SolarRenderer {
       if (!obj) {
         const line = new THREE.Line(
           new THREE.BufferGeometry(),
-          new THREE.LineBasicMaterial({ color: this.opt.colors[o.key], transparent: true, opacity: 0.5 }),
+          new THREE.LineBasicMaterial({ color: this.opt.colors[o.key as SceneKey] ?? PLACE_COLOR, transparent: true, opacity: 0.5 }),
         );
         line.frustumCulled = false;
         this.scene.add(line);
@@ -524,7 +525,10 @@ export class SolarRenderer {
     if (key === "ship" && f.ship) {
       const earth = f.bodies.get("earth")!.position;
       const away = new THREE.Vector3(p.x - earth.x, p.y - earth.y, p.z - earth.z).normalize();
-      dir.copy(away).multiplyScalar(0.8).addScaledVector(toSun, 0.55).add(new THREE.Vector3(0, 0, 0.35));
+      // From the side, so the gap between ship and ground shows, and towards the lit half.
+      const side = toSun.clone().addScaledVector(away, -toSun.dot(away)).add(new THREE.Vector3(0, 0, 0.3));
+      side.addScaledVector(away, -side.dot(away)).normalize();
+      dir.copy(away).multiplyScalar(0.25).add(side);
     } else if (key === "sun") {
       dir.set(0.3, -1, 0.45);
     } else {
@@ -618,7 +622,7 @@ export class SolarRenderer {
     // Orbit lines fade out when the camera is close compared to the orbit (the line would
     // then be visibly off the planet: it is an ellipse, the planet's position is exact).
     const earthRel = rel(f.bodies.get("earth")!.position);
-    for (const o of this.orbitObjects.values()) {
+    for (const [key, o] of this.orbitObjects) {
       const centre = o.around === "sun" ? sunRel : rel(f.bodies.get(o.around)!.position);
       o.line.position.copy(centre);
       const ratio = camDist / o.radiusKm;
@@ -627,6 +631,12 @@ export class SolarRenderer {
       // Lines of moons only near their planet.
       const near = o.around === "sun" || centre.distanceTo(this.camera.position) < 130 * o.radiusKm;
       o.line.visible = mat.opacity > 0.01 && near;
+      if (this.stations.has(key as PlaceKey)) {
+        // The orbit the ship is on stands out; the others only hint at where the stations are.
+        const own = f.ship?.orbitOf === key;
+        mat.color.set(own ? SHIP_COLOR : PLACE_COLOR);
+        mat.opacity *= own ? 1.6 : 0.5;
+      }
     }
 
     // Ship and route

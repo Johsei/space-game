@@ -13,8 +13,9 @@ import {
   sceneBodies,
   sceneFromRegion,
   sceneOrbit,
+  placeOrbit,
 } from "./generated/index";
-import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, routeOf, viewAtEt, contactsOf } from "./game";
+import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, routeOf, viewAtEt, contactsOf, orbitOfShip } from "./game";
 import { Place } from "./generated/index";
 
 export type SceneKey =
@@ -90,6 +91,8 @@ export interface ShipSnapshot {
    *  same. */
   route?: Vec[];
   dockedAt?: PlaceKey;
+  /** The place whose orbit it is on, docked or waiting for ignition. */
+  orbitOf?: PlaceKey;
 }
 
 export interface ContactSnapshot {
@@ -133,6 +136,7 @@ function shipOf(save: SaveGame, view: GameView, et: number): ShipSnapshot {
     nose: vec(view.nose),
     route: v ? routeFor(save, v.departEt) : undefined,
     dockedAt: view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined,
+    orbitOf: orbitOfShip(view),
   };
 }
 
@@ -182,25 +186,31 @@ export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
 }
 
 export interface OrbitLine {
-  key: SceneKey;
+  key: SceneKey | PlaceKey;
   /** x, y, z in m, closed polyline. */
   points: Float64Array;
   /** The body the line is relative to: the Sun for planets, the planet for moons. */
   around: SceneKey;
 }
 
-/** Orbit lines of all bodies but the Sun, computed by the core at `et`. */
+/** Time of one turn around the Earth or the Moon in s; `undefined` for Waage. */
+export function orbitPeriod(key: PlaceKey, et: number): number | undefined {
+  return placeOrbit(PLACE[key], et, 1)?.periodS;
+}
+
+/** Orbit lines of all bodies but the Sun and of the places, computed by the core at `et`. */
 export function orbitLines(et: number, samples = 512): OrbitLine[] {
-  return SCENE_KEYS.filter((k) => k !== "sun").map((key) => {
-    const pts = sceneOrbit(BODY[key], et, samples);
-    const points = new Float64Array(pts.length * 3);
-    pts.forEach((p, i) => {
-      points[3 * i] = p.xM;
-      points[3 * i + 1] = p.yM;
-      points[3 * i + 2] = p.zM;
-    });
-    return { key, points, around: parentOf(key) ?? "sun" };
+  const flat = (pts: Point3[]) => Float64Array.from(pts.flatMap((p) => [p.xM, p.yM, p.zM]));
+  const bodies = SCENE_KEYS.filter((k) => k !== "sun").map((key): OrbitLine => ({
+    key,
+    points: flat(sceneOrbit(BODY[key], et, samples)),
+    around: parentOf(key) ?? "sun",
+  }));
+  const places = PLACE_KEYS.flatMap((key): OrbitLine[] => {
+    const o = placeOrbit(PLACE[key], et, samples);
+    return o ? [{ key, points: flat(o.points), around: o.aroundMoon ? "moon" : "earth" }] : [];
   });
+  return [...bodies, ...places];
 }
 
 /** Saturn's ring radii in m. */

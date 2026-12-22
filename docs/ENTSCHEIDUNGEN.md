@@ -6,6 +6,19 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-027 · 22.12.2026 · Selbst fliegen im Browser: Flugprobe mit three.js statt Godot-Andockprobe
+
+**Status: vorgeschlagen** (Jojos Idee: das Schiff in 3D selbst steuern, am Handy und am PC, im Browser)
+**Vorschlag:** AP-11 (Andockprobe) entsteht zuerst als Flugmodus in der Web-App. Der Rust-Kern rechnet als WASM die Flugphysik (Schub, Steuerdüsen, Schwerkraft, Kollision), three.js zeichnet. Steuerung mit zwei Daumenfeldern am Handy, Tastatur, Maus oder Gamepad am PC. Umfang der Probe: ablegen, zu einer zweiten Station fliegen, andocken.
+**Für:** ein Link für alle Geräte, kein Store, kein Entwicklerprogramm. Kern, Schiff, Erde und Sterne sind schon da. Die Probe beantwortet schnell, ob Fliegen Spaß macht.
+**Gegen:** Die Grafik eines großen PC-Titels ist im Browser nicht erreichbar, am Handy begrenzen Speicher und Wärme. Ein zweiter Client neben Godot (E-009) wäre doppelte Arbeit, deshalb müsste danach einer der beiden Wege gewählt werden.
+**Folgen bei Zustimmung:** E-009 wird erst nach der Probe entschieden. Der Flugmodus braucht im Kern eine Eingabe mit festem Zeitschritt.
+
+## E-026 · 22.12.2026 · Übersichtskarte kommt aus dem Kern, der Mond steht immer oben
+
+**Entscheidung (technische Wahl nach Jojos Rückmeldung):** `sim::chart` legt jeden Punkt der Übersichtskarte fest. Die Karte dreht sich mit dem Mond, damit eine Reise zum Mond auch dort endet, wo er gezeichnet ist. Abstände sind so gestaucht, dass die niedrige Erdbahn, L1 und die Mondbahn lesbar sind. Die App skaliert und zeichnet nur. Beschriftungen haben feste Plätze.
+**Begründung:** Die alte Karte zeigte den Mond von jetzt und die Bahn zum Mond von morgen. Die Linie endete scheinbar im Leeren. Außerdem lagen Selene, Waage und Mond übereinander. Karten als Daten aus dem Kern entsprechen E-013.
+
 ## E-025 · 22.12.2026 · Ereignisse als Dateien, Dauerbefehle, Regelversion, App nach Dringlichkeit
 
 **Entscheidung (umgesetzt in AP-05, AP-05b, AP-09, AP-09b und AP-14, technische Wahl):**

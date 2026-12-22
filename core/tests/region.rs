@@ -6,7 +6,7 @@ mod common;
 use common::{assert_near, et_utc};
 use sim::constants::{GM_EARTH, GM_MOON, OBLIQUITY_J2000, RAD_TO_DEG};
 use sim::moon;
-use sim::region::{Place, earth_rotation_angle, l1_gamma};
+use sim::region::{Centre, Place, earth_rotation_angle, height, l1_gamma};
 use sim::{Et, Seconds, Vec3};
 
 fn depart() -> Et {
@@ -89,4 +89,54 @@ fn selene_is_a_polar_low_lunar_orbit() {
     assert_near(normal.y.abs() + normal.z.abs(), 0.0, 1e-3 * normal.norm());
     let pole = Vec3::new(0.0, -libm::sin(OBLIQUITY_J2000), libm::cos(OBLIQUITY_J2000));
     assert_near(normal.dot(pole), 0.0, 1e-6 * normal.norm());
+}
+
+/// The orbit line starts at the station, closes, and stays in its plane; the periods are
+/// 92.6 min (see above), one sidereal day (86,164 s) and for Selene
+/// 2 pi sqrt((1837.4 km)^3 / GM_moon) = 7,067 s.
+#[test]
+fn orbits_of_the_places() {
+    let et = depart();
+    for (place, around, period) in [
+        (Place::Hochwacht, Centre::Earth, 5_553.6),
+        (Place::Ankerring, Centre::Earth, 86_164.1),
+        (Place::Selene, Centre::Moon, 7_067.0),
+    ] {
+        let o = place.orbit(et, 90).expect("circles a body");
+        assert_eq!(o.around, around);
+        assert_near(o.period.0, period, 1.0);
+        let centre = match around {
+            Centre::Earth => Vec3::ZERO,
+            Centre::Moon => moon::geocentric_position(et),
+        };
+        assert_eq!(o.points.len(), 91);
+        assert_near((o.points[0] + centre - place.state(et).r).norm(), 0.0, 1.0);
+        assert_near((o.points[90] - o.points[0]).norm(), 0.0, 1e-3);
+        // A quarter turn later the station is where the line says (Selene: relative to the
+        // Moon, which has moved on).
+        let later = et + Seconds(o.period.0 / 3.0);
+        let centre = match around {
+            Centre::Earth => Vec3::ZERO,
+            Centre::Moon => moon::geocentric_position(later),
+        };
+        let there = place.state(later).r - centre;
+        // Ankerring's rotation angle and the finite steps leave a few km.
+        assert_near((o.points[30] - there).norm() / there.norm(), 0.0, 1e-3);
+    }
+    assert!(Place::Waage.orbit(et, 90).is_none());
+}
+
+#[test]
+fn heights_over_earth_and_moon() {
+    let et = depart();
+    let (c, h) = height(Place::Hochwacht.state(et).r, et);
+    assert_eq!(c, Centre::Earth);
+    assert_near(h.0, 400e3, 1e-3);
+    let (c, h) = height(Place::Selene.state(et).r, et);
+    assert_eq!(c, Centre::Moon);
+    assert_near(h.0, 100e3, 1e-3);
+    // Geostationary: 42,164 - 6,378 = 35,786 km.
+    let (c, h) = height(Place::Ankerring.state(et).r, et);
+    assert_eq!(c, Centre::Earth);
+    assert_near(h.0, 35_786e3, 1e3);
 }
