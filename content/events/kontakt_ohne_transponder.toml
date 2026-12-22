@@ -1,0 +1,51 @@
+title = "Kontakt ohne Transponder"
+category = "contact"
+from = "ship"
+needs = "any"
+window_h = 5
+default = 0
+bold = 1
+text = """
+Vor einer Stunde hat hinter euch ein Triebwerk gezündet. Kein Transponder, keine Kennung. Der
+Kurs passt sich seitdem eurem an, langsam, aber ohne Zweifel.
+
+Ilka sagt: „Kann ein Schlepper mit kaputtem Sender sein. Kann auch jemand sein, der Zoll
+verlangt, wo es keinen gibt.“
+"""
+
+[[option]]
+label = "Kurs halten, Patrouille informieren"
+delay_h = 2
+
+[[option.outcome]]
+weight = 3
+text = "Die Patrouille hat den Kontakt angerufen. Kurz darauf ging sein Triebwerk aus, er fällt zurück."
+
+[[option.outcome]]
+weight = 1
+text = "Er kam nah genug für einen Funkspruch und verlangte „Wegegeld“. Ilka hat ihn heruntergehandelt."
+credits = -600
+
+[[option]]
+label = "Hart ausweichen"
+reaction_mass_t = 6
+strain_all = 0.4
+delay_h = 1
+
+[[option.outcome]]
+weight = 1
+text = "Ein kurzes, hartes Brennen quer zum Kurs. Er hat es nicht mitgemacht. Der Kontakt ist weg."
+
+[[option]]
+label = "Offen anfunken"
+delay_h = 1
+
+[[option.outcome]]
+weight = 3
+text = "Es ist ein Schlepper mit defektem Sender, und er ist froh über die Stimme. Tomás schickt ihm die Schaltpläne, er schickt Geld."
+credits = [400, 800]
+
+[[option.outcome]]
+weight = 2
+text = "Lange Stille, dann eine Zahl. Er weiß jetzt genau, wer ihr seid. Ihr zahlt, er dreht ab."
+credits = -1500

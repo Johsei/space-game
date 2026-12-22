@@ -43,6 +43,21 @@ jobs:
         run: |
           cargo check -p sim-core --locked --target wasm32-unknown-unknown
           cargo check -p sim-core --locked --target aarch64-apple-ios
+      # AP-09b and AP-05b: every event file against the design rules, then 10,000 voyages with
+      # bots. The report is shown on the run's page and kept as a file.
+      - name: Event linter
+        if: runner.os == 'Linux'
+        run: cargo run -q --release --locked -p lab -- lint
+      - name: Time-lapse lab
+        if: runner.os == 'Linux'
+        run: |
+          cargo run -q --release --locked -p lab -- run --voyages 10000 --out lab-report.md
+          cat lab-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: lab-report
+          path: lab-report.md
       - name: Planner smoke test
         run: cargo run -q --release --locked -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
 

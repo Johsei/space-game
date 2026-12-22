@@ -5,17 +5,22 @@
 //! Records are flat so the hosts can read them without unpacking tagged enums.
 
 use sim::ephemeris::equatorial_to_ecliptic as equatorial_to_ecliptic_vec;
+use sim::game::content::Category as CoreCategory;
 use sim::game::contracts::{Contract, ContractKind as CoreContractKind};
-use sim::game::crew::{CrewMember, Role as CoreRole, StrainLevel as CoreStrainLevel};
-use sim::game::events::{EventKind as CoreEventKind, GameEvent};
+use sim::game::crew::{
+    CrewMember, Role as CoreRole, START_CREDITS, StrainLevel as CoreStrainLevel,
+};
+use sim::game::events::{DecidedBy as CoreDecidedBy, GameEvent};
 use sim::game::offers::{OfferInfeasible, OfferKind as CoreOfferKind};
+use sim::game::orders::{Reaction as CoreReaction, StandingOrders};
+use sim::game::report::report as core_report;
 use sim::game::{
     Command, Entry, GameState, Happening, Location, Milestone as CoreMilestone, NewGame, NextStep,
     Rejection,
 };
 use sim::region::Place as CorePlace;
 use sim::voyage::{Phase as CorePhase, Voyage, VoyageError};
-use sim::{Et, moon};
+use sim::{Et, Kilograms, moon};
 
 use std::sync::Arc;
 
@@ -172,13 +177,128 @@ pub enum ContractKind {
     Passengers,
 }
 
-/// Kind of event.
+/// Group of an event: standing orders react per category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum EventKind {
-    /// Coolant leak in the drive.
-    CoolantLeak,
-    /// Drifting cargo container.
-    DriftingContainer,
+pub enum EventCategory {
+    /// The own ship and its surroundings.
+    Systems,
+    /// Something to find.
+    Find,
+    /// Messages and offers.
+    Radio,
+    /// Crew and passengers.
+    People,
+    /// Other ships close by.
+    Contact,
+}
+
+impl From<CoreCategory> for EventCategory {
+    fn from(c: CoreCategory) -> Self {
+        match c {
+            CoreCategory::Systems => Self::Systems,
+            CoreCategory::Find => Self::Find,
+            CoreCategory::Radio => Self::Radio,
+            CoreCategory::People => Self::People,
+            CoreCategory::Contact => Self::Contact,
+        }
+    }
+}
+
+/// Who decided an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum DecidedBy {
+    /// The player.
+    Player,
+    /// Nobody in time: the safe default.
+    Default,
+    /// The standing orders.
+    Orders,
+}
+
+impl From<CoreDecidedBy> for DecidedBy {
+    fn from(d: CoreDecidedBy) -> Self {
+        match d {
+            CoreDecidedBy::Player => Self::Player,
+            CoreDecidedBy::Default => Self::Default,
+            CoreDecidedBy::Orders => Self::Orders,
+        }
+    }
+}
+
+/// What the standing orders do with a category of events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Reaction {
+    /// Ask the player.
+    Ask,
+    /// Take the safe default at once.
+    Safe,
+    /// Take the bold option within the limits, else ask.
+    Bold,
+}
+
+impl From<Reaction> for CoreReaction {
+    fn from(r: Reaction) -> Self {
+        match r {
+            Reaction::Ask => Self::Ask,
+            Reaction::Safe => Self::Safe,
+            Reaction::Bold => Self::Bold,
+        }
+    }
+}
+
+impl From<CoreReaction> for Reaction {
+    fn from(r: CoreReaction) -> Self {
+        match r {
+            CoreReaction::Ask => Self::Ask,
+            CoreReaction::Safe => Self::Safe,
+            CoreReaction::Bold => Self::Bold,
+        }
+    }
+}
+
+/// Standing orders.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Orders {
+    /// Reaction to the own ship's troubles.
+    pub systems: Reaction,
+    /// Reaction to finds.
+    pub find: Reaction,
+    /// Reaction to messages.
+    pub radio: Reaction,
+    /// Reaction to crew and passengers.
+    pub people: Reaction,
+    /// Reaction to other ships.
+    pub contact: Reaction,
+    /// Reaction mass the computer never touches, kg.
+    pub reserve_kg: f64,
+    /// Credits it risks at most per decision.
+    pub budget: f64,
+}
+
+impl From<Orders> for StandingOrders {
+    fn from(o: Orders) -> Self {
+        Self {
+            // Order of `Category::ALL`.
+            reactions: [o.systems, o.find, o.radio, o.people, o.contact].map(Into::into),
+            reserve: Kilograms(o.reserve_kg),
+            budget: o.budget,
+        }
+    }
+}
+
+impl From<StandingOrders> for Orders {
+    fn from(o: StandingOrders) -> Self {
+        let [systems, find, radio, people, contact] = o.reactions.map(Into::into);
+        Self {
+            systems,
+            find,
+            radio,
+            people,
+            contact,
+            reserve_kg: o.reserve.0,
+            budget: o.budget,
+        }
+    }
 }
 
 /// Milestone of a voyage.
@@ -216,6 +336,8 @@ pub struct GameSetup {
     pub start_et: f64,
     /// Home place.
     pub home: Place,
+    /// Credits at the start, `None` for the usual amount.
+    pub credits: Option<f64>,
 }
 
 /// A command of the player.
@@ -239,6 +361,11 @@ pub enum GameCommand {
         event: u32,
         /// Option index.
         option: u32,
+    },
+    /// Change the standing orders.
+    SetOrders {
+        /// The new orders.
+        orders: Orders,
     },
 }
 
@@ -278,6 +405,10 @@ pub enum RejectionKind {
     UnknownOption,
     /// The option needs more reaction mass than aboard.
     OptionUnavailable,
+    /// The option costs more credits than there are.
+    OptionUnaffordable,
+    /// The standing orders contain a negative number.
+    InvalidOrders,
 }
 
 /// Errors of the game functions (thrown in JavaScript).
@@ -322,6 +453,8 @@ fn rejection_kind(r: Rejection) -> RejectionKind {
         Rejection::NoOpenEvent => RejectionKind::NoOpenEvent,
         Rejection::UnknownOption => RejectionKind::UnknownOption,
         Rejection::OptionUnavailable { .. } => RejectionKind::OptionUnavailable,
+        Rejection::OptionUnaffordable => RejectionKind::OptionUnaffordable,
+        Rejection::InvalidOrders => RejectionKind::InvalidOrders,
     }
 }
 
@@ -463,41 +596,55 @@ pub struct RoleStrain {
     pub strain: f64,
 }
 
-/// One option of an event.
+/// One option of an event with everything it can do.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct EventOptionView {
-    /// Change of credits (salvage not included).
-    pub credits: f64,
+    /// Button text (content, German).
+    pub label: String,
+    /// Credits in the worst case (negative: costs), immediate costs and outcome together.
+    pub credits_min: f64,
+    /// Credits in the best case.
+    pub credits_max: f64,
     /// Reaction mass burnt in kg.
     pub reaction_mass_kg: f64,
-    /// Strain per role.
+    /// Strain per role in the worst case (negative: recovery). Only roles it changes.
     pub strain: Vec<RoleStrain>,
-    /// Lowest salvage value, credits (salvage options only).
-    pub salvage_min: Option<f64>,
-    /// Highest salvage value, credits (salvage options only).
-    pub salvage_max: Option<f64>,
+    /// Whether the outcome is uncertain.
+    pub uncertain: bool,
+    /// Whether ship and account can bear it now (the default always).
+    pub possible: bool,
 }
 
-/// How an event ended.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+/// How an event was decided and what came of it.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ResolutionView {
     /// Chosen option.
     pub option: u32,
     /// When, as et.
     pub at_et: f64,
-    /// Whether the default applied.
-    pub by_default: bool,
-    /// Credits gained or lost.
+    /// Who.
+    pub by: DecidedBy,
+    /// What came of it (content, German). `None` until it is known.
+    pub outcome: Option<String>,
+    /// Credits gained or lost so far.
     pub credits: f64,
 }
 
-/// An event of the current or last voyage.
+/// An event the player knows of.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct EventView {
     /// Id.
     pub id: u32,
-    /// Kind.
-    pub kind: EventKind,
+    /// Key of the content file.
+    pub key: String,
+    /// Title (content, German).
+    pub title: String,
+    /// Situation, paragraphs separated by a blank line (content, German).
+    pub text: String,
+    /// Group.
+    pub category: EventCategory,
+    /// Light time of the message in seconds, 0 from the own ship.
+    pub light_time_s: f64,
     /// Raised at, as et.
     pub raised_et: f64,
     /// End of the decision window, as et.
@@ -506,43 +653,53 @@ pub struct EventView {
     pub options: Vec<EventOptionView>,
     /// Safe default.
     pub default_option: u32,
-    /// Set once decided or defaulted.
+    /// Set once decided.
     pub resolution: Option<ResolutionView>,
 }
 
-fn event_view(e: &GameEvent) -> EventView {
+fn event_view(s: &GameState, e: &GameEvent) -> EventView {
+    let def = s.event_def(e);
     EventView {
         id: e.id,
-        kind: match e.kind {
-            CoreEventKind::CoolantLeak => EventKind::CoolantLeak,
-            CoreEventKind::DriftingContainer => EventKind::DriftingContainer,
-        },
+        key: def.key.clone(),
+        title: def.title.clone(),
+        text: def.text.clone(),
+        category: def.category.into(),
+        light_time_s: (e.raised - e.sent).0,
         raised_et: e.raised.0,
         deadline_et: e.deadline.0,
-        options: e
-            .options
-            .iter()
-            .map(|o| EventOptionView {
-                credits: o.credits,
-                reaction_mass_kg: o.reaction_mass.0,
-                strain: o
-                    .strain
-                    .iter()
-                    .map(|&(role, strain)| RoleStrain {
-                        role: role.into(),
-                        strain,
-                    })
-                    .collect(),
-                salvage_min: o.salvage.map(|s| s.0),
-                salvage_max: o.salvage.map(|s| s.1),
+        options: (0..def.options.len())
+            .map(|i| {
+                let o = &def.options[i];
+                let total = o.total();
+                EventOptionView {
+                    label: o.label.clone(),
+                    credits_min: total.credits.0,
+                    credits_max: total.credits.1,
+                    reaction_mass_kg: total.reaction_mass.0,
+                    strain: [CoreRole::Pilot, CoreRole::Engineer, CoreRole::Medic]
+                        .into_iter()
+                        .map(|role| RoleStrain {
+                            role: role.into(),
+                            strain: total.strain_of(role),
+                        })
+                        .filter(|r| r.strain != 0.0)
+                        .collect(),
+                    uncertain: o.outcomes.len() > 1,
+                    possible: s.option_possible(def, i).is_ok(),
+                }
             })
             .collect(),
-        default_option: e.default_option as u32,
-        resolution: e.resolution.map(|r| ResolutionView {
-            option: r.option as u32,
-            at_et: r.at.0,
-            by_default: r.by_default,
-            credits: r.credits,
+        default_option: def.default as u32,
+        resolution: e.resolution.map(|r| {
+            let known = e.outcome.filter(|o| o.known);
+            ResolutionView {
+                option: r.option as u32,
+                at_et: r.at.0,
+                by: r.by.into(),
+                outcome: known.map(|o| def.options[r.option].outcomes[o.index].text.clone()),
+                credits: r.credits + known.map_or(0.0, |o| o.credits),
+            }
         }),
     }
 }
@@ -560,8 +717,10 @@ pub enum HappeningKind {
     Milestone,
     /// Event raised (`event`).
     EventRaised,
-    /// Event decided or defaulted (`event`, `option`, `by_default`, `credits`).
+    /// Event decided (`event`, `option`, `by`, `credits`).
     EventResolved,
+    /// Outcome of a decision known (`event`, `credits`).
+    EventOutcome,
     /// Docked (`place`, `contract`, `pay`, `late`, `refuel_kg`, `credits` = refuel cost).
     Arrived,
 }
@@ -587,8 +746,8 @@ pub struct LogItemView {
     pub event: Option<u32>,
     /// Event option.
     pub option: Option<u32>,
-    /// Whether the event defaulted.
-    pub by_default: Option<bool>,
+    /// Who decided the event.
+    pub by: Option<DecidedBy>,
     /// Credits of an event, or the refuel cost of an arrival.
     pub credits: Option<f64>,
     /// Pay of an arrival.
@@ -610,7 +769,7 @@ fn log_item_view(item: &sim::game::LogItem) -> LogItemView {
         milestone: None,
         event: None,
         option: None,
-        by_default: None,
+        by: None,
         credits: None,
         pay: None,
         late: None,
@@ -646,8 +805,13 @@ fn log_item_view(item: &sim::game::LogItem) -> LogItemView {
             v.kind = HappeningKind::EventResolved;
             v.event = Some(*event);
             v.option = Some(resolution.option as u32);
-            v.by_default = Some(resolution.by_default);
+            v.by = Some(resolution.by.into());
             v.credits = Some(resolution.credits);
+        }
+        Happening::EventOutcome { event, credits } => {
+            v.kind = HappeningKind::EventOutcome;
+            v.event = Some(*event);
+            v.credits = Some(*credits);
         }
         Happening::Arrived {
             place,
@@ -715,8 +879,10 @@ pub struct GameView {
     pub board: Vec<ContractView>,
     /// Accepted job.
     pub accepted: Option<ContractView>,
-    /// Event of the current or last voyage.
-    pub event: Option<EventView>,
+    /// All events the player knows of, oldest first.
+    pub events: Vec<EventView>,
+    /// Standing orders.
+    pub orders: Orders,
     /// Id of the open event (raised, undecided), if any.
     pub open_event: Option<u32>,
     /// Next step of the voyage.
@@ -733,6 +899,7 @@ fn new_game(s: &GameSetup) -> NewGame {
         ship_name: s.ship_name.clone(),
         start: Et(s.start_et),
         home: s.home.into(),
+        credits: s.credits.unwrap_or(START_CREDITS),
     }
 }
 
@@ -748,6 +915,9 @@ fn entry(e: &LogEntry) -> Entry {
             GameCommand::Decide { event, option } => Command::Decide {
                 event,
                 option: option as usize,
+            },
+            GameCommand::SetOrders { orders } => Command::SetOrders {
+                orders: orders.into(),
             },
         },
     }
@@ -819,6 +989,41 @@ impl GameSession {
         view(&self.at(now_et))
     }
 
+    /// The report since `since_et` (exclusive), as of `now_et`.
+    #[must_use]
+    pub fn report(&self, now_et: f64, since_et: f64) -> ReportView {
+        let r = core_report(&self.at(now_et), Et(since_et));
+        ReportView {
+            items: r.items.iter().map(log_item_view).collect(),
+            credits: r.credits,
+            arrivals: r.arrivals,
+            by_orders: r.by_orders,
+            by_default: r.by_default,
+        }
+    }
+
+    /// When the ship's computer will call before the voyage ends: raises of events that need
+    /// the player, each with the end of its window. For reminders outside the app (calendar);
+    /// it says when, never what. Assumes the standing orders stay as they are.
+    #[must_use]
+    pub fn calls(&self, now_et: f64) -> Vec<Call> {
+        let now = self.at(now_et);
+        let Some(arrive) = now.arrival() else {
+            return Vec::new();
+        };
+        let mut s = now;
+        let from = s.now;
+        s.advance(arrive);
+        s.raised_events()
+            .filter(|e| e.raised > from)
+            .filter(|e| e.resolution.is_none_or(|r| r.by != CoreDecidedBy::Orders))
+            .map(|e| Call {
+                at_et: e.raised.0,
+                until_et: e.deadline.0,
+            })
+            .collect()
+    }
+
     /// The three offers for a voyage to `destination` at `now_et` (empty underway).
     #[must_use]
     pub fn offers(&self, now_et: f64, destination: Place) -> Vec<OfferView> {
@@ -842,6 +1047,37 @@ impl GameSession {
             _ => Vec::new(),
         }
     }
+}
+
+/// A moment when the ship's computer asks the player.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Call {
+    /// When, as et.
+    pub at_et: f64,
+    /// End of the decision window, as et.
+    pub until_et: f64,
+}
+
+/// What happened since the player last looked.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct ReportView {
+    /// Lines worth reading, oldest first.
+    pub items: Vec<LogItemView>,
+    /// Sum of all credits received and spent.
+    pub credits: f64,
+    /// Voyages that ended.
+    pub arrivals: u32,
+    /// Decisions of the standing orders.
+    pub by_orders: u32,
+    /// Decisions that fell to the default.
+    pub by_default: u32,
+}
+
+/// Version of the game rules, stored with a save game.
+#[uniffi::export]
+#[must_use]
+pub fn rules_version() -> u32 {
+    sim::game::RULES_VERSION
 }
 
 fn view(s: &GameState) -> GameView {
@@ -872,7 +1108,8 @@ fn view(s: &GameState) -> GameView {
         nose: equatorial_to_ecliptic_vec(fix.nose).into(),
         board: s.board.iter().map(contract_view).collect(),
         accepted: s.accepted.as_ref().map(contract_view),
-        event: s.event.as_ref().map(event_view),
+        events: s.raised_events().map(|e| event_view(s, e)).collect(),
+        orders: s.orders.into(),
         open_event: s.open_event().map(|e| e.id),
         next_step: next.map(|(_, step)| match step {
             NextStep::Milestone(CoreMilestone::Ignition) => NextStepKind::Ignition,

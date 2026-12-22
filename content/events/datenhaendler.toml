@@ -1,0 +1,45 @@
+title = "Ein Angebot für euer Sensorprotokoll"
+category = "radio"
+from = "origin"
+needs = "any"
+window_h = 7
+default = 1
+bold = 2
+text = """
+Eine Datenhändlerin meldet sich. Sie kauft Sensorprotokolle: wer wann wo gebrannt hat. Für
+eures bietet sie gutes Geld.
+
+Verboten ist das nicht direkt. Gern gesehen auch nicht. Tomás könnte die Kennungen
+herausnehmen, dann ist es sauber, aber weniger wert.
+"""
+
+[[option]]
+label = "Protokoll verkaufen"
+delay_h = 3
+
+[[option.outcome]]
+weight = 7
+text = "Das Geld ist da, keine Rückfragen."
+credits = 1000
+
+[[option.outcome]]
+weight = 3
+text = "Das Geld ist da. Kurz darauf auch ein Bußgeldbescheid wegen Weitergabe von Verkehrsdaten."
+credits = -300
+
+[[option]]
+label = "Ablehnen"
+
+[[option.outcome]]
+weight = 1
+text = "Die Händlerin nimmt es sportlich. „Falls ihr es euch anders überlegt.“"
+
+[[option]]
+label = "Bereinigte Fassung verkaufen"
+strain_engineer = 0.4
+delay_h = 2
+
+[[option.outcome]]
+weight = 1
+text = "Tomás hat zwei Stunden lang Kennungen gelöscht. Die Händlerin zahlt den kleinen Preis."
+credits = 350

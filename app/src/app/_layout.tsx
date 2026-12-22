@@ -4,8 +4,11 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Icon, type IconName } from "@/components/icon";
 import { initCore } from "@/core";
+import { countVisit } from "@/test-stats";
 import { colors, maxContentWidth, space } from "@/theme";
+import { hasNews, useGame } from "@/use-game";
 
 type CoreState = "loading" | "ready" | { error: string };
 
@@ -13,9 +16,19 @@ export default function RootLayout() {
   const [core, setCore] = useState<CoreState>("loading");
   useEffect(() => {
     initCore().then(
-      () => setCore("ready"),
+      () => {
+        countVisit(new Date());
+        setCore("ready");
+      },
       (e: unknown) => setCore({ error: String(e) }),
     );
+    if (typeof document === "undefined") return;
+    // Coming back to the open app is a visit, too (fun test, AP-10; counted on the device only).
+    const onVisible = () => {
+      if (document.visibilityState === "visible") countVisit(new Date());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
   return (
@@ -38,31 +51,44 @@ export default function RootLayout() {
 
 function AppTabs() {
   const insets = useSafeAreaInsets();
+  const { save, result } = useGame();
+  const asks = result?.ok === true && (result.view.openEvent !== undefined || hasNews(save!, result.view));
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.slot} />
       <TabList style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
         <TabTrigger name="index" href="/" asChild>
-          <TabButton>Brücke</TabButton>
+          <TabButton icon="bridge" alert={asks}>Brücke</TabButton>
         </TabTrigger>
         <TabTrigger name="sonnensystem" href="/sonnensystem" asChild>
-          <TabButton>Sonnensystem</TabButton>
+          <TabButton icon="map">Karte</TabButton>
         </TabTrigger>
-        <TabTrigger name="planer" href="/planer" asChild>
-          <TabButton>Planer</TabButton>
+        <TabTrigger name="logbuch" href="/logbuch" asChild>
+          <TabButton icon="log">Logbuch</TabButton>
         </TabTrigger>
+        <TabTrigger name="schiff" href="/schiff" asChild>
+          <TabButton icon="ship">Schiff</TabButton>
+        </TabTrigger>
+        {/* Reached from the ship screen; the router wants a trigger for every route. */}
+        <TabTrigger name="planer" href="/planer" style={styles.hidden} />
+        <TabTrigger name="einstellungen" href="/einstellungen" style={styles.hidden} />
       </TabList>
     </Tabs>
   );
 }
 
-function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+function TabButton({ children, isFocused, icon, alert, ...props }: TabTriggerSlotProps & {
+  icon: IconName;
+  /** Something waits there. */
+  alert?: boolean;
+}) {
   return (
     // TabTrigger hands over the press handlers; its ref type differs from Pressable's.
     <Pressable {...(props as PressableProps)} style={styles.tab} accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}>
+      <Icon name={icon} color={isFocused ? colors.accent : colors.muted} />
+      {alert && <View style={styles.badge} accessibilityLabel="Neues" />}
       <Text style={[styles.tabText, isFocused && styles.tabTextFocused]}>{children}</Text>
-      <View style={[styles.tabMark, isFocused && styles.tabMarkFocused]} />
     </Pressable>
   );
 }
@@ -83,14 +109,23 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    maxWidth: maxContentWidth / 3,
+    maxWidth: maxContentWidth / 4,
     alignItems: "center",
-    gap: 6,
+    gap: 2,
     paddingVertical: space.xs,
-    minHeight: 44,
+    minHeight: 48,
   },
-  tabText: { color: colors.muted, fontSize: 15, fontWeight: "600" },
+  tabText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
   tabTextFocused: { color: colors.text },
-  tabMark: { width: 24, height: 3, borderRadius: 2, backgroundColor: "transparent" },
-  tabMarkFocused: { backgroundColor: colors.accent },
+  hidden: { display: "none" },
+  badge: {
+    position: "absolute",
+    top: 2,
+    left: "50%",
+    marginLeft: 9,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.warn,
+  },
 });

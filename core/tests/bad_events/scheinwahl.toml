@@ -1,0 +1,24 @@
+# The second option is never better than the first.
+title = "Funkspruch"
+category = "radio"
+from = "origin"
+needs = "any"
+window_h = 3
+default = 0
+bold = 1
+text = "Jemand funkt."
+
+[[option]]
+label = "Antworten"
+
+[[option.outcome]]
+text = "Nettes Gespräch."
+credits = 200
+
+[[option]]
+label = "Umständlich antworten"
+strain_pilot = 0.5
+
+[[option.outcome]]
+text = "Nettes Gespräch."
+credits = 200

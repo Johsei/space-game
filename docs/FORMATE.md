@@ -45,23 +45,33 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 ## Spielstand (AP-12c)
 
-Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`, in der App über `GameSession`). Ablage im Browser unter dem Schlüssel `spacegame.save.v2` in `localStorage`, als JSON:
+Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`, in der App über `GameSession`). Ablage im Browser unter dem Schlüssel `spacegame.save.v3` in `localStorage`, als JSON:
 
 ```json
 {
-  "version": 2,
+  "version": 3,
+  "rules": 3,
   "setup": { "seed": 1234567, "shipName": "Kestrel", "startEt": 851202222.2, "home": "hochwacht" },
   "entries": [
     { "atEt": 851202282.2, "command": { "type": "accept", "contract": 2 } },
     { "atEt": 851202282.2, "command": { "type": "depart", "destination": "selene", "offer": "gentle" } },
     { "atEt": 851230000.0, "command": { "type": "decide", "event": 1, "option": 0 } }
   ],
-  "reportSeenEt": 851230000.0
+  "reportSeenEt": 851230000.0,
+  "port": { "place": "selene", "credits": 9838 }
 }
 ```
 
 - `seed`: 32 Bit, beim neuen Spiel zufällig gewählt. Alle Zufallsströme des Spiels hängen daran (SplitMix64, `sim::rng`).
 - `startEt`, `atEt`: TDB-Sekunden seit J2000. Einträge sind zeitlich geordnet.
 - Orte: `hochwacht`, `ankerring`, `waage`, `selene`. Angebote: `fast`, `economical`, `gentle`.
+- `rules`: Regelversion des Kerns (`sim::game::RULES_VERSION`), mit der das Protokoll entstand. Weicht sie ab, entfernt die App beim Laden die `decide`-Einträge (E-025). Die Versionen 1 und 2 liest sie als Regeln 1 und 2.
+- `port`: Hafen und Guthaben nach der laufenden Reise. Von hier geht es weiter, wenn das Protokoll nach einem Update gar nicht mehr passt. Dann steht das Guthaben in `setup.credits`.
+- Befehl `orders`: Dauerbefehle mit `systems`, `find`, `radio`, `people`, `contact` (Nummer aus `Reaction`), `reserveKg`, `budget`.
+- Die Sicherung in den Einstellungen ist genau dieser Text.
 - `reportSeenEt`: bis hier hat der Spieler das Logbuch gelesen (Morgenbericht). Reine App-Angabe, der Kern kennt sie nicht.
 - Ein Eintrag, den der Kern ablehnt, macht den Spielstand ungültig. Die App zeigt das an und bietet ein neues Spiel an. Neue Befehle prüft der Kern, bevor sie gespeichert werden.
+
+## Ereignisse (AP-09)
+
+Eine Datei je Ereignis in `content/events/*.toml`. Das Schema steht in `content/events/README.md`, geprüft wird es mit `cargo run -p lab -- lint`.

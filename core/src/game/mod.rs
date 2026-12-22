@@ -8,24 +8,33 @@
 //! platform (deterministic, seeded).
 //!
 //! Design rule 1: every voyage that is accepted ends at its destination without any further
-//! input. Events resolve to their safe default when the window closes.
+//! input. Events resolve by the standing orders or to their safe default.
 
+pub mod content;
 pub mod contracts;
 pub mod crew;
 pub mod events;
 pub mod offers;
+pub mod orders;
+pub mod report;
 
 use core::fmt;
+use std::sync::Arc;
 
 use crate::region::Place;
 use crate::units::{Et, Kilograms, Meters, MetersPerSecondSquared};
 use crate::voyage::{Phase, ShipFix, Voyage};
+use content::{Catalogue, Effect, EventDef};
 use contracts::{Contract, LATE_PAY_FACTOR, generate_board};
-use crew::{
-    CrewMember, REACTION_MASS_PRICE_PER_TONNE, START_CREDITS, Ship, starting_crew, starting_ship,
-};
-use events::{GameEvent, Resolution, plan_event};
+use crew::{CrewMember, REACTION_MASS_PRICE_PER_TONNE, Ship, starting_crew, starting_ship};
+use events::{DecidedBy, Deck, GameEvent, Outcome, Resolution, draw_outcome, plan_events};
 use offers::{Offer, OfferInfeasible, OfferKind, OfferRequest};
+use orders::StandingOrders;
+
+/// Version of everything that decides how a log replays: events, contracts, voyages,
+/// numbers. Raise it with every change of these (a test holds a fingerprint). The host
+/// stores it with the save game and repairs older ones (E-025).
+pub const RULES_VERSION: u32 = 3;
 
 /// How a game starts.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +47,8 @@ pub struct NewGame {
     pub start: Et,
     /// Place where the ship starts docked.
     pub home: Place,
+    /// Credits at the start, normally [`crew::START_CREDITS`].
+    pub credits: f64,
 }
 
 /// A command of the player.
@@ -61,6 +72,11 @@ pub enum Command {
         event: u32,
         /// Option index.
         option: usize,
+    },
+    /// Change the standing orders. They apply to events raised from now on.
+    SetOrders {
+        /// The new orders.
+        orders: StandingOrders,
     },
 }
 
@@ -104,6 +120,10 @@ pub enum Rejection {
         /// Reaction mass aboard.
         available: Kilograms,
     },
+    /// The option costs more credits than there are.
+    OptionUnaffordable,
+    /// Negative or not a number.
+    InvalidOrders,
 }
 
 impl fmt::Display for Rejection {
@@ -126,6 +146,8 @@ impl fmt::Display for Rejection {
                 needed.as_tonnes(),
                 available.as_tonnes()
             ),
+            Self::OptionUnaffordable => f.write_str("option costs more credits than there are"),
+            Self::InvalidOrders => f.write_str("standing orders need positive numbers"),
         }
     }
 }
@@ -190,6 +212,13 @@ pub enum Happening {
         /// How.
         resolution: Resolution,
     },
+    /// What came of a decision is known.
+    EventOutcome {
+        /// Event id.
+        event: u32,
+        /// Credits gained or lost.
+        credits: f64,
+    },
     /// The ship docked at its destination.
     Arrived {
         /// Where.
@@ -246,8 +275,13 @@ pub struct GameState {
     pub board: Vec<Contract>,
     /// The accepted job, if any (aboard once underway).
     pub accepted: Option<Contract>,
-    /// The event of the current or last voyage.
-    pub event: Option<GameEvent>,
+    /// All events of the game so far, and those still to come on this voyage: show only
+    /// [`GameState::raised_events`].
+    pub events: Vec<GameEvent>,
+    /// Standing orders.
+    pub orders: StandingOrders,
+    /// Where the events come from.
+    pub catalogue: Arc<Catalogue>,
     /// Log book, oldest first.
     pub history: Vec<LogItem>,
     voyages: u32,
@@ -255,7 +289,9 @@ pub struct GameState {
     next_contract_id: u32,
     next_event_id: u32,
     milestones_done: usize,
-    event_raised: bool,
+    /// Events before this index belong to earlier voyages.
+    first_event: usize,
+    deck: Deck,
 }
 
 /// Why a log cannot be replayed.
@@ -294,8 +330,9 @@ pub fn replay(new_game: &NewGame, entries: &[Entry], now: Et) -> Result<GameStat
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Tick {
     Milestone,
-    Raise,
-    Deadline,
+    Raise(usize),
+    Deadline(usize),
+    Outcome(usize),
     Arrive,
 }
 
@@ -303,6 +340,12 @@ impl GameState {
     /// The state at the start of a game: docked at home, full tank, first board.
     #[must_use]
     pub fn new(g: &NewGame) -> Self {
+        Self::with_catalogue(g, Arc::new(Catalogue::built_in()))
+    }
+
+    /// The same with other events (tests, `lab`).
+    #[must_use]
+    pub fn with_catalogue(g: &NewGame, catalogue: Arc<Catalogue>) -> Self {
         let board = generate_board(g.seed, g.home, 0, g.start, 1);
         let next_contract_id = 1 + board.len() as u32;
         Self {
@@ -310,11 +353,13 @@ impl GameState {
             now: g.start,
             ship: starting_ship(&g.ship_name),
             crew: starting_crew(),
-            credits: START_CREDITS,
+            credits: g.credits,
             location: Location::Docked(g.home),
             board,
             accepted: None,
-            event: None,
+            events: Vec::new(),
+            orders: StandingOrders::default(),
+            catalogue,
             history: vec![LogItem {
                 at: g.start,
                 happening: Happening::Started { place: g.home },
@@ -324,7 +369,8 @@ impl GameState {
             next_contract_id,
             next_event_id: 1,
             milestones_done: 0,
-            event_raised: false,
+            first_event: 0,
+            deck: Deck::default(),
         }
     }
 
@@ -367,24 +413,35 @@ impl GameState {
         }
     }
 
-    /// The open event: raised, not yet resolved.
+    /// The open event: raised, not yet decided. There is never more than one.
     #[must_use]
     pub fn open_event(&self) -> Option<&GameEvent> {
-        self.event
-            .as_ref()
-            .filter(|e| self.event_raised && e.resolution.is_none())
+        self.events[self.first_event..]
+            .iter()
+            .find(|e| e.open && e.resolution.is_none())
+    }
+
+    /// The events the player knows of, oldest first.
+    pub fn raised_events(&self) -> impl Iterator<Item = &GameEvent> {
+        self.events.iter().filter(|e| e.open)
+    }
+
+    /// The content of an event.
+    #[must_use]
+    pub fn event_def(&self, e: &GameEvent) -> &EventDef {
+        &self.catalogue.events[e.def]
     }
 
     /// The next step of the voyage and its time, `None` when docked.
     #[must_use]
     pub fn next_step(&self) -> Option<(Et, NextStep)> {
-        // A raise is a surprise: the countdown shows only what is planned.
-        self.next_tick_where(|t| t != Tick::Raise)
+        // Raises and outcomes are surprises: the countdown shows only what is planned.
+        self.next_tick_where(|t| !matches!(t, Tick::Raise(_) | Tick::Outcome(_)))
             .map(|(at, tick)| {
                 let step = match tick {
                     Tick::Milestone => NextStep::Milestone(MILESTONES[self.milestones_done]),
-                    Tick::Deadline => NextStep::EventDeadline,
-                    Tick::Raise | Tick::Arrive => NextStep::Arrival,
+                    Tick::Deadline(_) => NextStep::EventDeadline,
+                    Tick::Raise(_) | Tick::Outcome(_) | Tick::Arrive => NextStep::Arrival,
                 };
                 (at, step)
             })
@@ -420,6 +477,14 @@ impl GameState {
             Command::Accept { contract } => self.accept(contract),
             Command::Depart { destination, offer } => self.depart(destination, offer),
             Command::Decide { event, option } => self.decide(event, option),
+            Command::SetOrders { orders } => {
+                // Also rejects NaN.
+                if !(orders.reserve.0 >= 0.0 && orders.budget >= 0.0) {
+                    return Err(Rejection::InvalidOrders);
+                }
+                self.orders = orders;
+                Ok(())
+            }
         }
     }
 
@@ -459,11 +524,13 @@ impl GameState {
         if let Some(&at) = milestones.get(self.milestones_done) {
             ticks.push((at, Tick::Milestone));
         }
-        if let Some(e) = &self.event {
-            if !self.event_raised {
-                ticks.push((e.raised, Tick::Raise));
+        for (i, e) in self.events.iter().enumerate().skip(self.first_event) {
+            if !e.open {
+                ticks.push((e.raised, Tick::Raise(i)));
             } else if e.resolution.is_none() {
-                ticks.push((e.deadline, Tick::Deadline));
+                ticks.push((e.deadline, Tick::Deadline(i)));
+            } else if let Some(o) = e.outcome.filter(|o| !o.known) {
+                ticks.push((o.at, Tick::Outcome(i)));
             }
         }
         ticks
@@ -479,16 +546,21 @@ impl GameState {
                 self.milestones_done += 1;
                 self.log(Happening::Milestone(m));
             }
-            Tick::Raise => {
-                self.event_raised = true;
-                let id = self.event.as_ref().map_or(0, |e| e.id);
-                self.log(Happening::EventRaised { event: id });
-            }
-            Tick::Deadline => {
-                if let Some(option) = self.event.as_ref().map(|e| e.default_option) {
-                    self.resolve(option, true);
+            Tick::Raise(i) => {
+                self.events[i].open = true;
+                self.log(Happening::EventRaised {
+                    event: self.events[i].id,
+                });
+                let def = &self.catalogue.events[self.events[i].def];
+                if let Some(option) = self.orders.decide(def, self.ship.reaction_mass, &self.crew) {
+                    self.resolve(i, option, DecidedBy::Orders);
                 }
             }
+            Tick::Deadline(i) => {
+                let option = self.event_def(&self.events[i]).default;
+                self.resolve(i, option, DecidedBy::Default);
+            }
+            Tick::Outcome(i) => self.reveal(i),
             Tick::Arrive => self.arrive(),
         }
     }
@@ -562,13 +634,20 @@ impl GameState {
         self.ship.cargo = self.accepted.as_ref().map_or(Kilograms::ZERO, |c| c.mass);
         self.location = Location::Underway(plan.voyage.clone());
         self.board.clear();
-        self.event = plan_event(self.seed, self.voyages, &plan.voyage, self.next_event_id);
-        if self.event.is_some() {
-            self.next_event_id += 1;
-        }
+        self.first_event = self.events.len();
+        let mut events = plan_events(
+            self.seed,
+            self.voyages,
+            &plan.voyage,
+            self.accepted.as_ref().map(|c| c.kind),
+            &self.catalogue,
+            &mut self.deck,
+            self.next_event_id,
+        );
+        self.next_event_id += events.len() as u32;
+        self.events.append(&mut events);
         self.voyages += 1;
         self.milestones_done = 0;
-        self.event_raised = false;
         let contract = self.accepted.as_ref().map(|c| c.id);
         self.log(Happening::Departed {
             voyage: plan.voyage,
@@ -578,47 +657,84 @@ impl GameState {
         Ok(())
     }
 
-    fn decide(&mut self, id: u32, option: usize) -> Result<(), Rejection> {
-        let e = self
-            .open_event()
-            .filter(|e| e.id == id)
-            .ok_or(Rejection::NoOpenEvent)?;
-        let opt = e.options.get(option).ok_or(Rejection::UnknownOption)?;
-        if opt.reaction_mass.0 > self.ship.reaction_mass.0 {
+    /// Whether ship and account can bear an option now. The default is always possible, even
+    /// on credit.
+    ///
+    /// # Errors
+    /// [`Rejection`] with the reason.
+    pub fn option_possible(&self, def: &EventDef, option: usize) -> Result<(), Rejection> {
+        let now = &def.options.get(option).ok_or(Rejection::UnknownOption)?.now;
+        if option == def.default {
+            return Ok(());
+        }
+        if now.reaction_mass > self.ship.reaction_mass {
             return Err(Rejection::OptionUnavailable {
-                needed: opt.reaction_mass,
+                needed: now.reaction_mass,
                 available: self.ship.reaction_mass,
             });
         }
-        self.resolve(option, false);
+        if now.credits.0 < 0.0 && self.credits + now.credits.0 < 0.0 {
+            return Err(Rejection::OptionUnaffordable);
+        }
         Ok(())
     }
 
-    fn resolve(&mut self, option: usize, by_default: bool) {
-        let Some(e) = self.event.as_mut() else {
-            return;
-        };
-        let opt = &e.options[option];
-        let credits = opt.credits + opt.salvage.map_or(0.0, |_| e.salvage_value);
+    fn decide(&mut self, id: u32, option: usize) -> Result<(), Rejection> {
+        let index = self
+            .events
+            .iter()
+            .position(|e| e.id == id && e.open && e.resolution.is_none())
+            .ok_or(Rejection::NoOpenEvent)?;
+        self.option_possible(self.event_def(&self.events[index]), option)?;
+        self.resolve(index, option, DecidedBy::Player);
+        Ok(())
+    }
+
+    fn apply_effect(&mut self, effect: &Effect, credits: f64) {
+        self.credits += credits;
+        self.ship.reaction_mass.0 = (self.ship.reaction_mass.0 - effect.reaction_mass.0).max(0.0);
+        for c in &mut self.crew {
+            c.strain = (c.strain + effect.strain_of(c.role)).max(0.0);
+        }
+    }
+
+    fn resolve(&mut self, index: usize, option: usize, by: DecidedBy) {
+        let arrive = self.arrival().unwrap_or(self.now);
+        let catalogue = Arc::clone(&self.catalogue);
+        let e = &mut self.events[index];
+        let def = &catalogue.events[e.def];
+        let opt = &def.options[option];
         let resolution = Resolution {
             option,
             at: self.now,
-            by_default,
-            credits,
+            by,
+            credits: opt.now.credits.0,
         };
+        let (drawn, credits) = draw_outcome(self.seed, e.id, option, def);
         e.resolution = Some(resolution);
-        let (id, reaction_mass, strain) = (e.id, opt.reaction_mass, opt.strain.clone());
-        self.credits += credits;
-        self.ship.reaction_mass.0 -= reaction_mass.0;
-        for (role, s) in strain {
-            for c in self.crew.iter_mut().filter(|c| c.role == role) {
-                c.strain += s;
-            }
-        }
-        self.log(Happening::EventResolved {
-            event: id,
-            resolution,
+        e.outcome = Some(Outcome {
+            index: drawn,
+            at: Et((self.now + opt.delay).0.min(arrive.0)),
+            credits,
+            known: false,
         });
+        let event = e.id;
+        self.apply_effect(&opt.now, resolution.credits);
+        self.log(Happening::EventResolved { event, resolution });
+    }
+
+    /// The outcome of a decision becomes known and takes effect.
+    fn reveal(&mut self, index: usize) {
+        let catalogue = Arc::clone(&self.catalogue);
+        let e = &mut self.events[index];
+        let (Some(r), Some(o)) = (e.resolution, e.outcome.as_mut()) else {
+            return;
+        };
+        o.known = true;
+        let (event, credits) = (e.id, o.credits);
+        let effect = &catalogue.events[e.def].options[r.option].outcomes[o.index].effect;
+        self.apply_effect(effect, credits);
+        self.log(Happening::EventOutcome { event, credits });
     }
 
     fn arrive(&mut self) {

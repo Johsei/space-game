@@ -1,16 +1,19 @@
 // Save game storage (AP-12c): the log as JSON in the browser's localStorage. The state is
 // never stored, the core rebuilds it from the log (Konzept 8.7). Native storage comes with
 // the native app (AP-07b); until then other platforms keep the game in memory only.
+//
+// One store for all screens: a decision on the bridge shows up in the log book at once.
 
-import { useCallback, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-import type { SaveGame } from "./core/game";
+import { type Repaired, repairSave, type SaveGame } from "./core/game";
 
-const KEY = "spacegame.save.v2";
-/** Key before AP-04. Its voyages flew without gravity, the log cannot be continued. */
-const OLD_KEY = "spacegame.save.v1";
+const KEY = "spacegame.save.v3";
+/** Before AP-05 and AP-04: same log, other rules. `repairSave` takes it over. */
+const OLD_KEYS = ["spacegame.save.v2", "spacegame.save.v1"];
+const SETTINGS_KEY = "spacegame.settings.v1";
 
-function storage(): Storage | undefined {
+export function storage(): Storage | undefined {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage;
   } catch {
@@ -18,43 +21,99 @@ function storage(): Storage | undefined {
   }
 }
 
-export function loadSave(): SaveGame | undefined {
-  const text = storage()?.getItem(KEY);
-  if (!text) return undefined;
+function read<T>(key: string): T | undefined {
   try {
-    const save = JSON.parse(text) as SaveGame;
-    return save.version === 2 ? save : undefined;
+    return (JSON.parse(storage()?.getItem(key) ?? "null") as T | null) ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Ship name of a save from before AP-04, to start again with. */
-export function oldShipName(): string | undefined {
+/** Read a save game text (storage or backup) into the current version, without repairing. */
+export function parseSave(text: string): SaveGame | undefined {
   try {
-    const old = JSON.parse(storage()?.getItem(OLD_KEY) ?? "null") as { setup?: { shipName?: unknown } } | null;
-    const name = old?.setup?.shipName;
-    return typeof name === "string" ? name : undefined;
+    const s = JSON.parse(text) as SaveGame & { version: number };
+    const sane = typeof s.setup?.seed === "number" && typeof s.setup.shipName === "string" &&
+      typeof s.setup.startEt === "number" && Array.isArray(s.entries) &&
+      typeof s.reportSeenEt === "number";
+    if (!sane) return undefined;
+    if (s.version === 3) return s;
+    const old = s.version as number;
+    return old === 1 || old === 2 ? { ...s, version: 3, rules: old } : undefined;
   } catch {
     return undefined;
   }
+}
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+let current: { save: SaveGame | undefined; change: Repaired["change"] } | undefined;
+
+function open(): { save: SaveGame | undefined; change: Repaired["change"] } {
+  if (current === undefined) {
+    const text = [KEY, ...OLD_KEYS].map((k) => storage()?.getItem(k)).find((t) => t);
+    const stored = text ? parseSave(text) : undefined;
+    current = stored ? repairSave(stored, new Date()) : { save: undefined, change: "none" };
+    if (stored && current.save !== stored) write(current.save);
+  }
+  return current;
+}
+
+function write(save: SaveGame | undefined) {
+  const s = storage();
+  if (save === undefined) {
+    for (const k of [KEY, ...OLD_KEYS]) s?.removeItem(k);
+  } else {
+    s?.setItem(KEY, JSON.stringify(save));
+  }
+}
+
+/** The save game now. */
+export function loadSave(): SaveGame | undefined {
+  return open().save;
+}
+
+/** What the last update of the game did to the save game. */
+export function saveChange(): Repaired["change"] {
+  return open().change;
 }
 
 export function storeSave(save: SaveGame | undefined): void {
-  const s = storage();
-  if (s === undefined) return;
-  if (save === undefined) s.removeItem(KEY);
-  else s.setItem(KEY, JSON.stringify(save));
+  current = { save, change: "none" };
+  write(save);
+  for (const l of listeners) l();
 }
+
+/** Take over a backup. `false`: not a save game. */
+export function importSave(text: string): boolean {
+  const s = parseSave(text.trim());
+  if (!s) return false;
+  storeSave(repairSave(s, new Date()).save);
+  return true;
+}
+
+const subscribe = (l: Listener) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
 
 /** The save game with write-through to storage. */
 export function useSave(): [SaveGame | undefined, (s: SaveGame | undefined) => void] {
-  const [save, setSave] = useState<SaveGame | undefined>(() => loadSave());
-  const update = useCallback((s: SaveGame | undefined) => {
-    storeSave(s);
-    setSave(s);
-  }, []);
-  return [save, update];
+  return [useSyncExternalStore(subscribe, loadSave), storeSave];
+}
+
+export interface Settings {
+  /** Hours of the day in which reminders stay silent. */
+  quietFrom: number;
+  quietTo: number;
+}
+
+export function loadSettings(): Settings {
+  return { quietFrom: 22, quietTo: 7, ...read<Partial<Settings>>(SETTINGS_KEY) };
+}
+
+export function storeSettings(s: Settings): void {
+  storage()?.setItem(SETTINGS_KEY, JSON.stringify(s));
 }
 
 /** A fresh seed for a new game. Randomness at the edge is fine: the seed is stored. */

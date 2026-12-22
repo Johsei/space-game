@@ -36,12 +36,15 @@ import {
   Place,
   placeState,
   planArrival,
+  Reaction,
   referenceFingerprint,
+  rulesVersion,
   saturnRings,
   SceneBody,
   sceneBodies,
   sceneFromRegion,
   sceneOrbit,
+  Traffic,
   uniffiInitAsync,
   utcToEt,
 } from "../generated/index";
@@ -181,7 +184,7 @@ describe("slim API", () => {
 describe("game (AP-12)", () => {
   // Computed lazily: suite bodies run before the WASM module is initialised.
   let start = 0;
-  let setup = { seed: 42, shipName: "Kestrel", startEt: 0, home: Place.Hochwacht };
+  let setup = { seed: 42, shipName: "Kestrel", startEt: 0, home: Place.Hochwacht, credits: undefined as number | undefined };
   before(() => {
     start = utcToEt("2027-02-19T19:30Z");
     setup = { ...setup, startEt: start };
@@ -193,6 +196,23 @@ describe("game (AP-12)", () => {
     assert.ok(r > 356e6 && r < 407e6, `Moon at ${r} m`);
     const h = placeState(Place.Hochwacht, start);
     assert.ok(Math.abs(Math.hypot(h.xM, h.yM, h.zM) - 6_778_137) < 1e-3);
+  });
+
+  it("starts with given credits, default orders and the reference rules", () => {
+    const v = GameSession.open({ ...setup, credits: 1234 }, []).view(start);
+    assert.equal(v.credits, 1234);
+    assert.equal(v.orders.systems, Reaction.Ask);
+    assert.equal(v.orders.reserveKg, 20_000);
+    assert.equal(rulesVersion(), 3);
+  });
+
+  it("other ships are seen where they were one light time ago", () => {
+    const t = Traffic.around(42, start);
+    assert.ok(t.covers(start) && !t.covers(start + 86_400));
+    const here = GameSession.open(setup, []).view(start).position;
+    const seen = t.seenFrom({ xM: here.xM, yM: here.yM, zM: here.zM }, start);
+    assert.ok(seen.length >= 8);
+    for (const c of seen) assert.ok(Math.abs(c.distanceM / 299_792_458 - c.ageS) < 0.01);
   });
 
   it("a voyage runs without input and arrives", () => {

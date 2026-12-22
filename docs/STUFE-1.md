@@ -114,7 +114,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Rechenzeit:** eine Reise kostet einige Millisekunden. Die App fragt deshalb ein `GameSession`-Objekt, das den Spielstand einmal öffnet, statt jede Sekunde alles nachzurechnen. Tests des Kerns laufen optimiert (`Cargo.toml`), sonst dauern sie Minuten.
 - **Alte Spielstände** (Version 1) passen nicht mehr zu den neuen Bahnen. Die App übernimmt nur den Schiffsnamen.
 
-## AP-05 Reiseereignisse und Standing Orders (Kern) `[ ]`
+## AP-05 Reiseereignisse und Standing Orders (Kern) `[x]` (E-025)
 
 - `events`: geseedete Ereignis-Priority-Queue (Wende, Ankunft, Nachrichteneingang mit Lichtlaufzeit, Systemausfall, Begegnung)
 - `rules`: minimale Regel-Engine für Standing Orders (Reserven, Weckkriterien, Default-Reaktionen)
@@ -123,15 +123,21 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 `report`: Morgenbericht als strukturierte Daten aus dem Protokoll (Konzept 6.3)
 - 🆕 Eine erste, einfache Fassung von Protokoll, Ereignis und Morgenbericht entsteht in AP-12b und AP-12d (E-018). AP-05 baut sie aus.
 
-**Abnahme:** Eine 20-h-Reise ohne Spielereingriff endet bei 1.000 zufälligen Seeds immer sicher. Gleicher Seed → identisches Ereignisprotokoll.
+**Abnahme:** Eine 20-h-Reise ohne Spielereingriff endet bei 1.000 zufälligen Seeds immer sicher ✔. Gleicher Seed → identisches Ereignisprotokoll ✔ (`core/tests/events.rs`).
 
-## AP-05b Zeitraffer-Labor `[ ]` 🆕 (parallel zu AP-06 möglich)
+**Umgesetzt:** ein Ereignis je angefangene 7 Stunden Reise (keines unter 3 Stunden, höchstens vier). Folgen können später eintreffen als die Entscheidung. Statt einer Priority-Queue sortiert `advance` die wenigen Termine einer Reise nach Zeit.
+
+**Vereinfachungen:** Kein Ereignis ändert die Bahn. Die Regel-Engine kennt nur drei Reaktionen je Kategorie und zwei Grenzen, keine Weckkriterien.
+
+## AP-05b Zeitraffer-Labor `[x]` 🆕 (parallel zu AP-06 möglich)
 
 - `lab/`: spielt Reisen im Zeitraffer durch, mit Bots für drei Spielerprofile (schaut zweimal täglich, schaut nie, Vielspieler)
 - Bericht je Lauf: Ereignisse pro Tag, längste Leerlaufstrecke, Benachrichtigungen pro Tag, Anteil sicherer Ausgänge, Verbrauch von Reaktionsmasse, Crew-Belastung
 - Läuft in der CI und als nächtlicher Langlauf
 
-**Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet.
+**Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet. Alles erfüllt ✔ (25 s). Der Bericht steht auf der Seite des CI-Laufs und hängt dort als Datei an, nicht im PR. Der nächtliche Langlauf fehlt noch.
+
+**Befund:** Reisen im Revier dauern im Mittel etwa 8 Stunden. Ein Spieler, der nur um 7 und 20 Uhr schaut, trifft die meisten Fragen nicht rechtzeitig, dann gilt der sichere Standard. Längere Fenster ändern daran wenig. Es hilft eine Erinnerung (Kalender, AP-14), später Mitteilungen (AP-08) und der Regisseur mit Spielfenstern (Stufe 2).
 
 ## AP-06a Kern als WASM für Web und Node `[x]` 🆕 (E-015, umgesetzt am 28.11.2026)
 
@@ -262,7 +268,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** Derselbe Befehl zweimal gesendet wird einmal ausgeführt. Zwei Geräte mit veraltetem Stand bekommen einen Konflikt statt eines stillen Überschreibens.
 
-## AP-09 Erste Ereignisse und Sensor-Grundlage `[ ]`
+## AP-09 Erste Ereignisse und Sensor-Grundlage `[x]` bis auf 🧑 (E-025)
 
 - NPC-Verkehr mit Transpondern, Regel „brennende Schiffe sind sichtbar“
 - 5–10 handgeschriebene Ereignisse mit echten Abwägungen (Konzept 3.3), eines davon ein Piratenkontakt
@@ -270,21 +276,31 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Ereignisse als Dateien mit Schema unter `content/events/`
 - 🆕 Das erste Ereignis entsteht in AP-12d (E-018)
 
-**Abnahme:** 🧑 Inhaltliche Durchsicht der Ereignisse.
+**Abnahme:** 🧑 Inhaltliche Durchsicht der Ereignisse. *Offen.*
 
-## AP-09b Ereignis-Linter `[ ]` 🆕
+**Umgesetzt:** zehn Ereignisse, eines davon ein Kontakt ohne Transponder. Neun fremde Schiffe fliegen echte Reisen unter Schwerkraft (`sim::traffic`), gesehen mit Lichtlaufzeit. Eines sendet keinen Transponder und ist nur sichtbar, solange es brennt. **Vereinfachung:** Ereignisse und Verkehr wissen noch nichts voneinander.
+
+## AP-09b Ereignis-Linter `[x]` 🆕
 
 - Prüft jede Ereignisdatei gegen die Designregeln: mindestens zwei echte Optionen, sicherer Default, Entscheidungsfenster in Stunden, kein Zwang, Lichtlaufzeit berücksichtigt
 - Persona-Lektorat als optionaler Schritt: Ein Modell liest Ereignisketten aus dem Labor aus Sicht dreier Spielertypen und markiert Pflichtgefühl
 
-**Abnahme:** Der Linter läuft in der CI. Drei absichtlich fehlerhafte Beispielereignisse werden mit verständlicher Begründung abgelehnt.
+**Abnahme:** Der Linter läuft in der CI. Drei absichtlich fehlerhafte Beispielereignisse werden mit verständlicher Begründung abgelehnt ✔ (`core/tests/bad_events/`). Das Persona-Lektorat (optional) ist nicht gebaut.
+
+## AP-14 Bedienung der App und Rüstzeug für den Spaß-Test `[x]` bis auf 🧑 (Wunsch von Jojo am 22.12.2026)
+
+- `[x]` Vier Bereiche: **Brücke** (was jetzt zählt, das Dringendste oben), **Karte** (3D), **Logbuch**, **Schiff** (Crew, Tanks, Dauerbefehle, von dort Reiseplaner und Einstellungen). Ein Punkt an der Brücke zeigt, dass etwas wartet.
+- `[x]` Entscheidungen: Antwort antippen, Folgen sehen, bestätigen. Reisen: drei Angebote nebeneinander, ein Knopf zum Ablegen. Unterwegs: Zeit bis zur Ankunft groß, Balken mit den Flugphasen.
+- `[x]` Fremde Schiffe auf der Revierkarte, in 3D und als Liste.
+- `[x]` Erinnerung über den Kalender mit Ruhezeit, Symbol und Vollbild vom Home-Bildschirm, Sicherung des Spielstands, Testbericht zum Kopieren.
+- **Abnahme:** 🧑 Jojo spielt eine Reise am iPhone. *Offen.* Im Browser (iPhone-Format) durchgespielt ✔.
 
 ## AP-10 Spaß-Test `[ ]` 🧑
 
 - 5–10 Testspieler, je mindestens drei Reisen über mehrere Tage
 - Messen: Wie oft wird die App ohne Benachrichtigung geöffnet? Welche Ereignisse werden als Pflicht empfunden?
 - 🆕 Zusätzlich: Wird der Morgenbericht gelesen? Erzählt jemand ungefragt von seiner Reise (Erfolgskriterium 4)?
-- 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App
+- 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App *(vorhanden: Schiff → Einstellungen → Testbericht)*
 
 **Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.
 

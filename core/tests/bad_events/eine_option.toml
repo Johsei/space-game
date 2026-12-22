@@ -1,0 +1,17 @@
+# Only one option and an unfair default.
+title = "Tank leckt"
+category = "systems"
+from = "ship"
+needs = "any"
+window_h = 3
+default = 0
+bold = 0
+text = "Der Tank leckt."
+
+[[option]]
+label = "Reparieren"
+credits = -4000
+reaction_mass_t = 2
+
+[[option.outcome]]
+text = "Repariert."

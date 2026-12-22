@@ -1,0 +1,37 @@
+title = "Einschlag am Radiator"
+category = "systems"
+from = "ship"
+needs = "any"
+window_h = 7
+default = 1
+bold = 0
+text = """
+Ein Knall, so leise, dass ihn nur Yuna gehört hat. Ein Staubkorn hat den linken Radiator
+durchschlagen. Die Kühlung schafft es auch mit einer Bahn weniger.
+
+Tomás könnte im Gleitflug hinausgehen und das Loch flicken. Oder ihr klemmt die Bahn ab und
+lasst sie am Ziel tauschen.
+"""
+
+[[option]]
+label = "Tomás geht hinaus"
+strain_engineer = 1.2
+strain_medic = 0.3
+delay_h = 3
+
+[[option.outcome]]
+weight = 5
+text = "Der Flicken sitzt. Tomás hat eine Stunde länger gebraucht als nötig, wegen der Aussicht."
+
+[[option.outcome]]
+weight = 1
+text = "Der Flicken sitzt, aber das Korn hat auch eine Leitung erwischt. Die muss am Ziel getauscht werden."
+credits = -350
+
+[[option]]
+label = "Bahn abklemmen, am Ziel tauschen"
+credits = -900
+
+[[option.outcome]]
+weight = 1
+text = "Die Bahn ist abgeklemmt. Das Ersatzteil ist bestellt."

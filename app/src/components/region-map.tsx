@@ -28,6 +28,8 @@ interface Props {
   route?: { xM: number; yM: number }[];
   /** Place the ship is docked at. */
   docked?: PlaceKey;
+  /** Other ships under way. */
+  contacts?: { id: number; xM: number; yM: number; burning: boolean }[];
   size: number;
 }
 
@@ -38,7 +40,7 @@ function scale(x: number, y: number, radius: number): { x: number; y: number } {
   return { x: (ring * x) / r, y: (-ring * y) / r }; // screen y points down
 }
 
-export function RegionMap({ points, ship, route, docked, size }: Props) {
+export function RegionMap({ points, ship, route, docked, contacts, size }: Props) {
   const c = size / 2;
   const radius = c - 16;
   const at = (p: RegionPoint) => scale(p.xM, p.yM, radius);
@@ -72,22 +74,26 @@ export function RegionMap({ points, ship, route, docked, size }: Props) {
           strokeOpacity={0.5} strokeWidth={1.5} strokeDasharray="5 4" fill="none" />
       )}
       <Circle r={9} fill={colors.accent} />
-      <SvgText x={0} y={24} textAnchor="middle" fill={colors.muted} fontSize={11}>Erde</SvgText>
+      <SvgText fontFamily="system-ui, sans-serif" x={0} y={24} textAnchor="middle" fill={colors.muted} fontSize={11}>Erde</SvgText>
       <Circle cx={m.x} cy={m.y} r={6} fill="#c9c6bd" />
       {[...screen.entries()]
         .filter(([k]) => k !== "moon" && k !== "ship")
         .map(([k, p]) => (
           <G key={k}>
             <Circle cx={p.x} cy={p.y} r={3.5} fill={PLACE_COLOR} />
-            <SvgText x={p.x + (p.x >= 0 ? 7 : -7)} y={p.y - 6} textAnchor={p.x >= 0 ? "start" : "end"}
+            <SvgText fontFamily="system-ui, sans-serif" x={p.x + (p.x >= 0 ? 7 : -7)} y={p.y - 6} textAnchor={p.x >= 0 ? "start" : "end"}
               fill={k === docked ? colors.text : colors.muted} fontSize={11}>
               {LABELS[k as PlaceKey]}
             </SvgText>
           </G>
         ))}
-      <SvgText x={m.x} y={m.y + 20} textAnchor="middle" fill={colors.muted} fontSize={11}>
+      <SvgText fontFamily="system-ui, sans-serif" x={m.x} y={m.y + 20} textAnchor="middle" fill={colors.muted} fontSize={11}>
         {LABELS.moon}
       </SvgText>
+      {(contacts ?? []).map((k) => {
+        const p = scale(k.xM, k.yM, radius);
+        return <Circle key={`contact-${k.id}`} cx={p.x} cy={p.y} r={2.5} fill={k.burning ? "#ffb35c" : "#b9a58c"} />;
+      })}
       {shipPos && (
         <G testID="ship-marker">
           <Circle cx={shipPos.x} cy={shipPos.y} r={9} stroke={SHIP_COLOR} strokeWidth={1.5} fill="none" />

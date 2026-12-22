@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors, maxContentWidth, space } from "@/theme";
 
-export function Screen({ title, subtitle, children }: {
+export function Screen({ title, subtitle, aside, onBack, children }: {
   title: string;
+  /** Short value beside the title, e.g. the credits. */
+  aside?: string;
+  onBack?: () => void;
   subtitle?: string;
   children: ReactNode;
 }) {
@@ -14,7 +17,15 @@ export function Screen({ title, subtitle, children }: {
     <ScrollView style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.l }]}>
       <View style={styles.inner}>
-        <Text style={styles.title}>{title}</Text>
+        {onBack !== undefined && (
+          <Pressable onPress={onBack} accessibilityRole="link" style={styles.back} testID="back">
+            <Text style={styles.backText}>‹ Schiff</Text>
+          </Pressable>
+        )}
+        <View style={styles.head}>
+          <Text style={[styles.title, styles.grow]} accessibilityRole="header">{title}</Text>
+          {aside !== undefined && <Text style={styles.aside} testID="credits">{aside}</Text>}
+        </View>
         {subtitle !== undefined && <Text style={styles.subtitle}>{subtitle}</Text>}
         {children}
       </View>
@@ -27,5 +38,10 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: space.l, paddingBottom: space.xl, alignItems: "center" },
   inner: { width: "100%", maxWidth: maxContentWidth, gap: space.l },
   title: { color: colors.text, fontSize: 28, fontWeight: "700" },
+  grow: { flex: 1 },
+  head: { flexDirection: "row", alignItems: "baseline", gap: space.m },
+  aside: { color: colors.good, fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  back: { minHeight: 44, justifyContent: "center", marginBottom: -space.m },
+  backText: { color: colors.accent, fontSize: 16 },
   subtitle: { color: colors.muted, fontSize: 14, marginTop: -space.s },
 });

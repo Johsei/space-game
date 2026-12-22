@@ -8,9 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Mond nach Meeus (`sim::moon`), Tschebyschow-Format, Reiseplaner, Reiseplanung zwischen Körpern (`sim::trip`), dem Revier Erde–Mond mit Orten (`sim::region`), Reisen unter Schwerkraft (`sim::voyage`, Integrator und Abfangproblem in `sim::flight`), dem Darstellungsmodell der 3D-Ansicht (`sim::scene`) und dem ersten Spiel als Ereignisprotokoll (`sim::game`: Schiff, Crew, Aufträge, Angebote, Ereignisse, `replay`). Dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo; Brücke, 3D-Sonnensystem mit three.js, Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
+**Stufe 1 – Fundament.** Es existiert der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Mond nach Meeus (`sim::moon`), Tschebyschow-Format, Reiseplaner, Reiseplanung zwischen Körpern (`sim::trip`), dem Revier Erde–Mond mit Orten (`sim::region`), Reisen unter Schwerkraft (`sim::voyage`, Integrator und Abfangproblem in `sim::flight`), dem Darstellungsmodell der 3D-Ansicht (`sim::scene`) und dem ersten Spiel als Ereignisprotokoll (`sim::game`: Schiff, Crew, Aufträge, Angebote, Ereignisse aus `content/events/`, Dauerbefehle, Bericht, `replay`) sowie dem fremden Verkehr (`sim::traffic`). Dazu die CLI `apps/simplan`, das Zeitraffer-Labor `lab/`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo; Brücke, 3D-Karte mit three.js, Logbuch, Schiff, Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) AP-12a–d (Vertikalschnitt „Erste Reise“, E-018, E-020), AP-13 (3D-Ansicht, E-021), AP-04 (Schwerkraft, E-023) und AP-13b (Bilder, Sterne, Monde, E-024) sind erledigt. Was als Nächstes kommt, steht in `docs/STATUS.md`. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) AP-12a–d (Vertikalschnitt „Erste Reise“, E-018, E-020), AP-13 (3D-Ansicht, E-021), AP-04 (Schwerkraft, E-023), AP-13b (Bilder, Sterne, Monde, E-024), AP-05/05b/09/09b (Ereignisse, Dauerbefehle, Labor, E-025) und AP-14 (Bedienung) sind erledigt. Was als Nächstes kommt, steht in `docs/STATUS.md`. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -41,7 +41,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo check -p sim-core --target wasm32-unknown-unknown
 cargo check -p sim-core --target aarch64-apple-ios
 cargo run --release -p simplan -- --from earth --to mars --arrive-in-h 72 --max-g 1
+cargo run --release -p lab -- lint                  # Ereignisdateien gegen die Designregeln
+cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots
 ```
+
+Wer Ereignisse oder Spielregeln ändert, erhöht `RULES_VERSION` in `core/src/game/mod.rs` zusammen mit dem Fingerabdruck. Die App bringt alte Spielstände dann selbst auf den neuen Stand (E-025).
 
 WASM-Paket und Node-Test (AP-06a, braucht Node ≥ 22.18; der erste `npm run build` baut die Kommandozeile `ubrn` etwa eine Minute lang):
 
@@ -97,13 +101,15 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 
 | Pfad | Inhalt |
 |---|---|
-| `Cargo.toml` | Cargo-Workspace (`core`, `apps/simplan`, `bindings/sim-ffi`), Lints; `rust-toolchain.toml` und `clippy.toml` daneben |
+| `Cargo.toml` | Cargo-Workspace (`core`, `apps/simplan`, `bindings/sim-ffi`, `lab`), Lints; `rust-toolchain.toml` und `clippy.toml` daneben |
 | `core/` | Sim-Kern, Crate `sim-core` (Rust, nur `std` und `libm`); Tests in `core/tests/` |
 | `apps/simplan/` | CLI zum Ausprobieren des Reiseplaners |
+| `content/events/` | Ereignisse als Dateien mit deutschem Text (Schema in der README dort), in den Kern einkompiliert |
+| `lab/` | Zeitraffer-Labor und Ereignis-Linter |
 | `bindings/sim-ffi/` | Anbindung des Kerns mit UniFFI (E-016); `js/` erzeugt daraus das WASM-Paket mit TypeScript (`uniffi-bindgen-react-native`, `wasm2`) und enthält den Node-Test |
 | `tests/golden/` | Golden-Daten von JPL Horizons |
 | `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `make_earth_texture.py` (Landmaske der Erde aus Natural Earth); `make_sky_assets.py` (Planetenbilder und Sternkatalog); `fit_moons.py` (Mondbahnen); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |
-| `app/` | Companion-App mit Expo SDK 58 und Expo Router (Web-Version: Brücke aus AP-12, 3D-Sonnensystem aus AP-13 in `src/scene3d`, Planer aus AP-07a); Kern-Zugang in `src/core`, Formatierung in `src/format.ts`, Spieltexte in `src/game-text.ts`, Spielstand in `src/save.ts`, Tests in `test/` |
+| `app/` | Companion-App mit Expo SDK 58 und Expo Router (Web-Version: Brücke, 3D-Karte in `src/scene3d`, Logbuch, Schiff mit Dauerbefehlen, Planer, Einstellungen); Kern-Zugang in `src/core`, Formatierung in `src/format.ts`, Spieltexte in `src/game-text.ts`, Spielstand in `src/save.ts`, Kalender in `src/calendar.ts`, Teststatistik in `src/test-stats.ts`, Tests in `test/` |

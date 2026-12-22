@@ -3,16 +3,19 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::{assert_near, assert_rel, et_utc};
+use sim::game::content::Catalogue;
 use sim::game::contracts::{ContractKind, generate_board, pay};
 use sim::game::crew::{CrewMember, Ship};
 use sim::game::crew::{
-    EXHAUST_VELOCITY, REACTION_MASS_CAPACITY, Role, starting_crew, starting_ship,
+    EXHAUST_VELOCITY, REACTION_MASS_CAPACITY, Role, START_CREDITS, starting_crew, starting_ship,
 };
-use sim::game::events::{EventKind, MAX_WINDOW};
+use sim::game::events::DecidedBy;
 use sim::game::offers::{DEADLINE_MARGIN, Offer, OfferInfeasible, OfferKind, OfferRequest};
 use sim::game::{
-    Command, Entry, GameState, Happening, Location, Milestone, NewGame, NextStep, Rejection, replay,
+    Command, Entry, GameState, Happening, Location, Milestone, NewGame, Rejection, replay,
 };
 use sim::region::Place;
 use sim::voyage::VoyageError;
@@ -51,6 +54,7 @@ fn new_game(seed: u64) -> NewGame {
         ship_name: "Kestrel".into(),
         start: start(),
         home: Place::Hochwacht,
+        credits: START_CREDITS,
     }
 }
 
@@ -232,13 +236,13 @@ fn every_voyage_ends_safely_without_input() {
         assert_eq!(s.ship.cargo, Kilograms::ZERO);
         assert!(s.accepted.is_none());
         assert!((2..=3).contains(&s.board.len()), "new board on arrival");
-        if let Some(e) = &s.event {
+        for e in &s.events {
             let r = e.resolution.expect("resolved by default");
-            assert!(r.by_default);
-            assert_eq!(r.option, e.default_option);
+            assert_eq!(r.by, DecidedBy::Default);
+            assert_eq!(r.option, s.event_def(e).default);
+            assert!(e.outcome.expect("drawn").known);
             // Design rule 2: windows of hours.
             assert!((e.deadline - e.raised).0 >= 3_600.0);
-            assert!((e.deadline - e.raised).0 <= MAX_WINDOW.0);
         }
         let arrived = s
             .history
@@ -315,6 +319,7 @@ fn chained_voyages_stay_consistent() {
                     pay, refuel_cost, ..
                 } => pay - refuel_cost,
                 Happening::EventResolved { resolution, .. } => resolution.credits,
+                Happening::EventOutcome { credits, .. } => *credits,
                 _ => 0.0,
             })
             .sum();
@@ -342,8 +347,15 @@ fn strain_builds_up_on_fast_voyages_and_recovers() {
     let second = (0.6 - 0.15) * (v.arrive - v.braking_start).0 / 3_600.0;
     let coast_h = v.profile.coast_time.0 / 3_600.0;
     let mut expected = first;
-    let s = replay(&g, &entries, v.arrive).expect("valid");
-    // Events may add strain to pilot and engineer, never to the medic.
+    // Without events, they add strain of their own.
+    let none = Arc::new(Catalogue { events: vec![] });
+    let at = |t: Et| {
+        let mut s = GameState::with_catalogue(&g, Arc::clone(&none));
+        s.apply(&entries[0]).expect("valid");
+        s.advance(t);
+        s
+    };
+    let s = at(v.arrive);
     let medic = s
         .crew
         .iter()
@@ -352,101 +364,13 @@ fn strain_builds_up_on_fast_voyages_and_recovers() {
     expected = (expected - 0.25 * coast_h).max(0.0) + second;
     assert_rel(medic.strain, expected, 1e-9);
     // Ten hours docked later: recovered by 2.5 g-hours.
-    let later = replay(&g, &entries, v.arrive + Seconds::from_hours(10.0)).expect("valid");
+    let later = at(v.arrive + Seconds::from_hours(10.0));
     let medic = later
         .crew
         .iter()
         .find(|c| c.role == Role::Medic)
         .expect("medic");
     assert_near(medic.strain, (expected - 2.5).max(0.0), 1e-9);
-}
-
-/// Find a seed whose first gentle voyage has an event of the given kind.
-fn seed_with_event(kind: EventKind) -> (NewGame, Vec<Entry>) {
-    for seed in 0..500 {
-        let (g, entries, _) = first_voyage(seed);
-        let s = replay(&g, &entries, entries[1].at).expect("valid");
-        if s.event.as_ref().is_some_and(|e| e.kind == kind) {
-            return (g, entries);
-        }
-    }
-    panic!("no seed with {kind:?}");
-}
-
-#[test]
-fn salvage_decision_changes_credits_and_reaction_mass() {
-    let (g, mut entries) = seed_with_event(EventKind::DriftingContainer);
-    let s = replay(&g, &entries, entries[1].at).expect("valid");
-    let e = s.event.clone().expect("event");
-    // Before the event is raised there is nothing to decide.
-    let early = Entry {
-        at: e.raised - Seconds(60.0),
-        command: Command::Decide {
-            event: e.id,
-            option: 0,
-        },
-    };
-    let mut probe = replay(&g, &entries, early.at).expect("valid");
-    assert_eq!(probe.apply(&early), Err(Rejection::NoOpenEvent));
-
-    let at = e.raised + Seconds(600.0);
-    let open = replay(&g, &entries, at).expect("valid");
-    assert_eq!(open.open_event().map(|e| e.id), Some(e.id));
-    // The countdown shows the earliest planned step; the window end is one of them.
-    let (t, step) = open.next_step().expect("underway");
-    assert!(t <= e.deadline);
-    if step == NextStep::EventDeadline {
-        assert_eq!(t, e.deadline);
-    }
-    entries.push(Entry {
-        at,
-        command: Command::Decide {
-            event: e.id,
-            option: 0,
-        },
-    });
-    let decided = replay(&g, &entries, at).expect("valid");
-    assert_near(decided.credits, open.credits + e.salvage_value, 1e-9);
-    assert_near(
-        decided.ship.reaction_mass.0,
-        open.ship.reaction_mass.0 - 3_000.0,
-        1e-6,
-    );
-    let r = decided
-        .event
-        .as_ref()
-        .and_then(|e| e.resolution)
-        .expect("resolved");
-    assert!(!r.by_default);
-    assert!(decided.open_event().is_none());
-    // Deciding twice is rejected.
-    let mut again = decided.clone();
-    assert_eq!(
-        again.apply(&Entry {
-            at,
-            command: Command::Decide {
-                event: e.id,
-                option: 1
-            }
-        }),
-        Err(Rejection::NoOpenEvent)
-    );
-}
-
-#[test]
-fn coolant_leak_defaults_to_the_shipyard() {
-    let (g, entries) = seed_with_event(EventKind::CoolantLeak);
-    let s = replay(&g, &entries, entries[1].at).expect("valid");
-    let e = s.event.clone().expect("event");
-    let before = replay(&g, &entries, e.deadline - Seconds(1.0)).expect("valid");
-    let after = replay(&g, &entries, e.deadline).expect("valid");
-    assert_near(after.credits, before.credits - 1_200.0, 1e-9);
-    let r = after
-        .event
-        .as_ref()
-        .and_then(|e| e.resolution)
-        .expect("resolved");
-    assert!(r.by_default && r.option == 1);
 }
 
 #[test]

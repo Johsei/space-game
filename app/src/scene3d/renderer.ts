@@ -28,6 +28,9 @@ import { buildShip, buildStation } from "./models";
 import { buildSky } from "./sky";
 
 export type FocusKey = SceneKey | "ship" | PlaceKey;
+type LabelKey = FocusKey | `contact-${number}`;
+/** Labels kept for other ships. */
+const CONTACTS = 9;
 
 export interface RendererOptions {
   /** Folder of the planet textures (public/textures). */
@@ -80,6 +83,8 @@ const LOOKS: Record<Exclude<SceneKey, "sun">, Look> = {
 
 const SHIP_COLOR = "#7dffb0";
 const PLACE_COLOR = "#9fb4e0";
+const CONTACT_COLOR = "#b9a58c";
+const BURNING_COLOR = "#ffb35c";
 /** A docked ship is drawn 320 m beside the station's centre, not inside it (display only). */
 function beside(p: Vec, dockedAt?: PlaceKey): Vec {
   return dockedAt ? { x: p.x + 320, y: p.y, z: p.z + 40 } : p;
@@ -91,7 +96,7 @@ const MAX_DISTANCE_KM = 2.5e10;
 const FOCUS_SECONDS = 1.4;
 
 type Item = {
-  key: FocusKey;
+  key: LabelKey;
   el: HTMLDivElement;
   dot: HTMLDivElement;
   /** Higher first when labels collide. */
@@ -112,6 +117,7 @@ interface Frame {
   bodies: Map<SceneKey, { position: Vec; pole: Vec; prime: Vec; eqR: number; polR: number }>;
   places: Map<PlaceKey, Vec>;
   ship?: { position: Vec; nose: Vec; thrust: boolean; route?: Vec[]; dockedAt?: PlaceKey };
+  contacts: Map<string, { position: Vec; name?: string; burning: boolean }>;
 }
 
 export class SolarRenderer {
@@ -437,7 +443,18 @@ export class SolarRenderer {
         dockedAt: sa.dockedAt,
       };
     }
-    return { bodies, places, ship };
+    const contacts: Frame["contacts"] = new Map();
+    for (const ca of this.a.contacts) {
+      const cb = this.b.contacts.find((c) => c.id === ca.id);
+      if (cb) {
+        contacts.set(`contact-${ca.id}`, {
+          position: lerpVec(ca.position, cb.position, t),
+          name: ca.name,
+          burning: ca.burning,
+        });
+      }
+    }
+    return { bodies, places, ship, contacts };
   }
 
   private refreshOrbits(et: number) {
@@ -689,7 +706,7 @@ export class SolarRenderer {
   // --- labels ----------------------------------------------------------------------------
 
   private buildLabels() {
-    const add = (key: FocusKey, color: string, priority: number) => {
+    const add = (key: LabelKey, color: string, priority: number) => {
       const el = document.createElement("div");
       Object.assign(el.style, {
         position: "absolute",
@@ -718,7 +735,7 @@ export class SolarRenderer {
         flex: "0 0 auto",
       });
       const text = document.createElement("span");
-      text.textContent = this.opt.names[key];
+      text.textContent = this.opt.names[key as FocusKey] ?? "";
       el.append(dot, text);
       this.labels.appendChild(el);
       this.items.push({ key, el, dot, priority });
@@ -734,6 +751,7 @@ export class SolarRenderer {
       add(k, this.opt.colors[k], 30);
     }
     for (const k of ["hochwacht", "ankerring", "waage", "selene"] as const) add(k, PLACE_COLOR, 20);
+    for (let i = 0; i < CONTACTS; i++) add(`contact-${i}`, CONTACT_COLOR, 10);
     this.items.sort((a, b) => b.priority - a.priority);
   }
 
@@ -767,6 +785,17 @@ export class SolarRenderer {
           at.distanceTo(camPos) > 130 * orbit.radiusKm;
         if (!far) world = at;
         radius = b.eqR / 1000;
+      } else if (item.key.startsWith("contact-")) {
+        const c = nearEarth ? f.contacts.get(item.key) : undefined;
+        if (c) {
+          world = rel(c.position);
+          item.el.lastElementChild!.textContent = c.name ?? "Kontakt ohne Transponder";
+          const color = c.burning ? BURNING_COLOR : CONTACT_COLOR;
+          item.dot.style.background = color;
+          item.dot.style.boxShadow = c.burning ? `0 0 9px 2px ${color}` : "none";
+          item.el.style.opacity = "0.8";
+        }
+        radius = 0.03;
       } else if (nearEarth) {
         // Places are hidden when the ship is docked there: the ship's label stands for it.
         if (f.ship?.dockedAt !== item.key) world = rel(f.places.get(item.key as PlaceKey)!);
@@ -813,7 +842,7 @@ export class SolarRenderer {
         continue;
       }
       placed.push({ x, y });
-      this.shown.push({ key: item.key, x, y });
+      if (!item.key.startsWith("contact-")) this.shown.push({ key: item.key as FocusKey, x, y });
       item.el.style.display = "flex";
       item.dot.style.visibility = apparentPx > 3.5 ? "hidden" : "visible";
       // Label beside the disc once the body is drawn larger than a dot.

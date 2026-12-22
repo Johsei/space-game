@@ -1,0 +1,52 @@
+title = "Jemand sitzt im Frachtraum"
+category = "people"
+from = "ship"
+needs = "cargo"
+window_h = 7
+default = 0
+bold = 1
+text = """
+Zwischen den Kisten sitzt eine junge Frau mit Rucksack und Werkzeugtasche. Sie heißt Mirela,
+sagt sie, und sie hat am Ziel Arbeit, aber kein Geld für die Passage.
+
+Nach Vorschrift meldet ihr sie und gebt sie am Dock ab. Tomás hat ihre Werkzeugtasche gesehen
+und schaut hoffnungsvoll.
+"""
+
+[[option]]
+label = "Melden und am Dock übergeben"
+delay_h = 1
+
+[[option.outcome]]
+weight = 1
+text = "Die Station weiß Bescheid. Mirela hat sich für den Tee bedankt. Für die Meldung gibt es die übliche Pauschale."
+credits = 150
+
+[[option]]
+label = "Sie arbeitet für die Passage"
+delay_h = 4
+
+[[option.outcome]]
+weight = 4
+text = "Mirela kann mehr, als sie gesagt hat. Tomás hat zum ersten Mal seit Wochen ausgeschlafen."
+strain_engineer = -1
+
+[[option.outcome]]
+weight = 1
+text = "Mirela hat gut gearbeitet. Nach dem Schichtende fehlt ein Messgerät, und niemand will es gewesen sein."
+credits = -400
+strain_engineer = -0.5
+
+[[option]]
+label = "Freie Passage, kein Wort darüber"
+delay_h = 5
+
+[[option.outcome]]
+weight = 1
+text = "Ihr habt nichts gesehen. Eine Stunde später kommt eine anonyme Überweisung mit dem Betreff „Tee“."
+credits = [150, 700]
+
+[[option.outcome]]
+weight = 1
+text = "Ihr habt nichts gesehen. Mirela spielt am Abend Geige, und niemand will ins Bett."
+strain_all = -0.3

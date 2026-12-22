@@ -1,0 +1,32 @@
+title = "Nachricht für Tomás"
+category = "people"
+from = "hochwacht"
+needs = "any"
+window_h = 7
+default = 1
+bold = 0
+text = """
+Tomás' Schwester hat heute Nacht ein Kind bekommen. Er hat es allen erzählt, zweimal.
+
+Eine private Bildverbindung über die Relaisstation wäre möglich, mit der ganzen Familie im
+Bild. Billig ist das nicht. Die Post geht mit dem nächsten Datenpaket, kostenlos wie immer.
+"""
+
+[[option]]
+label = "Bildverbindung spendieren"
+credits = -300
+delay_h = 1
+
+[[option.outcome]]
+weight = 1
+text = "Das Kind hat geschlafen, die Familie nicht. Am Ende standen alle drei vor der Kamera. Die Stimmung an Bord ist prächtig."
+strain_all = -0.8
+
+[[option]]
+label = "Post mit dem nächsten Paket"
+delay_h = 3
+
+[[option.outcome]]
+weight = 1
+text = "Tomás hat einen langen Brief geschrieben und ein Foto bekommen. Es klebt über seinem Pult."
+strain_engineer = -0.2
