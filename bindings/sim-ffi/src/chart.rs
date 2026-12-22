@@ -36,6 +36,8 @@ pub struct PlaceOrbitView {
     pub around_moon: bool,
     /// Time of one turn in seconds.
     pub period_s: f64,
+    /// Speed relative to that body in m/s.
+    pub speed_m_per_s: f64,
     /// Closed line relative to that body in the ecliptic of J2000, m.
     pub points: Vec<Point3>,
 }
@@ -48,6 +50,7 @@ pub fn place_orbit(place: Place, et: f64, samples: u32) -> Option<PlaceOrbitView
     Some(PlaceOrbitView {
         around_moon: o.around == Centre::Moon,
         period_s: o.period.0,
+        speed_m_per_s: o.speed.0,
         points: o
             .points
             .into_iter()

@@ -260,6 +260,13 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Das angedockte Schiff wird 320 m neben der Stationsmitte gezeichnet. Das ist reine Darstellung.
 - Venus, Europa, Kallisto, Titan und Titania bleiben ohne Bild: Die Karten hatten keine geklärte oder keine passende Lizenz, bei der Venus zeigt die Karte die Oberfläche unter den Wolken.
 
+## AP-13c Scharfe Erde und sichtbare Bewegung `[x]` 🆕 (Wunsch von Jojo am 22.12.2026, E-030)
+
+- `[x]` Kern: `PlaceOrbit` nennt das Bahntempo (geprüft gegen √(GM/r): 7,67 km/s bei 400 km).
+- `[x]` Weltkarte in Kacheln (`tools/make_earth_region.py world`), geladen je nach Blickpunkt (`app/src/scene3d/earth-tiles.ts`), echte Wolken mit Schatten, Lufthülle am Rand.
+- `[x]` Die Kamera dreht mit der Bahn, Striche der Bahn stehen fest, Anzeige „400 km über der Erde · 7,7 km/s“.
+- 🧑 Eindruck am iPhone: scharf genug, läuft es flüssig?
+
 ## AP-08 Spielstand und Synchronisation `[ ]`
 
 - Cloud-Save mit Event-Log, eindeutigen Befehls-IDs und Zustandsversionen (Konzept 8.7)

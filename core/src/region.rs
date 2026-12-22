@@ -13,7 +13,7 @@
 use crate::constants::{self, GM_EARTH, GM_MOON, OBLIQUITY_J2000, R_EARTH, R_MOON};
 use crate::moon;
 use crate::time::et_to_unix;
-use crate::units::{Et, Meters, Radians, Seconds};
+use crate::units::{Et, Meters, MetersPerSecond, Radians, Seconds};
 use crate::vec3::{StateVector, Vec3};
 
 /// A place in the Earth–Moon region (names provisional, E-018).
@@ -101,6 +101,8 @@ pub struct PlaceOrbit {
     pub around: Centre,
     /// Time of one turn.
     pub period: Seconds,
+    /// Speed relative to that body.
+    pub speed: MetersPerSecond,
     /// Closed polyline relative to that body, equatorial, from the place's own position on.
     pub points: Vec<Vec3>,
 }
@@ -133,6 +135,7 @@ impl Place {
         Some(PlaceOrbit {
             around,
             period: Seconds(turn * radius / v.norm()),
+            speed: MetersPerSecond(v.norm()),
             points,
         })
     }

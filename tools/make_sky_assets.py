@@ -19,12 +19,11 @@ import re
 import struct
 import sys
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 # output: (source file, width)
 IMAGES = {
-    "earth-day": ("earth-blue-marble.jpg", 2048),     # npm three-globe, example/img
     "mercury": ("mercurymap.jpg", 1024),              # github.com/qt/qt3d, planets-qml/images
     "mars": ("marsmap2k.jpg", 1536),                  # "
     "moon": ("moonmap2k.jpg", 1536),                  # "
@@ -43,11 +42,6 @@ def textures(src: pathlib.Path, out: pathlib.Path) -> None:
     for name, (file, width) in IMAGES.items():
         img = Image.open(src / file).convert("RGB").resize((width, width // 2), Image.LANCZOS)
         img.save(out / f"{name}.jpg", quality=80, optimize=True, progressive=True)
-    # City lights: warm parts of the night image, without its blue base.
-    night = Image.open(src / "earth-night.jpg").convert("RGB").resize((2048, 1024), Image.LANCZOS)
-    r, _, b = night.split()
-    lights = ImageChops.subtract(r, b.point(lambda x: x * 0.45)).point(lambda x: min(255, max(0, x - 12) * 3))
-    lights.save(out / "earth-night.jpg", quality=75, optimize=True)
 
 
 def stars(src: pathlib.Path, out: pathlib.Path) -> None:

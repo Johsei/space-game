@@ -15,6 +15,7 @@ import type { PlaceKey } from "@/core/game";
 import { type OrbitLine, parentOf, type SceneKey, type SceneSnapshot, type Vec } from "@/core/scene";
 
 import {
+  AIR_FRAGMENT,
   GLOW_FRAGMENT,
   GLOW_VERTEX,
   PLANET_FRAGMENT,
@@ -24,6 +25,7 @@ import {
   SUN_FRAGMENT,
   SURFACE,
 } from "./shaders";
+import { EarthTiles } from "./earth-tiles";
 import { buildShip, buildStation } from "./models";
 import { buildSky } from "./sky";
 
@@ -90,8 +92,13 @@ function beside(p: Vec, dockedAt?: PlaceKey): Vec {
   return dockedAt ? { x: p.x + 320, y: p.y, z: p.z + 40 } : p;
 }
 
+/** Closer to the Moon than this the ship belongs to it (display only). */
+const NEAR_MOON_M = 6.6e7;
+
 /** Places and the ship's route are shown when the camera is this close to the Earth (km). */
 const REGION_RANGE_KM = 3e6;
+/** Dashes on the ship's own orbit; Hochwacht covers one in about eight seconds. */
+const OWN_DASH_KM = 60;
 const MAX_DISTANCE_KM = 2.5e10;
 const FOCUS_SECONDS = 1.4;
 
@@ -127,6 +134,13 @@ export class SolarRenderer {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly starCamera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
+  /** What the controls move, in axes that turn with the ship's orbit (`turn`); the camera
+   *  itself is this, turned into the scene. */
+  private readonly eye: THREE.PerspectiveCamera;
+  private readonly turn = new THREE.Quaternion();
+  private readonly tiles: EarthTiles;
+  private readonly air: THREE.Mesh;
+  private lastFrame = performance.now();
   private readonly labels: HTMLDivElement;
   private readonly items: Item[] = [];
   /** Screen positions of the labels drawn in the last frame, for taps. */
@@ -189,9 +203,10 @@ export class SolarRenderer {
     host.appendChild(this.labels);
 
     this.camera = new THREE.PerspectiveCamera(50, 1, 1e-4, 1e11);
-    this.camera.up.set(0, 0, 1);
+    this.eye = this.camera.clone();
+    this.eye.up.set(0, 0, 1);
     this.starCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
-    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls = new OrbitControls(this.eye, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
@@ -236,7 +251,7 @@ export class SolarRenderer {
       return t;
     };
     const land = load("earth-land.png");
-    const night = load("earth-night.jpg");
+    const night = load("earth-lights-4k.jpg");
 
     const sphere = new THREE.SphereGeometry(1, 96, 64);
     // Sun
@@ -276,15 +291,30 @@ export class SolarRenderer {
           uNight: { value: night },
           uMap: { value: null as THREE.Texture | null },
           uHasMap: { value: 0 },
+          uClouds: { value: null as THREE.Texture | null },
+          uHasClouds: { value: 0 },
+          uTile: { value: null as THREE.Texture | null },
+          uTileFade: { value: 0 },
+          uTileRect: { value: new THREE.Vector4() },
+          uAxisX: { value: new THREE.Vector3(1, 0, 0) },
+          uAxisY: { value: new THREE.Vector3(0, 1, 0) },
+          uAxisZ: { value: new THREE.Vector3(0, 0, 1) },
           uRingN: { value: new THREE.Vector3() },
           uCenter: { value: new THREE.Vector3() },
         },
       });
-      const file = key === "earth" ? "earth-day.jpg" : look.map;
+      const file = key === "earth" ? "earth-day-4k.jpg" : look.map;
       if (file) {
         mat.uniforms.uMap.value = load(file, () => {
           mat.uniforms.uHasMap.value = 1;
         });
+      }
+      if (key === "earth") {
+        const clouds = load("earth-surface-4k.jpg", () => {
+          mat.uniforms.uHasClouds.value = 1;
+        });
+        clouds.wrapS = THREE.RepeatWrapping;
+        mat.uniforms.uClouds.value = clouds;
       }
       this.materials.push(mat);
       this.meshes.set(key, new THREE.Mesh(sphere, mat));
@@ -293,6 +323,19 @@ export class SolarRenderer {
       m.matrixAutoUpdate = false;
       this.scene.add(m);
     }
+    this.tiles = new EarthTiles(this.meshes.get("earth")!.material as THREE.ShaderMaterial, `${opt.textures}/earth`);
+    this.air = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 128, 96),
+      new THREE.ShaderMaterial({
+        vertexShader: SPHERE_VERTEX,
+        fragmentShader: AIR_FRAGMENT,
+        uniforms: {
+          uSunPos: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uRadius: { value: 1 },
+        },
+        side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.scene.add(this.tiles.group, this.air);
     // Saturn's rings, geometry in km in the ring plane (local x-y)
     const r = opt.rings;
     this.ringMaterial = new THREE.ShaderMaterial({
@@ -376,14 +419,14 @@ export class SolarRenderer {
     const from = this.focus;
     this.focus = key;
     const f = this.frame(this.opt.now());
-    const d = this.camera.position.length();
+    const d = this.eye.position.length();
     this.focusAnim = {
       from,
       start: performance.now(),
       fromLog: Math.log(d),
       toLog: Math.log(this.defaultDistance(key, f)),
-      fromDir: this.camera.position.clone().normalize(),
-      toDir: this.viewDirection(key, f),
+      fromDir: this.eye.position.clone().normalize(),
+      toDir: this.viewDirection(key, f).applyQuaternion(this.axes(key, f).invert()),
     };
   }
 
@@ -399,6 +442,7 @@ export class SolarRenderer {
     cancelAnimationFrame(this.raf);
     this.resize.disconnect();
     this.controls.dispose();
+    this.tiles.dispose();
     for (const t of this.textures) t.dispose();
     this.gl.dispose();
     this.host.removeChild(this.gl.domElement);
@@ -473,7 +517,10 @@ export class SolarRenderer {
       if (!obj) {
         const line = new THREE.Line(
           new THREE.BufferGeometry(),
-          new THREE.LineBasicMaterial({ color: this.opt.colors[o.key as SceneKey] ?? PLACE_COLOR, transparent: true, opacity: 0.5 }),
+          new THREE.LineDashedMaterial({
+            color: this.opt.colors[o.key as SceneKey] ?? PLACE_COLOR, transparent: true, opacity: 0.5,
+            dashSize: 1, gapSize: 0,
+          }),
         );
         line.frustumCulled = false;
         this.scene.add(line);
@@ -481,6 +528,7 @@ export class SolarRenderer {
         this.orbitObjects.set(o.key, obj);
       }
       obj.line.geometry.setAttribute("position", new THREE.BufferAttribute(pts, 3));
+      obj.line.computeLineDistances();
       obj.radiusKm = radius;
     }
   }
@@ -512,9 +560,27 @@ export class SolarRenderer {
 
   /** Put the camera at a good distance and angle: towards the Sun, so the lit side shows. */
   private placeCamera(key: FocusKey, f: Frame) {
-    this.camera.position.copy(this.viewDirection(key, f).multiplyScalar(this.defaultDistance(key, f)));
+    this.turn.copy(this.axes(key, f));
+    this.eye.position.copy(this.viewDirection(key, f).applyQuaternion(this.turn.clone().invert())
+      .multiplyScalar(this.defaultDistance(key, f)));
     this.controls.target.set(0, 0, 0);
     this.controls.update();
+  }
+
+  /** Axes the view hangs on. Beside the ship z points away from the body it circles, so that
+   *  body stays below and its ground passes underneath. Elsewhere the ecliptic. */
+  private axes(key: FocusKey, f: Frame): THREE.Quaternion {
+    if (key !== "ship" || !f.ship) return new THREE.Quaternion();
+    const p = f.ship.position;
+    const fromMoon = sub(p, f.bodies.get("moon")!.position);
+    const away = len(fromMoon) < NEAR_MOON_M ? fromMoon : sub(p, f.bodies.get("earth")!.position);
+    const z = new THREE.Vector3(away.x, away.y, away.z).normalize();
+    // Any fixed direction will do for the rest; the orbit's plane never contains this one long.
+    const x = new THREE.Vector3(0, 0, 1).cross(z);
+    if (x.lengthSq() < 1e-4) x.set(1, 0, 0);
+    x.normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
   }
 
   /** Direction from the object to the camera for a good first look. */
@@ -528,7 +594,7 @@ export class SolarRenderer {
       // From the side, so the gap between ship and ground shows, and towards the lit half.
       const side = toSun.clone().addScaledVector(away, -toSun.dot(away)).add(new THREE.Vector3(0, 0, 0.3));
       side.addScaledVector(away, -side.dot(away)).normalize();
-      dir.copy(away).multiplyScalar(0.25).add(side);
+      dir.copy(away).multiplyScalar(0.55).add(side);
     } else if (key === "sun") {
       dir.set(0.3, -1, 0.45);
     } else {
@@ -555,11 +621,18 @@ export class SolarRenderer {
       const d = Math.exp(this.focusAnim.fromLog + (this.focusAnim.toLog - this.focusAnim.fromLog) * e);
       const dir = this.focusAnim.fromDir.clone().lerp(this.focusAnim.toDir, e);
       if (dir.lengthSq() < 1e-6) dir.copy(this.focusAnim.toDir);
-      this.camera.position.copy(dir.normalize().multiplyScalar(d));
+      this.eye.position.copy(dir.normalize().multiplyScalar(d));
       if (k >= 1) this.focusAnim = undefined;
     }
     this.controls.minDistance = this.focusAnim ? 0 : this.minDistance(this.focus, f);
     this.controls.update();
+    const clock = performance.now();
+    const dt = Math.min((clock - this.lastFrame) / 1000, 0.1);
+    this.lastFrame = clock;
+    this.turn.slerp(this.axes(this.focus, f), 1 - Math.exp(-dt * 5));
+    this.camera.position.copy(this.eye.position).applyQuaternion(this.turn);
+    this.camera.quaternion.copy(this.turn).multiply(this.eye.quaternion);
+    this.camera.updateMatrixWorld();
 
     const rel = (v: Vec) => new THREE.Vector3((v.x - focus.x) / 1000, (v.y - focus.y) / 1000, (v.z - focus.z) / 1000);
     const sunRel = rel({ x: 0, y: 0, z: 0 });
@@ -586,6 +659,19 @@ export class SolarRenderer {
         0, 0, 0, 1,
       );
       mesh.matrixWorldNeedsUpdate = true;
+      if (key === "earth") {
+        const own = (mesh.material as THREE.ShaderMaterial).uniforms;
+        own.uAxisX.value.copy(prime);
+        own.uAxisY.value.copy(pole);
+        own.uAxisZ.value.copy(west);
+        this.tiles.update(mesh.matrix, this.camera.position, dt);
+        const air = (this.air.material as THREE.ShaderMaterial).uniforms;
+        air.uSunPos.value.copy(sunRel);
+        air.uCenter.value.copy(pos);
+        air.uRadius.value = (eq + pol) / 2;
+        this.air.position.copy(pos);
+        this.air.scale.setScalar(eq + 110);
+      }
       if (key === "saturn") {
         const ringX = prime;
         const ringY = new THREE.Vector3().crossVectors(pole, prime);
@@ -626,7 +712,7 @@ export class SolarRenderer {
       const centre = o.around === "sun" ? sunRel : rel(f.bodies.get(o.around)!.position);
       o.line.position.copy(centre);
       const ratio = camDist / o.radiusKm;
-      const mat = o.line.material as THREE.LineBasicMaterial;
+      const mat = o.line.material as THREE.LineDashedMaterial;
       mat.opacity = 0.55 * smoothstep(0.0015, 0.015, ratio);
       // Lines of moons only near their planet.
       const near = o.around === "sun" || centre.distanceTo(this.camera.position) < 130 * o.radiusKm;
@@ -636,6 +722,9 @@ export class SolarRenderer {
         const own = f.ship?.orbitOf === key;
         mat.color.set(own ? SHIP_COLOR : PLACE_COLOR);
         mat.opacity *= own ? 1.6 : 0.5;
+        // Dashes that stand still in space: up close the ship is seen running along them.
+        mat.dashSize = own ? OWN_DASH_KM : 1;
+        mat.gapSize = own ? OWN_DASH_KM * 0.7 : 0;
       }
     }
 
