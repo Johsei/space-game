@@ -8,12 +8,12 @@ import {
   equatorialToEcliptic,
   GameCommand,
   GameError,
-  gameOffers,
+  GameSession,
   type GameSetup,
-  gameView,
   type GameView,
   type LogEntry,
   moonState,
+  type Point3,
   OfferKind,
   type OfferView,
   Place,
@@ -80,9 +80,10 @@ export interface SavedEntry {
   command: SavedCommand;
 }
 
-/** The save game as stored in the browser: everything else is computed by the core. */
+/** The save game as stored in the browser: everything else is computed by the core.
+ *  Version 2: voyages under gravity (AP-04). The same log gives other voyages than before. */
 export interface SaveGame {
-  version: 1;
+  version: 2;
   setup: { seed: number; shipName: string; startEt: number; home: PlaceKey };
   entries: SavedEntry[];
   /** Log book lines up to here have been read (morning report). */
@@ -92,7 +93,7 @@ export interface SaveGame {
 export function newSave(shipName: string, seed: number, now: Date): SaveGame {
   const startEt = dateToEt(now);
   return {
-    version: 1,
+    version: 2,
     setup: { seed: seed >>> 0, shipName, startEt, home: "hochwacht" },
     entries: [],
     reportSeenEt: startEt,
@@ -125,22 +126,34 @@ function rejected(e: unknown): { ok: false; index: number; kind: RejectionKind }
   throw e;
 }
 
-/** The game at `now`. A save the core rejects (corrupted, foreign) comes back as an error. */
-export function viewAt(save: SaveGame, now: Date): ViewResult {
+// Opening a save plans its voyages again (some milliseconds each), so the last session is
+// kept. It is a pure function of the log: the cache changes nothing but the time it takes.
+type Session = Pick<GameSession, "view" | "offers" | "route" | "withCommand">;
+let opened: { key: string; session: Session } | undefined;
+
+const logKey = (save: SaveGame) => JSON.stringify([save.setup, save.entries]);
+
+function session(save: SaveGame): Session {
+  const key = logKey(save);
+  if (opened?.key === key) return opened.session;
+  const s: Session = GameSession.open(setup(save), entries(save));
+  opened = { key, session: s };
+  return s;
+}
+
+/** The game at `et` (TDB seconds since J2000). A save the core rejects (corrupted, foreign)
+ *  comes back as an error. */
+export function viewAtEt(save: SaveGame, et: number): ViewResult {
   try {
-    return { ok: true, view: gameView(setup(save), entries(save), Math.max(dateToEt(now), lastEt(save))) };
+    return { ok: true, view: session(save).view(et) };
   } catch (e) {
     return rejected(e);
   }
 }
 
-/** The game at `et` (TDB seconds since J2000), for views that sample by et. */
-export function viewAtEt(save: SaveGame, et: number): ViewResult {
-  try {
-    return { ok: true, view: gameView(setup(save), entries(save), Math.max(et, lastEt(save))) };
-  } catch (e) {
-    return rejected(e);
-  }
+/** The game at `now`. */
+export function viewAt(save: SaveGame, now: Date): ViewResult {
+  return viewAtEt(save, dateToEt(now));
 }
 
 function lastEt(save: SaveGame): number {
@@ -149,7 +162,12 @@ function lastEt(save: SaveGame): number {
 
 /** The three offers to `destination` now. */
 export function offersAt(save: SaveGame, now: Date, destination: Place): OfferView[] {
-  return gameOffers(setup(save), entries(save), Math.max(dateToEt(now), lastEt(save)), destination);
+  return session(save).offers(dateToEt(now), destination);
+}
+
+/** Path of the current voyage, geocentric in the ecliptic of J2000 (empty when docked). */
+export function routeOf(save: SaveGame, samples: number): Point3[] {
+  return session(save).route(samples);
 }
 
 export type CommandResult = { ok: true; save: SaveGame } | { ok: false; kind: RejectionKind };
@@ -157,9 +175,10 @@ export type CommandResult = { ok: true; save: SaveGame } | { ok: false; kind: Re
 /** Give a command now. The core checks it; only accepted commands enter the save game. */
 export function giveCommand(save: SaveGame, c: SavedCommand, now: Date): CommandResult {
   const atEt = Math.max(dateToEt(now), lastEt(save));
-  const next: SaveGame = { ...save, entries: [...save.entries, { atEt, command: c }] };
   try {
-    gameView(setup(next), entries(next), atEt);
+    const after = session(save).withCommand({ atEt, command: command(c) });
+    const next: SaveGame = { ...save, entries: [...save.entries, { atEt, command: c }] };
+    opened = { key: logKey(next), session: after };
     return { ok: true, save: next };
   } catch (e) {
     const r = rejected(e);
@@ -190,9 +209,4 @@ export function regionPoints(et: number): RegionPoint[] {
 /** The ship for the region map. */
 export function shipPoint(view: GameView): RegionPoint {
   return ecliptic("ship", view.position);
-}
-
-/** One place for the region map. */
-export function placePoint(place: Place, et: number): RegionPoint {
-  return ecliptic(placeKey(place), placeState(place, et));
 }

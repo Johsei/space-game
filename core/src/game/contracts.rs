@@ -4,10 +4,11 @@
 //! on the game seed, the place, the board number and the time, never on hidden state, so the
 //! same save game always shows the same board.
 
-use crate::region::{Place, fastest_duration};
+use crate::region::Place;
 use crate::rng::Rng;
 use crate::time::{et_to_unix, unix_to_et};
 use crate::units::{Et, Kilograms, Meters, MetersPerSecondSquared, Seconds, UnixTime};
+use crate::voyage::fastest_duration;
 
 /// Kind of job.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -43,6 +44,8 @@ pub struct Contract {
 
 /// Acceleration that scales the deadlines (a gentle crew, Konzept §4.4).
 pub const REFERENCE_ACCELERATION: MetersPerSecondSquared = MetersPerSecondSquared::from_g(0.15);
+/// Added to the gravity-free reference duration: waiting for the window, climb and descent.
+pub const MANOEUVRE_ALLOWANCE: Seconds = Seconds(3.0 * 3_600.0);
 /// Deadline = offer time + factor × reference duration, factor drawn from this range.
 pub const DEADLINE_FACTOR: (f64, f64) = (1.3, 3.0);
 /// Freight mass range in tonnes.
@@ -104,7 +107,8 @@ pub fn generate_board(
             };
             let distance = Meters((destination.state(now).r - here).norm());
             let factor = rng.range(DEADLINE_FACTOR.0, DEADLINE_FACTOR.1);
-            let reference = fastest_duration(distance, REFERENCE_ACCELERATION);
+            let reference =
+                fastest_duration(distance, REFERENCE_ACCELERATION) + MANOEUVRE_ALLOWANCE;
             // Deadlines on the full quarter hour UTC, so they read well.
             let deadline = et_to_unix(now + Seconds(factor * reference.0));
             let deadline = unix_to_et(UnixTime((deadline.0 / 900.0).ceil() * 900.0));

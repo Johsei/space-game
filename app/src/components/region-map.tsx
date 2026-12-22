@@ -24,8 +24,8 @@ const SHIP_COLOR = "#7dffb0";
 interface Props {
   points: RegionPoint[];
   ship?: RegionPoint;
-  /** Straight route of the voyage (start and end), if underway. */
-  route?: [RegionPoint, RegionPoint];
+  /** Path of the voyage, if underway. */
+  route?: { xM: number; yM: number }[];
   /** Place the ship is docked at. */
   docked?: PlaceKey;
   size: number;
@@ -57,16 +57,7 @@ export function RegionMap({ points, ship, route, docked, size }: Props) {
     const p = screen.get(key);
     return p ? Math.hypot(p.x, p.y) : 0;
   };
-  const routePts = route
-    ? Array.from({ length: 33 }, (_, i) => {
-        const t = i / 32;
-        return scale(
-          route[0].xM + t * (route[1].xM - route[0].xM),
-          route[0].yM + t * (route[1].yM - route[0].yM),
-          radius,
-        );
-      })
-    : [];
+  const routePts = (route ?? []).map((p) => scale(p.xM, p.yM, radius));
   const shipPos = ship ? (docked ? screen.get(docked) : at(ship)) : undefined;
 
   return (

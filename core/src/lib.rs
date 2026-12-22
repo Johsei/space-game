@@ -16,6 +16,7 @@ pub mod chebyshev;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;
+pub mod flight;
 pub mod game;
 pub mod moon;
 pub mod planner;
@@ -26,6 +27,7 @@ pub mod time;
 pub mod trip;
 pub mod units;
 pub mod vec3;
+pub mod voyage;
 
 pub use ephemeris::{
     AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,

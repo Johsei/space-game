@@ -354,6 +354,17 @@ pub fn body_distance(a: Body, b: Body, et: f64) -> Result<f64, CoreError> {
         .map_err(ephemeris_error)
 }
 
+fn trip_request(request: ArrivalRequest) -> TripRequest {
+    TripRequest {
+        origin: request.origin.into(),
+        target: request.target.into(),
+        depart: Et(request.depart_et),
+        arrive: Et(request.arrive_et),
+        max_acceleration: MetersPerSecondSquared(request.max_acceleration_m_per_s2),
+        exhaust_velocity: request.exhaust_velocity_m_per_s.map(MetersPerSecond),
+    }
+}
+
 /// Plan a trip with a fixed arrival time (analytic ephemeris, 1D model of AP-01/02).
 ///
 /// # Errors
@@ -361,17 +372,7 @@ pub fn body_distance(a: Body, b: Body, et: f64) -> Result<f64, CoreError> {
 /// ephemeris. An arrival too early for the g limit is not an error: `infeasible` is set.
 #[uniffi::export]
 pub fn plan_arrival(request: ArrivalRequest) -> Result<ArrivalPlan, CoreError> {
-    let plan = trip::plan_trip(
-        &AnalyticEphemeris,
-        TripRequest {
-            origin: request.origin.into(),
-            target: request.target.into(),
-            depart: Et(request.depart_et),
-            arrive: Et(request.arrive_et),
-            max_acceleration: MetersPerSecondSquared(request.max_acceleration_m_per_s2),
-            exhaust_velocity: request.exhaust_velocity_m_per_s.map(MetersPerSecond),
-        },
-    )?;
+    let plan = trip::plan_trip(&AnalyticEphemeris, trip_request(request))?;
     let (recommended, infeasible) = split(plan.recommended);
     Ok(ArrivalPlan {
         duration_s: plan.duration.0,
@@ -396,6 +397,36 @@ pub fn plan_arrival(request: ArrivalRequest) -> Result<ArrivalPlan, CoreError> {
             })
             .collect(),
     })
+}
+
+/// The trip of [`plan_arrival`] flown under gravity (AP-04).
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct FlownArrival {
+    /// Total delta-v, orbital velocities and gravity included, in m/s.
+    pub delta_v_m_per_s: f64,
+    /// Duration of the first burn in s.
+    pub first_burn_s: f64,
+    /// Zero-g coast in s.
+    pub coast_s: f64,
+    /// Duration of the braking burn in s.
+    pub braking_burn_s: f64,
+}
+
+/// Fly a trip at its maximum acceleration in the gravity of Sun and planets, from a holding
+/// point at the origin to one at the target. `None` if the arrival is too early.
+///
+/// # Errors
+/// [`CoreError`] as in [`plan_arrival`].
+#[uniffi::export]
+pub fn fly_arrival(request: ArrivalRequest) -> Result<Option<FlownArrival>, CoreError> {
+    let (depart, arrive) = (Et(request.depart_et), Et(request.arrive_et));
+    let flight = trip::fly_trip(&AnalyticEphemeris, trip_request(request))?;
+    Ok(flight.map(|f| FlownArrival {
+        delta_v_m_per_s: f.delta_v.0,
+        first_burn_s: (f.burn_end - depart).0,
+        coast_s: (f.braking_start - f.burn_end).0,
+        braking_burn_s: (arrive - f.braking_start).0,
+    }))
 }
 
 // The fingerprints are returned as decimal text, not as u64: uniffi-bindgen-react-native

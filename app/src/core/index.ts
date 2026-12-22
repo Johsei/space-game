@@ -10,6 +10,8 @@ import {
   bodyStateEcliptic,
   CoreError,
   etToUtc,
+  type FlownArrival,
+  flyArrival,
   planArrival,
   uniffiInitAsync,
   utcToEt,
@@ -90,23 +92,21 @@ export interface PlanInput {
 }
 
 export type PlanResult =
-  | { ok: true; plan: ArrivalPlan }
+  | { ok: true; plan: ArrivalPlan; /** The same trip under gravity, if possible. */ flown?: FlownArrival }
   | { ok: false; error: "same-body" | "arrival-not-after-departure" | "out-of-range" };
 
 /** Plan a trip. Requests the core rejects come back as an error kind, never as an exception. */
 export function plan(input: PlanInput): PlanResult {
   try {
-    return {
-      ok: true,
-      plan: planArrival({
-        origin: BODIES[input.origin],
-        target: BODIES[input.target],
-        departEt: dateToEt(input.depart),
-        arriveEt: dateToEt(input.arrive),
-        maxAccelerationMPerS2: input.maxG * G0,
-        exhaustVelocityMPerS: input.exhaustVelocityMPerS,
-      }),
+    const request = {
+      origin: BODIES[input.origin],
+      target: BODIES[input.target],
+      departEt: dateToEt(input.depart),
+      arriveEt: dateToEt(input.arrive),
+      maxAccelerationMPerS2: input.maxG * G0,
+      exhaustVelocityMPerS: input.exhaustVelocityMPerS,
     };
+    return { ok: true, plan: planArrival(request), flown: flyArrival(request) };
   } catch (e) {
     if (CoreError.SameBody.instanceOf(e)) return { ok: false, error: "same-body" };
     if (CoreError.ArrivalNotAfterDeparture.instanceOf(e)) {

@@ -17,14 +17,15 @@ pub mod offers;
 
 use core::fmt;
 
-use crate::region::{Phase, Place, ShipFix, Voyage};
-use crate::units::{Et, Kilograms, MetersPerSecondSquared};
+use crate::region::Place;
+use crate::units::{Et, Kilograms, Meters, MetersPerSecondSquared};
+use crate::voyage::{Phase, ShipFix, Voyage};
 use contracts::{Contract, LATE_PAY_FACTOR, generate_board};
 use crew::{
     CrewMember, REACTION_MASS_PRICE_PER_TONNE, START_CREDITS, Ship, starting_crew, starting_ship,
 };
 use events::{GameEvent, Resolution, plan_event};
-use offers::{Offer, OfferInfeasible, OfferKind, offers};
+use offers::{Offer, OfferInfeasible, OfferKind, OfferRequest};
 
 /// How a game starts.
 #[derive(Clone, Debug, PartialEq)]
@@ -132,7 +133,7 @@ impl fmt::Display for Rejection {
 impl std::error::Error for Rejection {}
 
 /// Where the ship is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Location {
     /// Docked at a place.
     Docked(Place),
@@ -143,6 +144,8 @@ pub enum Location {
 /// Milestones of a voyage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Milestone {
+    /// Ignition of the first burn, the ship leaves the origin's orbit.
+    Ignition,
     /// End of the first burn ("Brennschluss"), zero g from here.
     BurnEnd,
     /// Start of the turnaround ("Wende").
@@ -325,41 +328,41 @@ impl GameState {
         }
     }
 
+    /// What the offers for a voyage to `destination` now depend on, `None` underway or if the
+    /// ship is already there. Uses the deadline of the accepted job if it goes there.
+    fn offer_request(&self, destination: Place) -> Option<OfferRequest<'_>> {
+        let Location::Docked(origin) = self.location else {
+            return None;
+        };
+        (origin != destination).then(|| OfferRequest {
+            ship: &self.ship,
+            crew: &self.crew,
+            origin,
+            destination,
+            depart: self.now,
+            deadline: self
+                .accepted
+                .as_ref()
+                .filter(|c| c.destination == destination)
+                .map(|c| c.deadline),
+        })
+    }
+
     /// The three offers for a voyage to `destination` now (empty underway or to the same
-    /// place). Uses the deadline of the accepted job if it goes there.
+    /// place).
     #[must_use]
     pub fn offers(&self, destination: Place) -> Vec<Offer> {
-        let Location::Docked(here) = self.location else {
-            return Vec::new();
-        };
-        if here == destination {
-            return Vec::new();
-        }
-        let deadline = self
-            .accepted
-            .as_ref()
-            .filter(|c| c.destination == destination)
-            .map(|c| c.deadline);
-        offers(
-            &self.ship,
-            &self.crew,
-            here,
-            destination,
-            self.now,
-            deadline,
-        )
+        self.offer_request(destination)
+            .map_or_else(Vec::new, |r| r.all())
     }
 
     /// Where the ship is now.
     #[must_use]
     pub fn fix(&self) -> ShipFix {
-        match self.location {
-            Location::Docked(place) => ShipFix {
-                state: place.state(self.now),
-                phase: Phase::Docked,
-                flown: crate::units::Meters::ZERO,
-                acceleration: MetersPerSecondSquared::ZERO,
-            },
+        match &self.location {
+            Location::Docked(place) => {
+                ShipFix::docked(*place, self.now, Phase::Docked, Meters::ZERO)
+            }
             Location::Underway(v) => v.fix(self.now),
         }
     }
@@ -390,8 +393,8 @@ impl GameState {
     /// Arrival time of the current voyage.
     #[must_use]
     pub fn arrival(&self) -> Option<Et> {
-        match self.location {
-            Location::Underway(v) => Some(v.arrive()),
+        match &self.location {
+            Location::Underway(v) => Some(v.arrive),
             Location::Docked(_) => None,
         }
     }
@@ -448,11 +451,11 @@ impl GameState {
     }
 
     fn next_tick_where(&self, keep: impl Fn(Tick) -> bool) -> Option<(Et, Tick)> {
-        let Location::Underway(v) = self.location else {
+        let Location::Underway(v) = &self.location else {
             return None;
         };
-        let milestones = [v.burn_end(), v.flip_start(), v.braking_start()];
-        let mut ticks = vec![(v.arrive(), Tick::Arrive)];
+        let milestones = [v.ignition, v.burn_end, v.flip_start(), v.braking_start];
+        let mut ticks = vec![(v.arrive, Tick::Arrive)];
         if let Some(&at) = milestones.get(self.milestones_done) {
             ticks.push((at, Tick::Milestone));
         }
@@ -493,15 +496,16 @@ impl GameState {
     /// Strain from `self.now` to `to` along the current location.
     fn advance_strain(&mut self, to: Et) {
         let mut segments: Vec<(Et, Et, MetersPerSecondSquared)> = Vec::new();
-        match self.location {
+        match &self.location {
             Location::Docked(_) => segments.push((self.now, to, MetersPerSecondSquared::ZERO)),
             Location::Underway(v) => {
                 let a = v.profile.acceleration;
                 let zero = MetersPerSecondSquared::ZERO;
-                segments.push((v.depart, v.burn_end(), a));
-                segments.push((v.burn_end(), v.braking_start(), zero));
-                segments.push((v.braking_start(), v.arrive(), a));
-                segments.push((v.arrive(), Et(f64::INFINITY), zero));
+                segments.push((v.depart, v.ignition, zero));
+                segments.push((v.ignition, v.burn_end, a));
+                segments.push((v.burn_end, v.braking_start, zero));
+                segments.push((v.braking_start, v.arrive, a));
+                segments.push((v.arrive, Et(f64::INFINITY), zero));
             }
         }
         for (from, until, a) in segments {
@@ -547,17 +551,16 @@ impl GameState {
                 destination: c.destination,
             });
         }
-        let offer = self
-            .offers(destination)
-            .into_iter()
-            .find(|o| o.kind == kind)
-            .ok_or(Rejection::Offer(OfferInfeasible::Voyage(
-                crate::region::VoyageError::SamePlace,
-            )))?;
+        let offer =
+            self.offer_request(destination)
+                .map(|r| r.one(kind))
+                .ok_or(Rejection::Offer(OfferInfeasible::Voyage(
+                    crate::voyage::VoyageError::SamePlace,
+                )))?;
         let plan = offer.plan.map_err(Rejection::Offer)?;
         self.ship.reaction_mass.0 -= plan.reaction_mass.0;
         self.ship.cargo = self.accepted.as_ref().map_or(Kilograms::ZERO, |c| c.mass);
-        self.location = Location::Underway(plan.voyage);
+        self.location = Location::Underway(plan.voyage.clone());
         self.board.clear();
         self.event = plan_event(self.seed, self.voyages, &plan.voyage, self.next_event_id);
         if self.event.is_some() {
@@ -619,9 +622,10 @@ impl GameState {
     }
 
     fn arrive(&mut self) {
-        let Location::Underway(v) = self.location else {
+        let Location::Underway(v) = &self.location else {
             return;
         };
+        let destination = v.destination;
         let contract = self.accepted.take();
         let (pay, late) = match &contract {
             Some(c) if self.now <= c.deadline => (c.pay, false),
@@ -633,10 +637,10 @@ impl GameState {
         self.credits += pay - refuel_cost;
         self.ship.reaction_mass = self.ship.reaction_mass_capacity;
         self.ship.cargo = Kilograms::ZERO;
-        self.location = Location::Docked(v.destination);
+        self.location = Location::Docked(destination);
         self.board = generate_board(
             self.seed,
-            v.destination,
+            destination,
             self.boards,
             self.now,
             self.next_contract_id,
@@ -644,7 +648,7 @@ impl GameState {
         self.boards += 1;
         self.next_contract_id += self.board.len() as u32;
         self.log(Happening::Arrived {
-            place: v.destination,
+            place: destination,
             contract: contract.map(|c| c.id),
             pay,
             late,
@@ -654,4 +658,9 @@ impl GameState {
     }
 }
 
-const MILESTONES: [Milestone; 3] = [Milestone::BurnEnd, Milestone::Flip, Milestone::Braking];
+const MILESTONES: [Milestone; 4] = [
+    Milestone::Ignition,
+    Milestone::BurnEnd,
+    Milestone::Flip,
+    Milestone::Braking,
+];

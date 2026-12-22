@@ -14,7 +14,7 @@ import {
   sceneFromRegion,
   sceneOrbit,
 } from "./generated/index";
-import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, viewAtEt } from "./game";
+import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, routeOf, viewAtEt } from "./game";
 import { Place } from "./generated/index";
 
 export type SceneKey =
@@ -58,9 +58,11 @@ export interface ShipSnapshot {
   position: Vec;
   /** Thrust at this moment in m/s² (0 when docked or coasting). */
   accelerationMPerS2: number;
-  /** Voyage line from the origin at departure to the destination at arrival, both seen from
-   *  the Earth now (the line moves with the Earth). */
-  route?: [Vec, Vec];
+  /** Direction of the nose, unit vector. */
+  nose: Vec;
+  /** The voyage's path, relative to the Earth. The same array as long as the voyage is the
+   *  same. */
+  route?: Vec[];
   dockedAt?: PlaceKey;
 }
 
@@ -75,18 +77,25 @@ function fromRegion(local: { xM: number; yM: number; zM: number }, et: number): 
   return vec(sceneFromRegion({ xM: local.xM, yM: local.yM, zM: local.zM }, et));
 }
 
-function shipOf(view: GameView, et: number): ShipSnapshot {
+/** Points on the path: one every few minutes on the longest voyages. */
+const ROUTE_SAMPLES = 400;
+let route: { departEt: number; points: Vec[] } | undefined;
+
+function routeFor(save: SaveGame, departEt: number): Vec[] {
+  if (route?.departEt !== departEt) {
+    route = { departEt, points: routeOf(save, ROUTE_SAMPLES).map(vec) };
+  }
+  return route.points;
+}
+
+function shipOf(save: SaveGame, view: GameView, et: number): ShipSnapshot {
   const v = view.voyage;
   return {
     name: view.ship.name,
     position: fromRegion(view.position, et),
     accelerationMPerS2: view.accelerationMPerS2,
-    route: v
-      ? [
-          fromRegion(placeState(v.origin, v.departEt), et),
-          fromRegion(placeState(v.destination, v.arriveEt), et),
-        ]
-      : undefined,
+    nose: vec(view.nose),
+    route: v ? routeFor(save, v.departEt) : undefined,
     dockedAt: view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined,
   };
 }
@@ -115,7 +124,7 @@ export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
   let ship: ShipSnapshot | undefined;
   if (save) {
     const r = viewAtEt(save, et);
-    if (r.ok) ship = shipOf(r.view, et);
+    if (r.ok) ship = shipOf(save, r.view, et);
   }
   return { et, bodies, places, ship };
 }

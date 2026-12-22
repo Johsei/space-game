@@ -27,8 +27,8 @@ import {
   etToUtc,
   GameCommand,
   GameError,
-  gameOffers,
-  gameView,
+  flyArrival,
+  GameSession,
   InfeasibleKind,
   moonState,
   OfferKind,
@@ -112,6 +112,18 @@ describe("same numbers as simplan", () => {
   });
 });
 
+describe("under gravity (AP-04)", () => {
+  it("Earth -> Mars in 72 h at 1 g: about the delta-v of the straight-line plan", () => {
+    const r = request(parseArgs(`${MARS_NEAR} --arrive-in-h 72 --max-g 1`.split(" ")));
+    const flat = planArrival(r).recommended!;
+    const f = flyArrival(r)!;
+    assert.ok(Math.abs(f.deltaVMPerS / flat.deltaVMPerS - 1) < 0.1);
+    const total = f.firstBurnS + f.coastS + f.brakingBurnS;
+    assert.ok(Math.abs(total - 72 * 3600) < 1e-3);
+    assert.equal(flyArrival({ ...r, arriveEt: r.departEt + 24 * 3600 }), undefined);
+  });
+});
+
 describe("slim API", () => {
   it("utcToEt and etToUtc", () => {
     // J2000.0 = 2000-01-01T12:00:00 TT = 11:58:55.816 UTC; TDB-TT is below 2 ms.
@@ -184,13 +196,15 @@ describe("game (AP-12)", () => {
   });
 
   it("a voyage runs without input and arrives", () => {
-    const docked = gameView(setup, [], start);
+    const session = GameSession.open(setup, []);
+    const docked = session.view(start);
     assert.equal(docked.dockedAt, Place.Hochwacht);
     assert.ok(docked.board.length >= 2 && docked.board.length <= 3);
     const job = docked.board[0];
     const at = start + 60;
     const accept = { atEt: at, command: new GameCommand.Accept({ contract: job.id }) };
-    const offers = gameOffers(setup, [accept], at, job.destination);
+    const accepted = session.withCommand(accept);
+    const offers = accepted.offers(at, job.destination);
     assert.deepEqual(offers.map((o) => o.kind), [OfferKind.Fast, OfferKind.Economical, OfferKind.Gentle]);
     const gentle = offers[2];
     assert.equal(gentle.infeasible, undefined);
@@ -199,21 +213,28 @@ describe("game (AP-12)", () => {
       atEt: at,
       command: new GameCommand.Depart({ destination: job.destination, offer: OfferKind.Gentle }),
     };
-    const underway = gameView(setup, [accept, depart], at + 1);
-    assert.equal(underway.phase, Phase.Burn);
+    const flying = accepted.withCommand(depart);
+    const underway = flying.view(at + 1);
+    assert.equal(underway.phase, Phase.Holding);
+    assert.equal(flying.view(underway.voyage!.ignitionEt + 60).phase, Phase.Burn);
+    // The route starts at Hochwacht (6,778 km from the Earth's centre).
+    const route = flying.route(50);
+    assert.equal(route.length, 51);
+    assert.ok(Math.abs(Math.hypot(route[0].xM, route[0].yM, route[0].zM) - 6_778_137) < 2);
+    assert.equal(accepted.route(50).length, 0);
     const arrive = underway.voyage!.arriveEt;
     assert.equal(arrive, gentle.voyage!.arriveEt);
-    const later = gameView(setup, [accept, depart], arrive + 1);
+    const later = flying.view(arrive + 1);
     assert.equal(later.dockedAt, job.destination);
     assert.ok(later.history.some((h) => h.pay === job.pay));
     // Same log, same state.
-    assert.deepEqual(gameView(setup, [accept, depart], arrive + 1), later);
+    assert.deepEqual(GameSession.open(setup, [accept, depart]).view(arrive + 1), later);
   });
 
   it("a rejected entry throws with its index", () => {
     const bad = { atEt: start + 10, command: new GameCommand.Accept({ contract: 999 }) };
     assert.throws(
-      () => gameView(setup, [bad], start + 20),
+      () => GameSession.open(setup, [bad]),
       (e: unknown) => GameError.Rejected.instanceOf(e) && e.inner.index === 0,
     );
   });

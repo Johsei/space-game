@@ -5,19 +5,44 @@ mod common;
 
 use common::{assert_near, assert_rel, et_utc};
 use sim::game::contracts::{ContractKind, generate_board, pay};
+use sim::game::crew::{CrewMember, Ship};
 use sim::game::crew::{
     EXHAUST_VELOCITY, REACTION_MASS_CAPACITY, Role, starting_crew, starting_ship,
 };
 use sim::game::events::{EventKind, MAX_WINDOW};
-use sim::game::offers::{DEADLINE_MARGIN, OfferInfeasible, OfferKind, offers};
+use sim::game::offers::{DEADLINE_MARGIN, Offer, OfferInfeasible, OfferKind, OfferRequest};
 use sim::game::{
     Command, Entry, GameState, Happening, Location, Milestone, NewGame, NextStep, Rejection, replay,
 };
-use sim::region::{FLIP_DURATION, Place, VoyageError};
+use sim::region::Place;
+use sim::voyage::VoyageError;
 use sim::{Et, Kilograms, Meters, MetersPerSecondSquared, Seconds};
 
 fn start() -> Et {
     et_utc(2027, 2, 19, 19, 30, 0.0)
+}
+
+fn offers(
+    ship: &Ship,
+    crew: &[CrewMember],
+    origin: Place,
+    destination: Place,
+    depart: Et,
+    deadline: Option<Et>,
+) -> Vec<Offer> {
+    let r = OfferRequest {
+        ship,
+        crew,
+        origin,
+        destination,
+        depart,
+        deadline,
+    };
+    let all = r.all();
+    for o in &all {
+        assert_eq!(*o, r.one(o.kind));
+    }
+    all
 }
 
 fn new_game(seed: u64) -> NewGame {
@@ -68,7 +93,7 @@ fn board_is_seeded_and_sane() {
 }
 
 /// Hochwacht → Selene with the starting crew: fast at 0.6 g (the medic's maximum), gentle at
-/// 0.15 g (her comfort limit), economical at 0.6 g arriving one hour before the deadline.
+/// 0.15 g (her comfort limit), economical at 0.6 g arriving at least one hour before the deadline.
 #[test]
 fn three_offers_of_the_travel_triangle() {
     let ship = starting_ship("Kestrel");
@@ -101,9 +126,9 @@ fn three_offers_of_the_travel_triangle() {
         MetersPerSecondSquared::from_g(0.6).0,
         1e-12,
     );
-    assert_eq!(eco.voyage.arrive(), deadline - DEADLINE_MARGIN);
-    assert!(fast.voyage.arrive() < gentle.voyage.arrive());
-    assert!(gentle.voyage.arrive() < eco.voyage.arrive());
+    assert!(eco.voyage.arrive <= deadline - DEADLINE_MARGIN);
+    assert!(fast.voyage.arrive < gentle.voyage.arrive);
+    assert!(gentle.voyage.arrive < eco.voyage.arrive);
     assert!(eco.reaction_mass < gentle.reaction_mass);
     assert!(gentle.reaction_mass < fast.reaction_mass);
     assert_eq!(fast.meets_deadline, Some(true));
@@ -118,9 +143,10 @@ fn three_offers_of_the_travel_triangle() {
         1e-12,
     );
     assert_rel(fast.cost, fast.reaction_mass.0 / 1e3 * 100.0, 1e-12);
-    // Fast: Δv = a (T − t_f) ≈ 5.88 m/s² × ~4.4 h ≈ 93 km/s → ~4.6 % of 720 t ≈ 33 t.
+    // Fast: at most Δv = a (T − t_f) ≈ 5.88 m/s² × ~4.6 h ≈ 97 km/s → ~4.7 % of 720 t ≈ 34 t,
+    // less where the slots leave a coast.
     assert!(
-        (25e3..40e3).contains(&fast.reaction_mass.0),
+        (20e3..40e3).contains(&fast.reaction_mass.0),
         "{}",
         fast.reaction_mass.0
     );
@@ -234,7 +260,12 @@ fn every_voyage_ends_safely_without_input() {
             .collect();
         assert_eq!(
             milestones,
-            [Milestone::BurnEnd, Milestone::Flip, Milestone::Braking]
+            [
+                Milestone::Ignition,
+                Milestone::BurnEnd,
+                Milestone::Flip,
+                Milestone::Braking
+            ]
         );
     }
 }
@@ -291,7 +322,7 @@ fn chained_voyages_stay_consistent() {
     }
 }
 
-/// Strain on a fast voyage: burn L/2, recover 0.25/h during the 10-minute turnaround,
+/// Strain on a fast voyage: burn L/2, recover 0.25/h during the coast,
 /// burn L/2 again (L = (0.6 − 0.15) g × burn hours for the medic).
 #[test]
 fn strain_builds_up_on_fast_voyages_and_recovers() {
@@ -307,20 +338,21 @@ fn strain_builds_up_on_fast_voyages_and_recovers() {
     let Location::Underway(v) = s.location else {
         panic!("underway");
     };
-    let half = (0.6 - 0.15) * v.profile.burn_time.0 / 3_600.0;
-    let coast_h = FLIP_DURATION.0 / 3_600.0;
-    let mut expected = half;
-    let s = replay(&g, &entries, v.arrive()).expect("valid");
+    let first = (0.6 - 0.15) * (v.burn_end - v.ignition).0 / 3_600.0;
+    let second = (0.6 - 0.15) * (v.arrive - v.braking_start).0 / 3_600.0;
+    let coast_h = v.profile.coast_time.0 / 3_600.0;
+    let mut expected = first;
+    let s = replay(&g, &entries, v.arrive).expect("valid");
     // Events may add strain to pilot and engineer, never to the medic.
     let medic = s
         .crew
         .iter()
         .find(|c| c.role == Role::Medic)
         .expect("medic");
-    expected = (expected - 0.25 * coast_h).max(0.0) + half;
+    expected = (expected - 0.25 * coast_h).max(0.0) + second;
     assert_rel(medic.strain, expected, 1e-9);
     // Ten hours docked later: recovered by 2.5 g-hours.
-    let later = replay(&g, &entries, v.arrive() + Seconds::from_hours(10.0)).expect("valid");
+    let later = replay(&g, &entries, v.arrive + Seconds::from_hours(10.0)).expect("valid");
     let medic = later
         .crew
         .iter()

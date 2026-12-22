@@ -8,9 +8,9 @@
 //! and crew strain, applied when the option is chosen or the window closes.
 
 use crate::game::crew::Role;
-use crate::region::Voyage;
 use crate::rng::Rng;
 use crate::units::{Et, Kilograms, Seconds};
+use crate::voyage::Voyage;
 
 /// Kind of event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -94,7 +94,7 @@ pub fn plan_event(seed: u64, voyage_index: u32, voyage: &Voyage, id: u32) -> Opt
     }
     let mut rng = Rng::new(seed, &[TAG_EVENT, u64::from(voyage_index)]);
     let raised = voyage.depart + duration * rng.range(0.2, 0.6);
-    let deadline = Et((raised + MAX_WINDOW).0.min(voyage.arrive().0));
+    let deadline = Et((raised + MAX_WINDOW).0.min(voyage.arrive.0));
     let kind = if rng.below(2) == 0 {
         EventKind::CoolantLeak
     } else {

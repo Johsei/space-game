@@ -2,7 +2,7 @@
 //!
 //! * **Fast:** as early as possible at the highest acceleration the whole crew tolerates.
 //!   Most reaction mass, most strain.
-//! * **Economical:** arrive [`DEADLINE_MARGIN`] before the deadline (without a contract: after
+//! * **Economical:** arrive at least [`DEADLINE_MARGIN`] before the deadline (without a contract: after
 //!   twice the gentle duration), short burns at the highest tolerated acceleration and a long
 //!   coast. Least reaction mass, little strain, slowest.
 //! * **Gentle:** as early as possible at the lowest comfort acceleration of the crew. No
@@ -13,8 +13,9 @@
 use crate::game::crew::{
     CrewMember, REACTION_MASS_PRICE_PER_TONNE, Ship, comfort_limit, max_limit,
 };
-use crate::region::{Place, Voyage, VoyageError, VoyageSpec, plan_voyage};
+use crate::region::Place;
 use crate::units::{Et, Kilograms, MetersPerSecondSquared, Seconds};
+use crate::voyage::{Voyage, VoyageError, VoyageSpec, plan_voyage};
 
 /// Which corner of the travel triangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -75,62 +76,86 @@ pub struct Offer {
     pub plan: Result<OfferPlan, OfferInfeasible>,
 }
 
-/// The three offers for a voyage from `origin` to `destination` departing at `depart`.
-#[must_use]
-pub fn offers(
-    ship: &Ship,
-    crew: &[CrewMember],
-    origin: Place,
-    destination: Place,
-    depart: Et,
-    deadline: Option<Et>,
-) -> Vec<Offer> {
-    let gentle_a = comfort_limit(crew);
-    let max_a = max_limit(crew);
-    let plan = |spec| {
+/// Everything the offers of one voyage depend on.
+#[derive(Clone, Copy, Debug)]
+pub struct OfferRequest<'a> {
+    /// The ship as it lies in the dock.
+    pub ship: &'a Ship,
+    /// Its crew.
+    pub crew: &'a [CrewMember],
+    /// Where it is.
+    pub origin: Place,
+    /// Where it goes.
+    pub destination: Place,
+    /// Departure.
+    pub depart: Et,
+    /// Deadline of the job, if any.
+    pub deadline: Option<Et>,
+}
+
+impl OfferRequest<'_> {
+    fn plan(&self, spec: VoyageSpec) -> Result<Voyage, VoyageError> {
         plan_voyage(
-            origin,
-            destination,
-            depart,
+            self.origin,
+            self.destination,
+            self.depart,
             spec,
-            Some(ship.exhaust_velocity),
+            Some(self.ship.exhaust_velocity),
         )
-    };
-    let gentle = plan(VoyageSpec::Fastest {
-        acceleration: gentle_a,
-    });
-    let economical_arrival = match (deadline, &gentle) {
-        (Some(d), _) => Ok(d - DEADLINE_MARGIN),
-        (None, Ok(g)) => Ok(depart + g.profile.duration * 2.0),
-        (None, Err(e)) => Err(*e),
-    };
-    let voyages = [
-        (
-            OfferKind::Fast,
-            plan(VoyageSpec::Fastest {
-                acceleration: max_a,
-            }),
-        ),
-        (
-            OfferKind::Economical,
-            economical_arrival.and_then(|arrive| {
-                plan(VoyageSpec::ArriveAt {
-                    arrive,
-                    acceleration: max_a,
-                })
-            }),
-        ),
-        (OfferKind::Gentle, gentle),
-    ];
-    voyages
-        .into_iter()
-        .map(|(kind, voyage)| Offer {
+    }
+
+    fn fastest(&self, acceleration: MetersPerSecondSquared) -> Result<Voyage, VoyageError> {
+        self.plan(VoyageSpec::Fastest { acceleration })
+    }
+
+    fn economical(&self, gentle: &Result<Voyage, VoyageError>) -> Result<Voyage, VoyageError> {
+        let latest = match (self.deadline, gentle) {
+            (Some(d), _) => d - DEADLINE_MARGIN,
+            (None, Ok(g)) => self.depart + g.profile.duration * 2.0,
+            (None, Err(e)) => return Err(*e),
+        };
+        let v = self.plan(VoyageSpec::ArriveBy {
+            latest,
+            acceleration: max_limit(self.crew),
+        })?;
+        Ok(match gentle {
+            // On short hops the gentle voyage can be the cheapest of all.
+            Ok(g) if g.arrive <= latest && g.profile.delta_v < v.profile.delta_v => g.clone(),
+            _ => v,
+        })
+    }
+
+    fn finish(&self, kind: OfferKind, voyage: Result<Voyage, VoyageError>) -> Offer {
+        Offer {
             kind,
             plan: voyage
                 .map_err(OfferInfeasible::Voyage)
-                .and_then(|v| evaluate(ship, crew, v, deadline)),
-        })
-        .collect()
+                .and_then(|v| evaluate(self.ship, self.crew, v, self.deadline)),
+        }
+    }
+
+    /// One offer, the same as in [`OfferRequest::all`].
+    #[must_use]
+    pub fn one(&self, kind: OfferKind) -> Offer {
+        let voyage = match kind {
+            OfferKind::Fast => self.fastest(max_limit(self.crew)),
+            OfferKind::Economical => self.economical(&self.fastest(comfort_limit(self.crew))),
+            OfferKind::Gentle => self.fastest(comfort_limit(self.crew)),
+        };
+        self.finish(kind, voyage)
+    }
+
+    /// The three offers in display order.
+    #[must_use]
+    pub fn all(&self) -> Vec<Offer> {
+        let gentle = self.fastest(comfort_limit(self.crew));
+        let economical = self.economical(&gentle);
+        vec![
+            self.finish(OfferKind::Fast, self.fastest(max_limit(self.crew))),
+            self.finish(OfferKind::Economical, economical),
+            self.finish(OfferKind::Gentle, gentle),
+        ]
+    }
 }
 
 /// Reaction mass, cost and strain of a voyage.
@@ -157,7 +182,7 @@ fn evaluate(
             .iter()
             .map(|c| c.load(MetersPerSecondSquared(p.acceleration.0), burn_hours))
             .collect(),
-        meets_deadline: deadline.map(|d| voyage.arrive() <= d),
+        meets_deadline: deadline.map(|d| voyage.arrive <= d),
         voyage,
     })
 }

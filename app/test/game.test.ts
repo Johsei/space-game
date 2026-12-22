@@ -62,7 +62,7 @@ describe("game gateway", () => {
     }, t1));
     const underway = viewAt(save, later(t1, 0.01));
     assert.ok(underway.ok);
-    assert.equal(underway.view.phase, Phase.Burn);
+    assert.equal(underway.view.phase, Phase.Holding);
 
     // The app stays closed until long after the arrival.
     const arrive = etToDate(gentle.voyage.arriveEt);
@@ -76,6 +76,7 @@ describe("game gateway", () => {
     const report = morningReport(done.view, save.reportSeenEt, etToDate, morning);
     assert.match(report.position, new RegExp(`angedockt an ${PLACE_NAMES[job.destination]}`));
     assert.ok(report.happened.some((l) => l.includes("Abgelegt Richtung")));
+    assert.ok(report.happened.some((l) => l.includes("Zündung")));
     assert.ok(report.happened.some((l) => l.includes("Wende")));
     assert.ok(report.happened.some((l) => l.includes(`Angedockt an ${PLACE_NAMES[job.destination]}`)));
     assert.ok(report.happened.some((l) => l.includes("Lohn")));

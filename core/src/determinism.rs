@@ -13,16 +13,17 @@ use crate::game::offers::OfferKind;
 use crate::game::{Command, Entry, NewGame, replay};
 use crate::moon;
 use crate::planner::plan_fixed_arrival;
-use crate::region::{Place, VoyageSpec, plan_voyage};
+use crate::region::Place;
 use crate::time::{UtcDateTime, utc_to_et};
 use crate::units::{MetersPerSecond, MetersPerSecondSquared, Seconds};
+use crate::voyage::{VoyageSpec, plan_voyage};
 
 /// Fingerprint of [`scenario`] on the reference platform (x86_64 Linux, AP-00b, extended in
-/// AP-12).
+/// AP-12, voyages under gravity since AP-04).
 ///
 /// Must be updated deliberately whenever the scenario, the algorithms or the `libm` version
 /// change.
-pub const REFERENCE_FINGERPRINT: u64 = 3_832_451_843_855_278_712;
+pub const REFERENCE_FINGERPRINT: u64 = 12_635_793_006_225_803_745;
 
 /// Number of values [`scenario`] returns.
 pub const SCENARIO_LEN: usize = 200 * (3 * 6 + 3) + 13 + REGION_LEN;
