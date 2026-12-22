@@ -293,6 +293,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `[x]` Entscheidungen: Antwort antippen, Folgen sehen, bestätigen. Reisen: drei Angebote nebeneinander, ein Knopf zum Ablegen. Unterwegs: Zeit bis zur Ankunft groß, Balken mit den Flugphasen.
 - `[x]` Fremde Schiffe auf der Revierkarte, in 3D und als Liste.
 - `[x]` Erinnerung über den Kalender mit Ruhezeit, Symbol und Vollbild vom Home-Bildschirm, Sicherung des Spielstands, Testbericht zum Kopieren.
+- `[x]` Nach Jojos erster Rückmeldung: Übersichtskarte aus dem Kern (E-026), Umlaufbahnen der Stationen in 3D, Höhe und Umlaufzeit des Schiffs.
 - **Abnahme:** 🧑 Jojo spielt eine Reise am iPhone. *Offen.* Im Browser (iPhone-Format) durchgespielt ✔.
 
 ## AP-10 Spaß-Test `[ ]` 🧑

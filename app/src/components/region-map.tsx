@@ -1,105 +1,193 @@
-// Map of the Earth–Moon region seen from ecliptic north (AP-12c). Display only: every point
-// sits in the direction the core gives, at sqrt-scaled distance from the Earth, so low orbits
-// and the Moon fit on one screen (radius on screen ~ sqrt(distance)). Selene is drawn a few
-// pixels off the Moon in its real direction, otherwise it would sit on top of it.
-import { Circle, G, Line, Polyline, Svg, Text as SvgText } from "react-native-svg";
+// Chart of the Earth–Moon region. The core places every point (sim::chart): the Earth below,
+// the Moon always on top, so a voyage to the Moon ends at the Moon. This file scales the
+// chart to the screen and draws it. Labels have fixed seats, so they never cover each other.
+import { StyleSheet, Text, View } from "react-native";
+import { Circle, G, Line, Path, Svg, Text as SvgText } from "react-native-svg";
 
-import type { PlaceKey, RegionPoint } from "@/core/game";
-import { colors } from "@/theme";
-
-/** Outer edge of the map: a little beyond the lunar apogee (406,700 km). */
-const EDGE_M = 425e6;
-
-const LABELS: Record<PlaceKey | "moon", string> = {
-  hochwacht: "Hochwacht",
-  ankerring: "Ankerring",
-  waage: "Waage",
-  selene: "Selene",
-  moon: "Mond",
-};
+import { type ChartPoint, Phase, type PlaceKey, type RouteChartPoint } from "@/core/game";
+import { colors, space } from "@/theme";
 
 const PLACE_COLOR = "#9fb4e0";
-const SHIP_COLOR = "#7dffb0";
+const SHIP_COLOR = colors.good;
+const BURN_COLOR = "#ffb35c";
+const COAST_COLOR = "#6f9be8";
+const CONTACT_COLOR = "#7d7466";
+
+/** Height of the map per width. */
+const ASPECT = 1.05;
+/** Room around the drawing in px: above the Moon, below Ankerring's ring with its label. */
+const TOP = 40;
+/** Distance of the Moon from the Earth in px per px of height, leaving room below. */
+const MOON_SHARE = 0.7;
+const EARTH_R = 11;
+const MOON_R = 8;
 
 interface Props {
-  points: RegionPoint[];
-  ship?: RegionPoint;
-  /** Path of the voyage, if underway. */
-  route?: { xM: number; yM: number }[];
-  /** Place the ship is docked at. */
+  width: number;
+  places: Record<PlaceKey, ChartPoint>;
+  ship: ChartPoint;
   docked?: PlaceKey;
+  destination?: PlaceKey;
+  /** Second line of the destination's label, e.g. the time of arrival. */
+  destinationNote?: string;
+  route: RouteChartPoint[];
+  nowEt: number;
   /** Other ships under way. */
-  contacts?: { id: number; xM: number; yM: number; burning: boolean }[];
-  size: number;
+  contacts: ChartPoint[];
 }
 
-function scale(x: number, y: number, radius: number): { x: number; y: number } {
-  const r = Math.hypot(x, y);
-  if (r === 0) return { x: 0, y: 0 };
-  const ring = radius * Math.sqrt(r / EDGE_M);
-  return { x: (ring * x) / r, y: (-ring * y) / r }; // screen y points down
-}
+type P = { x: number; y: number };
 
-export function RegionMap({ points, ship, route, docked, contacts, size }: Props) {
-  const c = size / 2;
-  const radius = c - 16;
-  const at = (p: RegionPoint) => scale(p.xM, p.yM, radius);
-  const moon = points.find((p) => p.key === "moon")!;
-  const m = at(moon);
-  const screen = new Map(points.map((p) => [p.key, at(p)]));
-  // Selene: a fixed 10 px from the Moon in the direction of its real offset.
-  const selene = points.find((p) => p.key === "selene");
-  if (selene) {
-    const dx = selene.xM - moon.xM;
-    const dy = selene.yM - moon.yM;
-    const d = Math.hypot(dx, dy) || 1;
-    screen.set("selene", { x: m.x + (10 * dx) / d, y: m.y - (10 * dy) / d });
+const line = (pts: P[]) => pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("");
+
+const burning = (p: RouteChartPoint) => p.phase === Phase.Burn || p.phase === Phase.Braking;
+
+/** Stretches of the route with the same look; neighbours share a point. */
+function stretches(route: RouteChartPoint[], nowEt: number) {
+  const out: { burn: boolean; past: boolean; pts: RouteChartPoint[] }[] = [];
+  for (const p of route) {
+    const last = out.at(-1);
+    const burn = burning(p);
+    const past = p.atEt < nowEt;
+    if (last && last.burn === burn && last.past === past) last.pts.push(p);
+    else {
+      last?.pts.push(p);
+      out.push({ burn, past, pts: [p] });
+    }
   }
-  const ring = (key: PlaceKey | "moon") => {
-    const p = screen.get(key);
-    return p ? Math.hypot(p.x, p.y) : 0;
+  return out;
+}
+
+export function RegionMap(props: Props) {
+  const { width, places, ship, docked, destination, destinationNote, route, nowEt, contacts } = props;
+  const height = Math.round(width * ASPECT);
+  const unit = height * MOON_SHARE;
+  const cx = width / 2;
+  const cy = TOP + unit;
+  const at = (p: ChartPoint): P => ({ x: cx + p.x * unit, y: cy - p.y * unit });
+  const ring = (k: PlaceKey) => Math.hypot(places[k].x, places[k].y) * unit;
+  const moon = at({ x: 0, y: 1 });
+  const moonRing = 0.065 * unit;
+  const shipAt = at(ship);
+  const flip = route.find((p) => p.phase === Phase.Flip);
+
+  // Label seats: orbits at the bottom of their ring, the Moon's surroundings beside it.
+  const seats: Record<PlaceKey, P & { anchor: "start" | "middle" | "end" }> = {
+    hochwacht: { x: cx, y: cy + ring("hochwacht") + 14, anchor: "middle" },
+    ankerring: { x: cx, y: cy + ring("ankerring") + 15, anchor: "middle" },
+    waage: { x: cx + 12, y: at(places.waage).y + 4, anchor: "start" },
+    selene: { x: moon.x + moonRing + 10, y: moon.y + 4, anchor: "start" },
   };
-  const routePts = (route ?? []).map((p) => scale(p.xM, p.yM, radius));
-  const shipPos = ship ? (docked ? screen.get(docked) : at(ship)) : undefined;
+  const names: Record<PlaceKey, string> = {
+    hochwacht: "Hochwacht", ankerring: "Ankerring", waage: "Waage", selene: "Selene",
+  };
+  // Other ships right at a station or at the own ship would only smudge it.
+  const marks = [moon, shipAt, ...Object.values(places).map(at)];
+  const free = contacts.map(at).filter((c) =>
+    c.x > 6 && c.x < width - 6 && c.y > 6 && c.y < height - 6 &&
+    marks.every((m) => Math.hypot(m.x - c.x, m.y - c.y) > 16));
 
   return (
-    <Svg width={size} height={size} viewBox={`${-c} ${-c} ${size} ${size}`} testID="region-map">
-      {(["hochwacht", "ankerring", "moon"] as const).map((k) => (
-        <Circle key={`ring-${k}`} r={ring(k)} stroke={colors.orbit} strokeWidth={1}
-          strokeDasharray="3 5" fill="none" />
-      ))}
-      <Line x1={0} y1={0} x2={m.x} y2={m.y} stroke={colors.orbit} strokeWidth={1} />
-      {routePts.length > 0 && (
-        <Polyline points={routePts.map((p) => `${p.x},${p.y}`).join(" ")} stroke={SHIP_COLOR}
-          strokeOpacity={0.5} strokeWidth={1.5} strokeDasharray="5 4" fill="none" />
-      )}
-      <Circle r={9} fill={colors.accent} />
-      <SvgText fontFamily="system-ui, sans-serif" x={0} y={24} textAnchor="middle" fill={colors.muted} fontSize={11}>Erde</SvgText>
-      <Circle cx={m.x} cy={m.y} r={6} fill="#c9c6bd" />
-      {[...screen.entries()]
-        .filter(([k]) => k !== "moon" && k !== "ship")
-        .map(([k, p]) => (
-          <G key={k}>
-            <Circle cx={p.x} cy={p.y} r={3.5} fill={PLACE_COLOR} />
-            <SvgText fontFamily="system-ui, sans-serif" x={p.x + (p.x >= 0 ? 7 : -7)} y={p.y - 6} textAnchor={p.x >= 0 ? "start" : "end"}
-              fill={k === docked ? colors.text : colors.muted} fontSize={11}>
-              {LABELS[k as PlaceKey]}
-            </SvgText>
-          </G>
+    <View style={styles.wrap}>
+      <Svg width={width} height={height} testID="region-map">
+        {(["hochwacht", "ankerring"] as const).map((k) => (
+          <Circle key={k} cx={cx} cy={cy} r={ring(k)} fill="none"
+            stroke={k === docked ? SHIP_COLOR : colors.orbit} strokeWidth={1.2} />
         ))}
-      <SvgText fontFamily="system-ui, sans-serif" x={m.x} y={m.y + 20} textAnchor="middle" fill={colors.muted} fontSize={11}>
-        {LABELS.moon}
-      </SvgText>
-      {(contacts ?? []).map((k) => {
-        const p = scale(k.xM, k.yM, radius);
-        return <Circle key={`contact-${k.id}`} cx={p.x} cy={p.y} r={2.5} fill={k.burning ? "#ffb35c" : "#b9a58c"} />;
-      })}
-      {shipPos && (
+        <Circle cx={cx} cy={cy} r={unit} fill="none" stroke={colors.orbit} strokeWidth={1}
+          strokeDasharray="2 6" />
+        <Circle cx={moon.x} cy={moon.y} r={moonRing} fill="none"
+          stroke={docked === "selene" ? SHIP_COLOR : colors.orbit} strokeWidth={1.2} />
+        <Line x1={cx} y1={cy - ring("ankerring") - 6} x2={cx} y2={moon.y + moonRing + 4}
+          stroke={colors.orbit} strokeWidth={1} strokeDasharray="2 6" />
+
+        {free.map((c, i) => <Circle key={i} cx={c.x} cy={c.y} r={2} fill={CONTACT_COLOR} />)}
+
+        {stretches(route, nowEt).map((s, i) => (
+          <Path key={i} d={line(s.pts.map(at))} fill="none" strokeLinecap="round" strokeLinejoin="round"
+            stroke={s.burn ? BURN_COLOR : COAST_COLOR} strokeWidth={s.past ? 2 : 3}
+            opacity={s.past ? 0.35 : 1} />
+        ))}
+        {flip && <Mark at={at(flip)} text="Wende" />}
+
+        <Circle cx={cx} cy={cy} r={EARTH_R} fill={colors.accent} />
+        <Circle cx={moon.x} cy={moon.y} r={MOON_R} fill="#c9c6bd" />
+        <Label x={moon.x - moonRing - 10} y={moon.y + 4} anchor="end" text="Mond" />
+        <Label x={cx - ring("ankerring") - 8} y={cy + 4} anchor="end" text="Erde" />
+
+        {(Object.keys(places) as PlaceKey[]).map((k) => {
+          const p = at(places[k]);
+          const goal = k === destination;
+          const seat = seats[k];
+          return (
+            <G key={k}>
+              {goal && <Circle cx={p.x} cy={p.y} r={8} fill="none" stroke={colors.text} strokeWidth={1.5} />}
+              <Circle cx={p.x} cy={p.y} r={goal ? 4 : 3.5} fill={goal ? colors.text : PLACE_COLOR} />
+              <Label {...seat} text={names[k]} strong={goal || k === docked} />
+              {goal && destinationNote !== undefined && (
+                <Label {...seat} y={seat.y + 14} text={destinationNote} />
+              )}
+            </G>
+          );
+        })}
         <G testID="ship-marker">
-          <Circle cx={shipPos.x} cy={shipPos.y} r={9} stroke={SHIP_COLOR} strokeWidth={1.5} fill="none" />
-          <Circle cx={shipPos.x} cy={shipPos.y} r={3} fill={SHIP_COLOR} />
+          <Circle cx={shipAt.x} cy={shipAt.y} r={9} fill={colors.background} fillOpacity={0.6}
+            stroke={SHIP_COLOR} strokeWidth={1.8} />
+          <Circle cx={shipAt.x} cy={shipAt.y} r={3.5} fill={SHIP_COLOR} />
         </G>
-      )}
-    </Svg>
+      </Svg>
+      <View style={styles.legend}>
+        <Key color={SHIP_COLOR} text="Dein Schiff" round />
+        {route.length > 0 && <Key color={BURN_COLOR} text="Triebwerk" />}
+        {route.length > 0 && <Key color={COAST_COLOR} text="Gleiten" />}
+        {free.length > 0 && <Key color={CONTACT_COLOR} text="andere Schiffe" round />}
+      </View>
+    </View>
   );
 }
+
+function Label({ x, y, text, anchor, strong = false }: P & {
+  text: string;
+  anchor: "start" | "middle" | "end";
+  strong?: boolean;
+}) {
+  const common = {
+    x, y, textAnchor: anchor, fontSize: 12, fontFamily: "system-ui, sans-serif",
+    fontWeight: strong ? "700" : "400",
+  } as const;
+  return (
+    <>
+      {/* A dark rim keeps the text readable where a line passes behind it. */}
+      <SvgText {...common} stroke={colors.background} strokeWidth={4} strokeLinejoin="round"
+        fill={colors.background}>{text}</SvgText>
+      <SvgText {...common} fill={strong ? colors.text : colors.muted}>{text}</SvgText>
+    </>
+  );
+}
+
+function Mark({ at, text }: { at: P; text: string }) {
+  return (
+    <>
+      <Circle cx={at.x} cy={at.y} r={4} fill={colors.background} stroke={COAST_COLOR} strokeWidth={2} />
+      <Label x={at.x - 10} y={at.y + 4} anchor="end" text={text} />
+    </>
+  );
+}
+
+function Key({ color, text, round = false }: { color: string; text: string; round?: boolean }) {
+  return (
+    <View style={styles.key}>
+      <View style={[round ? styles.dot : styles.dash, { backgroundColor: color }]} />
+      <Text style={styles.keyText}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { alignItems: "center", gap: space.s },
+  legend: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.l, rowGap: space.xs },
+  key: { flexDirection: "row", alignItems: "center", gap: 6 },
+  keyText: { color: colors.muted, fontSize: 12 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  dash: { width: 14, height: 3, borderRadius: 2 },
+});

@@ -6,6 +6,7 @@ use sim::ephemeris::equatorial_to_ecliptic;
 use sim::traffic::{ShipClass as CoreShipClass, Traffic as CoreTraffic};
 use sim::{Et, Vec3};
 
+use crate::chart::ChartPoint;
 use crate::game::Place;
 use crate::scene::Point3;
 
@@ -33,6 +34,8 @@ pub struct ContactView {
     pub class: Option<ShipClass>,
     /// Position one light time ago, geocentric in the ecliptic of J2000, m.
     pub position: Point3,
+    /// The same on the chart of the region.
+    pub chart: ChartPoint,
     /// Age of the information in seconds.
     pub age_s: f64,
     /// Whether its drive burnt.
@@ -89,6 +92,7 @@ impl Traffic {
                     CoreShipClass::Patrol => ShipClass::Patrol,
                 }),
                 position: equatorial_to_ecliptic(c.state.r).into(),
+                chart: sim::chart::point(c.state.r, Et(et)).into(),
                 age_s: c.age.0,
                 burning: c.burning,
                 nose: equatorial_to_ecliptic(c.nose).into(),

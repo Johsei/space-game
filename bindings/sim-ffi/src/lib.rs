@@ -32,6 +32,7 @@ extern crate uniffi_runtime_wasm as _;
 
 uniffi::setup_scaffolding!("sim");
 
+mod chart;
 mod game;
 mod scene;
 mod traffic;

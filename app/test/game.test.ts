@@ -21,6 +21,11 @@ import {
   reportAt,
   callsOf,
   contactsOf,
+  chartPlaces,
+  chartRouteOf,
+  chartShip,
+  heightOfShip,
+  orbitOfShip,
   type SaveGame,
   viewAt,
 } from "../src/core/game";
@@ -178,6 +183,25 @@ describe("game gateway", () => {
     assert.equal(placeKey(r.view.dockedAt!), "selene");
     assert.equal(r.view.credits, 7_321);
     assert.equal(r.view.ship.name, "Kestrel");
+  });
+
+  it("the chart: the ship starts on its ring, the route ends at the destination", () => {
+    const { save } = withQuestion();
+    const r = viewAt(save, start);
+    assert.ok(r.ok && r.view.voyage);
+    assert.equal(orbitOfShip(r.view), "hochwacht");
+    const h = heightOfShip(r.view);
+    assert.equal(h.overMoon, false);
+    assert.ok(Math.abs(h.heightM - 400e3) < 1);
+    const ship = chartShip(r.view);
+    const from = chartPlaces(r.view.nowEt).hochwacht;
+    assert.ok(Math.hypot(ship.x - from.x, ship.y - from.y) < 1e-6);
+    const route = chartRouteOf(save, 200);
+    const end = route.at(-1)!;
+    assert.equal(end.phase, Phase.Braking);
+    assert.equal(end.atEt, r.view.voyage.arriveEt);
+    const goal = chartPlaces(end.atEt)[placeKey(r.view.voyage.destination)];
+    assert.ok(Math.hypot(end.x - goal.x, end.y - goal.y) < 0.01);
   });
 
   it("other ships are around", () => {

@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SCENE_NAMES } from "@/bodies";
 import { SolarSystem3D } from "@/components/solar-system-3d";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
-import { dateTime } from "@/format";
+import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
+import { orbitPeriod } from "@/core/scene";
+import { dateTime, distance, duration } from "@/format";
 import type { FocusKey, SolarRenderer } from "@/scene3d/renderer";
 import { loadSave } from "@/save";
 import { colors, space } from "@/theme";
@@ -20,7 +22,9 @@ export default function SolarSystemScreen() {
   const now = useNow(1_000);
   const renderer = useRef<SolarRenderer>(null);
   // Read on every render (once a second): a game started on the bridge shows up here.
-  const shipName = loadSave()?.setup.shipName;
+  const save = loadSave();
+  const shipName = save?.setup.shipName;
+  const where = save && whereabouts(save, now);
   const [focus, setFocus] = useState<FocusKey | "overview">(shipName ? "ship" : "earth");
 
   const names = useMemo(
@@ -61,6 +65,9 @@ export default function SolarSystemScreen() {
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
         <Text style={styles.title}>Karte</Text>
         <Text style={styles.time}>Jetzt: {dateTime(now)}</Text>
+        {focus === "ship" && where !== undefined && (
+          <Text style={styles.where} testID="ship-where">{where}</Text>
+        )}
       </View>
       <View style={styles.bottom} pointerEvents="box-none">
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -87,12 +94,24 @@ export default function SolarSystemScreen() {
   );
 }
 
+/** Where the ship is, in a line: height and, on an orbit, the time of one turn. */
+function whereabouts(save: SaveGame, now: Date): string | undefined {
+  const r = viewAt(save, now);
+  if (!r.ok) return undefined;
+  const h = heightOfShip(r.view);
+  const orbit = orbitOfShip(r.view);
+  const period = orbit && orbitPeriod(orbit, r.view.nowEt);
+  const height = `${distance(h.heightM)} über ${h.overMoon ? "dem Mond" : "der Erde"}`;
+  return period === undefined ? height : `${height} · ein Umlauf in ${duration(period)}`;
+}
+
 const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   root: { flex: 1, backgroundColor: "#000" },
   top: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: space.l },
   title: { color: colors.text, fontSize: 22, fontWeight: "700" },
   time: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  where: { color: colors.good, fontSize: 13, marginTop: 2 },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },
   chips: { paddingHorizontal: space.l, gap: space.s },
   chip: {

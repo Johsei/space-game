@@ -13,7 +13,7 @@
 use crate::constants::{self, GM_EARTH, GM_MOON, OBLIQUITY_J2000, R_EARTH, R_MOON};
 use crate::moon;
 use crate::time::et_to_unix;
-use crate::units::{Et, Meters, Radians};
+use crate::units::{Et, Meters, Radians, Seconds};
 use crate::vec3::{StateVector, Vec3};
 
 /// A place in the Earth–Moon region (names provisional, E-018).
@@ -82,6 +82,74 @@ impl Place {
             }
             Self::Selene => selene(et),
         }
+    }
+}
+
+/// The body something in the region circles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Centre {
+    /// The Earth.
+    Earth,
+    /// The Moon.
+    Moon,
+}
+
+/// Orbit of a place around its body.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaceOrbit {
+    /// The body in the middle.
+    pub around: Centre,
+    /// Time of one turn.
+    pub period: Seconds,
+    /// Closed polyline relative to that body, equatorial, from the place's own position on.
+    pub points: Vec<Vec3>,
+}
+
+impl Place {
+    /// The place's orbit at `et` as a line of `samples` + 1 points, for drawing. `None` for
+    /// Waage: it rides on the line between Earth and Moon and circles neither.
+    #[must_use]
+    pub fn orbit(self, et: Et, samples: usize) -> Option<PlaceOrbit> {
+        let around = match self {
+            Self::Hochwacht | Self::Ankerring => Centre::Earth,
+            Self::Selene => Centre::Moon,
+            Self::Waage => return None,
+        };
+        let s = self.state(et);
+        let (r, v) = match around {
+            Centre::Earth => (s.r, s.v),
+            Centre::Moon => {
+                let m = moon::geocentric_state(et);
+                (s.r - m.r, s.v - m.v)
+            }
+        };
+        // The orbits are circles: position and velocity span the plane.
+        let radius = r.norm();
+        let (p, q) = (r * (1.0 / radius), v * (1.0 / v.norm()));
+        let turn = 2.0 * constants::PI;
+        let points = (0..=samples)
+            .map(|i| circular(radius, 0.0, turn * i as f64 / samples.max(1) as f64, p, q).r)
+            .collect();
+        Some(PlaceOrbit {
+            around,
+            period: Seconds(turn * radius / v.norm()),
+            points,
+        })
+    }
+}
+
+/// Radius of the Moon's sphere of influence, a (m/M)^(2/5) = 66,200 km (rounded).
+pub const MOON_INFLUENCE: Meters = Meters(66_200e3);
+
+/// Height of a geocentric position above the body it belongs to: the Moon inside its sphere
+/// of influence, else the Earth. Both as spheres (equatorial and mean radius).
+#[must_use]
+pub fn height(position: Vec3, et: Et) -> (Centre, Meters) {
+    let from_moon = (position - moon::geocentric_position(et)).norm();
+    if from_moon < MOON_INFLUENCE.0 {
+        (Centre::Moon, Meters(from_moon - R_MOON))
+    } else {
+        (Centre::Earth, Meters(position.norm() - R_EARTH))
     }
 }
 
