@@ -8,9 +8,9 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 
 ## Aktueller Stand
 
-**Stufe 1 – Fundament.** Es existiert nur der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Tschebyschow-Format, Reiseplaner und Reiseplanung zwischen Körpern (`sim::trip`), dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo, AP-07a: Karte und Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
+**Stufe 1 – Fundament.** Es existiert der Sim-Kern (`core/`, Rust) mit Zeitumrechnung, analytischen Ephemeriden, Mond nach Meeus (`sim::moon`), Tschebyschow-Format, Reiseplaner, Reiseplanung zwischen Körpern (`sim::trip`), dem Revier Erde–Mond mit Orten und Reisen (`sim::region`) und dem ersten Spiel als Ereignisprotokoll (`sim::game`: Schiff, Crew, Aufträge, Angebote, Ereignisse, `replay`). Dazu die CLI `apps/simplan`, die Anbindung `bindings/sim-ffi` (UniFFI, als WASM für Web und Node) und die Companion-App `app/` als Web-Version (Expo; Brücke, Sonnensystemkarte, Planer). `client/` (Godot) und `server/` (ab AP-08) sind noch Platzhalter.
 
-Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM) und AP-07a (Web-Version der App) sind erledigt, nächstes Arbeitspaket ist AP-12a, der Beginn des Vertikalschnitts „Erste Reise“ (E-018). Danach AP-12b–d, dann AP-06b/AP-07b (native App), AP-03 folgt später (E-015). Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
+Der Kern wurde in AP-00b von C++ nach Rust portiert (E-008). Der C++-Stand liegt im Branch `archive/cpp-kern` (der GitHub-Proxy lässt keine Tags zu). AP-06a (Kern als WASM), AP-07a (Web-Version der App) und AP-12a–d (Vertikalschnitt „Erste Reise“, E-018, E-020) sind erledigt. Was als Nächstes kommt, steht in `docs/STATUS.md`. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program. Nicht vorgreifen: Arbeite das nächste offene Arbeitspaket aus `docs/STUFE-1.md` ab. Anbindungen: WASM in AP-06a, nativ (UniFFI) in AP-06b, Godot (gdext) mit AP-11.
 
 ## Architekturregeln (nicht verhandelbar)
 
@@ -85,7 +85,7 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 - **Keine stillen Annahmen.** Vereinfachungen (z. B. „Gravitation vernachlässigt“) als Kommentar an der Funktion und im Konzept vermerken.
 - **Spielgefühl und Designentscheidungen trifft der Mensch.** Bei offenen Designfragen (`docs/KONZEPT.md`, Abschnitt 13) Optionen vorschlagen, nicht still entscheiden.
 - **Keine Begriffe aus *The Expanse*** in Code, Daten oder Texten (Schiffs-, Orts-, Antriebsnamen, Kreol usw.).
-- **Beschlossen vor vorgeschlagen.** Was in `docs/KONZEPT.md` mit 🧑 oder in `docs/ENTSCHEIDUNGEN.md` mit „Status: vorgeschlagen“ markiert ist (derzeit E-009 und E-011 bis E-013), gilt erst nach Jojos Bestätigung.
+- **Beschlossen vor vorgeschlagen.** Was in `docs/KONZEPT.md` mit 🧑 oder in `docs/ENTSCHEIDUNGEN.md` mit „Status: vorgeschlagen“ markiert ist gilt erst nach Jojos Bestätigung. Derzeit offen: Arbeitstitel, Ortsnamen und die Punkte unter „Später“ in Konzept §13. Im Entscheidungslog ist nichts mehr vorgeschlagen.
 - **Zwischenstände committen und pushen,** spätestens nach jedem grünen Testlauf. Cloud-VMs können neu aufgesetzt werden, dann ist Ungepushtes weg.
 - **Pull Requests.** Jede Änderung läuft über Branch und PR, Jojo merged selbst. Die PR-Beschreibung ist knapp und auch ohne Code-Kenntnis verständlich: was sich ändert, was dabei im Hintergrund passiert (z. B. welche CI-Läufe starten, welche Daten geladen werden) und was Jojo prüfen oder entscheiden soll.
 - **Docs sind Teil der Arbeit.** Das Repo ist die einzige Quelle (E-019). Was erarbeitet, entschieden oder korrigiert wird, kommt im selben PR in das passende Doc: Konzept und Spielmechanik → `docs/KONZEPT.md`, Arbeitspakete → `docs/STUFE-1.md`, Entscheidungen → neuer Eintrag oben in `docs/ENTSCHEIDUNGEN.md`, Stand → `docs/STATUS.md`. Bestehende Docs aktualisieren statt neue anlegen.
@@ -106,4 +106,4 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |
-| `app/` | Companion-App mit Expo SDK 58 und Expo Router (AP-07a: Web-Version mit Karte und Planer); Kern-Zugang in `src/core`, Formatierung in `src/format.ts`, Tests in `test/` |
+| `app/` | Companion-App mit Expo SDK 58 und Expo Router (Web-Version: Brücke aus AP-12, Sonnensystemkarte und Planer aus AP-07a); Kern-Zugang in `src/core`, Formatierung in `src/format.ts`, Spieltexte in `src/game-text.ts`, Spielstand in `src/save.ts`, Tests in `test/` |

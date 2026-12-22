@@ -1,10 +1,10 @@
 # Weltraumspiel – Zentrales Konzeptdokument (v2)
 
-*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel offen · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026 · Entscheidungen 1–6 aus §13 am 27.11.2026 bestätigt*
+*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel offen (Vorschläge in §13) · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026 · Entscheidungen 1–6 aus §13 am 27.11.2026 bestätigt, 7 am 28.11.2026, 8–11 am 22.12.2026*
 
 Dieses Dokument ist die Single Source of Truth für Vision, Designregeln, Physik, Architektur und Roadmap. Es dient gleichzeitig als Grundlage für die `CLAUDE.md` des Repositories. Die Abschnittsnummern sind gegenüber v1 unverändert, damit Verweise aus den anderen Docs gültig bleiben.
 
-> **Bestätigungsstatus (27.11.2026).** Jojo hat die sechs Entscheidungen aus §13 bestätigt: Sim-Kern in Rust (E-008), Setting „Parallele Gegenwart“, Start-Revier Erde–Mond, Companion mit Expo (E-010), AP-00 und Andockprobe in Stufe 1, Regisseur mit Spielfenstern (E-014). Vorschlag bleiben die Punkte unter „Später“ in §13 und alles, was noch mit 🧑 markiert ist. Code-Sessions arbeiten nach dem beschlossenen Stand (`CLAUDE.md`, Entscheidungslog).
+> **Bestätigungsstatus (22.12.2026).** Jojo hat die sechs Entscheidungen aus §13 am 27.11.2026 bestätigt: Sim-Kern in Rust (E-008), Setting „Parallele Gegenwart“, Start-Revier Erde–Mond, Companion mit Expo (E-010), AP-00 und Andockprobe in Stufe 1, Regisseur mit Spielfenstern (E-014). Am 22.12.2026 folgten die Designregeln 9–12, E-009 und E-011 bis E-013. Vorschlag bleiben die Punkte unter „Vorschläge“ und „Später“ in §13 und alles, was noch mit 🧑 markiert ist. Code-Sessions arbeiten nach dem beschlossenen Stand (`CLAUDE.md`, Entscheidungslog).
 
 ---
 
@@ -174,7 +174,7 @@ Verworfene Alternative: ferne Zukunft mit Etikett (z. B. 2390) wie in v1. Vortei
 7. **Das LLM ist nie autoritativ.** Es erklärt und bedient die Simulation über validierte Funktionen. Bahnen berechnet der Simulationskern.
 8. **Jedes System entsteht zuerst im Sim-Kern** (testbare Logik ohne Grafik), danach wird es visualisiert.
 
-Neu in v2 🧑:
+Neu in v2, bestätigt am 22.12.2026:
 
 9. **Zeit wird nie verkauft.** Kein Überspringen, kein Beschleunigen, keine Booster gegen Geld. Zeit ist der Kern des Spiels.
 10. **Jede Begegnung hat zwei Auflösungen.** Von Hand am PC oder delegiert an den Bordcomputer, mit derselben Physik im Kern. Handarbeit kann ein besseres Ergebnis bringen, ist aber nie Pflicht.
@@ -234,18 +234,21 @@ Formeln: Distanz *d = a·t_b·(T − t_b)*, daraus *t_b = [T − √(T² − 4d/
 
 Beim Gleitflug ist die Crew schwerelos. Auch das ist ein Spielzustand.
 
+**Im Spiel (AP-12b):** Der Bordcomputer bietet für jeden Auftrag drei Reisen an. *Schnell:* früheste Ankunft mit der Höchstgrenze der Crew. *Sparsam:* kurz und hart brennen, lange gleiten, eine Stunde vor der Frist da. *Schonend:* früheste Ankunft mit der niedrigsten Komfortgrenze, ohne Belastung. Startwerte (vorläufig): Schiff 600 t trocken, 120 t Tank, v_e = 2.000 km/s, Reaktionsmasse 100 Cr/t, Startguthaben 5.000 Cr. Lohn: (1.500 Cr + 12 Cr/t + 6 Cr je 1.000 km) × (0,8 + 0,9 / Fristfaktor), Passagiere × 1,3, verspätet die Hälfte. Der Fristfaktor (1,3–3) ist das Verhältnis von Frist zur schonenden Reisedauer.
+
 ### 4.5 Crew-Gesundheit unter Beschleunigung
 
 - Belastbare reale Daten über mehrere Tage bei 2–3 g gibt es kaum (Zentrifugenstudien laufen über Minuten bis Stunden). Hier besteht **Designfreiheit**.
 - Modell: kumulative Belastung, Erholung bei ≤1 g, Druckliegen, Medikamente gegen Nebenwirkungen, Krankenstation.
 - Crew-Mitglieder aus Niedrigschwerkraft-Habitaten vertragen weniger.
 - Visuell: Tunnelblick, Grey-out, Bewegungseinschränkung im Innenraum.
+- **Stand v0 (AP-12, vorläufige Zahlen im Code als benannte Konstanten):** Jede Person hat eine Komfortgrenze und eine Höchstgrenze in g. Über der Komfortgrenze sammelt sich Belastung in g-Stunden, (a − a_Komfort)·t. Erholung 0,25 je Stunde, auch beim Schub unter der Komfortgrenze. Stufen: wohlauf (unter 0,5), angestrengt (bis 2), erschöpft. Noch ohne Verletzungen und Medikamente. Startcrew: Pilotin 0,5 g / 1,5 g, Ingenieur 0,3 g / 1,0 g, Bordärztin aus einem Mondhabitat 0,15 g / 0,6 g. Die Höchstgrenze des Schwächsten begrenzt das Schiff.
 
 ### 4.6 Schub ist Schwerkraft
 
 - Schiffe sind als Turm gebaut, Decks stehen senkrecht zur Schubachse.
 - Beschleunigung → Laufen auf dem Boden. Gleitflug → Schwerelosigkeit, Magnetstiefel.
-- **Wendemanöver (Flip)** als Erlebnismoment, auf Wunsch per Benachrichtigung angekündigt.
+- **Wendemanöver (Flip)** als Erlebnismoment, auf Wunsch per Benachrichtigung angekündigt. Seit AP-12 hat jede Reise mindestens 10 Minuten Gleitflug für die Wende. Die schnellste Reise dauert damit *T = √(t_W² + 4d/a)* mit t_W = 600 s, bei langen Reisen kaum mehr als 2·√(d/a).
 - Rotierende Stationen mit Coriolis-Effekt beim Andocken und Laufen.
 
 ### 4.7 Lichtlaufzeit
@@ -375,7 +378,8 @@ Kein Dogfight. Gefechte finden über tausende Kilometer statt: Lenkflugkörper m
 ### 6.3 Das zweite Leben
 
 - **Standing Orders und Autonomiestufen** als Herzstück gegen Benachrichtigungsfrust.
-- **Der Morgenbericht** (neu): Zur Weckzeit des Spielers fasst der Bordcomputer die Nacht in 60–90 Sekunden zusammen, als Text und auf Wunsch gesprochen: Position (mit Bezug zum echten Himmel), was geschah, was entschieden wurde, was bis wann offen ist, ein Satz zur Crew. Er entsteht aus dem Ereignisprotokoll des Kerns per Vorlage. Ein Sprachmodell formuliert ihn nur schöner. Er ist das tägliche Ritual und der wichtigste Hebel für Erfolgskriterium 2.
+- **Der Morgenbericht** (neu): Zur Weckzeit des Spielers fasst der Bordcomputer die Nacht in 60–90 Sekunden zusammen, als Text und auf Wunsch gesprochen: Position (mit Bezug zum echten Himmel), was geschah, was entschieden wurde, was bis wann offen ist, ein Satz zur Crew. Er entsteht aus dem Ereignisprotokoll des Kerns per Vorlage. Ein Sprachmodell formuliert ihn nur schöner. Er ist das tägliche Ritual und der wichtigste Hebel für Erfolgskriterium 2. *Stand v0 (AP-12d):* Text ohne Sprachmodell aus dem Logbuch des Kerns. Er erscheint beim Öffnen der App, sobald seit dem letzten Lesen etwas geschehen ist.
+- **Erste Ereignisse (v0, AP-12d):** höchstens eines je Reise ab 3 Stunden, bei 20–60 % der Strecke, Fenster bis 4 Stunden, sicherer Standard. *Kühlmitteldruck fällt:* unterwegs reparieren (der Ingenieur schuftet bei Schub) oder bei Ankunft in die Werft (1.200 Cr, Standard). *Treibender Container:* bergen (3 t Reaktionsmasse, Belastung für die Pilotin, Bergegut 500–3.000 Cr, Wert erst danach bekannt) oder weiterfliegen (Standard). Keine Option ändert die Bahn.
 - **Crew als Mitbewohner:** Wachschichten, Launen, Beziehungen, Chat in der Mittagspause, mit Gedächtnis.
 - **Wiederkehrende Kontakte:** Mechaniker, Händlerin und andere Kapitäne erinnern sich an frühere Begegnungen.
 - **Briefe von zu Hause** mit wachsender Verzögerung.
@@ -818,12 +822,40 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 - [x] **7. Vertikalschnitt „Erste Reise“** im Revier Erde–Mond vor der nativen App (E-018). In v0 ist die Gravitation vernachlässigt, die Crew hat ein einfaches Modell mit Komfort-g, und die Orte tragen vorläufige Namen: Station Hochwacht, Werft Ankerring, Depot Waage, Station Selene. (`Stufe-1-Arbeitspakete.md`, AP-12)
 
+**Beschlossen am 22.12.2026:**
+
+- [x] **8. Designregeln 9–12** (§3)
+- [x] **9. Vorschläge aus dem Entscheidungslog:** Godot 4.7.x mit Bestätigung nach der Andockprobe (E-009), kein Server bis AP-08 und danach ein Akteur pro Schiff (E-011), KI in vier Stufen (E-012), Instrumente als Daten (E-013)
+- [x] **10. Startwerte der Orte im Revier Erde–Mond:** Hochwacht 400 km bei 51,6°, Ankerring geostationär über 10° Ost, Waage im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn (AP-12a)
+- [x] **11. Apple Developer Program** vorerst nicht. Die App bleibt bis auf Weiteres Web-Version, AP-06b/AP-07b warten darauf.
+
+**Vorschläge vom 22.12.2026 (Jojo wählt):**
+
+- [ ] **Arbeitstitel.** Eine schnelle Websuche (22.12.2026) fand kein Spiel unter *Lichtminuten*, *Brennschluss* oder *Freifahrer*. Eine Markenrecherche bei DPMA und EUIPO steht aus und ist vor einer Veröffentlichung nötig.
+
+  | Titel | Für | Gegen |
+  |---|---|---|
+  | **Lichtminuten** (Empfehlung) | Hard-SF in einem Wort: Entfernung als Zeit, Funkverzögerung, Echtzeit. Unverwechselbar, gut auszusprechen. | Für ein englisches Publikum fremd, dort bräuchte es *Light Minutes* |
+  | **Brennschluss** | Klingt nach Raumfahrt und nach Feierabend, passt zur Nacht des Schiffs | Technisch, eher Moment als Welt |
+  | **Freifahrer** | Spricht den Spieler direkt an (2.5), trägt das Setting | Sagt nichts über Raum und Zeit |
+  | **Sol, heute** | Bringt die „Parallele Gegenwart“ auf den Punkt | Komma im Titel, schwer zu suchen |
+
+  *Wendepunkt* fällt raus: zu viele Bücher, Filme und Firmen tragen den Namen.
+- [ ] **Namen der Orte im Start-Revier.** Die vorläufigen Namen tragen gut, darum ist der Vorschlag, sie zu behalten und nur die Gattung zu schärfen. Jede Zeile mit einer Alternative, falls ein Name nicht gefällt.
+
+  | Ort | Vorschlag | Bild | Alternative |
+  |---|---|---|---|
+  | Kreisbahn 400 km | **Station Hochwacht** | Die älteste Station, seit den 1970ern im Dienst, Tor zur Erde | *Station Kranich* |
+  | geostationär 10° Ost | **Werft Ankerring** | Ring aus Docks, der über Europa „vor Anker“ liegt | *Werft Meridian* (steht fest über einem Längengrad) |
+  | Erde–Mond L1 | **Depot Waage** | Wo sich die Anziehung von Erde und Mond aufwiegt | *Depot Sattel* (L1 ist physikalisch ein Sattelpunkt) |
+  | Mondbahn, polar | **Station Selene** | Umsteigepunkt zum Mond, Heimat von Yuna Sato | *Station Peary* (nach dem Krater am Nordpol mit fast ewigem Licht) |
+
+- [ ] **Namen der Crew und des Schiffs:** Ilka Brandt, Tomás Reyes und Yuna Sato sind vorläufig. Das Schiff benennt der Spieler beim Start.
+
 **Später:**
 
-- [ ] Neue Designregeln 9–12 bestätigen (§3)
 - [ ] Backend bei AP-08: Durable Objects (Empfehlung) oder kleiner Rust-Server auf VPS (8.1)
-- [ ] Arbeitstitel. Kandidaten: *Lichtminuten*, *Wendepunkt*, *Brennschluss*, *Sol, heute*. Namens- und Markenrecherche steht aus.
-- [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2), dazu endgültige Namen der Orte im Start-Revier (vorläufig seit E-018)
+- [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2)
 - [ ] Startwert für v_e und Massenverhältnisse von Standard-Schiffen
 - [ ] g-Gesundheitsmodell (Kurven, Erholung, Medikamente)
 - [ ] Geschäftsmodell im Detail (§11)
