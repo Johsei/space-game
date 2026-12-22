@@ -9,28 +9,32 @@
 
 use crate::chebyshev::fit_segment;
 use crate::ephemeris::{AnalyticEphemeris, Body, Ephemeris};
+use crate::game::crew::START_CREDITS;
 use crate::game::offers::OfferKind;
+use crate::game::orders::{Reaction, StandingOrders};
 use crate::game::{Command, Entry, NewGame, replay};
 use crate::moon;
 use crate::planner::plan_fixed_arrival;
 use crate::region::Place;
 use crate::time::{UtcDateTime, utc_to_et};
+use crate::traffic::Traffic;
 use crate::units::{MetersPerSecond, MetersPerSecondSquared, Seconds};
 use crate::voyage::{VoyageSpec, plan_voyage};
 
 /// Fingerprint of [`scenario`] on the reference platform (x86_64 Linux, AP-00b, extended in
-/// AP-12, voyages under gravity since AP-04).
+/// AP-12, voyages under gravity since AP-04, events from files and traffic since AP-09).
+/// Changes together with [`crate::game::RULES_VERSION`], a test holds the pair.
 ///
 /// Must be updated deliberately whenever the scenario, the algorithms or the `libm` version
 /// change.
-pub const REFERENCE_FINGERPRINT: u64 = 12_635_793_006_225_803_745;
+pub const REFERENCE_FINGERPRINT: u64 = 10_271_302_551_475_694_713;
 
 /// Number of values [`scenario`] returns.
 pub const SCENARIO_LEN: usize = 200 * (3 * 6 + 3) + 13 + REGION_LEN;
 
 /// Values of the AP-12 part: 50 Moon states, 4 places × 10 states, 20 ship fixes, 3 legs ×
-/// (6 samples × 8 values + up to 3 contract pays, padded to 52).
-const REGION_LEN: usize = 50 * 6 + 4 * 10 * 6 + 20 * 6 + 3 * 52;
+/// (6 samples × 8 values + up to 3 contract pays, padded to 52), 2 halves of the hash over the event files, 9 ships × 6.
+const REGION_LEN: usize = 50 * 6 + 4 * 10 * 6 + 20 * 6 + 3 * 52 + 2 + 9 * 6;
 
 /// All outputs of the scenario as one vector of numbers.
 ///
@@ -112,12 +116,24 @@ fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
         ship_name: String::from("Determinism"),
         start,
         home: Place::Ankerring,
+        credits: START_CREDITS,
     };
     let mut entries = Vec::new();
     let mut state = replay(&g, &entries, start).expect("empty log");
     for leg in 0..3 {
         let c = state.board[0].clone();
         let at = state.now + Seconds(60.0);
+        if leg == 1 {
+            entries.push(Entry {
+                at,
+                command: Command::SetOrders {
+                    orders: StandingOrders {
+                        reactions: [Reaction::Bold; 5],
+                        ..StandingOrders::default()
+                    },
+                },
+            });
+        }
         entries.push(Entry {
             at,
             command: Command::Accept { contract: c.id },
@@ -155,6 +171,26 @@ fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
         values.resize(52, 0.0);
         out.extend(values);
     }
+    // Numbers of the event files: a change of content is a change of the rules.
+    let mut content = Vec::new();
+    for e in &state.catalogue.events {
+        content.extend([e.window.0, e.default as f64, e.bold as f64]);
+        for o in &e.options {
+            let t = o.total();
+            content.extend([t.credits.0, t.credits.1, t.reaction_mass.0, o.delay.0]);
+            content.extend(t.strain);
+            content.extend(o.outcomes.iter().map(|x| f64::from(x.weight)));
+        }
+    }
+    let hash = fingerprint(&content);
+    out.extend([(hash >> 32) as f64, (hash & 0xffff_ffff) as f64]);
+    // A silent ship is not always seen: pad to all nine.
+    let len = out.len() + 9 * 6;
+    let home = Place::Hochwacht.state(start).r;
+    for c in Traffic::around(1, start).seen_from(home, start) {
+        push(out, c.state);
+    }
+    out.resize(len, 0.0);
 }
 
 /// FNV-1a 64 over the bit patterns of all numbers: one value that changes if any bit does.

@@ -34,6 +34,7 @@ uniffi::setup_scaffolding!("sim");
 
 mod game;
 mod scene;
+mod traffic;
 pub use game::*;
 pub use scene::*;
 

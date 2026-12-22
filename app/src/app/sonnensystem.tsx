@@ -59,7 +59,7 @@ export default function SolarSystemScreen() {
         onFocus={setFocus}
       />
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <Text style={styles.title}>Sonnensystem</Text>
+        <Text style={styles.title}>Karte</Text>
         <Text style={styles.time}>Jetzt: {dateTime(now)}</Text>
       </View>
       <View style={styles.bottom} pointerEvents="box-none">
@@ -73,7 +73,7 @@ export default function SolarSystemScreen() {
           ))}
         </ScrollView>
         <Text style={styles.hint}>
-          Ziehen dreht, zwei Finger oder Mausrad zoomen. Namen antippen. Positionen in Echtzeit.{" "}
+          Ziehen dreht, zwei Finger zoomen, Namen antippen.{" "}
           <Text
             accessibilityRole="link"
             style={styles.link}

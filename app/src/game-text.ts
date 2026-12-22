@@ -2,7 +2,10 @@
 // them). Names of places, crew roles and events are provisional (E-018, Konzept §13).
 
 import {
-  EventKind,
+  type ContactView,
+  DecidedBy,
+  EventCategory,
+  type EventOptionView,
   type EventView,
   type GameView,
   HappeningKind,
@@ -15,8 +18,11 @@ import {
   Phase,
   Place,
   type PlaceKey,
+  Reaction,
   RejectionKind,
+  type ReportView,
   Role,
+  ShipClass,
   StrainLevel,
 } from "./core/game";
 import { credits, distance, duration, gForce, mass, shortTime } from "./format";
@@ -100,39 +106,64 @@ const MILESTONE_TEXT: Record<Milestone, string> = {
   [Milestone.Braking]: "Bremsbrennen begonnen",
 };
 
-export const EVENT_TITLE: Record<EventKind, string> = {
-  [EventKind.CoolantLeak]: "Kühlmitteldruck fällt",
-  [EventKind.DriftingContainer]: "Treibender Frachtcontainer",
+/** Categories of the standing orders, in display order. */
+export const CATEGORIES: { key: "systems" | "find" | "radio" | "people" | "contact"; title: string; hint: string }[] = [
+  { key: "systems", title: "Schiff und Technik", hint: "Lecks, Einschläge, Sonnensturm" },
+  { key: "find", title: "Funde", hint: "Treibgut am Weg" },
+  { key: "radio", title: "Funk und Angebote", hint: "Notrufe, Geschäfte" },
+  { key: "people", title: "Menschen an Bord", hint: "Crew, Passagiere" },
+  { key: "contact", title: "Fremde Schiffe", hint: "Wer euch zu nahe kommt" },
+];
+
+export const CATEGORY_TITLE: Record<EventCategory, string> = {
+  [EventCategory.Systems]: "Schiff",
+  [EventCategory.Find]: "Fund",
+  [EventCategory.Radio]: "Funk",
+  [EventCategory.People]: "Menschen",
+  [EventCategory.Contact]: "Kontakt",
 };
 
-export const EVENT_BODY: Record<EventKind, string> = {
-  [EventKind.CoolantLeak]:
-    "Im Kühlkreis des Antriebs fällt der Druck langsam. Gefährlich ist das nicht, die " +
-    "Reserven reichen bis zur Ankunft. Tomás kann das Leck unterwegs abdichten, das sind " +
-    "Stunden Arbeit in der Schwerelosigkeit. Oder die Werft macht es bei Ankunft.",
-  [EventKind.DriftingContainer]:
-    "Die Sensoren melden einen treibenden Container nahe am Kurs, ohne Transponder. Ilka " +
-    "könnte ihn beim Vorbeiflug einfangen. Das kostet Reaktionsmasse und Nerven, was drin " +
-    "ist, weiß niemand.",
+export const REACTION_TITLE: Record<Reaction, string> = {
+  [Reaction.Ask]: "Fragen",
+  [Reaction.Safe]: "Sicher",
+  [Reaction.Bold]: "Zugreifen",
 };
 
-/** Option labels: [option 0, option 1] per kind (option 1 is the safe default). */
-export const EVENT_OPTIONS: Record<EventKind, [string, string]> = {
-  [EventKind.CoolantLeak]: ["Unterwegs reparieren", "Werft bei Ankunft"],
-  [EventKind.DriftingContainer]: ["Container bergen", "Weiterfliegen"],
+export const SHIP_CLASS: Record<ShipClass, string> = {
+  [ShipClass.Freighter]: "Frachter",
+  [ShipClass.Liner]: "Passagierschiff",
+  [ShipClass.Tug]: "Schlepper",
+  [ShipClass.Patrol]: "Patrouille",
 };
 
-/** Effects of an option in words, from the core's numbers. */
-export function optionEffects(e: EventView, option: number): string {
-  const o = e.options[option];
-  const parts: string[] = [];
-  if (o.credits !== 0) parts.push(`${o.credits > 0 ? "+" : "−"}${credits(Math.abs(o.credits))}`);
-  if (o.salvageMin !== undefined && o.salvageMax !== undefined) {
-    parts.push(`Bergegut ${credits(o.salvageMin)} bis ${credits(o.salvageMax)}`);
+/** One line about another ship. */
+export function contactLine(c: ContactView): string {
+  const parts = [distance(c.distanceM)];
+  if (c.dockedAt !== undefined) parts.push(`liegt an ${PLACE_SHORT[c.dockedAt]}`);
+  if (c.destination !== undefined) parts.push(`nach ${PLACE_SHORT[c.destination]}`);
+  if (c.burning) parts.push("Triebwerk läuft");
+  return parts.join(" · ");
+}
+
+const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : "±"}${credits(Math.abs(x))}`;
+
+/** Effects of an option in short pieces, from the core's numbers. */
+export function optionEffects(o: EventOptionView): { text: string; good: boolean }[] {
+  const parts: { text: string; good: boolean }[] = [];
+  if (o.creditsMin === o.creditsMax) {
+    if (o.creditsMin !== 0) parts.push({ text: signed(o.creditsMin), good: o.creditsMin > 0 });
+  } else {
+    parts.push({ text: `${signed(o.creditsMin)} bis ${signed(o.creditsMax)}`, good: o.creditsMin >= 0 });
   }
-  if (o.reactionMassKg > 0) parts.push(`${mass(o.reactionMassKg)} Reaktionsmasse`);
-  for (const s of o.strain) parts.push(`Belastung für die ${ROLE_TEXT[s.role]}`);
-  return parts.length === 0 ? "keine Kosten" : parts.join(" · ");
+  if (o.reactionMassKg > 0) parts.push({ text: `${mass(o.reactionMassKg)} Reaktionsmasse`, good: false });
+  const names = (list: typeof o.strain) =>
+    list.length === 3 ? "alle" : list.map((s) => ROLE_TEXT[s.role]).join(", ");
+  const tired = o.strain.filter((s) => s.strain > 0);
+  const rested = o.strain.filter((s) => s.strain < 0);
+  if (tired.length > 0) parts.push({ text: `strengt an: ${names(tired)}`, good: false });
+  if (rested.length > 0) parts.push({ text: `tut gut: ${names(rested)}`, good: true });
+  if (parts.length === 0) parts.push({ text: "kostet nichts", good: true });
+  return parts;
 }
 
 export function rejectionText(kind: RejectionKind): string {
@@ -153,6 +184,8 @@ export function rejectionText(kind: RejectionKind): string {
       return "Diese Entscheidung ist schon gefallen.";
     case RejectionKind.OptionUnavailable:
       return "Dafür reicht die Reaktionsmasse nicht.";
+    case RejectionKind.OptionUnaffordable:
+      return "Dafür reicht das Guthaben nicht.";
     default:
       return "Der Bordcomputer hat den Befehl abgelehnt.";
   }
@@ -176,9 +209,19 @@ export function offerProblemText(o: OfferView): string {
 
 type ToDate = (et: number) => Date;
 
-function eventOf(view: GameView, id: number | undefined): EventView | undefined {
-  return view.event !== undefined && view.event.id === id ? view.event : undefined;
+export function eventOf(view: GameView, id: number | undefined): EventView | undefined {
+  return view.events.find((e) => e.id === id);
 }
+
+export function openEvent(view: GameView): EventView | undefined {
+  return eventOf(view, view.openEvent);
+}
+
+export const DECIDED_BY: Record<DecidedBy, string> = {
+  [DecidedBy.Player]: "Deine Entscheidung",
+  [DecidedBy.Default]: "Ohne Antwort galt der Standard",
+  [DecidedBy.Orders]: "Dein Dauerbefehl entschied",
+};
 
 /** One log book line in words. */
 export function historyLine(item: LogItemView, view: GameView): string {
@@ -192,17 +235,17 @@ export function historyLine(item: LogItemView, view: GameView): string {
       return `Abgelegt Richtung ${place}, Profil „${OFFER_TITLE[item.offer!]}“.`;
     case HappeningKind.Milestone:
       return `${MILESTONE_TEXT[item.milestone!]}.`;
-    case HappeningKind.EventRaised: {
-      const e = eventOf(view, item.event);
-      return e ? `${EVENT_TITLE[e.kind]}.` : "Meldung der Sensoren.";
-    }
+    case HappeningKind.EventRaised:
+      return `${eventOf(view, item.event)?.title ?? "Meldung"}.`;
     case HappeningKind.EventResolved: {
       const e = eventOf(view, item.event);
-      const choice = e ? `„${EVENT_OPTIONS[e.kind][item.option!]}“` : "eine Option";
-      const money = item.credits ? ` (${item.credits > 0 ? "+" : "−"}${credits(Math.abs(item.credits))})` : "";
-      return item.byDefault
-        ? `Ohne Antwort hat der Bordcomputer den sicheren Standard gewählt: ${choice}${money}.`
-        : `Entschieden: ${choice}${money}.`;
+      if (!e) return "Entschieden.";
+      const money = item.credits ? ` (${signed(item.credits)})` : "";
+      return `${e.title}. ${DECIDED_BY[item.by!]}: „${e.options[item.option!].label}“${money}.`;
+    }
+    case HappeningKind.EventOutcome: {
+      const money = item.credits ? ` (${signed(item.credits)})` : "";
+      return `${eventOf(view, item.event)?.resolution?.outcome ?? "Folge bekannt."}${money}`;
     }
     case HappeningKind.Arrived: {
       const pay = item.pay ?? 0;
@@ -220,12 +263,14 @@ export function historyLine(item: LogItemView, view: GameView): string {
 }
 
 export interface Report {
-  /** Heading, e.g. "Bericht seit Fr., 22:10". */
+  /** Heading, e.g. "Seit Fr., 22:10". */
   title: string;
   /** Where the ship is. */
   position: string;
-  /** What happened, oldest first, with times. */
-  happened: string[];
+  /** What happened, oldest first. */
+  happened: { time: string; text: string }[];
+  /** Credits gained or lost, if any. */
+  balance?: string;
   /** What is open and until when. */
   open: string;
   /** One sentence about the crew. */
@@ -258,11 +303,11 @@ export function crewText(view: GameView): string {
 
 /** Open decisions or deadlines. */
 export function openText(view: GameView, toDate: ToDate, now: Date): string {
-  const e = view.openEvent !== undefined ? eventOf(view, view.openEvent) : undefined;
+  const e = openEvent(view);
   if (e) {
-    const def = EVENT_OPTIONS[e.kind][e.defaultOption];
+    const def = e.options[e.defaultOption].label;
     return (
-      `Offen bis ${shortTime(toDate(e.deadlineEt), now)}: ${EVENT_TITLE[e.kind]}. ` +
+      `Offen bis ${shortTime(toDate(e.deadlineEt), now)}: ${e.title}. ` +
       `Ohne Antwort gilt „${def}“.`
     );
   }
@@ -273,13 +318,15 @@ export function openText(view: GameView, toDate: ToDate, now: Date): string {
   return view.dockedAt !== undefined ? "Nichts offen. Das Auftragsbrett wartet." : "Nichts offen.";
 }
 
-/** The morning report (AP-12d): everything since `sinceEt`, worded from the core's data. */
-export function morningReport(view: GameView, sinceEt: number, toDate: ToDate, now: Date): Report {
-  const items = view.history.filter((h) => h.atEt > sinceEt && h.kind !== HappeningKind.Started);
+/** The morning report (AP-12d, AP-05), worded from the core's data. */
+export function morningReport(view: GameView, data: ReportView, sinceEt: number, toDate: ToDate, now: Date): Report {
+  // A decision names its event, and an open question has its own card.
+  const items = data.items.filter((h) => h.kind !== HappeningKind.EventRaised);
   return {
-    title: `Bericht seit ${shortTime(toDate(sinceEt), now)}`,
+    title: `Seit ${shortTime(toDate(sinceEt), now)}`,
     position: positionText(view, toDate, now),
-    happened: items.map((h) => `${shortTime(toDate(h.atEt), now)} · ${historyLine(h, view)}`),
+    happened: items.map((h) => ({ time: shortTime(toDate(h.atEt), now), text: historyLine(h, view) })),
+    balance: Math.round(data.credits) === 0 ? undefined : signed(data.credits),
     open: openText(view, toDate, now),
     crew: crewText(view),
   };

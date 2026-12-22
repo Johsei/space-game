@@ -15,11 +15,19 @@ import {
   offersAt,
   Phase,
   placeKey,
+  Reaction,
   RejectionKind,
+  repairSave,
+  reportAt,
+  callsOf,
+  contactsOf,
   type SaveGame,
   viewAt,
 } from "../src/core/game";
-import { morningReport, PLACE_NAMES, rejectionText } from "../src/game-text";
+import { arrivalReminder, calendarFile, callReminder } from "../src/calendar";
+import { parseSave } from "../src/save";
+import { testReport } from "../src/test-stats";
+import { historyLine, morningReport, PLACE_NAMES, rejectionText } from "../src/game-text";
 
 before(async () => {
   await initCore(new URL("../public/sim_ffi.wasm", import.meta.url));
@@ -73,13 +81,14 @@ describe("game gateway", () => {
     const arrived = done.view.history.find((h) => h.kind === HappeningKind.Arrived);
     assert.equal(arrived?.pay, job.pay);
 
-    const report = morningReport(done.view, save.reportSeenEt, etToDate, morning);
+    const report = morningReport(done.view, reportAt(save, morning), save.reportSeenEt, etToDate, morning);
     assert.match(report.position, new RegExp(`angedockt an ${PLACE_NAMES[job.destination]}`));
-    assert.ok(report.happened.some((l) => l.includes("Abgelegt Richtung")));
-    assert.ok(report.happened.some((l) => l.includes("Zündung")));
-    assert.ok(report.happened.some((l) => l.includes("Wende")));
-    assert.ok(report.happened.some((l) => l.includes(`Angedockt an ${PLACE_NAMES[job.destination]}`)));
-    assert.ok(report.happened.some((l) => l.includes("Lohn")));
+    assert.ok(report.happened.some((l) => l.text.includes("Abgelegt Richtung")));
+    // The arrival overtakes the milestones; they stay in the log book.
+    assert.ok(!report.happened.some((l) => l.text.includes("Zündung")));
+    assert.ok(done.view.history.some((h) => historyLine(h, done.view).includes("Zündung")));
+    assert.ok(report.happened.some((l) => l.text.includes(`Angedockt an ${PLACE_NAMES[job.destination]}`)));
+    assert.ok(report.happened.some((l) => l.text.includes("Lohn")));
     assert.match(report.crew, /Crew ist wohlauf|angestrengt|erschöpft/);
     assert.match(report.open, /Nichts offen/);
   });
@@ -92,6 +101,112 @@ describe("game gateway", () => {
       assert.equal(r.kind, RejectionKind.UnknownContract);
       assert.equal(rejectionText(r.kind), "Dieser Auftrag ist nicht mehr auf dem Brett.");
     }
+  });
+
+  /** A game on its way, some seeds until a question comes up. */
+  function withQuestion() {
+    for (let seed = 1; seed < 40; seed++) {
+      let save = newSave("Kestrel", seed, start);
+      const first = viewAt(save, start);
+      assert.ok(first.ok);
+      const job = first.view.board[0];
+      save = ok(save, giveCommand(save, { type: "accept", contract: job.id }, start));
+      const r = giveCommand(save, { type: "depart", destination: placeKey(job.destination), offer: "gentle" }, start);
+      if (!r.ok) continue;
+      const call = callsOf(r.save, start)[0];
+      if (call) return { save: r.save, at: new Date(etToDate(call.atEt).getTime() + 1000), call };
+    }
+    return assert.fail("no question in 40 games");
+  }
+
+  it("a question comes up when the calendar says, and can be answered", () => {
+    const { save, at } = withQuestion();
+    const before = viewAt(save, new Date(at.getTime() - 2000));
+    assert.ok(before.ok && before.view.openEvent === undefined);
+    const asked = viewAt(save, at);
+    assert.ok(asked.ok);
+    const e = asked.view.events.find((x) => x.id === asked.view.openEvent)!;
+    assert.ok(e.title.length > 0 && e.options.length >= 2);
+    assert.ok(e.options[e.defaultOption].possible);
+    const r = giveCommand(save, { type: "decide", event: e.id, option: e.defaultOption }, at);
+    assert.ok(r.ok);
+    assert.equal(r.view.openEvent, undefined);
+    assert.equal(r.view.events.find((x) => x.id === e.id)?.resolution?.option, e.defaultOption);
+    assert.match(testReport(r.view, { visits: { "2027-02-19": 2 }, reportsRead: 0 }), /selbst 1/);
+  });
+
+  it("standing orders answer without the player", () => {
+    const { save, at } = withQuestion();
+    const { orders } = (viewAt(save, start) as { ok: true; view: { orders: import("../src/core/game").Orders } }).view;
+    const safe = { ...orders, systems: Reaction.Safe, find: Reaction.Safe, radio: Reaction.Safe,
+      people: Reaction.Safe, contact: Reaction.Safe };
+    const r = giveCommand(save, { type: "orders", orders: safe }, later(start, 0.01));
+    assert.ok(r.ok);
+    assert.equal(callsOf(r.save, start).length, 0);
+    const then = viewAt(r.save, at);
+    assert.ok(then.ok && then.view.openEvent === undefined);
+    // Stored as JSON the orders survive.
+    assert.deepEqual(parseSave(JSON.stringify(r.save)), r.save);
+  });
+
+  it("a save of older rules keeps its voyage and loses its decisions", () => {
+    const { save, at } = withQuestion();
+    const { port: _, rules: __, ...rest } = save;
+    const v2 = {
+      ...rest,
+      version: 2,
+      entries: [...save.entries, { atEt: save.entries.at(-1)!.atEt + 60, command: { type: "decide", event: 99, option: 0 } }],
+    };
+    const old = parseSave(JSON.stringify(v2))!;
+    assert.equal(old.rules, 2);
+    assert.equal(viewAt(old, at).ok, false);
+    const fixed = repairSave(old, at);
+    assert.equal(fixed.change, "decisions");
+    const r = viewAt(fixed.save, at);
+    assert.ok(r.ok && r.view.voyage !== undefined);
+    assert.equal(repairSave(fixed.save, at).change, "none");
+  });
+
+  it("a log that no longer fits goes on from the last port", () => {
+    const { save, at } = withQuestion();
+    const broken: SaveGame = { ...save, rules: 2, port: { place: "selene", credits: 7_321 },
+      entries: [{ atEt: save.setup.startEt, command: { type: "accept", contract: 999 } }] };
+    const fixed = repairSave(broken, at);
+    assert.equal(fixed.change, "port");
+    const r = viewAt(fixed.save, at);
+    assert.ok(r.ok);
+    assert.equal(placeKey(r.view.dockedAt!), "selene");
+    assert.equal(r.view.credits, 7_321);
+    assert.equal(r.view.ship.name, "Kestrel");
+  });
+
+  it("other ships are around", () => {
+    const save = newSave("Kestrel", 7, start);
+    const r = viewAt(save, start);
+    assert.ok(r.ok);
+    const all = contactsOf(save, r.view);
+    assert.ok(all.length >= 8);
+    // Light needs a second for 299,792 km.
+    for (const c of all) assert.ok(Math.abs(c.distanceM / 299_792_458 - c.ageS) < 0.01);
+  });
+
+  it("junk is no save game", () => {
+    for (const t of ["", "{}", "null", "[1]", '{"version":3}']) assert.equal(parseSave(t), undefined);
+  });
+
+  it("reminders keep the quiet hours", () => {
+    const q = { quietFrom: 22, quietTo: 7 };
+    const at = (d: number, h: number) => new Date(2027, 1, d, h);
+    assert.deepEqual(callReminder(at(19, 15), at(19, 20), "Kestrel", q)?.start, at(19, 15));
+    assert.deepEqual(callReminder(at(19, 23), at(20, 9), "Kestrel", q)?.start, at(20, 7));
+    assert.deepEqual(callReminder(at(20, 2), at(20, 9), "Kestrel", q)?.start, at(20, 7));
+    assert.equal(callReminder(at(20, 1), at(20, 6), "Kestrel", q), undefined);
+    assert.equal(arrivalReminder(at(20, 3), "Kestrel", "Werft", q).alarm, false);
+    const ics = calendarFile([arrivalReminder(at(20, 12), "Schöne, lange; Fahrt", "Werft Ankerring über alles hinaus und noch viel weiter", q)], at(19, 12));
+    assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+    assert.match(ics, /SUMMARY:Schöne\\, lange\\; Fahrt/);
+    assert.match(ics, /BEGIN:VALARM/);
+    for (const l of ics.split("\r\n")) assert.ok(new TextEncoder().encode(l).length <= 75, l);
   });
 
   it("a corrupted save is reported, not thrown", () => {

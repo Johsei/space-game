@@ -1,0 +1,37 @@
+title = "Kühlmitteldruck fällt"
+category = "systems"
+from = "ship"
+needs = "any"
+window_h = 7
+default = 1
+bold = 0
+text = """
+Im Kühlkreis des Antriebs fällt der Druck langsam. Gefährlich ist das nicht, die Reserven
+reichen bis zur Ankunft.
+
+Tomás kann das Leck unterwegs abdichten. Das sind Stunden Arbeit im engen Maschinenraum.
+Oder die Werft macht es bei Ankunft, zu Werftpreisen.
+"""
+
+[[option]]
+label = "Tomás repariert unterwegs"
+strain_engineer = 1.5
+strain_pilot = 0.3
+delay_h = 2.5
+
+[[option.outcome]]
+weight = 4
+text = "Tomás hat das Leck gefunden und abgedichtet. Der Druck hält."
+
+[[option.outcome]]
+weight = 1
+text = "Tomás hat das Leck abgedichtet, aber eine Pumpe war nicht mehr zu retten. Ersatz gibt es am Ziel."
+credits = -400
+
+[[option]]
+label = "Werft bei Ankunft"
+credits = -1200
+
+[[option.outcome]]
+weight = 1
+text = "Die Werft ist informiert und hält einen Platz frei."

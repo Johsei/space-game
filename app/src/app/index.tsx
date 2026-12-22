@@ -1,112 +1,70 @@
-// The bridge (AP-12c/d): ship, crew, contract board, the three offers, the voyage in real
-// time, the event underway and the morning report. All numbers come from the core
-// (src/core/game.ts); this screen only arranges and words them.
+// The bridge: what matters now, most urgent first. An open question, then news, then the
+// voyage or the next job. Everything about ship and crew has its own tab. All numbers come
+// from the core (src/core/game.ts); this screen only arranges and words them.
 import { useMemo, useState } from "react";
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
+import { arrivalReminder, calendarFile, callReminder, handOver, type Reminder } from "@/calendar";
 import { Button } from "@/components/button";
 import { Card, Row } from "@/components/card";
+import { Foldable, Tag } from "@/components/controls";
 import { RegionMap } from "@/components/region-map";
 import { Screen } from "@/components/screen";
 import { etToDate } from "@/core";
 import {
-  ContractKind,
+  callsOf,
+  contactsOf,
   type ContractView,
+  ContractKind,
   type GameView,
-  HappeningKind,
   newSave,
   offerKey,
   offersAt,
+  type OfferView,
   placeKey,
   regionPoints,
+  reportAt,
   routeOf,
-  type SaveGame,
   type SavedCommand,
+  type SaveGame,
   shipPoint,
-  StrainLevel,
-  giveCommand,
-  viewAt,
 } from "@/core/game";
 import { credits, distance, duration, gForce, mass, num, shortTime, speed } from "@/format";
 import {
-  crewText,
-  EVENT_BODY,
-  EVENT_OPTIONS,
-  EVENT_TITLE,
-  historyLine,
+  CATEGORY_TITLE,
+  contactLine,
+  eventOf,
   morningReport,
   NEXT_STEP_TEXT,
   OFFER_HINT,
   OFFER_TITLE,
   offerProblemText,
+  openEvent,
   optionEffects,
   PHASE_TEXT,
   PLACE_INFO,
   PLACE_NAMES,
+  PLACE_SHORT,
   rejectionText,
-  ROLE_TEXT,
-  STRAIN_TEXT,
+  SHIP_CLASS,
 } from "@/game-text";
-import { oldShipName, randomSeed, useSave } from "@/save";
+import { loadSettings, randomSeed, saveChange } from "@/save";
+import { countReportRead } from "@/test-stats";
+import { text } from "@/text-styles";
 import { colors, maxContentWidth, space } from "@/theme";
-import { useNow } from "@/use-now";
+import { hasNews, useGame } from "@/use-game";
+
+type Give = (c: SavedCommand) => void;
 
 export default function BridgeScreen() {
-  const [save, setSave] = useSave();
-  if (save === undefined) return <NewGame onStart={setSave} />;
-  return <Bridge save={save} setSave={setSave} />;
-}
-
-function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
-  const old = oldShipName();
-  const [name, setName] = useState(old ?? "");
-  const shipName = name.trim();
-  return (
-    <Screen title="Brücke" subtitle="Ein Schiff im Erdorbit wartet auf sein Kommando.">
-      <Card title="Neues Kommando">
-        <Text style={styles.text}>
-          Du übernimmst einen kleinen Frachter an der Station Hochwacht, 400 km über der Erde.
-          Drei Leute Crew, volle Tanks, 5.000 Cr in der Kasse. Das Schiff fliegt in Echtzeit,
-          auch wenn die App zu ist.
-        </Text>
-        {old !== undefined && (
-          <Text style={styles.note}>
-            Die Schiffe fliegen jetzt unter echter Schwerkraft. Der alte Spielstand passt nicht
-            mehr dazu, deshalb beginnt das Kommando neu.
-          </Text>
-        )}
-        <TextInput value={name} onChangeText={setName} placeholder="Name deines Schiffs"
-          placeholderTextColor={colors.muted} style={styles.input} maxLength={40}
-          testID="ship-name" autoCapitalize="words" />
-        <Button title="Kommando übernehmen" disabled={shipName === ""} testID="start-game"
-          onPress={() => onStart(newSave(shipName, randomSeed(), new Date()))} />
-      </Card>
-    </Screen>
-  );
-}
-
-function Bridge({ save, setSave }: { save: SaveGame; setSave: (s: SaveGame | undefined) => void }) {
-  const now = useNow(5_000);
-  const [message, setMessage] = useState<string>();
-  const result = useMemo(() => viewAt(save, now), [save, now]);
-
-  const command = (c: SavedCommand) => {
-    const r = giveCommand(save, c, new Date());
-    if (r.ok) {
-      setMessage(undefined);
-      // The player's own commands are no news for the morning report.
-      const at = r.save.entries.at(-1)!.atEt;
-      setSave({ ...r.save, reportSeenEt: Math.max(r.save.reportSeenEt, at) });
-    } else {
-      setMessage(rejectionText(r.kind));
-    }
-  };
-
+  const { save, setSave, now, result, command } = useGame();
+  const [notice, setNotice] = useState<{ text: string; warn: boolean }>();
+  if (save === undefined || result === undefined) return <NewGame onStart={setSave} />;
   if (!result.ok) {
     return (
       <Screen title="Brücke">
         <Card title="Spielstand beschädigt">
-          <Text style={styles.text}>
+          <Text style={text.body}>
             Der Bordcomputer kann den gespeicherten Spielstand nicht nachrechnen (Eintrag
             {" "}{result.index + 1}).
           </Text>
@@ -115,34 +73,121 @@ function Bridge({ save, setSave }: { save: SaveGame; setSave: (s: SaveGame | und
       </Screen>
     );
   }
+
   const view = result.view;
+  const give: Give = (c) => {
+    const r = command(c);
+    if (!r.ok) {
+      setNotice({ text: rejectionText(r.kind), warn: true });
+    } else if (c.type === "decide") {
+      const outcome = eventOf(r.view, c.event)?.resolution?.outcome;
+      setNotice({ text: outcome ?? "Entschieden. Was daraus wird, meldet der Bordcomputer.", warn: false });
+    } else {
+      setNotice(undefined);
+    }
+  };
   const subtitle = view.dockedAt !== undefined
-    ? `Angedockt an ${PLACE_NAMES[view.dockedAt]} · ${credits(view.credits)}`
-    : `Unterwegs nach ${PLACE_NAMES[view.voyage!.destination]} · ${PHASE_TEXT[view.phase]}`;
+    ? `Angedockt an ${PLACE_NAMES[view.dockedAt]}`
+    : `Unterwegs nach ${PLACE_NAMES[view.voyage!.destination]}`;
+  const change = saveChange();
 
   return (
-    <Screen title={view.ship.name} subtitle={subtitle}>
+    <Screen title={view.ship.name} subtitle={subtitle} aside={credits(view.credits)}>
+      {change !== "none" && (
+        <Text style={text.note}>
+          {change === "decisions"
+            ? "Das Spiel wurde erweitert. Deine Reisen gelten weiter, frühere Zwischenfälle können anders verlaufen sein."
+            : "Das Spiel wurde erweitert. Dein Schiff liegt am letzten Hafen, das Guthaben ist geblieben."}
+        </Text>
+      )}
+      {notice !== undefined && (
+        <Pressable onPress={() => setNotice(undefined)} style={styles.notice} testID="notice"
+          accessibilityRole="button" accessibilityLabel={`${notice.text} Schließen`}>
+          <Text style={[notice.warn ? text.warn : text.body, styles.grow]}>{notice.text}</Text>
+          <Text style={text.note}>✕</Text>
+        </Pressable>
+      )}
+      <DecisionCard key={view.openEvent} view={view} now={now} give={give} />
       <ReportCard view={view} save={save} setSave={setSave} now={now} />
-      <MapCard view={view} save={save} />
-      {message !== undefined && <Text style={styles.warn}>{message}</Text>}
       {view.voyage !== undefined ? (
         <>
-          <VoyageCard view={view} now={now} />
-          <EventCard view={view} now={now} onDecide={command} />
+          <VoyageCard view={view} save={save} now={now} />
+          <MapCard view={view} save={save} />
         </>
+      ) : view.accepted !== undefined ? (
+        <DepartCard view={view} save={save} now={now} give={give} />
       ) : (
-        <>
-          {view.accepted !== undefined && (
-            <OffersCard view={view} save={save} now={now} onDepart={command} />
-          )}
-          <BoardCard view={view} now={now} onAccept={command} />
-        </>
+        <BoardCard view={view} now={now} give={give} />
       )}
-      <ShipCard view={view} />
-      <CrewCard view={view} />
-      <LogCard view={view} now={now} />
-      <Button title="Neues Spiel beginnen" kind="secondary" onPress={() => setSave(undefined)} />
+      {view.voyage === undefined && <MapCard view={view} save={save} />}
     </Screen>
+  );
+}
+
+function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
+  const [name, setName] = useState("");
+  const shipName = name.trim();
+  return (
+    <Screen title="Lichtminuten" subtitle="Ein Schiff im Erdorbit wartet auf sein Kommando.">
+      <Card>
+        <Text style={text.body}>
+          Du übernimmst einen kleinen Frachter an der Station Hochwacht, 400 km über der Erde.
+          Drei Leute Crew, volle Tanks, 5.000 Cr in der Kasse.
+        </Text>
+        <Text style={text.body}>
+          Alles passiert in echter Zeit: Eine Reise zum Mond dauert Stunden, auch wenn die App zu
+          ist. Schau vorbei, wann du magst. Ohne dich bringt der Bordcomputer das Schiff sicher ans
+          Ziel.
+        </Text>
+        <TextInput value={name} onChangeText={setName} placeholder="Name deines Schiffs"
+          placeholderTextColor={colors.muted} style={styles.input} maxLength={40}
+          testID="ship-name" autoCapitalize="words" accessibilityLabel="Name deines Schiffs" />
+        <Button title="Kommando übernehmen" disabled={shipName === ""} testID="start-game"
+          onPress={() => onStart(newSave(shipName, randomSeed(), new Date()))} />
+      </Card>
+    </Screen>
+  );
+}
+
+/** The open question. Tap an option to weigh it, then confirm: nothing is decided by accident. */
+function DecisionCard({ view, now, give }: { view: GameView; now: Date; give: Give }) {
+  const [chosen, setChosen] = useState<number>();
+  const e = openEvent(view);
+  if (e === undefined) return null;
+  const light = e.lightTimeS >= 1 ? ` · Signal ${duration(e.lightTimeS)} unterwegs` : "";
+  return (
+    <View style={styles.decision} testID="decision">
+      <Text style={styles.kicker}>
+        {CATEGORY_TITLE[e.category]} · noch {duration(e.deadlineEt - view.nowEt)}{light}
+      </Text>
+      <Text style={styles.decisionTitle}>{e.title}</Text>
+      {e.text.split("\n\n").map((p) => <Text key={p} style={text.body}>{p}</Text>)}
+      <View accessibilityRole="radiogroup" style={styles.options}>
+        {e.options.map((o, i) => (
+          <Pressable key={o.label} onPress={() => setChosen(i)} disabled={!o.possible}
+            testID={`option-${i}`} accessibilityRole="radio"
+            accessibilityState={{ selected: chosen === i, checked: chosen === i, disabled: !o.possible }}
+            style={[styles.option, chosen === i && styles.selected, !o.possible && styles.off]}>
+            <Text style={styles.optionTitle}>{o.label}</Text>
+            <View style={styles.tags}>
+              {i === e.defaultOption && <Tag text="gilt ohne Antwort" />}
+              {optionEffects(o).map((f) => (
+                <Tag key={f.text} text={f.text} tone={f.good ? "good" : "warn"} />
+              ))}
+              {o.uncertain && <Tag text="Ausgang offen" />}
+              {!o.possible && <Tag text="reicht nicht" tone="warn" />}
+            </View>
+          </Pressable>
+        ))}
+      </View>
+      <Button title={chosen === undefined ? "Wähle eine Antwort" : "Bestätigen"} testID="decide"
+        disabled={chosen === undefined}
+        onPress={() => give({ type: "decide", event: e.id, option: chosen! })} />
+      <Text style={text.note}>
+        Bis {shortTime(etToDate(e.deadlineEt), now)}. Ohne Antwort gilt
+        {" "}„{e.options[e.defaultOption].label}“.
+      </Text>
+    </View>
   );
 }
 
@@ -152,19 +197,167 @@ function ReportCard({ view, save, setSave, now }: {
   setSave: (s: SaveGame) => void;
   now: Date;
 }) {
-  const unread = view.history.some((h) => h.atEt > save.reportSeenEt && h.kind !== HappeningKind.Started);
-  if (!unread) return null;
-  const r = morningReport(view, save.reportSeenEt, etToDate, now);
+  if (!hasNews(save, view)) return null;
+  const r = morningReport(view, reportAt(save, now), save.reportSeenEt, etToDate, now);
   return (
     <Card title={r.title}>
-      <Text style={styles.lead}>{r.position}</Text>
       {r.happened.map((line, i) => (
-        <Text key={i} style={styles.text}>{line}</Text>
+        <View key={i} style={styles.line}>
+          <Text style={styles.time}>{line.time}</Text>
+          <Text style={[text.body, styles.grow]}>{line.text}</Text>
+        </View>
       ))}
-      <Text style={styles.text}>{r.open}</Text>
-      <Text style={styles.text}>{r.crew}</Text>
+      {r.balance !== undefined && <Row label="Kasse" value={r.balance} />}
+      <Text style={text.note}>{r.crew}</Text>
       <Button title="Gelesen" kind="secondary" testID="report-read"
-        onPress={() => setSave({ ...save, reportSeenEt: view.nowEt })} />
+        onPress={() => {
+          countReportRead();
+          setSave({ ...save, reportSeenEt: view.nowEt });
+        }} />
+    </Card>
+  );
+}
+
+function VoyageCard({ view, save, now }: { view: GameView; save: SaveGame; now: Date }) {
+  const v = view.voyage!;
+  const p = v.profile;
+  const total = v.arriveEt - v.departEt;
+  // Display only: widths of the bar from the core's times.
+  const phases = [
+    { key: "hold", s: v.ignitionEt - v.departEt, color: colors.cardBorder },
+    { key: "burn", s: p.burnTimeS, color: "#ffb35c" },
+    { key: "coast", s: p.coastTimeS, color: "#3b5487" },
+    { key: "brake", s: p.burnTimeS, color: "#ffb35c" },
+  ];
+  const done = Math.min(100, Math.max(0, (100 * (view.nowEt - v.departEt)) / total));
+  return (
+    <Card>
+      <View>
+        <Text style={text.note}>Ankunft in</Text>
+        <Text style={styles.big} testID="arrival">{duration(v.arriveEt - view.nowEt)}</Text>
+        <Text style={text.note}>
+          {shortTime(etToDate(v.arriveEt), now)} an {PLACE_NAMES[v.destination]}
+        </Text>
+      </View>
+      <View style={styles.track} accessibilityLabel={`${Math.round(done)} Prozent der Reisezeit`}>
+        <View style={styles.bar}>
+          {phases.map((x) => <View key={x.key} style={{ flex: Math.max(x.s, 0), backgroundColor: x.color }} />)}
+        </View>
+        <View style={[styles.marker, { left: `${done}%` }]} />
+      </View>
+      <Row label="Jetzt" testID="phase"
+        value={`${PHASE_TEXT[view.phase]} · ${view.accelerationMPerS2 === 0 ? "schwerelos" : gForce(Math.abs(view.accelerationMPerS2))}`} />
+      {view.nextStep !== undefined && view.nextStepEt !== undefined && (
+        <Row label="Als Nächstes"
+          value={`${NEXT_STEP_TEXT[view.nextStep]} ${shortTime(etToDate(view.nextStepEt), now)}`} />
+      )}
+      <Row label="Geschwindigkeit"
+        value={speed(Math.hypot(view.position.vxMPerS, view.position.vyMPerS, view.position.vzMPerS))} />
+      <Row label="Geflogen" value={`${distance(view.flownM)} von ${distance(p.distanceM)}`} />
+      <Button title="Im Kalender erinnern" kind="secondary" testID="calendar"
+        onPress={() => void remind(view, save)} />
+      <Text style={text.note}>
+        Trägt die Ankunft ein und wann der Bordcomputer dich etwas fragt. Freiwillig: Das Schiff kommt
+        auch ohne dich an.
+      </Text>
+    </Card>
+  );
+}
+
+function remind(view: GameView, save: SaveGame): Promise<void> {
+  const now = new Date();
+  const quiet = loadSettings();
+  const v = view.voyage!;
+  const list: (Reminder | undefined)[] = [
+    ...callsOf(save, now).map((c) => callReminder(etToDate(c.atEt), etToDate(c.untilEt), view.ship.name, quiet)),
+    arrivalReminder(etToDate(v.arriveEt), view.ship.name, PLACE_NAMES[v.destination], quiet),
+  ];
+  const text = calendarFile(list.filter((r) => r !== undefined), now);
+  return handOver("reise.ics", "text/calendar", text);
+}
+
+/** The accepted job: compare the three offers, then cast off. */
+function DepartCard({ view, save, now, give }: { view: GameView; save: SaveGame; now: Date; give: Give }) {
+  const c = view.accepted!;
+  // Offers depend on the minute of departure; recomputing them every few seconds is not needed.
+  const minute = Math.floor(now.getTime() / 60_000);
+  const offers = useMemo(() => offersAt(save, new Date(minute * 60_000), c.destination),
+    [save, minute, c.destination]);
+  const fits = (o: OfferView) => o.voyage !== undefined && o.meetsDeadline !== false;
+  const [picked, setPicked] = useState<OfferView["kind"]>();
+  const chosen = offers.find((o) => o.kind === picked) ??
+    offers.findLast(fits) ?? offers.find((o) => o.voyage !== undefined) ?? offers[0];
+  const key = offerKey(chosen.kind);
+  const worst = Math.max(0, ...chosen.strain);
+  return (
+    <Card title="Bereit zum Ablegen">
+      <Text style={text.lead}>{PLACE_NAMES[c.destination]} · {credits(c.pay)}</Text>
+      <Text style={text.note}>
+        {contractLine(c)} · Frist {shortTime(etToDate(c.deadlineEt), now)}
+      </Text>
+      <Text style={[text.body, styles.gap]}>Wie wollt ihr fliegen?</Text>
+      <View style={styles.offers} accessibilityRole="radiogroup">
+        {offers.map((o) => {
+          const selected = o === chosen;
+          return (
+            <Pressable key={o.kind} onPress={() => setPicked(o.kind)} testID={`offer-${offerKey(o.kind)}`}
+              accessibilityRole="radio" accessibilityState={{ selected, checked: selected }}
+              style={[styles.offer, selected && styles.selected]}>
+              <Text style={styles.optionTitle}>{OFFER_TITLE[o.kind]}</Text>
+              {o.voyage === undefined ? <Text style={text.warn}>geht nicht</Text> : (
+                <>
+                  <Text style={text.body}>{duration(o.voyage.arriveEt - o.voyage.departEt)}</Text>
+                  <Text style={text.note}>{credits(o.cost)}</Text>
+                </>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={text.note}>{OFFER_HINT[chosen.kind]}</Text>
+      {chosen.voyage === undefined ? (
+        <Text style={text.warn}>{offerProblemText(chosen)}</Text>
+      ) : (
+        <>
+          <Row label="Ankunft" value={shortTime(etToDate(chosen.voyage.arriveEt), now)} />
+          <Row label="Schub" value={gForce(chosen.voyage.profile.accelerationMPerS2)} />
+          <Row label="Reaktionsmasse" value={`${mass(chosen.reactionMassKg)} · ${credits(chosen.cost)}`} />
+          <Row label="Crew" value={worst === 0 ? "keine Belastung" : `bis ${num(worst, 1)} g·h über Komfort`} />
+          {chosen.meetsDeadline === false && <Text style={text.warn}>Verpasst die Frist: halber Lohn.</Text>}
+        </>
+      )}
+      <Button title={`Ablegen nach ${PLACE_SHORT[c.destination]}`} testID="depart"
+        disabled={chosen.voyage === undefined}
+        onPress={() => give({ type: "depart", destination: placeKey(c.destination), offer: key })} />
+    </Card>
+  );
+}
+
+function contractLine(c: ContractView): string {
+  return c.kind === ContractKind.Passengers
+    ? `${c.passengers} Passagiere (${mass(c.massKg)})`
+    : `Fracht, ${mass(c.massKg)}`;
+}
+
+function BoardCard({ view, now, give }: { view: GameView; now: Date; give: Give }) {
+  return (
+    <Card title="Aufträge">
+      {view.board.length === 0 && <Text style={text.note}>Gerade hängt nichts am Brett.</Text>}
+      {view.board.map((c) => (
+        <View key={c.id} style={styles.job} testID={`contract-${c.id}`}>
+          <View style={styles.jobHead}>
+            <Text style={[text.lead, styles.grow]}>{PLACE_NAMES[c.destination]}</Text>
+            <Text style={styles.pay}>{credits(c.pay)}</Text>
+          </View>
+          <Text style={text.note}>{PLACE_INFO[c.destination]} · {distance(c.distanceNowM)}</Text>
+          <Text style={text.note}>
+            {contractLine(c)} · bis {shortTime(etToDate(c.deadlineEt), now)}
+            {" "}(in {duration(c.deadlineEt - view.nowEt)})
+          </Text>
+          <Button title="Annehmen" kind="secondary" testID={`accept-${c.id}`}
+            onPress={() => give({ type: "accept", contract: c.id })} />
+        </View>
+      ))}
     </Card>
   );
 }
@@ -177,201 +370,98 @@ function MapCard({ view, save }: { view: GameView; save: SaveGame }) {
   // The path only changes with a new voyage.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const route = useMemo(() => routeOf(save, 300), [departEt]);
+  const contacts = useMemo(() => contactsOf(save, view), [save, view]);
+  const moving = contacts.filter((c) => c.dockedAt === undefined);
+  const near = [...contacts].sort((a, b) => a.distanceM - b.distanceM);
   return (
-    <View style={styles.map}>
-      <RegionMap points={points} ship={shipPoint(view)} route={route} size={size}
-        docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined} />
-      <Text style={styles.note}>
-        Blick von Norden auf die Ekliptik, Abstände zur Erde wurzelskaliert. Die Bahn folgt der
-        Schwerkraft von Erde, Mond und Sonne.
-      </Text>
-    </View>
-  );
-}
-
-function VoyageCard({ view, now }: { view: GameView; now: Date }) {
-  const v = view.voyage!;
-  const left = v.arriveEt - view.nowEt;
-  const progress = view.flownM / v.profile.distanceM;
-  return (
-    <Card title="Laufende Reise">
-      <Row label="Ziel" value={PLACE_NAMES[v.destination]} />
-      <Row label="Phase" value={PHASE_TEXT[view.phase]} testID="phase" />
-      {view.nextStep !== undefined && view.nextStepEt !== undefined && (
-        <Row label={NEXT_STEP_TEXT[view.nextStep]}
-          value={`in ${duration(view.nextStepEt - view.nowEt)} · ${shortTime(etToDate(view.nextStepEt), now)}`} />
-      )}
-      <Row label="Ankunft" value={`${shortTime(etToDate(v.arriveEt), now)} · in ${duration(left)}`}
-        testID="arrival" />
-      <View style={styles.bar}>
-        <View style={[styles.barFill, { width: `${Math.min(100, progress * 100)}%` }]} />
+    <>
+      <View style={styles.map}>
+        <RegionMap points={points} ship={shipPoint(view)} route={route} size={size}
+          contacts={moving.map((c) => ({ id: c.id, xM: c.position.xM, yM: c.position.yM, burning: c.burning }))}
+          docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined} />
+        <Text style={text.note}>Blick von Norden, Abstände zur Erde gestaucht.</Text>
       </View>
-      <Row label="Geflogen" value={`${distance(view.flownM)} von ${distance(v.profile.distanceM)}`} />
-      <Row label="Geschwindigkeit"
-        value={speed(Math.hypot(view.position.vxMPerS, view.position.vyMPerS, view.position.vzMPerS))} />
-      <Row label="Schub" value={view.accelerationMPerS2 === 0
-        ? "schwerelos" : gForce(Math.abs(view.accelerationMPerS2))} />
-    </Card>
-  );
-}
-
-function EventCard({ view, now, onDecide }: {
-  view: GameView;
-  now: Date;
-  onDecide: (c: SavedCommand) => void;
-}) {
-  const e = view.event;
-  if (e === undefined || view.openEvent !== e.id) return null;
-  const labels = EVENT_OPTIONS[e.kind];
-  return (
-    <Card title="Entscheidung">
-      <Text style={styles.lead}>{EVENT_TITLE[e.kind]}</Text>
-      <Text style={styles.text}>{EVENT_BODY[e.kind]}</Text>
-      <Text style={styles.note}>
-        Zeit bis {shortTime(etToDate(e.deadlineEt), now)} (noch {duration(e.deadlineEt - view.nowEt)}).
-        Ohne Antwort gilt „{labels[e.defaultOption]}“.
-      </Text>
-      {e.options.map((_, i) => (
-        <View key={i} style={styles.option}>
-          <Text style={styles.optionTitle}>
-            {labels[i]}{i === e.defaultOption ? " (sicherer Standard)" : ""}
-          </Text>
-          <Text style={styles.note}>{optionEffects(e, i)}</Text>
-          <Button title="So machen wir es" kind={i === e.defaultOption ? "secondary" : "primary"}
-            testID={`decide-${i}`} onPress={() => onDecide({ type: "decide", event: e.id, option: i })} />
-        </View>
-      ))}
-    </Card>
-  );
-}
-
-function OffersCard({ view, save, now, onDepart }: {
-  view: GameView;
-  save: SaveGame;
-  now: Date;
-  onDepart: (c: SavedCommand) => void;
-}) {
-  const c = view.accepted!;
-  // Offers depend on the minute of departure; recomputing them every few seconds is not needed.
-  const minute = Math.floor(now.getTime() / 60_000);
-  const offers = useMemo(() => offersAt(save, new Date(minute * 60_000), c.destination),
-    [save, minute, c.destination]);
-  return (
-    <Card title={`Auftrag nach ${PLACE_NAMES[c.destination]}`}>
-      <Text style={styles.text}>
-        {contractLine(c)} · Frist {shortTime(etToDate(c.deadlineEt), now)} · Lohn {credits(c.pay)}
-      </Text>
-      <Text style={styles.note}>Drei Angebote des Bordcomputers. Ablegen startet die Reise sofort.</Text>
-      {offers.map((o) => {
-        const key = offerKey(o.kind);
-        const worst = Math.max(0, ...o.strain);
-        return (
-          <View key={key} style={styles.option} testID={`offer-${key}`}>
-            <Text style={styles.optionTitle}>{OFFER_TITLE[o.kind]}</Text>
-            <Text style={styles.note}>{OFFER_HINT[o.kind]}</Text>
-            {o.voyage === undefined ? (
-              <Text style={styles.warn}>{offerProblemText(o)}</Text>
-            ) : (
-              <>
-                <Row label="Ankunft" value={`${shortTime(etToDate(o.voyage.arriveEt), now)} · ${duration(o.voyage.arriveEt - o.voyage.departEt)}`} />
-                <Row label="Schub" value={gForce(o.voyage.profile.accelerationMPerS2)} />
-                <Row label="Δv" value={speed(o.voyage.profile.deltaVMPerS)} />
-                <Row label="Reaktionsmasse" value={`${mass(o.reactionMassKg)} · ${credits(o.cost)}`} />
-                <Row label="Crew" value={worst === 0 ? "keine Belastung" : `bis ${num(worst, 1)} g·h über Komfort`} />
-                {o.meetsDeadline === false && <Text style={styles.warn}>Verpasst die Frist: halber Lohn.</Text>}
-                <Button title={`Ablegen · ${OFFER_TITLE[o.kind]}`} testID={`depart-${key}`}
-                  onPress={() => onDepart({ type: "depart", destination: placeKey(c.destination), offer: key })} />
-              </>
-            )}
+      <Foldable title="Schiffe in der Umgebung" testID="contacts"
+        summary={`${moving.length} unterwegs, ${contacts.length - moving.length} angedockt`}>
+        {near.map((c) => (
+          <View key={c.id}>
+            <Text style={styles.optionTitle}>
+              {c.name ?? "Kontakt ohne Transponder"}
+              {c.class !== undefined && <Text style={text.note}> · {SHIP_CLASS[c.class]}</Text>}
+            </Text>
+            <Text style={text.note}>{contactLine(c)}</Text>
           </View>
-        );
-      })}
-    </Card>
-  );
-}
-
-function contractLine(c: ContractView): string {
-  return c.kind === ContractKind.Passengers
-    ? `${c.passengers} Passagiere (${mass(c.massKg)})`
-    : `Fracht, ${mass(c.massKg)}`;
-}
-
-function BoardCard({ view, now, onAccept }: {
-  view: GameView;
-  now: Date;
-  onAccept: (c: SavedCommand) => void;
-}) {
-  return (
-    <Card title={`Auftragsbrett ${PLACE_NAMES[view.dockedAt!]}`}>
-      {view.board.length === 0 && <Text style={styles.note}>Keine weiteren Aufträge.</Text>}
-      {view.board.map((c) => (
-        <View key={c.id} style={styles.option} testID={`contract-${c.id}`}>
-          <Text style={styles.optionTitle}>{PLACE_NAMES[c.destination]} · {credits(c.pay)}</Text>
-          <Text style={styles.note}>
-            {contractLine(c)} · {distance(c.distanceNowM)} · Frist {shortTime(etToDate(c.deadlineEt), now)}
-            {" "}(in {duration(c.deadlineEt - view.nowEt)})
-          </Text>
-          <Text style={styles.note}>{PLACE_INFO[c.destination]}</Text>
-          <Button title="Annehmen" kind="secondary" disabled={view.accepted !== undefined}
-            testID={`accept-${c.id}`} onPress={() => onAccept({ type: "accept", contract: c.id })} />
-        </View>
-      ))}
-    </Card>
-  );
-}
-
-function ShipCard({ view }: { view: GameView }) {
-  const s = view.ship;
-  return (
-    <Card title="Schiff">
-      <Row label="Guthaben" value={credits(view.credits)} testID="credits" />
-      <Row label="Reaktionsmasse"
-        value={`${mass(s.reactionMassKg)} von ${mass(s.reactionMassCapacityKg)}`} />
-      <Row label="Fracht" value={s.cargoKg === 0 ? "leer" : mass(s.cargoKg)} />
-      <Row label="Trockenmasse" value={mass(s.dryMassKg)} />
-      <Row label="Ausströmgeschwindigkeit" value={speed(s.exhaustVelocityMPerS)} />
-    </Card>
-  );
-}
-
-function CrewCard({ view }: { view: GameView }) {
-  return (
-    <Card title="Crew">
-      {view.crew.map((c) => (
-        <View key={c.name} style={styles.crew}>
-          <Text style={styles.optionTitle}>{c.name} · {ROLE_TEXT[c.role]}</Text>
-          <Text style={[styles.note, c.level !== StrainLevel.Fine && styles.warnText]}>
-            {STRAIN_TEXT[c.level]} · Komfort bis {gForce(c.comfortMPerS2)}, höchstens {gForce(c.maxMPerS2)}
-          </Text>
-        </View>
-      ))}
-      <Text style={styles.note}>{crewText(view)}</Text>
-    </Card>
-  );
-}
-
-function LogCard({ view, now }: { view: GameView; now: Date }) {
-  const lines = view.history.slice(-8).reverse();
-  return (
-    <Card title="Logbuch">
-      {lines.map((h, i) => (
-        <Text key={i} style={styles.note}>
-          {shortTime(etToDate(h.atEt), now)} · {historyLine(h, view)}
-        </Text>
-      ))}
-    </Card>
+        ))}
+      </Foldable>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  map: { alignItems: "center", gap: space.s },
-  text: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  lead: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: "600" },
-  note: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  warn: { color: colors.warn, fontSize: 14, lineHeight: 19 },
-  warnText: { color: colors.warn },
-  input: {
+  grow: { flex: 1 },
+  gap: { marginTop: space.s },
+  notice: {
+    flexDirection: "row",
+    gap: space.m,
+    borderRadius: 14,
+    padding: space.l,
+    backgroundColor: colors.selected,
+  },
+  decision: {
+    backgroundColor: colors.warnBackground,
+    borderColor: colors.warn,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: space.l,
+    gap: space.m,
+  },
+  kicker: { color: colors.warn, fontSize: 13, fontWeight: "700" },
+  decisionTitle: { color: colors.text, fontSize: 21, fontWeight: "700", lineHeight: 26 },
+  options: { gap: space.s },
+  option: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#4a3a1c",
+    backgroundColor: colors.background,
+    padding: space.m,
+    gap: space.s,
     minHeight: 44,
+  },
+  selected: { borderColor: colors.accent, backgroundColor: colors.selected },
+  off: { opacity: 0.5 },
+  optionTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  line: { flexDirection: "row", gap: space.m },
+  time: { color: colors.muted, fontSize: 13, lineHeight: 21, width: 68, fontVariant: ["tabular-nums"] },
+  big: { color: colors.text, fontSize: 34, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  track: { height: 16, justifyContent: "center", marginVertical: space.xs },
+  bar: { flexDirection: "row", height: 6, borderRadius: 3, overflow: "hidden", gap: 2 },
+  marker: {
+    position: "absolute",
+    width: 14,
+    height: 14,
+    marginLeft: -7,
+    borderRadius: 7,
+    backgroundColor: colors.good,
+    borderWidth: 2,
+    borderColor: colors.card,
+  },
+  offers: { flexDirection: "row", gap: space.s },
+  offer: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: space.s,
+    gap: 2,
+    minHeight: 44,
+  },
+  job: { gap: space.xs, paddingBottom: space.m },
+  jobHead: { flexDirection: "row", gap: space.m, alignItems: "baseline" },
+  pay: { color: colors.good, fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  map: { alignItems: "center", gap: space.s },
+  input: {
+    minHeight: 48,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -379,14 +469,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
     fontSize: 16,
   },
-  option: {
-    gap: space.xs,
-    paddingTop: space.m,
-    borderTopWidth: 1,
-    borderTopColor: colors.cardBorder,
-  },
-  optionTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  crew: { gap: 2 },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.cardBorder, overflow: "hidden" },
-  barFill: { height: 6, backgroundColor: "#7dffb0" },
 });

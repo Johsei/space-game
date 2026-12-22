@@ -6,6 +6,19 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-025 · 22.12.2026 · Ereignisse als Dateien, Dauerbefehle, Regelversion, App nach Dringlichkeit
+
+**Entscheidung (umgesetzt in AP-05, AP-05b, AP-09, AP-09b und AP-14, technische Wahl):**
+- **Ereignisse sind Dateien** unter `content/events/` (einfache TOML-Teilmenge, eigener kleiner Leser im Kern, keine neue Abhängigkeit). Sie werden beim Bauen in den Kern übernommen, damit alle Geräte mit denselben Regeln rechnen. Ihre deutschen Texte reisen mit. Das ist die eine Ausnahme von E-017: Ein Ereignis soll in einer Datei stehen, nicht zur Hälfte in der App.
+- **Linter:** `lab lint` lehnt Ereignisse ab, die Designregeln verletzen (Fenster unter einer Stunde, kein sicherer Standard, Scheinwahl).
+- **Dauerbefehle:** je Kategorie „Fragen“, „Sicher“ oder „Zugreifen“, dazu Grenzen für Geld und Reaktionsmasse. Anfangs fragt der Bordcomputer immer.
+- **Regelversion:** Der Spielstand (Version 3) merkt sich, mit welchen Regeln er entstand. Nach einem Update entfallen alte Entscheidungen, Reisen laufen weiter. Passt auch das nicht, geht es am letzten Hafen mit dem Guthaben von dort weiter. Das Guthaben kann sich leicht verschieben, weil andere Ereignisse gezogen werden.
+- **Verkehr** hängt nur an Seed und Zeit, wird nicht gespeichert und beeinflusst das Spiel noch nicht.
+- **Erinnerungen** als Kalenderdatei. Der Kern sagt, wann eine Frage kommt, die Datei verrät nicht, welche.
+- **Nutzungsstatistik** nur auf dem Gerät, zum Kopieren. Nichts wird verschickt.
+**Begründung:** Ein Update darf keine laufende Reise kosten (Designregel 1), deshalb kommt die in E-020 für AP-08 geplante Regelversion schon jetzt. Echte Mitteilungen brauchen einen Server (AP-08), der Kalender auf dem iPhone kann heute schon klingeln.
+**Folgen:** Wer Ereignisse oder Regeln ändert, erhöht `RULES_VERSION`. Ein Test erinnert daran.
+
 ## E-024 · 22.12.2026 · 3D-Ansicht mit echten Bildern, echten Sternen und den großen Monden
 
 **Entscheidung (umgesetzt in AP-13b, technische Wahl):**

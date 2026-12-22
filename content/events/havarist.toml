@@ -1,0 +1,39 @@
+title = "Notruf eines Inspektionsboots"
+category = "radio"
+from = "destination"
+needs = "any"
+window_h = 6
+default = 1
+bold = 0
+text = """
+Die Leitstelle an eurem Ziel gibt einen Notruf weiter: Ein kleines Inspektionsboot treibt mit
+leeren Tanks. Zwei Leute, Luft für zwei Tage, niemand ist in Gefahr.
+
+Ihr kommt in der Nähe vorbei. Ihr könntet einen Kanister Reaktionsmasse auf ihre Bahn setzen.
+Oder ihr gebt eure Peilung durch, dann holt sie der Schlepper morgen.
+"""
+
+[[option]]
+label = "Kanister aussetzen"
+reaction_mass_t = 5
+strain_pilot = 0.5
+delay_h = 2
+
+[[option.outcome]]
+weight = 2
+text = "Sie haben den Kanister gefangen und sind auf dem Heimweg. Ihre Firma hat sich erkenntlich gezeigt."
+credits = [900, 1400]
+
+[[option.outcome]]
+weight = 1
+text = "Sie haben den Kanister gefangen. Geld haben sie keins, aber einen langen Dankesbrief geschickt. Er hängt jetzt in der Kombüse."
+strain_all = -0.4
+
+[[option]]
+label = "Peilung an die Leitstelle"
+delay_h = 1
+
+[[option.outcome]]
+weight = 1
+text = "Die Leitstelle hat den Schlepper losgeschickt und euch eine Peilprämie gutgeschrieben."
+credits = 100

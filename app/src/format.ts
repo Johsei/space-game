@@ -88,6 +88,17 @@ export function dateTime(d: Date, timeZone?: string): string {
   }).format(d);
 }
 
+/** Day for headings, e.g. "Montag, 21. Dezember". */
+export function dayName(d: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone })
+    .format(d);
+}
+
+/** Time of day, e.g. "19:30". */
+export function clock(d: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone }).format(d);
+}
+
 /** Credits, whole numbers with thousands separators, e.g. "6.250 Cr". */
 export function credits(x: number): string {
   return `${num(Math.round(x))}${NBSP}Cr`;

@@ -1,4 +1,5 @@
 import Slider from "@react-native-community/slider";
+import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -35,7 +36,7 @@ export default function PlannerScreen() {
   };
 
   return (
-    <Screen title="Reiseplaner" subtitle={`Abflug jetzt: ${dateTime(now)}`}>
+    <Screen title="Reiseplaner" onBack={() => router.navigate("/schiff")} subtitle={`Abflug jetzt: ${dateTime(now)}`}>
       <Card title="Route">
         <BodyPicker label="Start" bodies={PLANNER_BODIES} value={origin} onChange={pickOrigin} />
         <BodyPicker label="Ziel" bodies={PLANNER_BODIES} value={target} disabled={origin}

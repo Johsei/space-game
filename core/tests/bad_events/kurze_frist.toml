@@ -1,0 +1,23 @@
+# Half an hour to decide, and the text pushes.
+title = "Entscheide sofort"
+category = "contact"
+from = "ship"
+needs = "any"
+window_h = 0.5
+default = 0
+bold = 1
+text = "Du musst handeln, sonst verlierst du dein Schiff."
+
+[[option]]
+label = "Warten"
+
+[[option.outcome]]
+text = "Nichts passiert."
+
+[[option]]
+label = "Handeln"
+credits = -100
+
+[[option.outcome]]
+text = "Es hat sich gelohnt."
+credits = 500

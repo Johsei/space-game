@@ -390,7 +390,8 @@ Kein Dogfight. Gefechte finden über tausende Kilometer statt: Lenkflugkörper m
 
 - **Standing Orders und Autonomiestufen** als Herzstück gegen Benachrichtigungsfrust.
 - **Der Morgenbericht** (neu): Zur Weckzeit des Spielers fasst der Bordcomputer die Nacht in 60–90 Sekunden zusammen, als Text und auf Wunsch gesprochen: Position (mit Bezug zum echten Himmel), was geschah, was entschieden wurde, was bis wann offen ist, ein Satz zur Crew. Er entsteht aus dem Ereignisprotokoll des Kerns per Vorlage. Ein Sprachmodell formuliert ihn nur schöner. Er ist das tägliche Ritual und der wichtigste Hebel für Erfolgskriterium 2. *Stand v0 (AP-12d):* Text ohne Sprachmodell aus dem Logbuch des Kerns. Er erscheint beim Öffnen der App, sobald seit dem letzten Lesen etwas geschehen ist.
-- **Erste Ereignisse (v0, AP-12d):** höchstens eines je Reise ab 3 Stunden, bei 20–60 % der Strecke, Fenster bis 4 Stunden, sicherer Standard. *Kühlmitteldruck fällt:* unterwegs reparieren (der Ingenieur schuftet bei Schub) oder bei Ankunft in die Werft (1.200 Cr, Standard). *Treibender Container:* bergen (3 t Reaktionsmasse, Belastung für die Pilotin, Bergegut 500–3.000 Cr, Wert erst danach bekannt) oder weiterfliegen (Standard). Keine Option ändert die Bahn.
+- **Ereignisse (AP-09):** zehn Stück als Dateien in `content/events/`, je angefangene 7 Stunden Reise eines, keines unter 3 Stunden, höchstens vier. Das Fenster ist Stunden lang und endet spätestens mit dem Reiseabschnitt. Ohne Antwort gilt der sichere Standard. Die App zeigt vorher, was eine Antwort kosten oder bringen kann, und ob der Ausgang offen ist. Keine Option ändert die Bahn.
+- **Dauerbefehle v1 (AP-05):** je Kategorie (Schiff und Technik, Funde, Funk, Menschen, fremde Schiffe) „Fragen“, „Sicher“ oder „Zugreifen“, mit Höchstbetrag (anfangs 1.000 Cr) und Reserve an Reaktionsmasse (anfangs 20 t).
 - **Crew als Mitbewohner:** Wachschichten, Launen, Beziehungen, Chat in der Mittagspause, mit Gedächtnis.
 - **Wiederkehrende Kontakte:** Mechaniker, Händlerin und andere Kapitäne erinnern sich an frühere Begegnungen.
 - **Briefe von zu Hause** mit wachsender Verzögerung.
@@ -499,11 +500,12 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 ### 7.1 Funktionen
 
 - Schiffsstatus, 2D-/3D-Karte, Reiseplaner, Kurskorrekturen, Ankunft feinjustieren
-- **3D-Ansicht des Sonnensystems** (seit AP-13, Web): echte Positionen von Sonne, Planeten, Mond und sieben großen Monden der Riesenplaneten in Echtzeit, seit AP-13b mit Bildkarten echter Aufnahmen und dem echten Sternhimmel. Das eigene Schiff steht im Fokus, der Zoom reicht vom 60 m langen Rumpf bis zur Neptunbahn. Die Sonne beleuchtet alle Körper. Die Erde hat echte Kontinente und Tag und Nacht nach der echten Uhrzeit, Saturn seine Ringe in der echten Neigung. Bewusst schlicht: Die Oberflächen der übrigen Körper sind prozedural, Monde der Gasriesen und echte Sterne fehlen noch.
+- **3D-Ansicht des Sonnensystems** (seit AP-13, Web): echte Positionen von Sonne, Planeten, Mond und sieben großen Monden der Riesenplaneten in Echtzeit, seit AP-13b mit Bildkarten echter Aufnahmen und dem echten Sternhimmel. Das eigene Schiff steht im Fokus, der Zoom reicht vom 60 m langen Rumpf bis zur Neptunbahn. Die Sonne beleuchtet alle Körper. Die Erde hat echte Kontinente und Tag und Nacht nach der echten Uhrzeit, Saturn seine Ringe in der echten Neigung. Bewusst schlicht: Die Oberflächen der übrigen Körper sind prozedural, soweit es keine frei nutzbaren Bilder gibt.
+- **Aufbau (AP-14):** Brücke (das Dringendste zuerst), Karte, Logbuch, Schiff
 - Morgenbericht (Text und Sprache), Logbuch, Reisebericht
 - Sensor-Lagebild, Radar-Scans beauftragen, Sondenbefehle
 - Funk und Nachrichten (lichtverzögert), Crew-Chat
-- Push-Benachrichtigungen, Homescreen-Widgets, Live Activity für die letzten Stunden vor Wende und Ankunft, Watch-Komplikation
+- Erinnerungen über den Kalender (AP-14, ohne Server), später Push-Benachrichtigungen, Homescreen-Widgets, Live Activity für die letzten Stunden vor Wende und Ankunft, Watch-Komplikation
 - **Sprachassistent des Systems:** „Wie geht es meinem Schiff?“ über App Intents (in Expo SDK 58 als Alpha verfügbar)
 - **Am PC als zusätzliches Cockpit-Display** (Touch-Panel für Navigation oder Funk), zuerst per Kopplung im Heimnetz
 - **Himmelskompass** (vorgezogen): Handy in den Himmel halten und sehen, wo das eigene Schiff gerade ist, neben dem echten Mond oder Mars. Die einfache Fassung braucht nur Lagesensoren und Kamerabild und kommt in Stufe 2. Die volle AR-Fassung folgt später.

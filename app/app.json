@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Spacegame",
+    "name": "Lichtminuten",
     "slug": "spacegame",
     "owner": "joseidevs-team",
     "version": "0.1.0",
@@ -12,8 +12,8 @@
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png",
-      "name": "Spacegame",
-      "shortName": "Spacegame",
+      "name": "Lichtminuten",
+      "shortName": "Lichtminuten",
       "themeColor": "#080b14",
       "backgroundColor": "#080b14"
     },

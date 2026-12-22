@@ -14,7 +14,7 @@ import {
   sceneFromRegion,
   sceneOrbit,
 } from "./generated/index";
-import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, routeOf, viewAtEt } from "./game";
+import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, routeOf, viewAtEt, contactsOf } from "./game";
 import { Place } from "./generated/index";
 
 export type SceneKey =
@@ -92,11 +92,21 @@ export interface ShipSnapshot {
   dockedAt?: PlaceKey;
 }
 
+export interface ContactSnapshot {
+  id: number;
+  /** Name from the transponder. */
+  name?: string;
+  position: Vec;
+  burning: boolean;
+}
+
 export interface SceneSnapshot {
   et: number;
   bodies: BodySnapshot[];
   places: { key: PlaceKey; position: Vec }[];
   ship?: ShipSnapshot;
+  /** Other ships under way, as seen from the own ship. */
+  contacts: ContactSnapshot[];
 }
 
 function fromRegion(local: { xM: number; yM: number; zM: number }, et: number): Vec {
@@ -148,11 +158,27 @@ export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
     position: fromRegion(placeState(PLACE[key], et), et),
   }));
   let ship: ShipSnapshot | undefined;
+  let contacts: ContactSnapshot[] = [];
   if (save) {
     const r = viewAtEt(save, et);
-    if (r.ok) ship = shipOf(save, r.view, et);
+    if (r.ok) {
+      ship = shipOf(save, r.view, et);
+      const earth = bodies.find((b) => b.key === "earth")!.position;
+      contacts = contactsOf(save, r.view)
+        .filter((c) => c.dockedAt === undefined)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          position: {
+            x: earth.x + c.position.xM,
+            y: earth.y + c.position.yM,
+            z: earth.z + c.position.zM,
+          },
+          burning: c.burning,
+        }));
+    }
   }
-  return { et, bodies, places, ship };
+  return { et, bodies, places, ship, contacts };
 }
 
 export interface OrbitLine {

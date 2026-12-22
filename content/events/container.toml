@@ -1,0 +1,41 @@
+title = "Treibender Frachtcontainer"
+category = "find"
+from = "ship"
+needs = "any"
+window_h = 7
+default = 1
+bold = 0
+text = """
+Die Sensoren melden einen Container nahe am Kurs, ohne Transponder, langsam taumelnd.
+
+Ilka traut sich zu, ihn beim Vorbeiflug einzufangen. Das kostet Reaktionsmasse und Nerven.
+Was drin ist, weiß niemand.
+"""
+
+[[option]]
+label = "Container bergen"
+reaction_mass_t = 3
+strain_pilot = 0.8
+delay_h = 1
+
+[[option.outcome]]
+weight = 3
+text = "Der Container ist an Bord. Drin: Ersatzteile, gut verkäuflich."
+credits = [900, 2200]
+
+[[option.outcome]]
+weight = 1
+text = "Der Container ist an Bord. Drin: versiegelte Laborproben, für die jemand Finderlohn zahlt."
+credits = [2400, 3000]
+
+[[option.outcome]]
+weight = 1
+text = "Der Container ist an Bord. Drin: Dämmmaterial. Immerhin."
+credits = [100, 300]
+
+[[option]]
+label = "Position melden und weiterfliegen"
+
+[[option.outcome]]
+weight = 1
+text = "Die Bergungsleitstelle hat die Position. Sie bedankt sich."

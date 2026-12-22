@@ -1,0 +1,51 @@
+title = "Sonnensturm angekündigt"
+category = "systems"
+from = "hochwacht"
+needs = "any"
+window_h = 6
+default = 0
+bold = 2
+text = """
+Die Weltraumwetter-Warte auf Hochwacht meldet einen Ausbruch auf der Sonne. In einigen
+Stunden trifft der Teilchenstrom ein.
+
+Im Schutzraum zwischen den Tanks passiert euch nichts, es wird nur eng. Ilka könnte auch das
+ganze Schiff drehen und die Tanks als Schild benutzen. Und ein Institut zahlt für Messwerte,
+wenn Tomás die Sensoren laufen lässt.
+"""
+
+[[option]]
+label = "Alle in den Schutzraum"
+strain_all = 0.3
+delay_h = 3
+
+[[option.outcome]]
+weight = 1
+text = "Drei Stunden Kartenspiel im Schutzraum. Yuna hat gewonnen, die Dosis ist unbedenklich."
+
+[[option]]
+label = "Schiff drehen, Tanks als Schild"
+reaction_mass_t = 2
+strain_pilot = 0.2
+delay_h = 3
+
+[[option.outcome]]
+weight = 1
+text = "Ilka hat das Schiff drei Stunden lang im Schatten der eigenen Tanks gehalten. Alle konnten weiterarbeiten."
+
+[[option]]
+label = "Messwerte sammeln"
+strain_engineer = 0.9
+strain_pilot = 0.3
+strain_medic = 0.3
+delay_h = 4
+
+[[option.outcome]]
+weight = 3
+text = "Die Messreihe ist vollständig. Das Institut hat bezahlt."
+credits = [700, 1100]
+
+[[option.outcome]]
+weight = 1
+text = "Die Messreihe bricht mittendrin ab, ein Sensor ist durchgebrannt. Der Ersatz kostet mehr, als das Institut zahlt."
+credits = -350
