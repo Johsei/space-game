@@ -24,18 +24,18 @@ use crate::vec3::Vec3;
 /// Length of one step in seconds.
 pub const STEP: Seconds = Seconds(1.0 / 60.0);
 /// Acceleration of the main engine.
-pub const MAIN_ACCELERATION: MetersPerSecondSquared = MetersPerSecondSquared(3.0);
+pub const MAIN_ACCELERATION: MetersPerSecondSquared = MetersPerSecondSquared(8.0);
 /// Acceleration of the thrusters along each axis.
-pub const THRUSTER_ACCELERATION: MetersPerSecondSquared = MetersPerSecondSquared(0.4);
+pub const THRUSTER_ACCELERATION: MetersPerSecondSquared = MetersPerSecondSquared(0.8);
 /// Angular acceleration of the thrusters about each axis, rad/s².
-pub const TURN_ACCELERATION: f64 = 0.16;
+pub const TURN_ACCELERATION: f64 = 0.5;
 /// Fastest turn the flight assist asks for, rad/s.
-pub const TURN_RATE: f64 = 0.36;
+pub const TURN_RATE: f64 = 0.6;
 /// Closer than this to a docking port the main engine is locked: its exhaust would hit the
 /// station.
 pub const ENGINE_LOCK: Meters = Meters(200.0);
 /// Above this speed the flight assist keeps the course instead of stopping the ship.
-pub const CRUISING: MetersPerSecond = MetersPerSecond(12.0);
+pub const CRUISING: MetersPerSecond = MetersPerSecond(18.0);
 /// Contact faster than this wrecks the ship.
 pub const WRECK_SPEED: MetersPerSecond = MetersPerSecond(3.0);
 /// Distance of the depot behind Hochwacht on the same orbit.
@@ -44,6 +44,10 @@ pub const DEPOT_DISTANCE: Meters = Meters(3_000.0);
 pub const SHIP_PORT: Meters = Meters(28.2);
 /// Turning rate of Hochwacht's ring, rad/s.
 pub const RING_RATE: f64 = 0.12;
+
+/// Time to allow for turning round before braking, s: half a turn takes 6.5 s, the rest is for
+/// the pilot.
+const TURN_ROUND: f64 = 10.0;
 
 /// Limits for docking.
 pub mod limit {
@@ -519,7 +523,7 @@ fn braking(s: &State) -> bool {
 #[must_use]
 pub fn pace(s: &State) -> MetersPerSecond {
     let distance = (s.target.port() - s.port()).norm();
-    MetersPerSecond((0.03 * distance).clamp(0.35, 10.0))
+    MetersPerSecond((0.03 * distance).clamp(0.35, 15.0))
 }
 
 /// What a pilot should do next.
@@ -550,11 +554,11 @@ pub fn advice(s: &State) -> Option<Advice> {
         Status::Free => {}
     }
     let a = approach(s, s.target);
-    let room = |v: f64| ENGINE_LOCK.0 + v * 14.0 + v * v / (2.0 * MAIN_ACCELERATION.0);
+    let room = |v: f64| ENGINE_LOCK.0 + v * TURN_ROUND + v * v / (2.0 * MAIN_ACCELERATION.0);
     let backwards = s.attitude.nose().dot(s.v) < 0.0;
     // A burn once begun goes on a little past its threshold, or the advice would flicker.
     let enough = if s.burning && !backwards {
-        30.0
+        1.5 * GOOD_SPEED
     } else {
         GOOD_SPEED
     };
@@ -786,9 +790,9 @@ fn collide(s: &mut State) {
 }
 
 /// Speed from which crossing by hand is fast enough.
-const GOOD_SPEED: f64 = 20.0;
+const GOOD_SPEED: f64 = 30.0;
 /// Speed at which the autopilot crosses.
-const CRUISE: f64 = 40.0;
+const CRUISE: f64 = 60.0;
 /// Speed at which it stops braking with the main engine.
 const GLIDE: f64 = 9.0;
 
@@ -814,7 +818,7 @@ pub fn autopilot(s: &State) -> Controls {
 
     let speed = -s.v.dot(axis);
     // Room for turning round and braking from cruise, before the engine lock.
-    let zone = ENGINE_LOCK.0 + CRUISE * 14.0 + CRUISE * CRUISE / (2.0 * MAIN_ACCELERATION.0);
+    let zone = ENGINE_LOCK.0 + CRUISE * TURN_ROUND + CRUISE * CRUISE / (2.0 * MAIN_ACCELERATION.0);
     if ahead > zone + 200.0 && speed < CRUISE {
         c.pointing = Pointing::Target;
         let to = port - s.r;

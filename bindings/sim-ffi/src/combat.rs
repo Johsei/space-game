@@ -1,0 +1,329 @@
+//! Bindings of the trial fight (AP-15). Translation only. A [`Combat`] never changes; advancing
+//! it gives a new one.
+
+use std::sync::Arc;
+
+use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
+
+use crate::pilot::{Quaternion, Vector};
+
+/// Input, sticks from -1 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CombatControls {
+    /// Turn the nose to the right.
+    pub yaw: f64,
+    /// Turn the nose up.
+    pub pitch: f64,
+    /// Side engines to the right.
+    pub right: f64,
+    /// Side engines up.
+    pub up: f64,
+    /// Full thrust.
+    pub boost: bool,
+    /// Slow down.
+    pub brake: bool,
+    /// Keep the course while the nose turns.
+    pub drift: bool,
+    /// Drop a decoy; counts when pressed anew.
+    pub decoy: bool,
+    /// Fire even without a target.
+    pub fire: bool,
+    /// Let the core's pilot fly instead.
+    pub autopilot: bool,
+}
+
+impl From<CombatControls> for Controls {
+    fn from(c: CombatControls) -> Self {
+        Self {
+            yaw: c.yaw,
+            pitch: c.pitch,
+            right: c.right,
+            up: c.up,
+            boost: c.boost,
+            brake: c.brake,
+            drift: c.drift,
+            decoy: c.decoy,
+            fire: c.fire,
+        }
+    }
+}
+
+/// How it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CombatOutcome {
+    /// Still going on.
+    Fighting,
+    /// Held out.
+    Survived,
+    /// The ship is lost.
+    Lost,
+}
+
+/// Something worth showing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CombatHappening {
+    /// A wave of missiles is on its way.
+    MissilesLaunched,
+    /// Drones are coming.
+    DronesComing,
+    /// A missile hit the ship.
+    MissileHit,
+    /// A round hit the ship.
+    RoundHit,
+    /// A missile was shot down.
+    MissileDown,
+    /// A drone was destroyed.
+    DroneDown,
+    /// A missile followed a decoy.
+    Decoyed,
+    /// A missile flew past.
+    Dodged,
+    /// A round struck a drone.
+    Struck,
+}
+
+/// A happening and its place.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CombatEvent {
+    /// What.
+    pub what: CombatHappening,
+    /// Where.
+    pub at: Vector,
+}
+
+/// Something that flies.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CombatBody {
+    /// Number, unique in the fight; 0 for rounds.
+    pub id: u32,
+    /// Position, m.
+    pub position: Vector,
+    /// Velocity, m/s.
+    pub velocity: Vector,
+    /// Where it points.
+    pub nose: Vector,
+    /// Missile: still follows the ship. Round: the player's own.
+    pub flag: bool,
+    /// Missile: its engine burns.
+    pub burning: bool,
+    /// Armour left, 1 to 0.
+    pub armour: f64,
+    /// Missiles that come closer: seconds until they are here.
+    pub time_to_go_s: Option<f64>,
+}
+
+/// The fight at one moment.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CombatView {
+    /// Seconds since the start.
+    pub time_s: f64,
+    /// How it stands.
+    pub outcome: CombatOutcome,
+    /// Position of the ship, m; y points away from the Earth.
+    pub position: Vector,
+    /// Velocity, m/s.
+    pub velocity: Vector,
+    /// Attitude (body x nose, y up, z right).
+    pub attitude: Quaternion,
+    /// Up as the player sees it: what the sticks refer to.
+    pub up: Vector,
+    /// Turning rate about the body axes, rad/s.
+    pub rate: Vector,
+    /// Thrust in body axes, m/s².
+    pub thrust: Vector,
+    /// Hull left, 1 to 0.
+    pub hull: f64,
+    /// Heat of the point defence, 0 to 1.
+    pub heat: f64,
+    /// It is cooling down.
+    pub overheated: bool,
+    /// What the crew has had to bear, 0 to 1.
+    pub strain: f64,
+    /// No full thrust until the crew has recovered.
+    pub exhausted: bool,
+    /// Decoys left.
+    pub decoys_left: u32,
+    /// Velocity change spent, m/s.
+    pub spent_m_per_s: f64,
+    /// Missiles.
+    pub missiles: Vec<CombatBody>,
+    /// Drones.
+    pub drones: Vec<CombatBody>,
+    /// Rounds.
+    pub rounds: Vec<CombatBody>,
+    /// Burning decoys.
+    pub decoys: Vec<CombatBody>,
+    /// What the point defence fires at.
+    pub defending: Option<Vector>,
+    /// Direction the bow gun needs for its best target.
+    pub aim: Option<Vector>,
+    /// The gun can swing there and fires.
+    pub aim_ready: bool,
+    /// What happened since the previous state.
+    pub events: Vec<CombatEvent>,
+    /// Missiles shot down.
+    pub missiles_down: u32,
+    /// Missiles flown past or led astray.
+    pub missiles_dodged: u32,
+    /// Missiles that hit.
+    pub missiles_hit: u32,
+    /// Drones destroyed.
+    pub drones_down: u32,
+}
+
+/// Fixed numbers of the fight.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CombatScene {
+    /// Length of a step, s.
+    pub step_s: f64,
+    /// How long to hold out, s.
+    pub duration_s: f64,
+    /// Decoys at the start.
+    pub decoys: u32,
+}
+
+/// Fixed numbers of the fight.
+#[uniffi::export]
+#[must_use]
+pub fn combat_scene() -> CombatScene {
+    CombatScene {
+        step_s: sim::pilot::STEP.0,
+        duration_s: core::DURATION.0,
+        decoys: core::DECOYS,
+    }
+}
+
+/// A fight at one moment.
+#[derive(uniffi::Object)]
+pub struct Combat {
+    state: State,
+    events: Vec<CombatEvent>,
+}
+
+#[uniffi::export]
+impl Combat {
+    /// A new fight; the seed decides from where the attacks come.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn start(seed: u32) -> Arc<Self> {
+        Arc::new(Self {
+            state: State::new(seed),
+            events: Vec::new(),
+        })
+    }
+
+    /// The fight `steps` steps later, with the same input all the while.
+    #[must_use]
+    pub fn advance(&self, controls: CombatControls, steps: u32) -> Arc<Self> {
+        let mut state = self.state.clone();
+        let mut events = Vec::new();
+        for _ in 0..steps {
+            let c = if controls.autopilot {
+                core::instinct(&state)
+            } else {
+                controls.into()
+            };
+            state.step(&c);
+            events.extend(state.happenings.iter().map(|&(h, at)| CombatEvent {
+                what: happening(h),
+                at: at.into(),
+            }));
+        }
+        Arc::new(Self { state, events })
+    }
+
+    /// Everything there is to show.
+    #[must_use]
+    pub fn view(&self) -> CombatView {
+        let s = &self.state;
+        let ship = &s.ship;
+        let aim = s.aim();
+        let plain = |id, r: sim::Vec3, v: sim::Vec3| CombatBody {
+            id,
+            position: r.into(),
+            velocity: v.into(),
+            nose: v.into(),
+            flag: false,
+            burning: false,
+            armour: 1.0,
+            time_to_go_s: None,
+        };
+        CombatView {
+            time_s: s.time().0,
+            outcome: match s.outcome {
+                Outcome::Fighting => CombatOutcome::Fighting,
+                Outcome::Survived => CombatOutcome::Survived,
+                Outcome::Lost => CombatOutcome::Lost,
+            },
+            position: ship.r.into(),
+            velocity: ship.v.into(),
+            attitude: Quaternion {
+                x: ship.attitude.v.x,
+                y: ship.attitude.v.y,
+                z: ship.attitude.v.z,
+                w: ship.attitude.w,
+            },
+            up: core::level(ship.attitude).0.into(),
+            rate: ship.rate.into(),
+            thrust: ship.thrust.into(),
+            hull: ship.hull,
+            heat: ship.heat,
+            overheated: ship.overheated,
+            strain: ship.strain,
+            exhausted: ship.exhausted,
+            decoys_left: ship.decoys,
+            spent_m_per_s: ship.spent.0,
+            missiles: s
+                .missiles
+                .iter()
+                .map(|m| CombatBody {
+                    flag: m.lock == Lock::Ship,
+                    burning: m.burning(),
+                    armour: m.armour,
+                    time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v),
+                    ..plain(m.id, m.r, m.v)
+                })
+                .collect(),
+            drones: s
+                .drones
+                .iter()
+                .map(|d| CombatBody {
+                    nose: d.nose.into(),
+                    armour: d.armour,
+                    ..plain(d.id, d.r, d.v)
+                })
+                .collect(),
+            rounds: s
+                .rounds
+                .iter()
+                .map(|r| CombatBody {
+                    flag: r.own,
+                    ..plain(0, r.r, r.v)
+                })
+                .collect(),
+            decoys: s.decoys.iter().map(|d| plain(d.id, d.r, d.v)).collect(),
+            defending: s.defending.map(Into::into),
+            aim: aim.map(|a| a.0.into()),
+            aim_ready: aim.is_some_and(|a| a.1),
+            events: self.events.clone(),
+            missiles_down: s.tally.missiles_down,
+            missiles_dodged: s.tally.missiles_dodged,
+            missiles_hit: s.tally.missiles_hit,
+            drones_down: s.tally.drones_down,
+        }
+    }
+}
+
+fn happening(h: Happening) -> CombatHappening {
+    match h {
+        Happening::MissilesLaunched => CombatHappening::MissilesLaunched,
+        Happening::DronesComing => CombatHappening::DronesComing,
+        Happening::MissileHit => CombatHappening::MissileHit,
+        Happening::RoundHit => CombatHappening::RoundHit,
+        Happening::MissileDown => CombatHappening::MissileDown,
+        Happening::DroneDown => CombatHappening::DroneDown,
+        Happening::Decoyed => CombatHappening::Decoyed,
+        Happening::Dodged => CombatHappening::Dodged,
+        Happening::Struck => CombatHappening::Struck,
+    }
+}

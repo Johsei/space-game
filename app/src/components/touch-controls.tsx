@@ -10,6 +10,14 @@ export interface ThumbPadProps {
   onMove: (x: number, y: number) => void;
 }
 
+export interface ThumbZoneProps {
+  label: string;
+  /** Words around the stick, shown until it is used: up, down, sides. */
+  words?: { up?: string; down?: string; side?: string };
+  testID: string;
+  onMove: (x: number, y: number) => void;
+}
+
 export interface TouchButtonProps {
   label: string;
   testID: string;
@@ -30,5 +38,9 @@ export function ThumbPad(_: ThumbPadProps) {
 }
 
 export function TouchButton(_: TouchButtonProps) {
+  return null;
+}
+
+export function ThumbZone(_: ThumbZoneProps) {
   return null;
 }

@@ -64,7 +64,7 @@ fn engines_accelerate_as_named() {
     let s = run(s0, &main, 10.0);
     // v = a t; the tide adds only about 2 n v t / 2 = 0.3 m/s across.
     assert!((s.v.x - 10.0 * MAIN_ACCELERATION.0).abs() < 0.01);
-    assert!((s.spent.0 - 30.0).abs() < 1e-9);
+    assert!((s.spent.0 - 80.0).abs() < 1e-9);
     let up = Controls {
         push: Vec3::new(0.0, 5.0, 0.0), // clamped to 1
         ..Controls::default()
@@ -153,7 +153,7 @@ fn engine_held_in_brake_mode_stops_and_does_not_fly_back() {
     };
     let s = run(s0, &c, 30.0);
     assert!(s.v.norm() < 1.1, "{}", s.v.norm());
-    // Turned already (it faces the station it left, against the motion): 29 m/s at 3 m/s².
+    // Turned already (it faces the station it left, against the motion): 29 m/s.
     assert!((s.spent.0 - 29.0).abs() < 0.2, "{}", s.spent.0);
 }
 
@@ -204,7 +204,7 @@ fn following_the_advice_reaches_the_dock() {
     let minutes = f64::from(s.steps) * STEP.0 / 60.0;
     assert_eq!(s.status, Status::Docked(Station::Depot), "{seen:?} {s:?}");
     assert_eq!(s.bump, MetersPerSecond::ZERO);
-    assert!(minutes < 8.0, "{minutes}");
+    assert!(minutes < 5.0, "{minutes}");
     use Advice::{BackOut, Brake, Burn, Coast, Dock, Undock};
     assert_eq!(
         seen,
@@ -220,7 +220,7 @@ fn stick_turns_at_the_named_rate_and_letting_go_stops() {
         turn: Vec3::new(0.0, 1.0, 0.0),
         ..Controls::default()
     };
-    // Speeding up takes rate / acceleration = 2.25 s and covers half the angle of full rate.
+    // Speeding up takes rate / acceleration = 1.2 s and covers half the angle of full rate.
     let ramp = TURN_RATE / TURN_ACCELERATION;
     let s = run(s0, &yaw, 5.0);
     let angle = TURN_RATE * (5.0 - ramp / 2.0);
@@ -346,10 +346,10 @@ fn autopilot_flies_both_ways_and_docks_softly() {
         }
         let minutes = f64::from(s.steps) * STEP.0 / 60.0;
         assert_eq!(s.status, Status::Docked(start.other()), "{minutes} {s:?}");
-        assert!(fastest > 35.0, "it uses the main engine: {fastest}");
+        assert!(fastest > 50.0, "it uses the main engine: {fastest}");
         assert_eq!(s.bump, MetersPerSecond::ZERO);
         assert!(touch < 0.3, "{touch}");
-        assert!(minutes < 8.0, "{minutes}");
+        assert!(minutes < 5.0, "{minutes}");
     }
 }
 

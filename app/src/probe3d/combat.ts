@@ -1,0 +1,407 @@
+// The picture of the trial fight (AP-15). The ship stays at the origin and everything else is
+// drawn relative to it. Positions, hits and guidance come from the core; what is made up here
+// is only for the eye: trails, sparks, blasts, the point defence's tracers, camera shake.
+import * as THREE from "three/webgpu";
+
+import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
+import type { Vector } from "@/core/pilot";
+import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
+import type { CombatSession } from "@/combat/session";
+
+import { Glows, Streaks } from "./effects";
+import { buildDrone, buildMissile } from "./models";
+import { Puffs } from "./puffs";
+import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
+import { random } from "./textures";
+
+export interface CombatOptions extends StageOptions {
+  session: CombatSession;
+  light: LightKey;
+  /** Canvas over the picture for marks and warnings. */
+  overlay: HTMLCanvasElement;
+  /** After every picture. */
+  onFrame: (view: CombatView, events: readonly CombatEvent[]) => void;
+}
+
+const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
+const X = new THREE.Vector3(1, 0, 0);
+const FLAME = new THREE.Color(1, 0.62, 0.3);
+const HOT = new THREE.Color(1, 0.85, 0.6);
+const ICE = new THREE.Color(0.62, 0.8, 1);
+const RED = new THREE.Color(1, 0.25, 0.12);
+const GOLD = new THREE.Color(1, 0.78, 0.3);
+const DUST = new THREE.Color(0.55, 0.62, 0.75);
+const TRAIL = 46;
+const DUST_BOX = 420;
+const DUST_COUNT = 260;
+/** Things further away than this are drawn closer and smaller: they keep their place in the picture. */
+const FAR = 9000;
+
+interface Spark {
+  at: THREE.Vector3; // in the fight's frame
+  v: THREE.Vector3;
+  age: number;
+  life: number;
+  size: number;
+  grow: number;
+  color: THREE.Color;
+  power: number;
+}
+
+export class CombatRenderer extends Stage {
+  private puffs?: Puffs;
+  private readonly glows = new Glows(1500);
+  private readonly streaks = new Streaks(1100);
+  private readonly dust = new Streaks(DUST_COUNT);
+  private readonly dustAt: THREE.Vector3[] = [];
+  private readonly sparks: Spark[] = [];
+  private readonly trails = new Map<number, THREE.Vector3[]>();
+  private readonly models = new Map<number, THREE.Group>();
+  private missileModel!: THREE.Group;
+  private droneModel!: THREE.Group;
+  private readonly rnd = random(4711);
+  private trailClock = 0;
+  private gunClock = 0;
+  private shake = 0;
+  private pain = 0;
+  private blast = 0;
+  private readonly flash = new THREE.PointLight("#ffb070", 0, 900, 1.4);
+  private readonly dir = new THREE.Vector3(1, 0, 0);
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private lag = new THREE.Vector3();
+  private fov = 60;
+  private placed = false;
+  private readonly ink: CanvasRenderingContext2D;
+
+  constructor(host: HTMLElement, protected override readonly opt: CombatOptions) {
+    super(host, opt);
+    this.ink = opt.overlay.getContext("2d")!;
+  }
+
+  protected build(): void {
+    this.missileModel = buildMissile(this.materials);
+    this.droneModel = buildDrone(this.materials);
+    this.puffs = new Puffs(2.6);
+    this.ship.add(this.puffs.mesh);
+    for (let i = 0; i < DUST_COUNT; i++) {
+      const f = (k: number) => ((i * k) % 1) * DUST_BOX;
+      this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
+    }
+    this.scene.add(this.glows.mesh, this.streaks.mesh, this.dust.mesh, this.flash);
+    this.light(LIGHTS[this.opt.light]);
+  }
+
+  setLight(key: LightKey): void {
+    if (this.started) this.light(LIGHTS[key]);
+  }
+
+  protected frame(dt: number): void {
+    const now = this.opt.session.advance(dt);
+    const { view } = now;
+    const here = vec(now.position);
+    const q = new THREE.Quaternion(now.attitude.x, now.attitude.y, now.attitude.z, now.attitude.w);
+    const nose = X.clone().applyQuaternion(q);
+    const v = vec(view.velocity);
+    const lost = view.hull <= 0;
+    const live = this.opt.session.running ? dt : 0;
+    this.ship.visible = !lost;
+    this.ship.quaternion.copy(q).multiply(MODEL_TURN);
+    const thrust = vec(view.thrust);
+    this.thrustGoal = Math.max(0, thrust.x) / 50;
+    this.puffs?.update(new THREE.Vector3(Math.min(0, thrust.x), thrust.y, thrust.z).divideScalar(25), vec(view.rate),
+      this.opt.session.running, dt);
+
+    for (const e of now.events) this.happen(e, vec(view.velocity));
+    this.moveCamera(view, nose, thrust, dt);
+
+    this.glows.begin();
+    this.streaks.begin();
+    /** Relative to the ship, at the moment of the picture. */
+    const rel = (b: CombatBody) => vec(b.position).addScaledVector(vec(b.velocity), -now.ahead).sub(here);
+    this.drawMissiles(view, rel, here, live);
+    this.drawDrones(view, rel);
+    for (const r of view.rounds) {
+      // As seen from the moving ship: a streak along its way of the last 1/40 s.
+      const p = rel(r);
+      const way = vec(r.velocity).sub(v).multiplyScalar(1 / 40);
+      this.streaks.line(p, way, r.flag ? 0.28 : 0.42, r.flag ? ICE : RED, r.flag ? 5 : 9);
+    }
+    for (const d of view.decoys) {
+      const p = rel(d);
+      const beat = 0.8 + 0.2 * Math.sin(this.time * 47 + d.id);
+      this.glows.dot(p, 26 * beat, HOT, 7, this.camera);
+      if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
+    }
+    this.defend(view, here, q, live);
+    this.drawSparks(here, v, live);
+    this.glows.end();
+    this.streaks.end();
+    this.drawDust(here, v);
+
+    this.blast = Math.max(0, this.blast - dt * 3);
+    this.flash.intensity = this.blast * 30000;
+    this.pain = Math.max(0, this.pain - dt * 1.2);
+    this.drawMarks(view, rel, nose);
+    this.opt.onFrame(view, now.events);
+  }
+
+  // --- things ----------------------------------------------------------------------------
+
+  /** The model for a thing with this number. */
+  private model(id: number, of: THREE.Group): THREE.Group {
+    let g = this.models.get(id);
+    if (!g) {
+      g = of.clone();
+      this.models.set(id, g);
+      this.scene.add(g);
+    }
+    g.userData.seen = this.time;
+    return g;
+  }
+
+  /** Puts far things inside the camera's range without changing how they look. */
+  private place(g: THREE.Object3D, p: THREE.Vector3): void {
+    const d = p.length();
+    const k = d > FAR ? FAR / d : 1;
+    g.position.copy(p).multiplyScalar(k);
+    g.scale.setScalar(k);
+  }
+
+  private drawMissiles(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, here: THREE.Vector3, live: number): void {
+    this.trailClock += live;
+    const mark = this.trailClock > 0.05;
+    if (mark) this.trailClock %= 0.05;
+    for (const m of view.missiles) {
+      const p = rel(m);
+      const g = this.model(m.id, this.missileModel);
+      this.place(g, p);
+      const course = vec(m.velocity).normalize();
+      g.quaternion.setFromUnitVectors(X, course);
+      const d = p.length();
+      const tail = p.clone().addScaledVector(course, -6);
+      // Never smaller than a bright star.
+      if (m.burning) {
+        this.glows.dot(tail, Math.max(13, d * 0.02), FLAME, 5, this.camera);
+        this.glows.dot(tail, Math.max(4.5, d * 0.007), HOT, 12, this.camera);
+      } else if (m.flag) this.glows.dot(p, Math.max(3, d * 0.007), RED, 3, this.camera);
+      let trail = this.trails.get(m.id);
+      if (!trail) this.trails.set(m.id, trail = []);
+      if (mark && m.burning) {
+        trail.push(tail.clone().add(here));
+        if (trail.length > TRAIL) trail.shift();
+      } else if (mark) trail.shift();
+    }
+    const alive = new Set(view.missiles.map((m) => m.id));
+    for (const [id, trail] of this.trails) {
+      if (!alive.has(id) && mark) trail.splice(0, 2);
+      if (!alive.has(id) && trail.length === 0) this.trails.delete(id);
+      for (let i = 1; i < trail.length; i++) {
+        const a = trail[i - 1].clone().sub(here);
+        const age = i / TRAIL;
+        this.streaks.line(a, trail[i].clone().sub(here).sub(a), 0.5 + 1.6 * (1 - age) + a.length() * 0.0012, FLAME, 0.75 * age * age);
+      }
+    }
+    this.sweep(view);
+  }
+
+  private drawDrones(view: CombatView, rel: (b: CombatBody) => THREE.Vector3): void {
+    for (const d of view.drones) {
+      const p = rel(d);
+      const g = this.model(d.id, this.droneModel);
+      this.place(g, p);
+      const n = vec(d.nose);
+      g.quaternion.setFromUnitVectors(X, n);
+      this.glows.dot(p.clone().addScaledVector(n, -14), Math.max(12, p.length() * 0.012), ICE, 4, this.camera);
+    }
+    this.sweep(view);
+  }
+
+  /** Takes away what is gone. */
+  private sweep(view: CombatView): void {
+    const there = new Set([...view.missiles, ...view.drones].map((b) => b.id));
+    for (const [id, g] of this.models) {
+      if (there.has(id)) continue;
+      this.scene.remove(g);
+      this.models.delete(id);
+    }
+  }
+
+  /** The point defence's tracers: a stream from the turret to the target. */
+  private defend(view: CombatView, here: THREE.Vector3, q: THREE.Quaternion, live: number): void {
+    if (!view.defending || !live) return;
+    const target = vec(view.defending).sub(here);
+    const turret = new THREE.Vector3(6, target.clone().applyQuaternion(q.clone().invert()).y > 0 ? 6 : -6, 0).applyQuaternion(q);
+    const way = target.clone().sub(turret);
+    const d = way.length();
+    way.divideScalar(d);
+    this.gunClock = (this.gunClock + live * 2000) % 44;
+    for (let s = this.gunClock; s < d; s += 44) {
+      const off = new THREE.Vector3(this.rnd() - 0.5, this.rnd() - 0.5, this.rnd() - 0.5).multiplyScalar(s * 0.008);
+      this.streaks.line(turret.clone().addScaledVector(way, s).add(off), way.clone().multiplyScalar(16), 0.3 + s * 0.0006, GOLD, 6);
+    }
+    this.glows.dot(turret.addScaledVector(way, 2), 5 + 4 * this.rnd(), GOLD, 6, this.camera);
+  }
+
+  // --- blasts ----------------------------------------------------------------------------
+
+  private spark(at: THREE.Vector3, v: THREE.Vector3, spread: number, life: number, size: number, color: THREE.Color,
+    power: number, grow = 0): void {
+    if (this.sparks.length > 900) this.sparks.shift();
+    const dir = new THREE.Vector3(this.rnd() - 0.5, this.rnd() - 0.5, this.rnd() - 0.5).normalize();
+    this.sparks.push({
+      at: at.clone(), v: dir.multiplyScalar(spread * (0.3 + 0.7 * this.rnd())).add(v), age: 0,
+      life: life * (0.6 + 0.6 * this.rnd()), size, grow, color, power,
+    });
+  }
+
+  /** In a vacuum a blast is a flash and a shell of gas and splinters flying straight on. */
+  private explode(at: THREE.Vector3, v: THREE.Vector3, size: number): void {
+    this.spark(at, v, 0, 0.35, 34 * size, HOT, 9, 60 * size);
+    this.spark(at, v, 0, 1.1, 20 * size, FLAME, 2.4, 55 * size);
+    for (let i = 0; i < 46 * size; i++) this.spark(at, v, 70 * size, 1.5, 1.6 + this.rnd() * 1.8, i % 3 ? FLAME : HOT, 6);
+    for (let i = 0; i < 12 * size; i++) this.spark(at, v, 26 * size, 2.4, 9 * size, FLAME, 0.22, 10);
+  }
+
+  private happen(e: CombatEvent, v: THREE.Vector3): void {
+    const at = vec(e.at);
+    switch (e.what) {
+      case CombatHappening.MissileHit:
+        this.explode(at, v, 1.5);
+        this.shake = 1;
+        this.pain = 1;
+        this.blast = 1;
+        this.flash.position.copy(at).sub(vec(this.opt.session.view.position));
+        break;
+      case CombatHappening.RoundHit:
+        for (let i = 0; i < 9; i++) this.spark(at, v, 45, 0.5, 1.4, HOT, 6);
+        this.shake = Math.max(this.shake, 0.25);
+        this.pain = Math.max(this.pain, 0.3);
+        break;
+      case CombatHappening.MissileDown:
+        this.explode(at, v.multiplyScalar(0.5), 1);
+        this.shake = Math.max(this.shake, 0.15);
+        break;
+      case CombatHappening.Decoyed:
+        this.explode(at, v.multiplyScalar(0.8), 1);
+        break;
+      case CombatHappening.DroneDown:
+        this.explode(at, v, 1.8);
+        break;
+      case CombatHappening.Struck:
+        for (let i = 0; i < 7; i++) this.spark(at, v, 40, 0.5, 2.2, HOT, 6);
+        break;
+      default:
+    }
+    if (this.opt.session.view.hull <= 0 && e.what !== CombatHappening.Dodged) this.explode(vec(this.opt.session.view.position), v, 3);
+  }
+
+  private drawSparks(here: THREE.Vector3, v: THREE.Vector3, live: number): void {
+    // The last blast burns out even though the clock stands.
+    const dt = live || (this.opt.session.running ? 0 : 1 / 60);
+    let keep = 0;
+    for (const s of this.sparks) {
+      s.age += dt;
+      if (s.age > s.life) continue;
+      s.at.addScaledVector(s.v, dt);
+      const left = 1 - s.age / s.life;
+      const p = s.at.clone().sub(here);
+      if (s.grow === 0) {
+        // Splinters glow as short lines along their way.
+        this.streaks.line(p, s.v.clone().sub(v).multiplyScalar(0.05), Math.max(0.22 * s.size, p.length() * 0.0012), s.color, s.power * left);
+      } else this.glows.dot(p, Math.max(s.size + s.grow * s.age, p.length() * 0.0022), s.color, s.power * left * left, this.camera);
+      this.sparks[keep++] = s;
+    }
+    this.sparks.length = keep;
+  }
+
+  /** Dust that stays where it is; it turns into streaks with speed. */
+  private drawDust(here: THREE.Vector3, v: THREE.Vector3): void {
+    this.dust.begin();
+    const c = this.camera.position.clone().add(here);
+    const way = v.clone().multiplyScalar(-1 / 30);
+    const wrap = (x: number, at: number) => x + DUST_BOX * Math.round((at - x) / DUST_BOX);
+    const p = new THREE.Vector3();
+    for (const d of this.dustAt) {
+      p.set(wrap(d.x, c.x), wrap(d.y, c.y), wrap(d.z, c.z)).sub(here);
+      const far = p.distanceTo(this.camera.position);
+      if (far < 12) continue;
+      this.dust.line(p, way, 0.05 + far * 0.0011, DUST, 1.5 * (1 - far / DUST_BOX));
+    }
+    this.dust.end();
+  }
+
+  // --- camera and marks ------------------------------------------------------------------
+
+  private moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
+    const level = vec(view.up);
+    // Turns the camera a little late, so that the ship swings in the picture.
+    const k = this.placed ? 1 - Math.exp(-dt * 6.5) : 1;
+    this.placed = true;
+    this.dir.lerp(nose, k).normalize();
+    this.up.lerp(level, k);
+    this.up.addScaledVector(this.dir, -this.up.dot(this.dir)).normalize();
+    const right = this.dir.clone().cross(this.up);
+    // Pushed back by thrust, sideways by dodging.
+    const wide = Math.min(1.3, this.camera.aspect);
+    const far = 1 + 0.4 * Math.max(0, 1 - wide);
+    const lag = new THREE.Vector3(Math.max(0, thrust.x) * 0.5, thrust.y * 0.34, thrust.z * 0.34);
+    this.lag.lerp(lag, 1 - Math.exp(-dt * 3));
+    this.camera.position.copy(this.dir).multiplyScalar(-(74 * far + this.lag.x))
+      .addScaledVector(this.up, 25 * far - this.lag.y).addScaledVector(right, -this.lag.z);
+    const jolt = this.shake * this.shake * 5 + (thrust.length() / 50) ** 2 * 0.22;
+    const t = this.time;
+    this.camera.position.addScaledVector(this.up, jolt * Math.sin(t * 61 + 1) * Math.sin(t * 37))
+      .addScaledVector(right, jolt * Math.sin(t * 53) * Math.sin(t * 41 + 2));
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    this.camera.up.copy(this.up);
+    this.camera.lookAt(this.dir.clone().multiplyScalar(400).addScaledVector(this.up, wide < 1 ? -135 : -35));
+    const fov = (wide < 1 ? 66 : 56) + 12 * Math.max(0, thrust.x - 25) / 25;
+    this.fov += (fov - this.fov) * (1 - Math.exp(-dt * 3.5));
+    this.camera.fov = this.fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  private mark(p: THREE.Vector3): HudMark {
+    const behind = p.clone().applyMatrix4(this.camera.matrixWorldInverse).z >= 0;
+    const s = p.clone().project(this.camera);
+    return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight);
+  }
+
+  private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
+    const { overlay } = this.opt;
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    if (overlay.width !== Math.round(w * ratio) || overlay.height !== Math.round(h * ratio)) {
+      overlay.width = Math.round(w * ratio);
+      overlay.height = Math.round(h * ratio);
+    }
+    this.ink.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const on = this.opt.session.running;
+    const data: HudData = {
+      missiles: on ? view.missiles.map((m) => {
+        const p = rel(m);
+        return { mark: this.mark(p), timeS: m.timeToGoS, onUs: m.flag, distance: p.length() };
+      }) : [],
+      drones: on ? view.drones.map((d) => {
+        const p = rel(d);
+        return { mark: this.mark(p), distance: p.length(), armour: d.armour };
+      }) : [],
+      sight: on ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
+      aim: on && view.aim ? { mark: this.mark(vec(view.aim).multiplyScalar(2500)), ready: view.aimReady } : undefined,
+      pain: this.pain,
+    };
+    drawHud(this.ink, w, h, data);
+  }
+
+  protected shadowArea() {
+    return { at: this.ship.position, half: 60 };
+  }
+
+  override dispose(): void {
+    this.puffs?.dispose();
+    for (const p of [this.glows, this.streaks, this.dust]) p.dispose();
+    super.dispose();
+  }
+}

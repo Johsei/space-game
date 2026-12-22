@@ -336,3 +336,13 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du dockst dreimal hintereinander an und willst es ein viertes Mal tun.
 
+## AP-15 Gefechtsprobe `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-031)
+
+- `[x]` Kern `sim::combat`: Gefechtsleistung, Lenkwaffen, Drohnen, Abwehrkanone, Buggeschütz, Köder, Belastung der Crew, ein Bordpilot zum Vorführen. Geprüft mit Bewegungsgleichungen und Piloten verschiedenen Könnens (`core/tests/combat.rs`)
+- `[x]` Seite „Gefechtsprobe“ (Tab Schiff): Daumenflächen, Tastatur, Gamepad, Marken mit Sekunden bis zum Einschlag, Bild mit Leuchtspur und Explosionen, Töne aus dem Schiff
+- `[x]` Flugmodus lebendiger abgestimmt, der Autopilot braucht jetzt unter fünf Minuten
+- **Erkenntnis (200 Gefechte je Pilot):** Wer nichts tut, verliert immer, nach im Mittel 46 Sekunden. Wer nur stur ausweicht, überlebt etwa jedes zweite Gefecht. Der Bordpilot überlebt alle.
+- **Grenzen:** Tempo und Ton sind auf echten Geräten nicht geprüft, hier nur mit Software-Grafik.
+
+**Abnahme:** 🧑 Du willst nach dem ersten Gefecht sofort noch eins, und du weißt, warum du getroffen wurdest.
+
