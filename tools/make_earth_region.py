@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Sharp map of Europe and the Mediterranean for the 3D views in low orbit (about 900 m per
+pixel, eleven times finer than the global map) and real clouds for it.
+
+    python3 -I tools/make_earth_region.py CACHE BLUE_MARBLE.jpg app/public/textures
+
+Sources, all read over HTTPS:
+* Land: ESA WorldCover Sentinel-2 RGBNIR composite 2021 (CC BY 4.0, bucket esa-worldcover-s2),
+  only the small overviews of each tile of one degree.
+* Sea: NASA Blue Marble (public domain, npm package three-globe), as in make_probe_assets.py.
+* Clouds: NOAA GOES-16, band 3 (public domain, bucket noaa-goes16), a noon over the South
+  Pacific, mirrored to the northern hemisphere and laid over the region. Real cloud shapes, not
+  the weather of the region.
+Needs numpy, scipy, Pillow, rasterio and h5py. CACHE keeps the downloads between runs.
+Output: earth-europe.jpg (colour) and earth-europe-clouds.jpg (grey, cover 0..1), both
+equirectangular over REGION. The same numbers stand in app/src/probe3d/backdrop.ts.
+"""
+import concurrent.futures
+import pathlib
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+import h5py
+import numpy as np
+import rasterio
+from PIL import Image
+from rasterio.enums import Resampling
+from scipy import ndimage
+
+REGION = (-14.0, 24.0, 40.0, 57.0)  # west, south, east, north in degrees
+SIZE = (6144, 4608)  # colour
+CLOUDS = (4096, 3072)
+S2 = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021"
+GOES = "https://noaa-goes16.s3.amazonaws.com"
+GOES_HOUR = "ABI-L2-CMIPF/2023/020/18/OR_ABI-L2-CMIPF-M6C03"
+CLOUD_WEST = -126.5  # the cloud window starts here and is as wide as REGION
+
+
+def tile(cache: pathlib.Path, lat: int, lon: int, n: int) -> np.ndarray | None:
+    name = f"{'N' if lat >= 0 else 'S'}{abs(lat):02d}{'E' if lon >= 0 else 'W'}{abs(lon):03d}"
+    file = cache / f"{name}_{n}.npy"
+    if file.exists():
+        data = np.load(file)
+        return data if data.size else None
+    url = f"/vsicurl/{S2}/{name[:3]}/ESA_WorldCover_10m_2021_v200_{name}_S2RGBNIR.tif"
+    try:
+        with rasterio.open(url) as f:
+            data = f.read(out_shape=(4, n, n), resampling=Resampling.average).astype(np.float32)
+    except rasterio.errors.RasterioIOError as e:
+        if "404" not in str(e):
+            raise
+        data = np.zeros(0, np.float32)
+    np.save(file, data)
+    return data if data.size else None
+
+
+def land(cache: pathlib.Path) -> np.ndarray:
+    w, s, e, n = REGION
+    px = 120  # per tile of one degree, about as fine as the output
+    lats = range(int(s), int(n))
+    lons = range(int(w), int(e))
+    out = np.zeros((4, len(lats) * px, len(lons) * px), np.float32)
+    jobs = [(la, lo) for la in lats for lo in lons]
+    with concurrent.futures.ThreadPoolExecutor(24) as pool:
+        for (la, lo), t in zip(jobs, pool.map(lambda j: tile(cache, *j, px), jobs)):
+            if t is not None:
+                y = (lats[-1] - la) * px
+                x = (lo - lons[0]) * px
+                out[:, y:y + px, x:x + px] = t
+    yy = (lats[-1] + 1 - np.linspace(n, s, SIZE[1])) * px - 0.5
+    xx = (np.linspace(w, e, SIZE[0]) - lons[0]) * px - 0.5
+    grid = np.meshgrid(yy, xx, indexing="ij")
+    return np.stack([ndimage.map_coordinates(b, grid, order=1, mode="nearest") for b in out])
+
+
+def marble(path: str) -> np.ndarray:
+    w, s, e, n = REGION
+    img = Image.open(path).convert("RGB")
+    k = img.width / 360
+    box = ((w + 180) * k, (90 - n) * k, (e + 180) * k, (90 - s) * k)
+    return np.asarray(img.resize(SIZE, Image.BICUBIC, box=box), np.float32).transpose(2, 0, 1) / 255
+
+
+def clouds(cache: pathlib.Path) -> np.ndarray:
+    file = cache / (GOES_HOUR.replace("/", "_") + ".nc")
+    if not file.exists():
+        q = urllib.parse.urlencode({"list-type": 2, "max-keys": 1, "prefix": GOES_HOUR})
+        with urllib.request.urlopen(f"{GOES}/?{q}", timeout=60) as r:
+            key = re.search(r"<Key>([^<]+)</Key>", r.read().decode())[1]
+        with urllib.request.urlopen(f"{GOES}/{key}", timeout=300) as r:
+            file.write_bytes(r.read())
+    with h5py.File(file) as f:
+        band = f["CMI"]
+        raw = band[:].astype(np.float32)
+        raw[raw == band.attrs["_FillValue"][0]] = 0
+        refl = raw * band.attrs["scale_factor"][0] + band.attrs["add_offset"][0]
+        x0, dx = f["x"].attrs["add_offset"][0], f["x"].attrs["scale_factor"][0]
+        y0, dy = f["y"].attrs["add_offset"][0], f["y"].attrs["scale_factor"][0]
+        p = f["goes_imager_projection"].attrs
+        h = p["perspective_point_height"][0] + p["semi_major_axis"][0]
+        a, b = p["semi_major_axis"][0], p["semi_minor_axis"][0]
+        sat = np.radians(p["longitude_of_projection_origin"][0])
+    w, s, e, n = REGION
+    lat = np.radians(-np.linspace(n, s, CLOUDS[1]))[:, None]  # mirrored: poleward stays poleward
+    lon = np.radians(np.linspace(CLOUD_WEST, CLOUD_WEST + e - w, CLOUDS[0]))[None, :]
+    # GOES-R Product Definition and User's Guide, volume 3, 5.1.2.8.2
+    gc = np.arctan(b * b / (a * a) * np.tan(lat))
+    rc = b / np.sqrt(1 - (1 - b * b / (a * a)) * np.cos(gc) ** 2)
+    sx = h - rc * np.cos(gc) * np.cos(lon - sat)
+    sy = -rc * np.cos(gc) * np.sin(lon - sat)
+    sz = rc * np.sin(gc)
+    ay = np.arctan2(sz, sx)
+    ax = np.arcsin(-sy / np.sqrt(sx**2 + sy**2 + sz**2))
+    img = ndimage.map_coordinates(refl, [(ay - y0) / dy, (ax - x0) / dx], order=1)
+    # Open sea reflects a few percent in band 3, thick cloud 70 % and more.
+    return np.clip((img - 0.05) / 0.62, 0, 1) ** 0.85
+
+
+def main(cache: pathlib.Path, blue: str, out: pathlib.Path) -> None:
+    cache.mkdir(parents=True, exist_ok=True)
+    s2 = land(cache) / 10_000
+    sea = marble(blue)
+    r, g, b, nir = s2
+    # Tiles end in open water along steps; stay a little inside.
+    valid = ndimage.minimum_filter((b > 0).astype(np.float32), 9)
+    valid = ndimage.gaussian_filter(valid, 2.5)
+    # Water is dark in the near infrared and there darker than in green.
+    wet = np.clip((0.075 - nir) / 0.03, 0, 1) * (nir < g * 1.15)
+    ground = np.clip(np.stack([r, g, b]) * 1.9, 0, 1) ** (1 / 2.0)
+    grey = ground.mean(0)
+    ground = np.clip(grey + (ground - grey) * 1.25, 0, 1)
+    # Shallow water keeps a little of its own colour.
+    water = np.maximum(sea * np.array([0.8, 0.95, 1.0])[:, None, None], 0)
+    shallow = np.clip(np.stack([r * 0.6, g, b]) * 2.2, 0, 1) ** (1 / 1.8)
+    water = water * 0.7 + shallow * 0.3 * valid + water * 0.3 * (1 - valid)
+    k = valid * (1 - wet)
+    img = ground * k + water * 0.72 * (1 - k)
+    Image.fromarray((np.clip(img, 0, 1).transpose(1, 2, 0) * 255).astype(np.uint8)).save(
+        out / "earth-europe.jpg", quality=80, optimize=True, progressive=True)
+    Image.fromarray((clouds(cache) * 255).astype(np.uint8)).save(
+        out / "earth-europe-clouds.jpg", quality=80, optimize=True)
+
+
+if __name__ == "__main__":
+    main(pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]))
