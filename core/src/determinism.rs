@@ -4,22 +4,32 @@
 //! must be the same on every platform the core runs on: native (`core/tests/determinism.rs`
 //! on Linux, macOS, Windows), wasm32 in Node (`bindings/sim-ffi`, AP-06a) and later iOS
 //! (AP-06b). This is not a physics reference: it only detects that a platform computes
-//! different bits. Same scenario as the former C++ `test_determinism.cpp`.
+//! different bits. The first part is the scenario of the former C++ `test_determinism.cpp`;
+//! AP-12 added the Moon, the places of the Earth region, a voyage and a replayed game.
 
 use crate::chebyshev::fit_segment;
 use crate::ephemeris::{AnalyticEphemeris, Body, Ephemeris};
+use crate::game::offers::OfferKind;
+use crate::game::{Command, Entry, NewGame, replay};
+use crate::moon;
 use crate::planner::plan_fixed_arrival;
+use crate::region::{Place, VoyageSpec, plan_voyage};
 use crate::time::{UtcDateTime, utc_to_et};
 use crate::units::{MetersPerSecond, MetersPerSecondSquared, Seconds};
 
-/// Fingerprint of [`scenario`] on the reference platform (x86_64 Linux, AP-00b).
+/// Fingerprint of [`scenario`] on the reference platform (x86_64 Linux, AP-00b, extended in
+/// AP-12).
 ///
 /// Must be updated deliberately whenever the scenario, the algorithms or the `libm` version
 /// change.
-pub const REFERENCE_FINGERPRINT: u64 = 16_745_672_089_484_082_538;
+pub const REFERENCE_FINGERPRINT: u64 = 3_832_451_843_855_278_712;
 
 /// Number of values [`scenario`] returns.
-pub const SCENARIO_LEN: usize = 200 * (3 * 6 + 3) + 13;
+pub const SCENARIO_LEN: usize = 200 * (3 * 6 + 3) + 13 + REGION_LEN;
+
+/// Values of the AP-12 part: 50 Moon states, 4 places × 10 states, 20 ship fixes, 3 legs ×
+/// (6 samples × 8 values + up to 3 contract pays, padded to 52).
+const REGION_LEN: usize = 50 * 6 + 4 * 10 * 6 + 20 * 6 + 3 * 52;
 
 /// All outputs of the scenario as one vector of numbers.
 ///
@@ -59,7 +69,91 @@ pub fn scenario() -> Vec<f64> {
         12,
     );
     out.extend(&seg.cx);
+    region_scenario(start, &mut out);
     out
+}
+
+/// AP-12: Moon, places, a voyage and a game with an event, all from `start`.
+fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
+    let push = |out: &mut Vec<f64>, s: crate::vec3::StateVector| {
+        out.extend([s.r.x, s.r.y, s.r.z, s.v.x, s.v.y, s.v.z]);
+    };
+    for i in 0..50 {
+        push(
+            out,
+            moon::geocentric_state(start + Seconds(f64::from(i) * 3_600.0 * 13.7)),
+        );
+    }
+    for place in Place::ALL {
+        for i in 0..10 {
+            push(out, place.state(start + Seconds(f64::from(i) * 977.0)));
+        }
+    }
+    let v = plan_voyage(
+        Place::Hochwacht,
+        Place::Selene,
+        start,
+        VoyageSpec::Fastest {
+            acceleration: MetersPerSecondSquared(crate::constants::G0 * 0.1),
+        },
+        Some(MetersPerSecond(2_000e3)),
+    )
+    .expect("feasible");
+    for i in 0..20 {
+        push(
+            out,
+            v.fix(start + v.profile.duration * (f64::from(i) / 19.0))
+                .state,
+        );
+    }
+    let g = NewGame {
+        seed: 20_270_220,
+        ship_name: String::from("Determinism"),
+        start,
+        home: Place::Ankerring,
+    };
+    let mut entries = Vec::new();
+    let mut state = replay(&g, &entries, start).expect("empty log");
+    for leg in 0..3 {
+        let c = state.board[0].clone();
+        let at = state.now + Seconds(60.0);
+        entries.push(Entry {
+            at,
+            command: Command::Accept { contract: c.id },
+        });
+        let offer = [OfferKind::Fast, OfferKind::Economical, OfferKind::Gentle][leg];
+        entries.push(Entry {
+            at,
+            command: Command::Depart {
+                destination: c.destination,
+                offer,
+            },
+        });
+        let underway = replay(&g, &entries, at).unwrap_or_else(|_| {
+            // Infeasible offer for this job: fall back to the gentle one.
+            entries.pop();
+            entries.push(Entry {
+                at,
+                command: Command::Depart {
+                    destination: c.destination,
+                    offer: OfferKind::Gentle,
+                },
+            });
+            replay(&g, &entries, at).expect("gentle is feasible")
+        });
+        let arrive = underway.arrival().expect("underway");
+        let mut values = Vec::with_capacity(52);
+        for k in 0..6 {
+            let s = replay(&g, &entries, at + (arrive - at) * (f64::from(k) / 5.0)).expect("valid");
+            let f = s.fix().state;
+            values.extend([f.r.x, f.r.y, f.r.z, s.credits, s.ship.reaction_mass.0]);
+            values.extend(s.crew.iter().map(|c| c.strain));
+        }
+        state = replay(&g, &entries, arrive + Seconds(1.0)).expect("valid");
+        values.extend(state.board.iter().map(|c| c.pay));
+        values.resize(52, 0.0);
+        out.extend(values);
+    }
 }
 
 /// FNV-1a 64 over the bit patterns of all numbers: one value that changes if any bit does.

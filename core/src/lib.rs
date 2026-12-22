@@ -16,9 +16,11 @@ pub mod chebyshev;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;
+pub mod game;
 pub mod moon;
 pub mod planner;
 pub mod region;
+pub mod rng;
 pub mod time;
 pub mod trip;
 pub mod units;
@@ -27,5 +29,7 @@ pub mod vec3;
 pub use ephemeris::{
     AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,
 };
-pub use units::{Et, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime};
+pub use units::{
+    Et, Kilograms, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime,
+};
 pub use vec3::{StateVector, Vec3};
