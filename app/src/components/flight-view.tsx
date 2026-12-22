@@ -17,6 +17,8 @@ export interface FlightViewProps {
   targetLabel: string;
   /** Before every picture, to ask the gamepad. */
   onFrame: () => void;
+  /** Whether the player has moved the camera away from its usual place. */
+  onLook: (moved: boolean) => void;
   onReady: (r: FlightRenderer) => void;
   onInfo: (info: StageInfo) => void;
   onProblem: (text: string, fatal: boolean) => void;

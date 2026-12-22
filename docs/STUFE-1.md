@@ -321,6 +321,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `[x]` Seite „Von Hand fliegen“ (Tab Schiff): zwei Daumenfelder, Tastatur, Gamepad, Außen- und Bugkamera, Andockanzeige
 - `[x]` Zweite Station „Kontor“ (Arbeitsname), Gasstöße der Steuerdüsen, Sonne und Boden wandern mit der Umlaufbahn
 - `[x]` Scharfe Karte von Europa mit echten Wolken
+- `[x]` Nach Jojos erstem Flug: Die Kamera bleibt stehen, wo man sie hindreht, dazu Zoom mit zwei Fingern oder Mausrad und „Blick zurücksetzen“. Wolken aus dem feinsten GOES-Kanal (500 m) mit Höhe, Schatten und feiner Struktur
 - **Erkenntnis:** Drei Kilometer reichen für einen Flug von rund vier Minuten. Ohne Flughilfe ist die Bahnmechanik schon auf dieser Strecke deutlich zu spüren.
 - **Grenzen:** Das Tempo auf echten Geräten ist nur für die Grafikprobe gemessen, nicht für den Flugmodus. Ein Gamepad ist nur im Test mit nachgestellten Werten geprüft.
 

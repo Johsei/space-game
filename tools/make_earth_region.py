@@ -8,7 +8,7 @@ Sources, all read over HTTPS:
 * Land: ESA WorldCover Sentinel-2 RGBNIR composite 2021 (CC BY 4.0, bucket esa-worldcover-s2),
   only the small overviews of each tile of one degree.
 * Sea: NASA Blue Marble (public domain, npm package three-globe), as in make_probe_assets.py.
-* Clouds: NOAA GOES-16, band 3 (public domain, bucket noaa-goes16), a noon over the South
+* Clouds: NOAA GOES-16, band 2 with 500 m per pixel (public domain, bucket noaa-goes16), a noon over the South
   Pacific, mirrored to the northern hemisphere and laid over the region. Real cloud shapes, not
   the weather of the region.
 Needs numpy, scipy, Pillow, rasterio and h5py. CACHE keeps the downloads between runs.
@@ -31,10 +31,10 @@ from scipy import ndimage
 
 REGION = (-14.0, 24.0, 40.0, 57.0)  # west, south, east, north in degrees
 SIZE = (6144, 4608)  # colour
-CLOUDS = (4096, 3072)
+CLOUDS = (6144, 4608)
 S2 = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021"
 GOES = "https://noaa-goes16.s3.amazonaws.com"
-GOES_HOUR = "ABI-L2-CMIPF/2023/020/18/OR_ABI-L2-CMIPF-M6C03"
+GOES_HOUR = "ABI-L2-CMIPF/2023/020/18/OR_ABI-L2-CMIPF-M6C02"
 CLOUD_WEST = -126.5  # the cloud window starts here and is as wide as REGION
 
 
@@ -92,10 +92,6 @@ def clouds(cache: pathlib.Path) -> np.ndarray:
         with urllib.request.urlopen(f"{GOES}/{key}", timeout=300) as r:
             file.write_bytes(r.read())
     with h5py.File(file) as f:
-        band = f["CMI"]
-        raw = band[:].astype(np.float32)
-        raw[raw == band.attrs["_FillValue"][0]] = 0
-        refl = raw * band.attrs["scale_factor"][0] + band.attrs["add_offset"][0]
         x0, dx = f["x"].attrs["add_offset"][0], f["x"].attrs["scale_factor"][0]
         y0, dy = f["y"].attrs["add_offset"][0], f["y"].attrs["scale_factor"][0]
         p = f["goes_imager_projection"].attrs
@@ -113,8 +109,16 @@ def clouds(cache: pathlib.Path) -> np.ndarray:
     sz = rc * np.sin(gc)
     ay = np.arctan2(sz, sx)
     ax = np.arcsin(-sy / np.sqrt(sx**2 + sy**2 + sz**2))
-    img = ndimage.map_coordinates(refl, [(ay - y0) / dy, (ax - x0) / dx], order=1)
-    # Open sea reflects a few percent in band 3, thick cloud 70 % and more.
+    row, col = (ay - y0) / dy, (ax - x0) / dx
+    top, left = int(row.min()) - 2, int(col.min()) - 2
+    # Only the window: the whole disc would take gigabytes.
+    with h5py.File(file) as f:
+        band = f["CMI"]
+        raw = band[top:int(row.max()) + 3, left:int(col.max()) + 3].astype(np.float32)
+        raw[raw == band.attrs["_FillValue"][0]] = 0
+        refl = raw * band.attrs["scale_factor"][0] + band.attrs["add_offset"][0]
+    img = ndimage.map_coordinates(refl, [row - top, col - left], order=1)
+    # Open sea reflects a few percent in band 2, thick cloud 70 % and more.
     return np.clip((img - 0.05) / 0.62, 0, 1) ** 0.85
 
 
@@ -140,7 +144,7 @@ def main(cache: pathlib.Path, blue: str, out: pathlib.Path) -> None:
     Image.fromarray((np.clip(img, 0, 1).transpose(1, 2, 0) * 255).astype(np.uint8)).save(
         out / "earth-europe.jpg", quality=80, optimize=True, progressive=True)
     Image.fromarray((clouds(cache) * 255).astype(np.uint8)).save(
-        out / "earth-europe-clouds.jpg", quality=80, optimize=True)
+        out / "earth-europe-clouds.jpg", quality=78, optimize=True)
 
 
 if __name__ == "__main__":

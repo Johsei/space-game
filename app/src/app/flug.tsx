@@ -13,7 +13,7 @@ import { hint, metres, pace, STATION_NAME } from "@/flight/hints";
 import { type Action, isAxisKey, keyAction, keyInput, padActions, padInput } from "@/flight/keys";
 import { FlightSession, type Input, NO_INPUT } from "@/flight/session";
 import { duration } from "@/format";
-import type { CameraKey } from "@/probe3d/flight";
+import type { CameraKey, FlightRenderer } from "@/probe3d/flight";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey, StageInfo } from "@/probe3d/stage";
 import { loadSave, loadSettings, storeSettings } from "@/save";
@@ -43,6 +43,8 @@ export default function FlightScreen() {
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
   const [info, setInfo] = useState<StageInfo>();
+  const [looking, setLooking] = useState(false);
+  const view = useRef<FlightRenderer>(undefined);
   const [, redraw] = useState(0);
   const touch = useRef<Input>(NO_INPUT);
 
@@ -164,7 +166,11 @@ export default function FlightScreen() {
       {visible && (
         <FlightView key={`${quality}-${sessionKey(session)}`} session={session} quality={quality} light={light} camera={camera}
           shipName={shipName} targetLabel={`${STATION_NAME[target]} ${metres(read.distanceM)}`}
-          onFrame={askGamepad} onReady={() => setReady(true)} onInfo={setInfo}
+          onFrame={askGamepad} onLook={setLooking}
+          onReady={(r) => {
+            view.current = r;
+            setReady(true);
+          }} onInfo={setInfo}
           onProblem={(text, fatal) => setProblem({ text, fatal })} />
       )}
       {!ready && !problem?.fatal && (
@@ -193,6 +199,11 @@ export default function FlightScreen() {
           )}
           <TouchButton label={camera === "nose" ? "Außen" : "Bug"} testID="flight-camera" height={38} onTap={() => act("camera")} />
         </View>
+        {looking && ready && (
+          <View style={styles.recentre} pointerEvents="box-none">
+            <TouchButton label="Blick zurücksetzen" testID="flight-look-reset" height={34} onTap={() => view.current?.resetLook()} />
+          </View>
+        )}
         {free && (
           <View style={styles.hint} pointerEvents="none">
             <Text style={styles.body} testID="flight-hint">
@@ -372,6 +383,7 @@ function Choice<K extends string>({ title, options, value, id, onChange }: {
 const shade = { textShadowColor: "#000", textShadowRadius: 6 };
 
 const styles = StyleSheet.create({
+  recentre: { alignSelf: "flex-end" },
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   loading: { position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: space.m },
   top: { position: "absolute", left: 0, right: 0, top: 0, gap: space.s },

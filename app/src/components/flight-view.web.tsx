@@ -42,6 +42,7 @@ export function FlightView(props: FlightViewProps) {
           forceWebGL: false,
           onInfo: (i) => latest.current.onInfo(i),
           onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+          onLook: (moved) => latest.current.onLook(moved),
           onMarks: (t, v) => {
             latest.current.onFrame();
             place(target.current, t);
