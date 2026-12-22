@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { tilesBelow } from "../src/scene3d/earth-tiles";
+import { tilesBelow } from "../src/scene3d/tiles-below";
 
 const names = (lat: number, lon: number, h: number) => tilesBelow(lat, lon, h).map((t) => `r${t.row}c${t.col}`);
 

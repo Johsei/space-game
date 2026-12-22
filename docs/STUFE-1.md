@@ -346,3 +346,13 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du willst nach dem ersten Gefecht sofort noch eins, und du weißt, warum du getroffen wurdest.
 
+## AP-16 Cockpit für die Reise `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-032)
+
+- `[x]` Kabine in 3D mit Fensterfront, Armaturen, Sitz und bewegtem Kleinkram, Sonnenlicht wandert durch den Raum
+- `[x]` Echter Himmel vom Schiff aus, mit Marken für Ziel, Mond, Erde und Planeten
+- `[x]` Drei Anzeigen (Reise, Schiff und Crew, Radar), Lampenreihe, Schalter für Dauerbefehle, Hebel zum Ablegen
+- `[x]` Hologramm der Region mit Vorschau der ganzen Reise
+- `[x]` Kabinenlicht hell oder rot, Alarm in Bernstein, Ton auf Wunsch
+- **Grenzen:** Tempo auf echten Geräten nicht geprüft. Nur im Browser.
+
+**Abnahme:** 🧑 Du öffnest das Cockpit während einer Reise öfter, als du müsstest.

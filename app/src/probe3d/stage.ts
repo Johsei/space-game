@@ -1,5 +1,6 @@
-// What flight mode and graphics probe share: renderer, effects, light, the ship with its flames,
-// frame statistics. Subclasses build their scene in `build` and move it in `frame`.
+// `View` is what all node-material pictures share: renderer, effects, loop, frame statistics.
+// `Stage` adds the ship with its flames above the Earth, for flight mode, fight and graphics
+// probe; subclasses build their scene in `build` and move it in `frame`.
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
@@ -30,16 +31,19 @@ export interface StageInfo {
   triangles: number;
 }
 
-export interface StageOptions {
-  textures: string;
-  starsUrl: string;
-  shipName: string;
+export interface ViewOptions {
   quality: QualityKey;
   /** Draw with WebGL 2 even where WebGPU works, to compare. */
   forceWebGL: boolean;
   onInfo: (info: StageInfo) => void;
   /** Something went wrong; `fatal` when nothing is drawn any more. */
   onProblem: (text: string, fatal: boolean) => void;
+}
+
+export interface StageOptions extends ViewOptions {
+  textures: string;
+  starsUrl: string;
+  shipName: string;
 }
 
 /** Light and place at the start; Sun and ground move on from there with the orbit. */
@@ -77,25 +81,15 @@ export function sunHeight(sun: THREE.Vector3): number {
   return (Math.asin(THREE.MathUtils.clamp(sun.y, -1, 1)) * 180) / Math.PI + 19.8;
 }
 
-export abstract class Stage {
+/** Renderer, effects, the loop and frame statistics, without a scene of its own. */
+export abstract class View {
   protected readonly gl: THREE.WebGPURenderer;
   protected readonly scene = new THREE.Scene();
   protected readonly camera = new THREE.PerspectiveCamera(45, 1, 0.4, 14_000);
+  /** How far soft contact shadows reach, in m. */
+  protected readonly contactRadius: number = 1.6;
   private pipeline?: THREE.RenderPipeline;
   private readonly passes: { dispose(): void }[] = [];
-  protected backdrop!: Backdrop;
-  protected materials!: Materials;
-  private freeMaterials?: () => void;
-  protected readonly ship = new THREE.Group();
-  private readonly plume = new THREE.Group();
-  private readonly thrust = uniform(0);
-  /** 0..1, where the flame of the main engine is going. */
-  protected thrustGoal = 0;
-  private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
-  private readonly sun = new THREE.DirectionalLight("#fff", 1);
-  private readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
-  protected readonly lamps: THREE.SpotLight[] = [];
-  private environment?: THREE.RenderTarget;
   private readonly adaptive = new AdaptiveScale();
   private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
   private readonly recent: number[] = [];
@@ -104,12 +98,11 @@ export abstract class Stage {
   /** Seconds since the start, without pauses. */
   protected time = 0;
   private infoAt = 0;
-  private shadowHalf = 0;
   protected started = false;
   protected disposed = false;
   private readonly resize: ResizeObserver;
 
-  constructor(protected readonly host: HTMLElement, protected readonly opt: StageOptions) {
+  constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
     const q = QUALITY[opt.quality];
     this.gl = new THREE.WebGPURenderer({
       // With effects the scene is drawn into a texture that has its own anti-aliasing.
@@ -136,12 +129,11 @@ export abstract class Stage {
     }));
   }
 
-  /** Adds everything but ship, background, Sun and earthshine, and sets the first light. */
-  protected abstract build(): void;
-  /** Moves the scene and the camera by `dt` seconds. */
-  protected abstract frame(dt: number): void;
-  /** Point the shadow map is centred on and half its width in m. */
-  protected abstract shadowArea(): { at: THREE.Vector3; half: number };
+  /** Builds the scene, once the renderer runs. */
+  protected abstract setUp(): void;
+  /** Everything that moves, `dt` seconds later. */
+  protected abstract step(dt: number): void;
+  protected abstract tearDown(): void;
 
   private async init(): Promise<void> {
     await this.gl.init();
@@ -149,20 +141,7 @@ export abstract class Stage {
       this.gl.dispose();
       return;
     }
-    const q = QUALITY[this.opt.quality];
-    this.backdrop = new Backdrop(this.opt.textures, this.opt.starsUrl, q.cloudDetail, (file) =>
-      this.opt.onProblem(`Bild fehlt: ${file}`, false));
-    this.scene.add(this.backdrop.group);
-    const { materials, dispose } = buildMaterials(this.opt.quality === "low" ? 512 : 1024);
-    this.materials = materials;
-    this.freeMaterials = dispose;
-    this.ship.add(buildShip(materials, this.opt.shipName), this.plume, this.engineLight);
-    this.buildPlume();
-    this.engineLight.position.y = SHIP_NOZZLE_Y - 3;
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(q.shadowMap);
-    this.scene.add(this.ship, this.sun, this.sun.target, this.earthshine);
-    this.build();
+    this.setUp();
     this.buildPipeline();
     this.resize.observe(this.host);
     this.fit();
@@ -183,7 +162,7 @@ export abstract class Stage {
       image = scenePass.getTextureNode("output");
       const contact = ao(scenePass.getTextureNode("depth"), scenePass.getTextureNode("normal"), this.camera);
       contact.resolutionScale = 0.5;
-      contact.radius.value = 1.6;
+      contact.radius.value = this.contactRadius;
       this.passes.push(contact);
       picture = vec4(image.rgb.mul(mix(0.25, 1, contact.getTextureNode().r)), 1);
     }
@@ -198,6 +177,150 @@ export abstract class Stage {
       this.passes.push(smooth);
       this.pipeline.outputNode = smooth;
     } else this.pipeline.outputNode = sum;
+  }
+
+  /** Measures at full resolution for `seconds`; undefined when interrupted. */
+  measure(seconds: number): Promise<FrameStats | undefined> {
+    return new Promise((done) => {
+      this.measuring?.done(undefined);
+      this.adaptive.scale = 1;
+      this.fit();
+      // The first second is left out: new pipelines are compiled there.
+      const from = performance.now() + 1000;
+      this.measuring = { times: [], from, until: from + 1000 * seconds, done };
+    });
+  }
+
+  /** Resolves with the first picture on the screen. */
+  async ready(): Promise<void> {
+    while (!this.disposed && this.recent.length < 3) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  protected fit(): void {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    if (w === 0 || h === 0 || this.disposed) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[this.opt.quality].maxPixelRatio);
+    this.gl.setPixelRatio(ratio * this.adaptive.scale);
+    this.gl.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private readonly loop = (now: number): void => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const ms = now - this.last;
+    this.last = now;
+    const dt = Math.min(ms / 1000, 0.1);
+    this.time += dt;
+    this.count(ms, now);
+    this.step(dt);
+    this.gl.info.reset();
+    if (this.pipeline) this.pipeline.render();
+    else this.gl.render(this.scene, this.camera);
+  };
+
+  private count(ms: number, now: number): void {
+    if (ms > 0) this.recent.push(ms);
+    if (this.recent.length > 120) this.recent.shift();
+    const m = this.measuring;
+    if (m) {
+      if (now > m.until) {
+        this.measuring = undefined;
+        m.done(frameStats(m.times.filter((t) => t < 1000)));
+      } else if (now > m.from) m.times.push(ms);
+    } else if (this.adaptive.frame(ms)) this.fit();
+    if (now - this.infoAt < 500) return;
+    this.infoAt = now;
+    const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    this.opt.onInfo({
+      backend: (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2",
+      stats: frameStats(this.recent),
+      width: size.x,
+      height: size.y,
+      scale: this.adaptive.scale,
+      drawCalls: this.gl.info.render.drawCalls,
+      triangles: this.gl.info.render.triangles,
+    });
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.resize.disconnect();
+    this.measuring?.done(undefined);
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
+    this.tearDown();
+    for (const p of this.passes) p.dispose();
+    this.pipeline?.dispose();
+    // Before init() has finished it cleans up itself.
+    if (this.started) this.gl.dispose();
+    this.gl.domElement.remove();
+  }
+}
+
+export abstract class Stage extends View {
+  protected backdrop!: Backdrop;
+  protected materials!: Materials;
+  private freeMaterials?: () => void;
+  protected readonly ship = new THREE.Group();
+  private readonly plume = new THREE.Group();
+  private readonly thrust = uniform(0);
+  /** 0..1, where the flame of the main engine is going. */
+  protected thrustGoal = 0;
+  private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
+  private readonly sun = new THREE.DirectionalLight("#fff", 1);
+  private readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
+  protected readonly lamps: THREE.SpotLight[] = [];
+  private environment?: THREE.RenderTarget;
+  private shadowHalf = 0;
+
+  constructor(host: HTMLElement, protected override readonly opt: StageOptions) {
+    super(host, opt);
+  }
+
+  /** Adds everything but ship, background, Sun and earthshine, and sets the first light. */
+  protected abstract build(): void;
+  /** Moves the scene and the camera by `dt` seconds. */
+  protected abstract frame(dt: number): void;
+  /** Point the shadow map is centred on and half its width in m. */
+  protected abstract shadowArea(): { at: THREE.Vector3; half: number };
+
+  protected setUp(): void {
+    const q = QUALITY[this.opt.quality];
+    this.backdrop = new Backdrop(this.opt.textures, this.opt.starsUrl, q.cloudDetail, (file) =>
+      this.opt.onProblem(`Bild fehlt: ${file}`, false));
+    this.scene.add(this.backdrop.group);
+    const { materials, dispose } = buildMaterials(this.opt.quality === "low" ? 512 : 1024);
+    this.materials = materials;
+    this.freeMaterials = dispose;
+    this.ship.add(buildShip(materials, this.opt.shipName), this.plume, this.engineLight);
+    this.buildPlume();
+    this.engineLight.position.y = SHIP_NOZZLE_Y - 3;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(q.shadowMap);
+    this.scene.add(this.ship, this.sun, this.sun.target, this.earthshine);
+    this.build();
+  }
+
+  protected step(dt: number): void {
+    this.frame(dt);
+    this.thrust.value += (this.thrustGoal - this.thrust.value) * Math.min(1, dt * 6);
+    this.plume.visible = this.thrust.value > 0.01;
+    this.engineLight.intensity = 900 * this.thrust.value;
+    this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
+    this.backdrop.update(this.time, this.camera);
+    this.shine();
+    this.aimSun();
+  }
+
+  protected tearDown(): void {
+    this.backdrop?.dispose();
+    this.freeMaterials?.();
+    this.environment?.dispose();
   }
 
   /** Exhaust in a vacuum: bright at the throat, spreading and fading fast. */
@@ -282,34 +405,6 @@ export abstract class Stage {
     mat.dispose();
   }
 
-  /** Measures at full resolution for `seconds`; undefined when interrupted. */
-  measure(seconds: number): Promise<FrameStats | undefined> {
-    return new Promise((done) => {
-      this.measuring?.done(undefined);
-      this.adaptive.scale = 1;
-      this.fit();
-      // The first second is left out: new pipelines are compiled there.
-      const from = performance.now() + 1000;
-      this.measuring = { times: [], from, until: from + 1000 * seconds, done };
-    });
-  }
-
-  /** Resolves with the first picture on the screen. */
-  async ready(): Promise<void> {
-    while (!this.disposed && this.recent.length < 3) await new Promise((r) => setTimeout(r, 50));
-  }
-
-  protected fit(): void {
-    const w = this.host.clientWidth;
-    const h = this.host.clientHeight;
-    if (w === 0 || h === 0 || this.disposed) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[this.opt.quality].maxPixelRatio);
-    this.gl.setPixelRatio(ratio * this.adaptive.scale);
-    this.gl.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-  }
-
   private aimSun(): void {
     const { at, half } = this.shadowArea();
     this.sun.target.position.copy(at);
@@ -325,69 +420,6 @@ export abstract class Stage {
     // Offsets against self-shadowing in proportion to the size of a texel.
     this.sun.shadow.normalBias = (3 * half) / this.sun.shadow.mapSize.x;
     this.sun.shadow.bias = -0.0003;
-  }
-
-  private readonly loop = (now: number): void => {
-    if (this.disposed) return;
-    this.raf = requestAnimationFrame(this.loop);
-    const ms = now - this.last;
-    this.last = now;
-    const dt = Math.min(ms / 1000, 0.1);
-    this.time += dt;
-    this.count(ms, now);
-    this.frame(dt);
-    this.thrust.value += (this.thrustGoal - this.thrust.value) * Math.min(1, dt * 6);
-    this.plume.visible = this.thrust.value > 0.01;
-    this.engineLight.intensity = 900 * this.thrust.value;
-    this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
-    this.backdrop.update(this.time, this.camera);
-    this.shine();
-    this.aimSun();
-    this.gl.info.reset();
-    if (this.pipeline) this.pipeline.render();
-    else this.gl.render(this.scene, this.camera);
-  };
-
-  private count(ms: number, now: number): void {
-    if (ms > 0) this.recent.push(ms);
-    if (this.recent.length > 120) this.recent.shift();
-    const m = this.measuring;
-    if (m) {
-      if (now > m.until) {
-        this.measuring = undefined;
-        m.done(frameStats(m.times.filter((t) => t < 1000)));
-      } else if (now > m.from) m.times.push(ms);
-    } else if (this.adaptive.frame(ms)) this.fit();
-    if (now - this.infoAt < 500) return;
-    this.infoAt = now;
-    const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
-    this.opt.onInfo({
-      backend: (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2",
-      stats: frameStats(this.recent),
-      width: size.x,
-      height: size.y,
-      scale: this.adaptive.scale,
-      drawCalls: this.gl.info.render.drawCalls,
-      triangles: this.gl.info.render.triangles,
-    });
-  }
-
-  dispose(): void {
-    this.disposed = true;
-    cancelAnimationFrame(this.raf);
-    this.resize.disconnect();
-    this.measuring?.done(undefined);
-    this.backdrop?.dispose();
-    this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
-    this.freeMaterials?.();
-    this.environment?.dispose();
-    for (const p of this.passes) p.dispose();
-    this.pipeline?.dispose();
-    // Before init() has finished it cleans up itself.
-    if (this.started) this.gl.dispose();
-    this.gl.domElement.remove();
   }
 }
 
