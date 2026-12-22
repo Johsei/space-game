@@ -43,7 +43,10 @@ function AppTabs() {
       <TabSlot style={styles.slot} />
       <TabList style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
         <TabTrigger name="index" href="/" asChild>
-          <TabButton>Karte</TabButton>
+          <TabButton>Brücke</TabButton>
+        </TabTrigger>
+        <TabTrigger name="sonnensystem" href="/sonnensystem" asChild>
+          <TabButton>Sonnensystem</TabButton>
         </TabTrigger>
         <TabTrigger name="planer" href="/planer" asChild>
           <TabButton>Planer</TabButton>
@@ -80,7 +83,7 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    maxWidth: maxContentWidth / 2,
+    maxWidth: maxContentWidth / 3,
     alignItems: "center",
     gap: 6,
     paddingVertical: space.xs,

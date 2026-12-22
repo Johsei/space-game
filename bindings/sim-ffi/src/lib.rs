@@ -10,6 +10,9 @@
 //! (`_m`, `_s`, `_m_per_s`, `_m_per_s2`); times are `et`, TDB seconds since J2000. UTC only
 //! appears as ISO-8601 text in `utc_to_et` and `et_to_utc`.
 //!
+//! AP-12 adds the Earth–Moon region and the first game (`game.rs`): the host keeps the log
+//! (setup and commands) and asks the core for the state at a moment.
+//!
 //! Only numbers cross the interface, the hosts format and word them themselves (E-017). An
 //! arrival that is too early for the g limit is a normal result (`infeasible` set, with the
 //! needed and the allowed acceleration), not an error. Errors (thrown in JavaScript) are only invalid input or times outside the
@@ -28,6 +31,9 @@ use sim::{
 extern crate uniffi_runtime_wasm as _;
 
 uniffi::setup_scaffolding!("sim");
+
+mod game;
+pub use game::*;
 
 /// Solar-system bodies (barycentres for planets with moons).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

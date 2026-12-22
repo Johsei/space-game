@@ -4,7 +4,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { dateTime, distance, duration, gForce, num, percent, ratio, speed } from "../src/format";
+import {
+  credits,
+  dateTime,
+  distance,
+  duration,
+  gForce,
+  mass,
+  num,
+  percent,
+  ratio,
+  shortTime,
+  speed,
+} from "../src/format";
 
 const sp = (s: string) => s.replaceAll(" ", " ");
 
@@ -40,6 +52,8 @@ describe("format", () => {
     assert.equal(sp(gForce(9.80665)), "1,0 g");
     assert.equal(sp(gForce(0.5 * 9.80665)), "0,5 g");
     assert.equal(sp(gForce(0.05 * 9.80665)), "0,05 g");
+    assert.equal(sp(gForce(0.15 * 9.80665)), "0,15 g");
+    assert.equal(sp(gForce(2.25 * 9.80665)), "2,3 g");
     assert.equal(ratio(1.6062), "1,61");
     assert.equal(sp(percent(0.3774)), "37,7 %");
   });
@@ -47,5 +61,16 @@ describe("format", () => {
   it("date and time in German", () => {
     const d = new Date("2026-11-29T18:30:00Z"); // 19:30 in Berlin (CET)
     assert.equal(dateTime(d, "Europe/Berlin"), "So., 29.11.2026, 19:30");
+  });
+
+  it("credits, mass and short times (AP-12)", () => {
+    assert.equal(sp(credits(6250)), "6.250 Cr");
+    assert.equal(sp(credits(-1199.6)), "-1.200 Cr");
+    assert.equal(sp(mass(3_240)), "3,2 t");
+    assert.equal(sp(mass(120_000)), "120 t");
+    const now = new Date("2027-02-19T08:00:00Z");
+    assert.equal(shortTime(new Date("2027-02-19T19:30:00Z"), now, "UTC"), "19:30");
+    // ICU writes the short weekday alone with or without a dot, depending on the version.
+    assert.match(shortTime(new Date("2027-02-20T06:05:00Z"), now, "UTC"), /^Sa\.?, 06:05$/);
   });
 });
