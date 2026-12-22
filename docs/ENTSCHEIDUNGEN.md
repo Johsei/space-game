@@ -14,8 +14,8 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 - **Flughilfe, abschaltbar:** Der Stick gibt eine Geschwindigkeit vor, Loslassen hält an, nahe am Dock geht es von selbst langsamer. Unterwegs hält sie den Kurs. Ohne sie biegt die Umlaufbahn den Weg in einer Minute um rund 100 m. Dazu Ausrichten auf Knopfdruck, Hinweise je Flugphase und ein Autopilot.
 - **Übungsflug:** getrennt vom Spielstand, ein Verlust kostet nichts. Ohne Bild steht der Flug still.
 - **Grafik:** Standard ist „Hoch“, wo es WebGPU gibt, sonst „Mittel“. Jojos iPhone hält auf allen Stufen 60 Bilder pro Sekunde (langsamste Momente 41, 28 und 46), mit WebGL 2 ist es deutlich langsamer.
-- **Erde:** Karte von Europa und dem Mittelmeer aus Sentinel-2-Bildern mit rund 1 km pro Bildpunkt, etwa zehnmal feiner als die Weltkarte, dazu Wolken aus einer echten GOES-16-Aufnahme (`tools/make_earth_region.py`). Der Flug beginnt deshalb immer über dem westlichen Mittelmeer. Ort und Sonnenstand sind gestellt, nicht der Stand von jetzt.
-**Gegen:** rund 5 MB mehr zu laden und schätzungsweise 170 MB mehr Grafikspeicher. Startet die Grafik nicht, bietet die App die niedrige Stufe ohne diese Karte an.
+- **Erde:** Karte von Europa und dem Mittelmeer aus Sentinel-2-Bildern mit rund 1 km pro Bildpunkt, etwa zehnmal feiner als die Weltkarte, dazu Wolken aus einer echten GOES-16-Aufnahme (`tools/make_earth_region.py`). Ihre Höhe leitet der Shader aus der Helligkeit ab, das Feinste ist Rauschen. Der Flug beginnt deshalb immer über dem westlichen Mittelmeer. Ort und Sonnenstand sind gestellt, nicht der Stand von jetzt.
+**Gegen:** rund 7 MB mehr zu laden und schätzungsweise 170 MB mehr Grafikspeicher. Startet die Grafik nicht, bietet die App die niedrige Stufe ohne diese Karte an.
 **Offen für Jojo:** ob der Flugmodus Teil des Spiels wird (z. B. Andocken von Hand am Ende einer Reise) und wie die zweite Station heißt (Arbeitsname „Kontor“).
 
 ## E-028 · 22.12.2026 · Grafikrichtung: realistisch, WebGPU mit three.js, Handy zuerst

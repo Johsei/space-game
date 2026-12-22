@@ -6,8 +6,8 @@
 // place and lighting are chosen for the look, not taken from the core. Ground, Sun and stars
 // turn together about +z as the ship goes round the Earth.
 import {
-  attribute, cameraPosition, clamp, cameraProjectionMatrix, color, cross, dot, exp, Fn, float,
-  length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
+  attribute, cameraPosition, cameraProjectionMatrix, color, cross, dFdx, dFdy, dot, exp, Fn, float,
+  length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec2, vec3,
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -20,6 +20,9 @@ const ORBIT_R = EARTH_R + 400;
 export const SUN_LIGHT = 5.5;
 /** Sharp map of Europe and its clouds (tools/make_earth_region.py): west, south, east, north. */
 const REGION = [-14, 24, 40, 57] as const;
+/** Height of the tallest clouds in km. */
+const CLOUD_TOP = 7;
+const CLOUD_STEPS = 7;
 /** Mean motion on a circular orbit at 400 km, rad/s (one turn in about 92.5 minutes). */
 const TURN_RATE = 0.00113;
 
@@ -86,6 +89,16 @@ export class Backdrop {
       return mix(coarse, smoothstep(0.04, 1, frayed), within(q));
     });
 
+    /** Brightness of the clouds in the satellite's picture. The slopes are given, because the
+     *  places looked up jump from pixel to pixel. */
+    const cloudPicture = (p: THREE.Node<"vec2">, dx: THREE.Node<"vec2">, dy: THREE.Node<"vec2">) => {
+      const scale = vec2(360 / (REGION[2] - REGION[0]), 180 / (REGION[3] - REGION[1]));
+      return texture(region!.clouds, inRegion(p)).grad(dx.mul(scale), dy.mul(scale)).r;
+    };
+    /** Bright clouds are thick and reach high: 0..1 of CLOUD_TOP. */
+    const cloudTop = (p: THREE.Node<"vec2">, dx: THREE.Node<"vec2">, dy: THREE.Node<"vec2">) =>
+      cloudPicture(p, dx, dy).pow(1.4).mul(0.98);
+
     const ground = new THREE.MeshBasicNodeMaterial();
     ground.colorNode = Fn(() => {
       const at = uv();
@@ -94,20 +107,57 @@ export class Backdrop {
       const ndl = dot(N, sun).toVar();
       const mu = max(dot(N, V), 0.02);
       const data = texture(surface, at);
-      const cloud = clouds(at).toVar();
+      // Along the ground, per km towards east and north
+      const east = normalize(cross(this.pole, N)).toVar();
+      const north = cross(N, east).toVar();
+      const cosLat = max(length(cross(this.pole, N)), 0.1);
+      const perKm = vec2(float(1).div(cosLat).div(2 * Math.PI * EARTH_R), 1 / (Math.PI * EARTH_R)).toVar();
+      const along = (d: THREE.Node<"vec3">) => vec2(dot(d, east), dot(d, north)).mul(perKm);
+
+      let cloud: THREE.Node<"float"> = clouds(at).toVar();
+      let bright: THREE.Node<"float"> = mix(0.42, 0.86, cloud.pow(1.3));
       // Shadow of the clouds: look up the cover a little towards the Sun.
       let shade: THREE.Node<"float"> = float(1);
-      let relief: THREE.Node<"float"> = float(1);
-      if (detail) {
-        const east = normalize(cross(this.pole, N));
-        const north = cross(N, east);
-        const cosLat = max(length(cross(this.pole, N)), 0.1);
-        const reach = float(9 / EARTH_R).div(max(ndl, 0.18));
-        const step = vec2(dot(sun, east).div(cosLat).mul(reach).div(2 * Math.PI), dot(sun, north).mul(reach).div(Math.PI));
-        const towardsSun = clouds(at.add(step)).toVar();
-        shade = float(1).sub(towardsSun.mul(0.6));
-        // Towers catch the light on the side of the Sun and shade what is behind them.
-        relief = clamp(cloud.sub(towardsSun).mul(0.75).add(1), 0.5, 1.35);
+      if (region) {
+        const toSun = along(sun).div(max(ndl, 0.2)).toVar();
+        const toEye = along(V).div(max(mu, 0.16)).mul(CLOUD_TOP).toVar();
+        const dx = dFdx(at).toVar();
+        const dy = dFdy(at).toVar();
+        // Follow the line of sight down through the layer to the first cloud top below it. The
+        // crossing between two steps is interpolated, so no steps show.
+        const height = float(0).toVar();
+        const found = float(0).toVar();
+        const before = float(1).toVar();
+        for (let i = 1; i <= CLOUD_STEPS; i++) {
+          const h = 1 - i / CLOUD_STEPS;
+          const gap = float(h).sub(cloudTop(at.add(toEye.mul(h)), dx, dy)).toVar(); // negative: inside
+          const first = step(gap, 0).mul(found.oneMinus()).toVar();
+          const between = before.div(max(before.sub(gap), 1e-4));
+          height.addAssign(first.mul(float(h + 1 / CLOUD_STEPS).sub(between.div(CLOUD_STEPS))));
+          found.addAssign(first);
+          before.assign(max(gap, 0));
+        }
+        const p = at.add(toEye.mul(height)).toVar();
+        const real = cloudPicture(p, dx, dy).toVar();
+        // Billows and wisps below the picture's resolution, strongest on the edges.
+        const a = vec2(560, 280);
+        const b = vec2(2300, 1150);
+        const billow = texture(grain, p.mul(a)).grad(dx.mul(a), dy.mul(a)).r.sub(0.5)
+          .add(texture(grain, p.mul(b)).grad(dx.mul(b), dy.mul(b)).g.sub(0.5).mul(0.7)).toVar();
+        const edge = real.mul(real.oneMinus()).mul(4);
+        const full = real.add(billow.mul(edge).mul(0.4)).toVar();
+        const cover = smoothstep(0.05, 0.62, full);
+        // What stands between here and the Sun, near and further off, and which way it slopes.
+        const near = cloudPicture(p.add(toSun.mul(1.3)), dx, dy).sub(real);
+        const far = cloudPicture(p.add(toSun.mul(4)), dx, dy).sub(real);
+        const slope = near.mul(0.75).add(far.mul(0.5)).clamp(-0.35, 0.5);
+        const lit = mix(0.5, 0.93, smoothstep(0.1, 0.95, full)).sub(slope.mul(0.75)).add(billow.mul(0.16));
+
+        const inside = within(inRegion(at)).toVar();
+        cloud = mix(cloud, cover, inside).toVar();
+        bright = mix(bright, lit.clamp(0.2, 1), inside);
+        shade = float(1).sub(mix(clouds(at.add(toSun.mul(5))),
+          smoothstep(0.1, 0.8, cloudPicture(at.add(toSun.mul(CLOUD_TOP * 0.5)), dx, dy)), inside).mul(0.6));
       }
       const fine = detail ? texture(grain, at.mul(vec2(120, 60))).b.mul(0.5).add(0.75) : float(1);
       const water = smoothstep(0.5, 0.1, data.g);
@@ -123,8 +173,7 @@ export class Backdrop {
       const half = normalize(sun.add(V));
       const ndh = max(dot(N, half), 0);
       const glint = ndh.pow(90).mul(0.5).add(ndh.pow(700).mul(2.2)).mul(water).mul(shade);
-      const puff = mix(0.42, 0.86, cloud.pow(1.3)).mul(relief);
-      const lit = mix(land.mul(shade).add(glint), vec3(puff), smoothstep(0, 0.75, cloud).mul(0.95)).mul(light);
+      const lit = mix(land.mul(shade).add(glint), vec3(bright), smoothstep(0, 0.75, cloud).mul(0.97)).mul(light);
       const night = smoothstep(0.04, -0.12, ndl);
       const city = texture(lights, at).r.pow(1.4).mul(night).mul(float(1).sub(cloud.mul(0.85)));
       // Streets and districts below the resolution of the map.

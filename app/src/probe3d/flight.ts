@@ -23,6 +23,8 @@ export interface Mark {
 export interface FlightOptions extends StageOptions {
   session: FlightSession;
   light: LightKey;
+  /** Whether the player has moved the camera away from its usual place. */
+  onLook: (moved: boolean) => void;
   /** After every picture: where target port and direction of motion are on the screen; nothing
    *  while docked. */
   onMarks: (target: Mark | undefined, motion: Mark | undefined) => void;
@@ -34,14 +36,17 @@ const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 
 const SPECKS = 170;
 const SPECK_BOX = 130;
 
+/** Closest and furthest view, as a share of the usual distance. */
+const ZOOM: [number, number] = [0.55, 5];
+
 export class FlightRenderer extends Stage {
   private station!: Station;
   private lightKey: LightKey = "day";
   /** Docking ports of Hochwacht and Kontor. */
   private readonly ports: THREE.Vector3[] = [];
   private camKey: CameraKey = "chase";
-  /** Turned by the player's finger, swings back by itself. */
-  private look = { yaw: 0, pitch: 0, held: false };
+  /** Set by the player's fingers; stays until reset or until the camera changes. */
+  private look = { yaw: 0, pitch: 0, zoom: 1 };
   private readonly camQ = new THREE.Quaternion();
   private camSet = false;
   private readonly specks = new THREE.InstancedMesh(
@@ -112,39 +117,57 @@ export class FlightRenderer extends Stage {
     if (key === this.camKey) return;
     this.camKey = key;
     this.camSet = false;
-    this.look = { yaw: 0, pitch: 0, held: false };
+    this.resetLook();
     this.camera.fov = key === "nose" ? 62 : 45;
     this.fit();
   }
 
-  /** Dragging on the picture looks around. */
+  /** Puts the camera back where it was at the start. */
+  resetLook(): void {
+    this.look = { yaw: 0, pitch: 0, zoom: 1 };
+    this.opt.onLook(false);
+  }
+
+  private zoom(factor: number): void {
+    this.look.zoom = THREE.MathUtils.clamp(this.look.zoom * factor, ...ZOOM);
+    this.opt.onLook(true);
+  }
+
+  /** One finger looks around, two fingers or the wheel zoom. The view stays as it was left. */
   private listen(): void {
     const canvas = this.gl.domElement;
-    let id: number | undefined;
-    let x = 0;
-    let y = 0;
+    const at = new Map<number, { x: number; y: number }>();
+    const spread = () => {
+      const [a, b] = [...at.values()];
+      return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y));
+    };
     canvas.addEventListener("pointerdown", (e) => {
-      if (id !== undefined) return;
-      id = e.pointerId;
-      x = e.clientX;
-      y = e.clientY;
-      this.look.held = true;
-      canvas.setPointerCapture(id);
+      if (at.size === 2) return;
+      at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== id) return;
-      this.look.yaw -= (e.clientX - x) * 0.006;
-      this.look.pitch = THREE.MathUtils.clamp(this.look.pitch - (e.clientY - y) * 0.006, -1.2, 1.2);
-      x = e.clientX;
-      y = e.clientY;
+      const p = at.get(e.pointerId);
+      if (!p) return;
+      const before = at.size === 2 ? spread() : 0;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (before) this.zoom(before / spread());
+      else if (dx || dy) {
+        this.look.yaw -= dx * 0.006;
+        this.look.pitch = THREE.MathUtils.clamp(this.look.pitch - dy * 0.006, -1.2, 1.2);
+        this.opt.onLook(true);
+      }
     });
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = undefined;
-      this.look.held = false;
-    };
+    const up = (e: PointerEvent) => void at.delete(e.pointerId);
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.zoom(Math.exp(THREE.MathUtils.clamp(e.deltaY, -100, 100) * 0.002));
+    }, { passive: false });
   }
 
   protected frame(dt: number): void {
@@ -168,11 +191,6 @@ export class FlightRenderer extends Stage {
   }
 
   private moveCamera(q: THREE.Quaternion, dt: number): void {
-    if (!this.look.held) {
-      const back = Math.exp(-dt * 1.2);
-      this.look.yaw *= back;
-      this.look.pitch *= back;
-    }
     const nose = this.camKey === "nose";
     // The chase camera follows turns with a little delay, the nose camera is bolted on.
     if (!this.camSet || nose) this.camQ.copy(q);
@@ -190,7 +208,7 @@ export class FlightRenderer extends Stage {
     } else {
       // A narrow screen needs more distance to show the same width.
       const wide = Math.min(1.3, this.camera.aspect);
-      const far = 1 + 0.55 * Math.max(0, 1 - wide);
+      const far = (1 + 0.55 * Math.max(0, 1 - wide)) * this.look.zoom;
       from = new THREE.Vector3(-88 * far, 50 * far, 21 * far).applyQuaternion(turned).add(this.ship.position);
       // Upright, thumbs cover the lower third: aim lower, so that the ship moves up.
       ahead = new THREE.Vector3(26, wide < 1 ? -17 : -4, 0).applyQuaternion(turned).add(this.ship.position);

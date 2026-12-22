@@ -872,6 +872,11 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 - [x] **Flugmodus im Browser** (E-027): das Schiff am Handy und am PC selbst fliegen, zuerst als kleine Andockprobe. Grafik realistisch mit WebGPU (E-028).
 - [ ] **Rolle des Flugmodus im Spiel** (E-029): bisher ein Übungsflug ohne Folgen. Offen ist, ob man damit Reisen selbst beginnt und beendet, und wie die zweite Station heißt (Arbeitsname „Kontor“).
+- [ ] **Wie fliegt sich ein Gefecht?** Jojos Frage nach dem ersten Flug (22.12.2026): Schnelle Manöver sollen Spaß machen, feste Kurse und Ausweichroutinen wären realistischer. Optionen:
+  1. *Lagebild:* wie in 5.8, der Spieler gibt Kurse und Ausweichmuster vor, das Schiff führt aus.
+  2. *Lagebild und Handsteuerung (Empfehlung):* Anflug nach Plan, die entscheidenden ein bis zwei Minuten auf Wunsch von Hand. Das Schiff hat dafür eine Gefechtsstufe mit viel mehr Schub und schnellerem Drehen, die Crew und Reaktionsmasse kostet. Wer nicht da ist, wird vom Bordcomputer nach Dauerbefehl vertreten.
+  3. *Drohnen:* Das Schiff bleibt schwer, geflogen wird eine unbemannte Drohne ohne Rücksicht auf eine Crew. Passt später zu 2.
+  4. *Arcade:* Das Schiff bremst von selbst wie ein Flugzeug. Am zugänglichsten, widerspricht aber dem Kern des Spiels und 5.8.
 
 **Später:**
 

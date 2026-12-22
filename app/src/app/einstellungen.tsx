@@ -32,7 +32,7 @@ export default function SettingsScreen() {
       <Card title="Grafikprobe">
         <Text style={text.body}>
           Dein Schiff vor Hochwacht, zum Ansehen und Messen, wie schnell dein Gerät die Grafik zeichnet.
-          Lädt etwa 9 MB.
+          Lädt etwa 11 MB.
         </Text>
         <Button title="Ansehen" kind="secondary" testID="open-probe"
           onPress={() => router.navigate("/grafikprobe")} />
