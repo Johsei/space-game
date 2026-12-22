@@ -33,7 +33,9 @@ extern crate uniffi_runtime_wasm as _;
 uniffi::setup_scaffolding!("sim");
 
 mod game;
+mod scene;
 pub use game::*;
+pub use scene::*;
 
 /// Solar-system bodies (barycentres for planets with moons).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

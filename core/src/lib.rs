@@ -21,6 +21,7 @@ pub mod moon;
 pub mod planner;
 pub mod region;
 pub mod rng;
+pub mod scene;
 pub mod time;
 pub mod trip;
 pub mod units;
