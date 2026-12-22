@@ -775,7 +775,7 @@ Gegenüber v1 verschoben: Cockpit-Prototyp, Himmelskompass und asynchrone Nähe 
 
 ### Bewusst ausgeklammert (vorerst oder dauerhaft)
 
-- Landungen auf Planeten mit Atmosphäre (Erde, Mars, Venus)
+- Landungen auf Planeten mit Atmosphäre (Erde, Mars, Venus). 🧑 Jojo möchte das überdenken, Vorschlag mit Optionen in [`KONZEPT-LANDUNG.md`](KONZEPT-LANDUNG.md)
 - Prozedurale Planetenoberflächen zum Herumlaufen
 - Echtzeit-Multiplayer vor Stufe 4
 - Zeitraffer in der persistenten Welt
@@ -894,6 +894,7 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 - [ ] Endgültige Engine-Entscheidung nach der Andockprobe (Godot bestätigen oder UE5)
 - [ ] Heimrechner für Claude Code: In Stufe 1 nur für die Andockprobe nötig (Gaming-PC unter Linux), sonst wie in `Arbeitsweise-und-Setup.md` §4.1
 - [ ] Landungen auf luftlosen Körpern vorziehen: ja/nein
+- [ ] Landungen auf Planeten mit Luft: Weg, erster Ort, Landeschiff ([`KONZEPT-LANDUNG.md`](KONZEPT-LANDUNG.md))
 
 **Erledigt oder ersetzt:**
 
