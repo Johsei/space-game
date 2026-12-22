@@ -152,7 +152,7 @@ flowchart TD
   D1 --> E[iPhone<br/>Dev-App oder TestFlight]
   D2 --> E
   E -- Feedback mit Screenshot --> B1
-  E -- passt --> M[Merge auf main]
+  E -- passt --> M[Merge auf main<br/>automatisch bei grüner CI]
 ```
 
 ---
@@ -178,7 +178,7 @@ flowchart TD
 
 ### 7.0a Claude-Code-Projekt (seit 22.12.2026, E-019)
 
-Jojo schreibt nur noch in das Projektgespräch. Der Koordinator startet pro Aufgabe einen Thread (eine Cloud-Session), der Thread öffnet einen PR und bearbeitet CI-Fehler selbst. Jojo beantwortet Designfragen, testet den Vorschau-Link und merged.
+Jojo schreibt nur noch in das Projektgespräch. Der Koordinator startet pro Aufgabe einen Thread (eine Cloud-Session), der Thread öffnet einen PR und bearbeitet CI-Fehler selbst. Jojo beantwortet Designfragen und testet die App. Gemergt wird automatisch, sobald die CI grün ist (E-022).
 
 Einstellungen: Repo `Johsei/space-game`, Umgebung `spacegame` (Project settings → Environment). Project instructions:
 
@@ -189,7 +189,7 @@ Spacegame: Hard-Sci-Fi-Spiel, Repo Johsei/space-game. Regeln: CLAUDE.md. Stand: 
 - Baut ein Arbeitspaket auf einem anderen auf, erst nach dessen Merge starten.
 - Fertig heißt: CI grün, Abnahme aus STUFE-1 erfüllt, Docs im selben PR aktualisiert. Bei App-Änderungen den Vorschau-Link nennen.
 - Designfragen und alles mit 🧑 nicht selbst entscheiden: fragen, Empfehlung mitliefern, warten.
-- Nie selbst mergen. Jojo merged.
+- Nicht von Hand mergen. Die CI merged PRs von `claude/`-Branches, wenn alle Prüfungen grün sind (E-022). Was Jojo vorher sehen soll, als Entwurf öffnen und im Gespräch fragen.
 - Fehlt ein Zugang, Secret oder eine Domain: genau benennen und stoppen, nicht improvisieren.
 - Höchstens zwei Threads gleichzeitig. Updates nur, wenn etwas fertig oder blockiert ist.
 ```
@@ -329,7 +329,7 @@ Schritte:
 | Heim-Runner schläft oder ist offline | Ruhezustand aus, Remote-Control-Server automatisch neu starten. Cloud-Sessions als Rückfallebene. |
 | Remote Control: Transkripte liegen bei Anthropic, ausgeführt wird lokal | Keine Secrets im Repo, Worktrees statt Arbeitsordner |
 | Hermes-WASM noch nicht verlässlich | Natives Modul als Kern-Anbindung |
-| Routines laufen ohne Rückfragen | Nur Aufgaben, die nichts zerstören können: Berichte, Entwürfe, PRs. Kein direktes Mergen. |
+| Routines laufen ohne Rückfragen | Nur Aufgaben, die nichts zerstören können: Berichte, Entwürfe, PRs als Entwurf. Kein Mergen. |
 | Anbindungen vor Version 1.0 (gdext, UniFFI-Generator) | Versionen festschreiben, Rückfallebene C-Schnittstelle |
 
 ---
@@ -389,7 +389,7 @@ Für Godot gibt es mehrere MCP-Brücken, über die ein Agent den laufenden Edito
 | **Abhängigkeiten** | monatlich | Neue Versionen von Godot, Expo, gdext, UniFFI prüfen, Änderungsnotizen lesen | Bericht mit Empfehlung, kein automatisches Update |
 | **Himmelskalender** | monatlich | Kommende Himmelsereignisse und Weltraumwetter-Datenquellen prüfen | Aktualisierte Tabelle für Konzept 4.8 |
 
-Regeln: Routines mergen nie selbst. Sie laufen ohne Rückfragen, deshalb nur Aufgaben mit Bericht oder Entwurf als Ergebnis.
+Regeln: Routines mergen nie selbst und öffnen PRs nur als Entwurf, damit die automatische Zusammenführung (E-022) nicht greift. Sie laufen ohne Rückfragen, deshalb nur Aufgaben mit Bericht oder Entwurf als Ergebnis.
 
 ### 13.4 Das Repo für Agenten einrichten
 
