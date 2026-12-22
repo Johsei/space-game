@@ -369,7 +369,7 @@ Ein Gefecht hat zwei Teile (E-031):
 1. **Lagebild:** Es beginnt über tausende Kilometer. Lenkflugkörper sind Minuten bis Stunden unterwegs, wer zuerst sieht und später gesehen wird, ist im Vorteil. Kurse, Ausweichmuster und Feuerfreigabe gibt der Spieler als Plan vor, auch am Handy (Designregel 10).
 2. **Die entscheidenden Minuten von Hand:** Kommen Lenkwaffen oder Drohnen nahe, kann der Spieler selbst fliegen. Das Schiff schaltet auf Gefechtsleistung: viel mehr Schub und schnelles Drehen, bezahlt mit Reaktionsmasse und der Belastung der Crew. Die Abwehrkanone schießt selbst. Wer nicht da ist oder nicht will, wird vom Bordcomputer nach Dauerbefehl vertreten.
 
-Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah heran kommen Lenkwaffen und unbemannte Drohnen. Teil 2 gibt es als Gefechtsprobe (AP-15), vorläufige Startwerte: 2,5 g Dauerschub, 5,1 g Vollschub für rund neun Sekunden, dann braucht die Crew eine Pause.
+Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah heran kommen Lenkwaffen und unbemannte Drohnen. Teil 1 gibt es als Übung „Lagebild“ (AP-18, E-034): Ein Frachter muss 50.000 km weit an zwei Angreifern vorbei. Teil 2 gibt es als Gefechtsprobe (AP-15), vorläufige Startwerte: 2,5 g Dauerschub, 5,1 g Vollschub für rund neun Sekunden, dann braucht die Crew eine Pause.
 
 ---
 

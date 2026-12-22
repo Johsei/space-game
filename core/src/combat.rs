@@ -74,6 +74,12 @@ const DRONE_RADIUS: f64 = 13.0;
 const HULL: [f64; 4] = [20.0, 4.0, -12.0, -28.0];
 const HULL_RADIUS: f64 = 9.0;
 
+/// Seconds between two missiles of [`State::intercept`].
+const INTERCEPT_GAP: f64 = 0.8;
+
+/// Missiles with the reach of [`crate::tactics`] are bigger: more agile and harder to stop.
+const INTERCEPT_HEAVY: f64 = 2.0;
+
 /// The attack: seconds after the start, missiles, drones.
 const WAVES: [(f64, u32, u32); 7] = [
     (3.0, 2, 0),
@@ -292,6 +298,11 @@ pub struct State {
     pub happenings: Vec<(Happening, Vec3)>,
     /// Counts so far.
     pub tally: Tally,
+    /// How long to hold out.
+    pub duration: Seconds,
+    waves: Vec<(f64, u32, u32)>,
+    /// How much more agile and sturdy than usual the missiles are.
+    heavy: f64,
     wave: usize,
     next_id: u32,
     gun: f64,
@@ -384,12 +395,31 @@ impl State {
             defending: None,
             happenings: Vec::new(),
             tally: Tally::default(),
+            duration: DURATION,
+            waves: WAVES.to_vec(),
+            heavy: 1.0,
             wave: 0,
             next_id: 1,
             gun: 0.0,
             decoy_held: false,
             rng: Rng::new(u64::from(seed), &[0xF164]),
         }
+    }
+
+    /// The last minute of a fight over long distances ([`crate::tactics`]): `missiles` have come
+    /// through and the ship starts with what is left of its `hull`.
+    #[must_use]
+    pub fn intercept(seed: u32, missiles: u32, hull: f64) -> Self {
+        let mut s = Self::new(seed);
+        s.ship.hull = hull.clamp(0.0, 1.0);
+        // Each from its own side and a little after the one before: one turn does not shake off
+        // all of them.
+        s.waves = (0..missiles)
+            .map(|i| (2.0 + INTERCEPT_GAP * f64::from(i), 1, 0))
+            .collect();
+        s.heavy = INTERCEPT_HEAVY;
+        s.duration = Seconds(28.0 + INTERCEPT_GAP * f64::from(missiles));
+        s
     }
 
     /// Time since the start.
@@ -416,7 +446,7 @@ impl State {
         if self.ship.hull <= 0.0 {
             self.ship.hull = 0.0;
             self.outcome = Outcome::Lost;
-        } else if self.time().0 >= DURATION.0 {
+        } else if self.time().0 >= self.duration.0 {
             self.outcome = Outcome::Survived;
         }
     }
@@ -513,7 +543,7 @@ impl State {
     }
 
     fn raise_waves(&mut self) {
-        while let Some(&(at, missiles, drones)) = WAVES.get(self.wave) {
+        while let Some(&(at, missiles, drones)) = self.waves.get(self.wave) {
             if self.time().0 < at {
                 return;
             }
@@ -616,8 +646,8 @@ impl State {
                 let rel = v - m.v;
                 // Proportional navigation, N = 4: turn as fast as the bearing drifts.
                 let drift = to.cross(rel) / to.dot(to).max(1.0);
-                let ask = at_most(rel.cross(drift) * 4.0, MISSILE_PULL);
-                m.pull = m.pull + (ask - m.pull) * (dt / MISSILE_LAG);
+                let ask = at_most(rel.cross(drift) * 4.0, MISSILE_PULL * self.heavy);
+                m.pull = m.pull + (ask - m.pull) * (dt * self.heavy / MISSILE_LAG);
                 push = m.pull;
                 if m.age < MISSILE_FUEL {
                     push = push + unit(to) * MISSILE_BURN;
@@ -743,7 +773,7 @@ impl State {
             let harm = |d: f64| (0.25 + 1.5 * (1.0 - d / DEFENCE_RANGE)) * dt;
             if let Some((d, i)) = missile {
                 let m = &mut self.missiles[i];
-                m.armour -= harm(d);
+                m.armour -= harm(d) / self.heavy;
                 self.defending = Some(m.r);
                 if m.armour <= 0.0 {
                     let at = m.r;

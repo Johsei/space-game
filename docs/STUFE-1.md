@@ -363,3 +363,12 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - `[x]` Karte mit Stielen, wechselndem Maßstab, Stationen, Einflugweg (`app/src/probe3d/scope.ts`)
 - `[x]` Im Gefecht: Angreifer, Köder, Reichweite der Abwehr, toter Winkel
 - **Abnahme:** 🧑 Du schaust beim Fliegen von selbst darauf.
+
+## AP-18 Lagebild für Gefechte `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-034)
+
+- `[x]` Kern `sim::tactics`: Sensorik, Vermutungen, Befehle, Lenkwaffen mit begrenzter Reserve, Köder, Angreifer, Bordcomputer. Getestet gegen Formeln und mit ganzen Gefechten (`core/tests/tactics.rs`)
+- `[x]` Seite „Lagebild“ als Hologramm-Tisch: Tippen setzt den Kurs, Zeitraffer hält bei Entscheidungen an
+- `[x]` Übergang in die Handsteuerung und zurück; der Bildschirm der Gefechtsprobe ist dafür ein eigenes Bauteil (`components/fight.tsx`)
+- **Erkenntnis:** Schon einfache Sensorregeln reichen für das Katz-und-Maus-Spiel. Köder abwerfen und dunkel werden ist deutlich besser als Weglaufen.
+- **Grenzen:** eine Ebene, keine Schwerkraft, kein Bezug zum Spielstand, nur im Browser.
+- **Abnahme:** 🧑 Du willst nach dem ersten Gefecht ein zweites.

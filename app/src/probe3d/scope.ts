@@ -14,7 +14,7 @@ export interface ScopeSpot {
 }
 
 /** Many small shapes of light of one kind. */
-class Shapes {
+export class Shapes {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private readonly m = new THREE.Matrix4();

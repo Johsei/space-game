@@ -229,3 +229,23 @@ fn attacks_are_announced() {
     // Nothing flies apart: speeds stay in the range of the engines.
     assert!(s.ship.v.norm() < SPRINT * 1.5 && s.ship.attitude.nose().norm() - 1.0 < 1e-9);
 }
+
+/// After a fight over long distances: only missiles, one after the other, and the hull as it was.
+#[test]
+fn intercept_brings_the_missiles_named() {
+    let mut s = State::intercept(4, 3, 0.7);
+    assert!((s.ship.hull - 0.7).abs() < 1e-12);
+    let mut launched = 0;
+    while s.outcome == Outcome::Fighting {
+        let c = instinct(&s);
+        s.step(&c);
+        launched += s
+            .happenings
+            .iter()
+            .filter(|h| h.0 == Happening::MissilesLaunched)
+            .count();
+        assert!(s.drones.is_empty());
+    }
+    assert_eq!(launched, 3);
+    assert!(s.time().0 <= s.duration.0 + STEP.0);
+}

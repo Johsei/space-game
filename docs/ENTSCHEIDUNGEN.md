@@ -6,6 +6,19 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-034 · 23.12.2026 · Lagebild: das Gefecht über 50.000 km
+
+**Status:** beschlossen, was den Bau angeht (Jojo am 22.12.2026: „Mach A auf jeden Fall“). Regeln und Zahlen sind vorläufig.
+**Entscheidung:**
+- **Aufgabe:** ein Frachter, 50.000 km bis zum Wachschiff, zwei Angreifer unter harmlosen Frachtern, zwei Stunden Frist. Übung neben dem Spielstand (`sim::tactics`, Seite „Lagebild“).
+- **Wissen entscheidet:** Ein brennendes Triebwerk sieht jeder. Dunkel gleitend wird man nur aus 5.000 km oder mit Radar gefunden, und Radar verrät den, der es benutzt. Wer nicht gesehen wird, lebt beim Gegner als Vermutung weiter, die mit der Zeit unschärfer wird. Diese Vermutung zeigen wir dem Spieler (gelber Kreis).
+- **Befehle statt Steuerknüppel:** Schub (Dunkel, Reise, Voll), Kurs durch Tippen, Haken schlagen, Radar, Köder, Feuer. Die Zeit läuft 20-, 60- oder 180-fach und hält an, wenn eine Entscheidung ansteht. Der Bordcomputer kann alles übernehmen und kommt immer an (Regel 5).
+- **Übergang:** Kommen Lenkwaffen durch, geht es in die Handsteuerung (`combat::State::intercept`) oder der Bordcomputer fliegt. Der Zustand der Hülle geht hin und zurück.
+- **Schwere Lenkwaffen:** Im Nahkampf nach dem Lagebild sind sie doppelt so wendig und zäh wie in der Gefechtsprobe. Sonst wich der Computer jeder aus.
+**Vereinfachungen:** alles in einer Ebene, ohne Schwerkraft und Lichtlaufzeit. Lenkwaffen kommen mit rund 25 km/s an. Dass sie für die letzten Sekunden abbremsen, wird angenommen und nicht gerechnet. Eigene Treffer sind Zufall (55 %, wenn die Lenkwaffe ihr Ziel gefunden hat).
+**Messung mit 40 simulierten Gefechten:** Der Bordcomputer kommt immer an, im Schnitt mit 96 % Hülle. Wer nur geradeaus brennt, behält 49 %.
+**Offen für Jojo:** Ist das spannend? Sollen solche Gefechte später im echten Spiel vorkommen, und was steht dann auf dem Spiel?
+
 ## E-033 · 23.12.2026 · Hologramm-Karte im Flug und im Gefecht
 
 **Status:** beschlossen als Prototyp (Wunsch von Jojo am 22.12.2026), Aussehen und Platz offen, bis Jojo damit geflogen ist.

@@ -88,6 +88,8 @@ export abstract class View {
   protected readonly camera = new THREE.PerspectiveCamera(45, 1, 0.4, 14_000);
   /** How far soft contact shadows reach, in m. */
   protected readonly contactRadius: number = 1.6;
+  /** Whether there are surfaces for contact shadows at all; pictures of pure light have none. */
+  protected readonly surfaces: boolean = true;
   private pipeline?: THREE.RenderPipeline;
   private readonly passes: { dispose(): void }[] = [];
   private readonly adaptive = new AdaptiveScale();
@@ -153,11 +155,12 @@ export abstract class View {
   private buildPipeline(): void {
     const q = QUALITY[this.opt.quality];
     if (!q.bloom) return; // drawn straight to the screen
-    const scenePass = pass(this.scene, this.camera, { samples: q.ambientOcclusion ? 0 : 4 });
+    const shadows = q.ambientOcclusion && this.surfaces;
+    const scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
     this.passes.push(scenePass);
     let image = scenePass.getTextureNode("output");
     let picture: THREE.Node<"vec4"> = image;
-    if (q.ambientOcclusion) {
+    if (shadows) {
       scenePass.setMRT(mrt({ output, normal: normalView }));
       image = scenePass.getTextureNode("output");
       const contact = ao(scenePass.getTextureNode("depth"), scenePass.getTextureNode("normal"), this.camera);
@@ -170,7 +173,7 @@ export abstract class View {
     this.passes.push(glow);
     const sum = vec4(picture.rgb.add(glow.rgb), 1);
     this.pipeline = new THREE.RenderPipeline(this.gl);
-    if (q.ambientOcclusion) {
+    if (shadows) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
       this.pipeline.outputColorTransform = false;
       const smooth = smaa(renderOutput(sum));
