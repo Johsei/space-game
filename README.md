@@ -1,4 +1,4 @@
-# Weltraumspiel (Arbeitstitel offen)
+# Lichtminuten (Arbeitstitel)
 
 Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem, in Echtzeit und mit dem echten Planetenstand von heute. Du fliegst selbst im Cockpit, dein Schiff reist offline weiter, und ein Bordcomputer auf dem Handy hält dich verbunden.
 

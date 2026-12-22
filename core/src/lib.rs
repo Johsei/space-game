@@ -1,5 +1,6 @@
 //! Authoritative simulation core (Stufe 1): time scales, analytic ephemerides, Chebyshev
-//! ephemeris format SGEPH, the 1D travel planner, trips between bodies, the Moon and the
+//! ephemeris format SGEPH, the 1D travel planner, trips between bodies, flight under gravity
+//! (AP-04), the Moon and the
 //! Earth–Moon region with its places and voyages (AP-12a).
 //!
 //! Conventions (see `CLAUDE.md`):
