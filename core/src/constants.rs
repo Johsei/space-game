@@ -29,3 +29,14 @@ pub const OBLIQUITY_J2000: f64 = 84_381.406 / 3600.0 * DEG_TO_RAD;
 /// Heliocentric gravitational parameter GM_sun (DE440: 1.32712440041279419e20), m³/s².
 /// Written in the shortest form that gives the same `f64`.
 pub const GM_SUN: f64 = 1.327_124_400_412_794_2e20;
+
+/// Geocentric gravitational parameter GM_earth (DE440: 398600.435507 km³/s²), m³/s².
+pub const GM_EARTH: f64 = 3.986_004_355_07e14;
+/// Selenocentric gravitational parameter GM_moon (DE440: 4902.800118 km³/s²), m³/s².
+pub const GM_MOON: f64 = 4.902_800_118e12;
+/// Equatorial radius of the Earth (IAU 2015 nominal), m.
+pub const R_EARTH: f64 = 6_378_137.0;
+/// Mean radius of the Moon (IAU), m.
+pub const R_MOON: f64 = 1_737_400.0;
+/// Arcseconds to radians.
+pub const ARCSEC_TO_RAD: f64 = DEG_TO_RAD / 3600.0;

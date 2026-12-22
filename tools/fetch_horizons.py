@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Fetch heliocentric state vectors from JPL Horizons as golden test data.
 
-Writes tests/golden/horizons_planets.csv (format: docs/FORMATE.md).
+Writes tests/golden/horizons_planets.csv (format: docs/FORMATE.md) and, with --moon,
+tests/golden/horizons_moon.csv (Moon relative to the Earth's centre, AP-12a).
 Standard library only. Needs internet access to ssd.jpl.nasa.gov.
 
     python3 tools/fetch_horizons.py                   # default span 2000-2050
     python3 tools/fetch_horizons.py --start 2026-01-01 --stop 2027-01-01 --step "10 d"
+    python3 tools/fetch_horizons.py --moon            # Moon, geocentric, 2000-2050 step 6 d
 """
 from __future__ import annotations
 
@@ -20,17 +22,21 @@ API = "https://ssd.jpl.nasa.gov/api/horizons.api"
 # NAIF IDs of the planetary system barycentres (match sim::Body).
 BODIES = {1: "Mercury", 2: "Venus", 3: "Earth-Moon barycenter", 4: "Mars", 5: "Jupiter",
           6: "Saturn", 7: "Uranus", 8: "Neptune"}
-OUT = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden" / "horizons_planets.csv"
+GOLDEN = pathlib.Path(__file__).resolve().parent.parent / "tests" / "golden"
+OUT = GOLDEN / "horizons_planets.csv"
+OUT_MOON = GOLDEN / "horizons_moon.csv"
+MOON, EARTH_CENTRE = 301, "500@399"
+SUN_CENTRE = "500@10"
 
 
-def fetch(naif_id: int, start: str, stop: str, step: str) -> list[list[str]]:
+def fetch(naif_id: int, start: str, stop: str, step: str, center: str = SUN_CENTRE) -> list[list[str]]:
     params = {
         "format": "json",
         "COMMAND": f"'{naif_id}'",
         "OBJ_DATA": "'NO'",
         "MAKE_EPHEM": "'YES'",
         "EPHEM_TYPE": "'VECTORS'",
-        "CENTER": "'500@10'",          # Sun body centre
+        "CENTER": f"'{center}'",       # body centre: Sun (500@10) or Earth (500@399)
         "REF_PLANE": "'FRAME'",        # ICRF equatorial
         "REF_SYSTEM": "'ICRF'",
         "VEC_TABLE": "'2'",            # position + velocity
@@ -61,19 +67,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--start", default="2000-01-01")
     parser.add_argument("--stop", default="2050-01-01")
-    parser.add_argument("--step", default="73 d")
-    parser.add_argument("--out", type=pathlib.Path, default=OUT)
+    parser.add_argument("--step", default=None, help='default "73 d", with --moon "6 d"')
+    parser.add_argument("--out", type=pathlib.Path, default=None)
+    parser.add_argument("--moon", action="store_true",
+                        help="fetch the Moon relative to the Earth's centre instead of the planets")
     args = parser.parse_args()
 
     rows: list[list[str]] = []
-    for naif_id, name in BODIES.items():
-        print(f"fetching {name} ...", file=sys.stderr)
-        rows.extend(fetch(naif_id, args.start, args.stop, args.step))
+    if args.moon:
+        step, out, center = args.step or "6 d", args.out or OUT_MOON, EARTH_CENTRE
+        print("fetching Moon (geocentric) ...", file=sys.stderr)
+        rows.extend(fetch(MOON, args.start, args.stop, step, center))
+    else:
+        step, out, center = args.step or "73 d", args.out or OUT, SUN_CENTRE
+        for naif_id, name in BODIES.items():
+            print(f"fetching {name} ...", file=sys.stderr)
+            rows.extend(fetch(naif_id, args.start, args.stop, step))
+    args.step, args.out = step, out
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as f:
         f.write("naif_id,jd_tdb,x_km,y_km,z_km,vx_kms,vy_kms,vz_kms\n")
-        f.write(f"# JPL Horizons, center 500@10, ICRF, TDB, {args.start}..{args.stop} step {args.step}\n")
+        f.write(f"# JPL Horizons, center {center}, ICRF, TDB, {args.start}..{args.stop} step {args.step}\n")
         for r in rows:
             f.write(",".join(r) + "\n")
     print(f"wrote {len(rows)} rows to {args.out}", file=sys.stderr)
