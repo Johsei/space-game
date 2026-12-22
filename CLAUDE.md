@@ -108,7 +108,7 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 | `lab/` | Zeitraffer-Labor und Ereignis-Linter |
 | `bindings/sim-ffi/` | Anbindung des Kerns mit UniFFI (E-016); `js/` erzeugt daraus das WASM-Paket mit TypeScript (`uniffi-bindgen-react-native`, `wasm2`) und enthält den Node-Test |
 | `tests/golden/` | Golden-Daten von JPL Horizons |
-| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `make_earth_texture.py` (Landmaske der Erde aus Natural Earth); `make_sky_assets.py` (Planetenbilder und Sternkatalog); `make_probe_assets.py` (4K-Erdbilder der Grafikprobe); `make_earth_region.py` (scharfe Karte von Europa mit Wolken); `fit_moons.py` (Mondbahnen); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
+| `tools/` | Python-Werkzeuge: Horizons-Abruf, SPICE→Tschebyschow-Konverter; `compare_simplan.sh` (Vergleich mit der C++-Fassung aus `archive/cpp-kern`); `make_earth_texture.py` (Landmaske der Erde aus Natural Earth); `make_sky_assets.py` (Planetenbilder und Sternkatalog); `make_probe_assets.py` (4K-Bilder der Erde: Nachtlichter, Wolken); `make_earth_region.py` (scharfe Karte von Europa mit Wolken, Weltkarte in Kacheln); `fit_moons.py` (Mondbahnen); `cloud-setup.sh` (Kopie des Setup-Skripts der Cloud-Umgebung) |
 | `docs/` | Konzept, Arbeitsplan Stufe 1, Entscheidungslog, Datenformate, Arbeitsweise (Übersicht in `docs/README.md`) |
 | `client/` | Godot-4-Client (ab Stufe 2) |
 | `server/` | Backend (ab AP-08) |

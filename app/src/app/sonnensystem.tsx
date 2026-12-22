@@ -8,8 +8,8 @@ import { SCENE_NAMES } from "@/bodies";
 import { SolarSystem3D } from "@/components/solar-system-3d";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
-import { orbitPeriod } from "@/core/scene";
-import { dateTime, distance, duration } from "@/format";
+import { orbitMotion } from "@/core/scene";
+import { dateTime, distance, duration, speed } from "@/format";
 import type { FocusKey, SolarRenderer } from "@/scene3d/renderer";
 import { loadSave } from "@/save";
 import { colors, space } from "@/theme";
@@ -100,9 +100,9 @@ function whereabouts(save: SaveGame, now: Date): string | undefined {
   if (!r.ok) return undefined;
   const h = heightOfShip(r.view);
   const orbit = orbitOfShip(r.view);
-  const period = orbit && orbitPeriod(orbit, r.view.nowEt);
+  const motion = orbit && orbitMotion(orbit, r.view.nowEt);
   const height = `${distance(h.heightM)} über ${h.overMoon ? "dem Mond" : "der Erde"}`;
-  return period === undefined ? height : `${height} · ein Umlauf in ${duration(period)}`;
+  return motion ? `${height} · ${speed(motion.speedMPerS)} · Umlauf in ${duration(motion.periodS)}` : height;
 }
 
 const styles = StyleSheet.create({
@@ -126,5 +126,5 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
   chipTextActive: { color: "#06101f" },
-  hint: { color: colors.muted, fontSize: 11, paddingHorizontal: space.l, textAlign: "center" },
+  hint: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 11, paddingHorizontal: space.l, textAlign: "center" },
 });

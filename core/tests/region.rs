@@ -93,18 +93,20 @@ fn selene_is_a_polar_low_lunar_orbit() {
 
 /// The orbit line starts at the station, closes, and stays in its plane; the periods are
 /// 92.6 min (see above), one sidereal day (86,164 s) and for Selene
-/// 2 pi sqrt((1837.4 km)^3 / GM_moon) = 7,067 s.
+/// 2 pi sqrt((1837.4 km)^3 / GM_moon) = 7,067 s. Speeds sqrt(GM / r): 7,668.6 m/s at
+/// 6,778.137 km, 3,074.7 m/s at 42,164 km, 1,633.5 m/s.
 #[test]
 fn orbits_of_the_places() {
     let et = depart();
-    for (place, around, period) in [
-        (Place::Hochwacht, Centre::Earth, 5_553.6),
-        (Place::Ankerring, Centre::Earth, 86_164.1),
-        (Place::Selene, Centre::Moon, 7_067.0),
+    for (place, around, period, speed) in [
+        (Place::Hochwacht, Centre::Earth, 5_553.6, 7_668.6),
+        (Place::Ankerring, Centre::Earth, 86_164.1, 3_074.7),
+        (Place::Selene, Centre::Moon, 7_067.0, 1_633.5),
     ] {
         let o = place.orbit(et, 90).expect("circles a body");
         assert_eq!(o.around, around);
         assert_near(o.period.0, period, 1.0);
+        assert_near(o.speed.0, speed, 0.5);
         let centre = match around {
             Centre::Earth => Vec3::ZERO,
             Centre::Moon => moon::geocentric_position(et),

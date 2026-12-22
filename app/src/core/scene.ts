@@ -193,9 +193,9 @@ export interface OrbitLine {
   around: SceneKey;
 }
 
-/** Time of one turn around the Earth or the Moon in s; `undefined` for Waage. */
-export function orbitPeriod(key: PlaceKey, et: number): number | undefined {
-  return placeOrbit(PLACE[key], et, 1)?.periodS;
+/** Time of one turn around the Earth or the Moon in s and speed; `undefined` for Waage. */
+export function orbitMotion(key: PlaceKey, et: number): { periodS: number; speedMPerS: number } | undefined {
+  return placeOrbit(PLACE[key], et, 1);
 }
 
 /** Orbit lines of all bodies but the Sun and of the places, computed by the core at `et`. */

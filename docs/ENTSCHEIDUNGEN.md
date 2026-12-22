@@ -6,6 +6,14 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-030 · 22.12.2026 · Karte: scharfe Erde in Kacheln, Schiff bewegt sich sichtbar
+
+**Entscheidung (umgesetzt als AP-13c, Wunsch von Jojo):**
+- **Erde:** dieselben Sentinel-2-Bilder wie im Flugmodus, jetzt für die ganze Welt: 288 Kacheln zu 15° mit rund 1,7 km pro Bildpunkt (zusammen 14 MB). Geladen werden nur die Kacheln unter der Kamera. Das Bild der ganzen Kugel entsteht aus denselben Daten, damit beim Heranzoomen keine Farbkante auffällt. Es gilt auch im Flugmodus.
+- **Wolken:** ein echtes Wolkenbild, aber nicht das Wetter von heute. Alles unter etwa 10 km ist Rauschen.
+- **Bewegung:** Position und Tempo waren schon immer echt (7,7 km/s), man sah es nur nicht: Die Kamera fliegt mit, und der Boden war zu unscharf. Jetzt dreht sich die Kamera mit der Umlaufbahn, der Boden zieht unten durch, und die Striche der Bahn stehen im Raum fest.
+- **Nacht:** etwas heller als in Wirklichkeit, damit Land und Wolken erkennbar bleiben.
+
 ## E-029 · 22.12.2026 · Flugmodus: Physik im Kern, Flughilfe an, echte Satellitenbilder unter dem Schiff
 
 **Entscheidung (umgesetzt in AP-11, technische Wahl nach Jojos Messwerten und Auftrag):**

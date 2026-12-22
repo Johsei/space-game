@@ -39,9 +39,12 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec3 vLocal;
 varying vec2 vUv;
+varying vec2 vTileUv;
+uniform vec4 uTileRect; // part of the whole map this mesh covers; all of it if zero
 void main() {
   vLocal = position;
-  vUv = uv;
+  vTileUv = uv;
+  vUv = uTileRect.z > 0.0 ? uTileRect.xy + uv * uTileRect.zw : uv;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorldPos = wp.xyz;
   vNormalW = normalize(mat3(modelMatrix) * normal);
@@ -75,7 +78,15 @@ uniform float uTime;
 uniform sampler2D uLand;
 uniform sampler2D uNight;
 uniform sampler2D uMap;
+uniform sampler2D uClouds;
+uniform float uHasClouds;
+uniform sampler2D uTile;
+uniform float uTileFade;
+varying vec2 vTileUv;
 uniform float uHasMap;
+uniform vec3 uAxisX; // the globe's own axes
+uniform vec3 uAxisY;
+uniform vec3 uAxisZ;
 uniform vec3 uRingN;
 uniform vec3 uCenter;
 varying vec3 vWorldPos;
@@ -110,13 +121,41 @@ void main() {
     float ice = smoothstep(0.90, 0.93, abs(lat) + 0.05 * (n - 0.5));
     float seaIce = smoothstep(0.965, 0.985, abs(lat));
     albedo = mix(albedo, vec3(0.88, 0.92, 0.96), max(ice * land, seaIce));
-    albedo = mix(albedo, texture2D(uMap, vUv).rgb * 1.15, uHasMap);
+    vec3 map = texture2D(uMap, vUv).rgb;
+    if (uTileFade > 0.0) map = mix(map, texture2D(uTile, vTileUv).rgb, uTileFade);
+    albedo = mix(albedo, map * 1.15, uHasMap);
     spec = (1.0 - land) * (1.0 - seaIce);
-    float c = fbm(p * 4.5 + vec3(uTime * 0.0004, 0.0, uTime * 0.0002));
-    c = smoothstep(0.52, 0.78, c + 0.12 * fbm(p * 18.0));
-    albedo = mix(albedo, vec3(0.93, 0.94, 0.96), c * 0.85);
-    spec *= 1.0 - c;
-    cloud = c;
+    if (uHasClouds > 0.5) {
+      // Which way the Sun is on the map, per km along the ground.
+      vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-6, 0.0, 0.0));
+      vec3 north = cross(p, east);
+      vec3 sunL = normalize(vec3(dot(L, uAxisX), dot(L, uAxisY), dot(L, uAxisZ)));
+      float cosLat = max(sqrt(1.0 - lat * lat), 0.1);
+      vec2 toSun = vec2(dot(sunL, east) / cosLat / 40075.0, dot(sunL, north) / 20037.0) / max(ndl, 0.25);
+      float real = texture2D(uClouds, vUv).b;
+      // Billows below the picture's resolution, as far as a pixel can show them.
+      float px = length(fwidth(p)) * 6371.0; // km
+      float billow = 0.0;
+      float edge = min(real * (1.0 - real) * 4.0, 1.0);
+      if (edge > 0.02) {
+        billow += (noise3(p * 130.0) - 0.5) * 0.55 * (1.0 - smoothstep(12.0, 30.0, px));
+        billow += (noise3(p * 290.0 + 5.0) - 0.5) * 0.45 * (1.0 - smoothstep(5.0, 14.0, px));
+        billow += (noise3(p * 710.0 + 9.0) - 0.5) * 0.32 * (1.0 - smoothstep(2.0, 6.0, px));
+        billow += (noise3(p * 1700.0 + 3.0) - 0.5) * 0.22 * (1.0 - smoothstep(0.8, 2.5, px));
+      }
+      float full = real + billow * edge * 0.9;
+      cloud = smoothstep(0.1, 0.72, full);
+      float slope = texture2D(uClouds, vUv + toSun * 9.0).b - real;
+      float lit = mix(0.62, 0.97, smoothstep(0.15, 0.95, full)) - clamp(slope, -0.3, 0.4) * 0.6 + billow * 0.22;
+      float shade = smoothstep(0.15, 0.9, texture2D(uClouds, vUv + toSun * 5.0).b);
+      albedo *= 1.0 - 0.45 * shade;
+      albedo = mix(albedo, vec3(0.97, 0.985, 1.0) * lit, cloud * 0.96);
+    } else {
+      float c = fbm(p * 4.5);
+      cloud = smoothstep(0.52, 0.78, c + 0.12 * fbm(p * 18.0));
+      albedo = mix(albedo, vec3(0.93, 0.94, 0.96), cloud * 0.85);
+    }
+    spec *= 1.0 - cloud;
   } else if (uKind == 2) {
     float n = fbm(vec3(p.x * 2.5, p.y * 8.0, p.z * 2.5) + fbm(p * 3.0));
     albedo = mix(uColorA, uColorB, n);
@@ -166,6 +205,8 @@ void main() {
     color += vec3(1.0, 0.95, 0.85) * spec * pow(max(dot(N, H), 0.0), 70.0) * 0.55;
   }
   if (uKind == 1) {
+    // Brighter than any real night, so that land and clouds can still be made out.
+    color += albedo * vec3(0.06, 0.09, 0.16) * (1.0 - smoothstep(-0.1, 0.25, ndl));
     // City lights on the night side, dimmed by clouds.
     float lights = texture2D(uNight, vUv).r * (1.0 - smoothstep(-0.15, 0.08, ndl)) * (1.0 - 0.8 * cloud);
     color += vec3(1.0, 0.78, 0.45) * lights * 1.1;
@@ -173,6 +214,30 @@ void main() {
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
   color += uAtmo * uAtmoStrength * rim * smoothstep(-0.25, 0.6, ndl);
   gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+/** The air seen edge on, a thin shell around the globe drawn from behind. */
+export const AIR_FRAGMENT = /* glsl */ `
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform vec3 uSunPos;
+uniform vec3 uCenter;
+uniform float uRadius;
+varying vec3 vWorldPos;
+void main() {
+  #include <logdepthbuf_fragment>
+  // How high the line of sight passes over the ground, and whether the Sun shines there.
+  vec3 D = normalize(vWorldPos - cameraPosition);
+  vec3 C = uCenter - cameraPosition;
+  vec3 low = D * max(dot(C, D), 0.0) - C;
+  float h = max(length(low) - uRadius, 0.0);
+  float day = smoothstep(-0.22, 0.25, dot(normalize(low), normalize(uSunPos - uCenter)));
+  vec3 col = mix(vec3(0.62, 0.82, 1.0), vec3(0.12, 0.32, 0.95), smoothstep(0.0, 45.0, h));
+  float a = exp(-h / 17.0) * (1.0 - smoothstep(70.0, 95.0, h)) * day;
+  // At night a faint glow, so that the rim of the Earth shows against the stars.
+  float glow = exp(-h / 30.0) * (1.0 - smoothstep(70.0, 95.0, h)) * (1.0 - day) * 0.16;
+  gl_FragColor = vec4(col * a * 0.95 + vec3(0.3, 0.55, 0.8) * glow, max(a, glow));
 }
 `;
 
