@@ -37,6 +37,11 @@ import {
   placeState,
   planArrival,
   referenceFingerprint,
+  saturnRings,
+  SceneBody,
+  sceneBodies,
+  sceneFromRegion,
+  sceneOrbit,
   uniffiInitAsync,
   utcToEt,
 } from "../generated/index";
@@ -211,5 +216,34 @@ describe("game (AP-12)", () => {
       () => gameView(setup, [bad], start + 20),
       (e: unknown) => GameError.Rejected.instanceOf(e) && e.inner.index === 0,
     );
+  });
+});
+
+describe("scene (AP-13)", () => {
+  it("bodies: Earth about 1 AU from the Sun, Moon about 384,000 km from the Earth", () => {
+    const et = utcToEt("2027-02-20T00:00:00Z");
+    const bodies = sceneBodies(et);
+    assert.equal(bodies.length, 10);
+    const at = (b: SceneBody) => bodies.find((x) => x.body === b)!.position;
+    const e = at(SceneBody.Earth);
+    const m = at(SceneBody.Moon);
+    const au = 149_597_870_700;
+    assert.ok(Math.abs(Math.hypot(e.xM, e.yM, e.zM) / au - 0.989) < 0.01);
+    const d = Math.hypot(m.xM - e.xM, m.yM - e.yM, m.zM - e.zM);
+    assert.ok(d > 3.56e8 && d < 4.07e8);
+    const sun = bodies.find((x) => x.body === SceneBody.Sun)!;
+    assert.equal(sun.equatorialRadiusM, 695_700_000);
+  });
+
+  it("orbit lines are closed; places move into the scene", () => {
+    const et = utcToEt("2027-02-20T00:00:00Z");
+    const line = sceneOrbit(SceneBody.Mars, et, 180);
+    assert.equal(line.length, 181);
+    assert.deepEqual(line[0], line[180]);
+    const local = placeState(Place.Hochwacht, et);
+    const p = sceneFromRegion({ xM: local.xM, yM: local.yM, zM: local.zM }, et);
+    const e = sceneBodies(et).find((x) => x.body === SceneBody.Earth)!.position;
+    assert.ok(Math.abs(Math.hypot(p.xM - e.xM, p.yM - e.yM, p.zM - e.zM) - 6_778_137) < 1);
+    assert.ok(saturnRings().outerM > saturnRings().innerM);
   });
 });

@@ -1,0 +1,154 @@
+// Gateway of the 3D view to the core (AP-13). Architecture rule 1: positions, orientations,
+// radii and orbit lines all come from the core (sim::scene). This file only gathers them into
+// one snapshot per moment and translates keys.
+//
+// Frame: heliocentric, ecliptic of J2000, metres (x to the vernal equinox, z to ecliptic north).
+
+import {
+  type GameView,
+  type Point3,
+  placeState,
+  saturnRings,
+  SceneBody,
+  sceneBodies,
+  sceneFromRegion,
+  sceneOrbit,
+} from "./generated/index";
+import { PLACE_KEYS, type PlaceKey, type SaveGame, placeKey, viewAtEt } from "./game";
+import { Place } from "./generated/index";
+
+export type SceneKey =
+  | "sun" | "mercury" | "venus" | "earth" | "moon" | "mars" | "jupiter" | "saturn" | "uranus"
+  | "neptune";
+
+export const SCENE_KEYS: readonly SceneKey[] = [
+  "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune",
+];
+
+const BODY: Record<SceneKey, SceneBody> = {
+  sun: SceneBody.Sun,
+  mercury: SceneBody.Mercury,
+  venus: SceneBody.Venus,
+  earth: SceneBody.Earth,
+  moon: SceneBody.Moon,
+  mars: SceneBody.Mars,
+  jupiter: SceneBody.Jupiter,
+  saturn: SceneBody.Saturn,
+  uranus: SceneBody.Uranus,
+  neptune: SceneBody.Neptune,
+};
+
+const KEY = new Map<SceneBody, SceneKey>(SCENE_KEYS.map((k) => [BODY[k], k]));
+
+export type Vec = { x: number; y: number; z: number };
+
+const vec = (p: Point3): Vec => ({ x: p.xM, y: p.yM, z: p.zM });
+
+export interface BodySnapshot {
+  key: SceneKey;
+  position: Vec;
+  equatorialRadiusM: number;
+  polarRadiusM: number;
+  pole: Vec;
+  primeMeridian: Vec;
+}
+
+export interface ShipSnapshot {
+  name: string;
+  position: Vec;
+  /** Thrust at this moment in m/s² (0 when docked or coasting). */
+  accelerationMPerS2: number;
+  /** Voyage line from the origin at departure to the destination at arrival, both seen from
+   *  the Earth now (the line moves with the Earth). */
+  route?: [Vec, Vec];
+  dockedAt?: PlaceKey;
+}
+
+export interface SceneSnapshot {
+  et: number;
+  bodies: BodySnapshot[];
+  places: { key: PlaceKey; position: Vec }[];
+  ship?: ShipSnapshot;
+}
+
+function fromRegion(local: { xM: number; yM: number; zM: number }, et: number): Vec {
+  return vec(sceneFromRegion({ xM: local.xM, yM: local.yM, zM: local.zM }, et));
+}
+
+function shipOf(view: GameView, et: number): ShipSnapshot {
+  const v = view.voyage;
+  return {
+    name: view.ship.name,
+    position: fromRegion(view.position, et),
+    accelerationMPerS2: view.accelerationMPerS2,
+    route: v
+      ? [
+          fromRegion(placeState(v.origin, v.departEt), et),
+          fromRegion(placeState(v.destination, v.arriveEt), et),
+        ]
+      : undefined,
+    dockedAt: view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined,
+  };
+}
+
+const PLACE: Record<PlaceKey, Place> = {
+  hochwacht: Place.Hochwacht,
+  ankerring: Place.Ankerring,
+  waage: Place.Waage,
+  selene: Place.Selene,
+};
+
+/** Everything the 3D view draws at `et`. With a save game, the own ship too. */
+export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
+  const bodies = sceneBodies(et).map((b) => ({
+    key: KEY.get(b.body)!,
+    position: vec(b.position),
+    equatorialRadiusM: b.equatorialRadiusM,
+    polarRadiusM: b.polarRadiusM,
+    pole: vec(b.pole),
+    primeMeridian: vec(b.primeMeridian),
+  }));
+  const places = PLACE_KEYS.map((key) => ({
+    key,
+    position: fromRegion(placeState(PLACE[key], et), et),
+  }));
+  let ship: ShipSnapshot | undefined;
+  if (save) {
+    const r = viewAtEt(save, et);
+    if (r.ok) ship = shipOf(r.view, et);
+  }
+  return { et, bodies, places, ship };
+}
+
+export interface OrbitLine {
+  key: SceneKey;
+  /** x, y, z in m, closed polyline. */
+  points: Float64Array;
+  /** The Moon's line is relative to the Earth, all others to the Sun. */
+  around: "sun" | "earth";
+}
+
+/** Orbit lines of all bodies but the Sun, computed by the core at `et`. */
+export function orbitLines(et: number, samples = 512): OrbitLine[] {
+  return SCENE_KEYS.filter((k) => k !== "sun").map((key) => {
+    const pts = sceneOrbit(BODY[key], et, samples);
+    const points = new Float64Array(pts.length * 3);
+    pts.forEach((p, i) => {
+      points[3 * i] = p.xM;
+      points[3 * i + 1] = p.yM;
+      points[3 * i + 2] = p.zM;
+    });
+    return { key, points, around: key === "moon" ? "earth" : "sun" };
+  });
+}
+
+/** Saturn's ring radii in m. */
+export function ringRadii() {
+  const r = saturnRings();
+  return {
+    innerM: r.innerM,
+    outerM: r.outerM,
+    cassiniInnerM: r.cassiniInnerM,
+    cassiniOuterM: r.cassiniOuterM,
+  };
+}

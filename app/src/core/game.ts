@@ -134,6 +134,15 @@ export function viewAt(save: SaveGame, now: Date): ViewResult {
   }
 }
 
+/** The game at `et` (TDB seconds since J2000), for views that sample by et. */
+export function viewAtEt(save: SaveGame, et: number): ViewResult {
+  try {
+    return { ok: true, view: gameView(setup(save), entries(save), Math.max(et, lastEt(save))) };
+  } catch (e) {
+    return rejected(e);
+  }
+}
+
 function lastEt(save: SaveGame): number {
   return save.entries.at(-1)?.atEt ?? save.setup.startEt;
 }

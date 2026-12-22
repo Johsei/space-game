@@ -1,5 +1,6 @@
 // Display data of the bodies: German names and map colours. No physics here.
 import type { BodyKey } from "./core";
+import type { SceneKey } from "./core/scene";
 
 export const BODY_NAMES: Record<BodyKey, string> = {
   sun: "Sonne",
@@ -25,12 +26,12 @@ export const BODY_COLORS: Record<BodyKey, string> = {
   neptune: "#5b7cf0",
 };
 
-/** The map shows the Sun up to Saturn. */
-export const MAP_BODIES: readonly BodyKey[] = [
-  "sun", "mercury", "venus", "earth", "mars", "jupiter", "saturn",
-];
-
 /** Bodies the planner offers as origin and target. */
 export const PLANNER_BODIES: readonly BodyKey[] = [
   "mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune",
 ];
+
+/** Names in the 3D view (AP-13): bodies, the Moon, places and the own ship. */
+export const SCENE_NAMES: Record<SceneKey, string> = { ...BODY_NAMES, moon: "Mond" };
+
+export const SCENE_COLORS: Record<SceneKey, string> = { ...BODY_COLORS, moon: "#c9c6bd" };

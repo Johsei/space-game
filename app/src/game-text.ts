@@ -14,6 +14,7 @@ import {
   type OfferView,
   Phase,
   Place,
+  type PlaceKey,
   RejectionKind,
   Role,
   StrainLevel,
@@ -32,6 +33,14 @@ export const PLACE_SHORT: Record<Place, string> = {
   [Place.Ankerring]: "Ankerring",
   [Place.Waage]: "Waage",
   [Place.Selene]: "Selene",
+};
+
+/** Short place names by key, for the 3D view's labels. */
+export const PLACE_SHORT_BY_KEY: Record<PlaceKey, string> = {
+  hochwacht: PLACE_SHORT[Place.Hochwacht],
+  ankerring: PLACE_SHORT[Place.Ankerring],
+  waage: PLACE_SHORT[Place.Waage],
+  selene: PLACE_SHORT[Place.Selene],
 };
 
 export const PLACE_INFO: Record<Place, string> = {
