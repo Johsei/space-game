@@ -6,6 +6,12 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-019 · 22.12.2026 · Umzug in ein Claude-Code-Projekt, Repo als einzige Quelle
+
+**Entscheidung (Jojo):** Konzept, Planung und Umsetzung laufen künftig in einem Claude-Code-Projekt mit Koordinator. Das Repo ist die einzige Quelle für alle Docs, der Spiegel im claude.ai-Projekt entfällt. Der Leitfaden geht in `CLAUDE.md` (Regeln) und `docs/STATUS.md` (Stand, Historie) auf.
+**Begründung:** Bisher hat Jojo Aufträge und Ergebnisse zwischen Projekt-Chat und Code-Sessions kopiert. Im Code-Projekt startet und verfolgt der Koordinator die Sessions selbst. Threads lesen `CLAUDE.md` und die Docs direkt aus dem Repo.
+**Folgen:** Designentscheidungen und Merges bleiben bei Jojo. Die Funktion ist eine Beta und verbraucht das Nutzungslimit schneller als einzelne Sessions. Weil alles im Repo liegt, ist ein Rückweg jederzeit möglich.
+
 ## E-018 · 28.11.2026 · Vertikalschnitt „Erste Reise“ vor der nativen App
 
 **Entscheidung (Jojo):** Nach AP-07a kommt AP-12, ein Vertikalschnitt durch Kern und App im Revier Erde–Mond: Schiff an einer Station, Crew mit g-Grenzen, Auftragsbrett, drei Angebote aus dem Reisedreieck statt Reglern, Reise in Echtzeit, Ereignis, Morgenbericht, Spielstand im Browser. Erst danach kommen AP-06b/AP-07b (native App) und AP-03. Bestätigt sind auch drei Vereinfachungen für v0: Gravitation vernachlässigt (AP-04 ersetzt das), ein einfaches Crew-Modell mit Komfort-g und sichtbarer Belastung ohne Verletzungen, vorläufige Namen für vier Orte. Das Schiff benennt der Spieler.
