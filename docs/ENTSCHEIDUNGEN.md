@@ -6,13 +6,25 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-028 · 22.12.2026 · Grafikrichtung: realistisch, WebGPU mit three.js, Handy zuerst
+
+**Status:** beschlossen (Jojo: „Richtung passt, bau die Grafikprobe“).
+**Entscheidung:**
+- **Stil:** realistisch und funktional. Sichtbare Technik, Gebrauchsspuren, hartes Sonnenlicht, keine bunten Nebel.
+- **Technik:** `WebGPURenderer` von three.js, Materialien in TSL. Läuft WebGPU nicht, zeichnet dasselbe Programm mit WebGL 2. Ziel ist das neueste iOS, auf Android Chrome ab Android 12. Die three.js-Version hält `package-lock.json` fest.
+- **Leistung:** Ziel 60 Bilder pro Sekunde, mindestens stabile 30. Die Auflösung passt sich an.
+- **Handy zuerst.** Am PC läuft dieselbe Web-Version mit mehr Details. Godot (E-009) bleibt für später, die doppelte Arbeit ist akzeptiert.
+- **Modelle:** wenige, dafür hochwertige. Der Weg dorthin (im Code gebaut wie in der Probe, gekauft oder modelliert) ist offen.
+**Grundlage:** Die Grafikprobe (AP-11a) misst drei Stufen auf dem Gerät. Welche Stufe Standard wird, entscheiden die Werte von Jojos iPhone.
+**Folgen:** Die 3D-Karte bleibt vorerst bei WebGL und GLSL. Weil Karte und Probe sich three.js teilen, lädt die App beim ersten Start rund 200 KB (komprimiert) mehr.
+
 ## E-027 · 22.12.2026 · Selbst fliegen im Browser: Flugprobe mit three.js statt Godot-Andockprobe
 
-**Status: vorgeschlagen** (Jojos Idee: das Schiff in 3D selbst steuern, am Handy und am PC, im Browser)
-**Vorschlag:** AP-11 (Andockprobe) entsteht zuerst als Flugmodus in der Web-App. Der Rust-Kern rechnet als WASM die Flugphysik (Schub, Steuerdüsen, Schwerkraft, Kollision), three.js zeichnet. Steuerung mit zwei Daumenfeldern am Handy, Tastatur, Maus oder Gamepad am PC. Umfang der Probe: ablegen, zu einer zweiten Station fliegen, andocken.
+**Status:** beschlossen am 22.12.2026 (Jojos Idee: das Schiff in 3D selbst steuern, am Handy und am PC, im Browser; doppelte Arbeit mit Godot akzeptiert, Fokus zuerst auf dem Handy)
+**Entscheidung:** AP-11 (Andockprobe) entsteht zuerst als Flugmodus in der Web-App. Der Rust-Kern rechnet als WASM die Flugphysik (Schub, Steuerdüsen, Schwerkraft, Kollision), three.js zeichnet. Steuerung mit zwei Daumenfeldern am Handy, Tastatur, Maus oder Gamepad am PC. Umfang der Probe: ablegen, zu einer zweiten Station fliegen, andocken.
 **Für:** ein Link für alle Geräte, kein Store, kein Entwicklerprogramm. Kern, Schiff, Erde und Sterne sind schon da. Die Probe beantwortet schnell, ob Fliegen Spaß macht.
-**Gegen:** Die Grafik eines großen PC-Titels ist im Browser nicht erreichbar, am Handy begrenzen Speicher und Wärme. Ein zweiter Client neben Godot (E-009) wäre doppelte Arbeit, deshalb müsste danach einer der beiden Wege gewählt werden.
-**Folgen bei Zustimmung:** E-009 wird erst nach der Probe entschieden. Der Flugmodus braucht im Kern eine Eingabe mit festem Zeitschritt.
+**Gegen:** Die Grafik eines großen PC-Titels ist im Browser nicht erreichbar, am Handy begrenzen Speicher und Wärme. Ein zweiter Client neben Godot (E-009) wäre doppelte Arbeit. Jojo akzeptiert das.
+**Folgen:** E-009 wird erst nach der Probe entschieden. Der Flugmodus braucht im Kern eine Eingabe mit festem Zeitschritt.
 
 ## E-026 · 22.12.2026 · Übersichtskarte kommt aus dem Kern, der Mond steht immer oben
 

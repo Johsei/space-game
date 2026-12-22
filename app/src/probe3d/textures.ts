@@ -1,0 +1,298 @@
+// Surface textures of ship and station, computed at start: hull plates with seams, rivets,
+// scratches and wear, crinkled foil, solar cells. Seeded, so they look the same every time.
+import * as THREE from "three/webgpu";
+
+/** Small seeded generator (mulberry32). */
+export function random(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface Surface {
+  /** Multiplies the colour of the material. */
+  map: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
+  /** Red: occlusion, green: roughness, blue: metalness. */
+  orm: THREE.DataTexture;
+}
+
+/** One tile covers this many metres of hull. */
+export const TILE_M = 8;
+
+/** Tiling value noise in 0..1 with `cells` cells per side. */
+function noise(rnd: () => number, cells: number): (u: number, v: number) => number {
+  const g = Float32Array.from({ length: cells * cells }, rnd);
+  return (u, v) => {
+    const x = u * cells;
+    const y = v * cells;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    let fx = x - x0;
+    let fy = y - y0;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const at = (i: number, j: number) => g[((j % cells) + cells) % cells * cells + ((i % cells) + cells) % cells];
+    const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
+    const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
+    return a + (b - a) * fy;
+  };
+}
+
+function texture(data: Uint8Array<ArrayBuffer>, n: number, srgb: boolean): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+const byte = (x: number) => Math.max(0, Math.min(255, Math.round(x * 255)));
+
+/** Packs fields of n x n values; `height` is in texels. */
+function pack(n: number, height: Float32Array, tint: Float32Array, rough: Float32Array, metal: Float32Array, occ: Float32Array): Surface {
+  const map = new Uint8Array(n * n * 4);
+  const nor = new Uint8Array(n * n * 4);
+  const orm = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const dx = height[y * n + ((x + 1) % n)] - height[y * n + ((x + n - 1) % n)];
+      const dy = height[((y + 1) % n) * n + x] - height[((y + n - 1) % n) * n + x];
+      const l = Math.hypot(dx, dy, 2);
+      nor.set([byte(0.5 - (0.5 * dx) / l), byte(0.5 - (0.5 * dy) / l), byte(0.5 + 1 / l), 255], 4 * i);
+      const c = byte(tint[i]);
+      map.set([c, c, c, 255], 4 * i);
+      orm.set([byte(occ[i]), byte(rough[i]), byte(metal[i]), 255], 4 * i);
+    }
+  }
+  return { map: texture(map, n, true), normalMap: texture(nor, n, false), orm: texture(orm, n, false) };
+}
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+/** Painted hull plates of different size with seams, rivets, scratches and grime. */
+export function plating(seed: number, n: number): Surface {
+  const rnd = random(seed);
+  const height = new Float32Array(n * n);
+  const tint = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const metal = new Float32Array(n * n);
+  const occ = new Float32Array(n * n).fill(1);
+  const px = n / TILE_M;
+  const rects: Rect[] = [];
+  const cut = (r: Rect, depth: number) => {
+    const long = Math.max(r.w, r.h);
+    if (depth === 0 || long < 1.3 * px || (depth < 5 && rnd() < 0.25)) {
+      rects.push(r);
+      return;
+    }
+    const t = 0.3 + 0.4 * rnd();
+    if (r.w > r.h) {
+      const w = Math.round(r.w * t);
+      cut({ ...r, w }, depth - 1);
+      cut({ ...r, x: r.x + w, w: r.w - w }, depth - 1);
+    } else {
+      const h = Math.round(r.h * t);
+      cut({ ...r, h }, depth - 1);
+      cut({ ...r, y: r.y + h, h: r.h - h }, depth - 1);
+    }
+  };
+  cut({ x: 0, y: 0, w: n, h: n }, 7);
+  const coarse = noise(rnd, 5);
+  const mid = noise(rnd, 23);
+  const fine = noise(rnd, 128);
+  const streak = noise(rnd, 60);
+  const seam = 0.018 * px;
+  for (const r of rects) {
+    const shade = rnd() < 0.07 ? 0.74 : 0.88 + 0.08 * rnd();
+    const lift = rnd() * 1.2;
+    const plateRough = 0.42 + 0.22 * rnd();
+    const bolts = rnd() < 0.7;
+    const pitch = 0.22 * px;
+    const inset = 0.07 * px;
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const i = y * n + x;
+        const u = x / n;
+        const v = y / n;
+        const ex = Math.min(x - r.x, r.x + r.w - 1 - x);
+        const ey = Math.min(y - r.y, r.y + r.h - 1 - y);
+        const edge = Math.min(ex, ey);
+        const grime = 0.6 * coarse(u, v) + 0.4 * mid(u, v);
+        // Paint worn off along the edges.
+        const worn = edge < 0.05 * px && fine(u, v) * (0.5 + grime) > 0.62 ? 1 : 0;
+        const groove = Math.max(0, 1 - edge / seam);
+        height[i] = lift - 2.6 * groove + 0.12 * fine(u, v);
+        const run = streak(u, v * 0.12) * Math.max(0, 1 - ey / (0.9 * px));
+        tint[i] = shade * (1 - 0.16 * grime - 0.12 * run) * (1 - 0.38 * groove) + 0.05 * (fine(u, v) - 0.5) - 0.12 * worn;
+        rough[i] = plateRough + 0.22 * (grime - 0.5) + 0.12 * run - 0.12 * worn + 0.3 * groove;
+        metal[i] = worn ? 0.9 : 0.12;
+        occ[i] = 1 - 0.7 * groove;
+        if (bolts && r.w > 4 * inset && r.h > 4 * inset) {
+          const along = ex < ey ? y - r.y : x - r.x;
+          const d = Math.hypot(edge - inset, ((along + pitch / 2) % pitch) - pitch / 2);
+          const rad = 0.016 * px;
+          if (d < rad) {
+            height[i] += 1.1 * (1 - d / rad);
+            tint[i] *= 0.9;
+          }
+        }
+      }
+    }
+    // A hatch or a vent on some of the larger plates.
+    if (r.w > 1.1 * px && r.h > 1.1 * px && rnd() < 0.45) {
+      const w = Math.round((0.35 + 0.3 * rnd()) * px);
+      const h = Math.round((0.3 + 0.3 * rnd()) * px);
+      const x0 = r.x + Math.round((r.w - w) * (0.3 + 0.4 * rnd()));
+      const y0 = r.y + Math.round((r.h - h) * (0.3 + 0.4 * rnd()));
+      const slats = rnd() < 0.5;
+      for (let y = y0; y < y0 + h; y++) {
+        for (let x = x0; x < x0 + w; x++) {
+          const i = y * n + x;
+          const edge = Math.min(x - x0, x0 + w - 1 - x, y - y0, y0 + h - 1 - y);
+          const frame = Math.max(0, 1 - Math.abs(edge - 1) / 2);
+          height[i] -= 1.8 * frame;
+          occ[i] *= 1 - 0.5 * frame;
+          if (slats && edge > 4) {
+            const s = ((y - y0) % (0.06 * px)) / (0.06 * px);
+            height[i] += 2.5 * s;
+            tint[i] *= 0.45 + 0.35 * s;
+          } else tint[i] *= 0.94;
+        }
+      }
+    }
+  }
+  // Long fine scratches.
+  for (let k = 0; k < 70; k++) {
+    let x = rnd() * n;
+    let y = rnd() * n;
+    const a = rnd() * Math.PI * 2;
+    const steps = (0.2 + rnd()) * px;
+    for (let s = 0; s < steps; s++) {
+      x += Math.cos(a);
+      y += Math.sin(a);
+      const i = (((Math.floor(y) % n) + n) % n) * n + (((Math.floor(x) % n) + n) % n);
+      tint[i] = Math.min(1, tint[i] * 1.12);
+      rough[i] -= 0.12;
+      height[i] -= 0.35;
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
+/** Crinkled insulation foil: facets around random points. */
+export function foil(seed: number, n: number): Surface {
+  const rnd = random(seed);
+  const cells = 26;
+  const pts = Array.from({ length: cells * cells }, () => [rnd(), rnd(), rnd()]);
+  const height = new Float32Array(n * n);
+  const tint = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const metal = new Float32Array(n * n).fill(1);
+  const occ = new Float32Array(n * n).fill(1);
+  const soft = noise(rnd, 9);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const gx = (x / n) * cells;
+      const gy = (y / n) * cells;
+      let d1 = 9;
+      let d2 = 9;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const cx = Math.floor(gx) + i;
+          const cy = Math.floor(gy) + j;
+          const p = pts[((cy + cells) % cells) * cells + ((cx + cells) % cells)];
+          const d = Math.hypot(cx + p[0] - gx, cy + p[1] - gy) + 0.25 * p[2];
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+          } else if (d < d2) d2 = d;
+        }
+      }
+      const i = y * n + x;
+      height[i] = (d2 - d1) * 0.16 * (n / cells) + soft(x / n, y / n) * 0.1 * (n / cells);
+      tint[i] = 0.82 + 0.18 * Math.min(1, (d2 - d1) * 3);
+      rough[i] = 0.4 + 0.2 * soft(x / n, y / n);
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
+/** Solar cells: dark glassy squares between silver conductors; one tile is 2 x 2 m. */
+export function solarCells(n: number): Surface {
+  const height = new Float32Array(n * n);
+  const tint = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const metal = new Float32Array(n * n);
+  const occ = new Float32Array(n * n).fill(1);
+  const rnd = random(5);
+  const shades = Float32Array.from({ length: 64 }, () => 0.42 + 0.12 * rnd());
+  const cell = n / 8;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const cx = x % cell;
+      const cy = y % cell;
+      const e = Math.min(cx, cy, cell - 1 - cx, cell - 1 - cy);
+      const gap = e < cell * 0.03;
+      const wire = Math.abs(cx - cell / 2) < 0.8 || cy % (cell / 8) < 0.7;
+      tint[i] = gap ? 0.95 : wire ? 0.62 : shades[Math.floor(y / cell) * 8 + Math.floor(x / cell)];
+      rough[i] = gap ? 0.5 : 0.16;
+      metal[i] = gap ? 0.8 : 0.35;
+      height[i] = gap ? 0 : 0.8;
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
+/** White or coloured lettering on a transparent ground. */
+export function lettering(text: string, color: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 160;
+  const g = c.getContext("2d")!;
+  g.fillStyle = color;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  let size = 130;
+  do {
+    g.font = `700 ${size}px "Helvetica Neue", Arial, sans-serif`;
+    size -= 6;
+  } while (g.measureText(text).width > 980 && size > 20);
+  g.fillText(text, 512, 86);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Tiling noise in four independent channels for the clouds. */
+export function noiseTexture(n: number): THREE.DataTexture {
+  const rnd = random(77);
+  const data = new Uint8Array(n * n * 4);
+  for (let ch = 0; ch < 4; ch++) {
+    const octaves = [4, 8, 16, 32, 64, 128].map((c) => noise(rnd, c));
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        let a = 0.5;
+        let s = 0;
+        for (const o of octaves) {
+          s += a * o(x / n, y / n);
+          a *= 0.55;
+        }
+        data[4 * (y * n + x) + ch] = byte((s / 1.05 - 0.5) * 1.6 + 0.5);
+      }
+    }
+  }
+  return texture(data, n, false);
+}

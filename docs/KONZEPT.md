@@ -870,7 +870,7 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 - [ ] **Namen der Crew und des Schiffs:** Ilka Brandt, Tomás Reyes und Yuna Sato sind vorläufig. Das Schiff benennt der Spieler beim Start.
 
-- [ ] **Flugmodus im Browser** (E-027, vorgeschlagen): das Schiff am Handy und am PC selbst fliegen, zuerst als kleine Andockprobe.
+- [x] **Flugmodus im Browser** (E-027): das Schiff am Handy und am PC selbst fliegen, zuerst als kleine Andockprobe. Grafik realistisch mit WebGPU (E-028).
 
 **Später:**
 
