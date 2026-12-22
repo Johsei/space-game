@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from "expo-router/ui";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -52,11 +53,13 @@ export default function RootLayout() {
 function AppTabs() {
   const insets = useSafeAreaInsets();
   const { save, result } = useGame();
+  // The graphics probe wants the whole screen.
+  const bare = usePathname() === "/grafikprobe";
   const asks = result?.ok === true && (result.view.openEvent !== undefined || hasNews(save!, result.view));
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.slot} />
-      <TabList style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
+      <TabList style={[styles.tabBar, bare && styles.hidden, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
         <TabTrigger name="index" href="/" asChild>
           <TabButton icon="bridge" alert={asks}>Brücke</TabButton>
         </TabTrigger>
@@ -72,6 +75,7 @@ function AppTabs() {
         {/* Reached from the ship screen; the router wants a trigger for every route. */}
         <TabTrigger name="planer" href="/planer" style={styles.hidden} />
         <TabTrigger name="einstellungen" href="/einstellungen" style={styles.hidden} />
+        <TabTrigger name="grafikprobe" href="/grafikprobe" style={styles.hidden} />
       </TabList>
     </Tabs>
   );

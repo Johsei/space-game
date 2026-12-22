@@ -305,7 +305,18 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.
 
-## AP-11 Andockprobe (Graybox) `[ ]` 🆕 🧑 (parallel ab AP-04, braucht den Heim-Runner mit GPU)
+## AP-11a Grafikprobe im Browser `[x]` bis auf 🧑 (E-028)
+
+- `[x]` Seite „Grafikprobe“ in den Einstellungen (`app/src/probe3d`): Schiff vor Hochwacht, 400 km über der Erde, frei drehbar, ohne Steuerung
+- `[x]` WebGPU mit three.js, umschaltbar auf WebGL 2; drei Qualitätsstufen; drei Lichtstimmungen; Triebwerk
+- `[x]` Schiff und Station als detaillierte Modelle im Code, Oberflächen beim Start berechnet, Erde in 4K mit Wolken und Atmosphäre
+- `[x]` Messung aller drei Stufen mit kopierbarem Ergebnis, sonst automatische Anpassung der Auflösung
+- **Grenzen:** reine Kulisse. Lage, Licht und Drehung sind gestellt und kommen nicht aus dem Kern. Geprüft ist die Probe nur mit Software-Grafik im Testbrowser, über das Tempo auf echten Geräten sagt das nichts.
+- **Abnahme:** 🧑 Jojo misst am iPhone, wählt die Standardstufe und sagt, ob der Stil passt.
+
+## AP-11 Andockprobe im Browser `[ ]` 🧑 (nach AP-11a, E-027)
+
+*Seit E-027 zuerst als Flugmodus der Web-App: Der Kern rechnet die Flugphysik als WASM, three.js zeichnet, am Handy steuern zwei Daumenfelder. Die Punkte zu Godot gelten für die spätere PC-Fassung.*
 
 - Godot-Projekt mit Kern-Anbindung, ein Schiff als Quader mit Steuerdüsen, eine Station als Quader mit Andockring, echte Erde und echter Mond als Kugeln mit NASA-Texturen
 - Andocken von Hand mit Relativanzeige, Wendemanöver, Brennstart, Übergabe an den Autopiloten
