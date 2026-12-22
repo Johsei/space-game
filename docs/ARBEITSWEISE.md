@@ -33,7 +33,7 @@
 | **SSH + tmux** | eigener Rechner | ja | volle Kontrolle | Terminal am Handy unbequem, durch Remote Control überflüssig | Notlösung |
 | **Self-hosted Environments** | eigene Runner für Cloud-Sessions | – | Cloud-Komfort auf eigener Hardware | nur Team- und Enterprise-Pläne | entfällt |
 
-**Zwei Projektbegriffe nicht verwechseln:** Das *claude.ai-Projekt* „Spacegame“ (dieser Chat, Docs als Wissen) ist der Ort für Konzept, Entscheidungen und Planung. Ein *Claude-Code-Projekt* (Beta) koordiniert Coding-Sessions auf Repositories.
+**Seit 22.12.2026 (E-019) läuft alles im Claude-Code-Projekt „Spacegame“** (Abschnitt 7.0a). Wo dieses Dokument vom „Projekt-Chat“ oder „claude.ai-Projekt“ spricht, ist jetzt das Gespräch mit dem Koordinator gemeint.
 
 ---
 
@@ -175,6 +175,24 @@ flowchart TD
 - **Projekt-Chat = Leitstand:** denken, entscheiden, planen, Docs pflegen.
 - **Code-Tab = Werkbank:** eine Session pro Arbeitspaket, Ergebnis ist ein PR.
 - Wenn Claude-Code-Projekte (Beta) für den Account freigeschaltet werden, können sie mit Projektanweisungen und Dateien die Rolle eines Leitstands für die Sessions übernehmen.
+
+### 7.0a Claude-Code-Projekt (seit 22.12.2026, E-019)
+
+Jojo schreibt nur noch in das Projektgespräch. Der Koordinator startet pro Aufgabe einen Thread (eine Cloud-Session), der Thread öffnet einen PR und bearbeitet CI-Fehler selbst. Jojo beantwortet Designfragen, testet den Vorschau-Link und merged.
+
+Einstellungen: Repo `Johsei/space-game`, Umgebung `spacegame` (Project settings → Environment). Project instructions:
+
+```text
+Spacegame: Hard-Sci-Fi-Spiel, Repo Johsei/space-game. Regeln: CLAUDE.md. Stand: docs/STATUS.md. Plan: docs/STUFE-1.md. Konzept: docs/KONZEPT.md. Entscheidungen: docs/ENTSCHEIDUNGEN.md. Lies vor inhaltlichen Antworten die betroffenen Docs.
+- Sprich Deutsch.
+- Ein Thread pro Arbeitspaket, Branch von main, ein PR pro Thread, Beschreibung nach der PR-Regel in CLAUDE.md.
+- Baut ein Arbeitspaket auf einem anderen auf, erst nach dessen Merge starten.
+- Fertig heißt: CI grün, Abnahme aus STUFE-1 erfüllt, Docs im selben PR aktualisiert. Bei App-Änderungen den Vorschau-Link nennen.
+- Designfragen und alles mit 🧑 nicht selbst entscheiden: fragen, Empfehlung mitliefern, warten.
+- Nie selbst mergen. Jojo merged.
+- Fehlt ein Zugang, Secret oder eine Domain: genau benennen und stoppen, nicht improvisieren.
+- Höchstens zwei Threads gleichzeitig. Updates nur, wenn etwas fertig oder blockiert ist.
+```
 
 ### 7.1 Unterwegs ein Feature bauen lassen (Cloud)
 

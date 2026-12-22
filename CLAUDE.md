@@ -4,7 +4,7 @@ Dieses Repo wird überwiegend von KI-Agenten entwickelt. Diese Datei ist der Ein
 
 ## Projekt in einem Satz
 
-Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter Planetenstand von heute). Das Schiff fliegt offline weiter, ein Bordcomputer auf dem Handy hält den Spieler verbunden. Details: `docs/KONZEPT.md`. Aktueller Arbeitsplan: `docs/STUFE-1.md`.
+Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter Planetenstand von heute). Das Schiff fliegt offline weiter, ein Bordcomputer auf dem Handy hält den Spieler verbunden. Details: `docs/KONZEPT.md`. Aktueller Arbeitsplan: `docs/STUFE-1.md`. Stand und Historie: `docs/STATUS.md`.
 
 ## Aktueller Stand
 
@@ -88,7 +88,10 @@ Das Crate heißt `sim-core`, die Bibliothek darin `sim` (`use sim::planner;`). U
 - **Beschlossen vor vorgeschlagen.** Was in `docs/KONZEPT.md` mit 🧑 oder in `docs/ENTSCHEIDUNGEN.md` mit „Status: vorgeschlagen“ markiert ist (derzeit E-009 und E-011 bis E-013), gilt erst nach Jojos Bestätigung.
 - **Zwischenstände committen und pushen,** spätestens nach jedem grünen Testlauf. Cloud-VMs können neu aufgesetzt werden, dann ist Ungepushtes weg.
 - **Pull Requests.** Jede Änderung läuft über Branch und PR, Jojo merged selbst. Die PR-Beschreibung ist knapp und auch ohne Code-Kenntnis verständlich: was sich ändert, was dabei im Hintergrund passiert (z. B. welche CI-Läufe starten, welche Daten geladen werden) und was Jojo prüfen oder entscheiden soll.
-- **Docs-Spiegel.** `docs/` und diese Datei werden im claude.ai-Projekt „Spacegame“ gespiegelt (Zuordnung in `docs/README.md`). Änderst du Docs, nenne die Dateien in der PR-Beschreibung, damit der Spiegel nachgezogen wird.
+- **Docs sind Teil der Arbeit.** Das Repo ist die einzige Quelle (E-019). Was erarbeitet, entschieden oder korrigiert wird, kommt im selben PR in das passende Doc: Konzept und Spielmechanik → `docs/KONZEPT.md`, Arbeitspakete → `docs/STUFE-1.md`, Entscheidungen → neuer Eintrag oben in `docs/ENTSCHEIDUNGEN.md`, Stand → `docs/STATUS.md`. Bestehende Docs aktualisieren statt neue anlegen.
+- **Bestätigt Jojo einen Vorschlag,** die Markierung entfernen und den Eintrag im Entscheidungslog auf beschlossen setzen.
+- **Aktuelle Fakten prüfen.** Angaben zu Tools, Preisen und Plattformen recherchieren, nicht aus dem Gedächtnis nehmen.
+- **Gespräch und Docs auf Deutsch.**
 
 ## Verzeichnisse
 
