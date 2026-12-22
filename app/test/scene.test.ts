@@ -51,8 +51,16 @@ describe("scene gateway", () => {
       assert.ok(r.ok);
       save = r.save;
     }
-    const s = sceneAt(dateToEt(start) + 1800, save);
+    const flying = viewAt(save, start);
+    assert.ok(flying.ok && flying.view.voyage);
+    const s = sceneAt(flying.view.voyage.ignitionEt + 3600, save);
     assert.ok(s.ship?.route);
+    // The ship is on the drawn path (400 samples: within some hundred km), nose along the thrust.
+    const earth = s.bodies.find((b) => b.key === "earth")!.position;
+    const p = s.ship!.position;
+    const local = { x: p.x - earth.x, y: p.y - earth.y, z: p.z - earth.z };
+    assert.ok(Math.min(...s.ship!.route!.map((q) => dist(q, local))) < 1.5e6);
+    assert.ok(Math.abs(Math.hypot(s.ship!.nose.x, s.ship!.nose.y, s.ship!.nose.z) - 1) < 1e-9);
     assert.ok(s.ship!.accelerationMPerS2 > 0);
     assert.equal(s.ship!.dockedAt, undefined);
     const hochwacht = s.places.find((p) => p.key === "hochwacht")!.position;

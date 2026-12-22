@@ -66,7 +66,7 @@ impl From<CoreSceneBody> for SceneBody {
     }
 }
 
-/// A point in the scene frame, m.
+/// A point in the scene frame, m (game functions use it for vectors of the region frame).
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct Point3 {
     /// x in m (towards the vernal equinox of J2000).
@@ -75,6 +75,16 @@ pub struct Point3 {
     pub y_m: f64,
     /// z in m (ecliptic north).
     pub z_m: f64,
+}
+
+impl From<Vec3> for Point3 {
+    fn from(v: Vec3) -> Self {
+        Self {
+            x_m: v.x,
+            y_m: v.y,
+            z_m: v.z,
+        }
+    }
 }
 
 fn point(v: Vec3) -> Point3 {

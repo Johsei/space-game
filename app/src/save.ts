@@ -6,7 +6,9 @@ import { useCallback, useState } from "react";
 
 import type { SaveGame } from "./core/game";
 
-const KEY = "spacegame.save.v1";
+const KEY = "spacegame.save.v2";
+/** Key before AP-04. Its voyages flew without gravity, the log cannot be continued. */
+const OLD_KEY = "spacegame.save.v1";
 
 function storage(): Storage | undefined {
   try {
@@ -21,7 +23,18 @@ export function loadSave(): SaveGame | undefined {
   if (!text) return undefined;
   try {
     const save = JSON.parse(text) as SaveGame;
-    return save.version === 1 ? save : undefined;
+    return save.version === 2 ? save : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ship name of a save from before AP-04, to start again with. */
+export function oldShipName(): string | undefined {
+  try {
+    const old = JSON.parse(storage()?.getItem(OLD_KEY) ?? "null") as { setup?: { shipName?: unknown } } | null;
+    const name = old?.setup?.shipName;
+    return typeof name === "string" ? name : undefined;
   } catch {
     return undefined;
   }

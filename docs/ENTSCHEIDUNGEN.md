@@ -6,6 +6,17 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-023 · 22.12.2026 · Reisen unter Schwerkraft: Integrator, Zündfenster, Spielstand Version 2
+
+**Entscheidung (umgesetzt in AP-04, technische Wahl):**
+- **Verfahren:** Dormand-Prince 5(4) mit adaptivem Schritt, eigene Umsetzung im Kern ohne neue Abhängigkeit. Das Abfangproblem löst ein Shooting-Verfahren mit fester Höchstzahl an Schritten.
+- **Aufbau einer Reise:** warten auf das Zündfenster, tangentialer Aufstieg, Brennen, Gleiten mit Wende, Bremsen, Abstieg. Der Schub ist immer gleich stark. Zündung und Ankunft liegen auf vollen 10 Minuten UTC, der Planer probiert die Fenster der nächsten Stunden durch.
+- **Sicherheit:** Bahnen näher als 200 km an der Erde oder 40 km am Mond werden verworfen.
+- **Schnittstelle:** Die App öffnet den Spielstand einmal als `GameSession` und fragt dieses Objekt. Es ändert sich nie, ein neuer Befehl ergibt ein neues.
+- **Spielstand Version 2:** Dasselbe Protokoll ergäbe andere Reisen als vorher. Version 1 wird nicht umgerechnet, die App schlägt nur den Schiffsnamen wieder vor.
+**Begründung:** Die gerade Strecke war in Erdnähe falsch: 7,7 km/s Bahngeschwindigkeit fehlten in der Rechnung. Ein Umrechner für alte Spielstände lohnt sich nicht, solange nur Jojo testet.
+**Folgen:** Reisen dauern im Revier 1 bis 3 h länger als bisher. Der Fingerabdruck des Determinismus-Tests ist bewusst neu gesetzt. Jede spätere Änderung am Rechenweg der Reisen macht laufende Spielstände wieder ungültig, ab AP-08 braucht es dafür eine Regelversion (E-020).
+
 ## E-022 · 22.12.2026 · Automatisch mergen, wenn die CI grün ist
 
 **Status:** beschlossen am 22.12.2026 (Jojos Wunsch: „Ich klicke nur auf Merge und gucke nichts an“). Gilt ab dem Merge des PR, der es einführt.

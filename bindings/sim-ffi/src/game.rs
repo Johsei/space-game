@@ -4,17 +4,22 @@
 //! asks the core for the state at a moment. Units in the field names, times as `et`.
 //! Records are flat so the hosts can read them without unpacking tagged enums.
 
+use sim::ephemeris::equatorial_to_ecliptic as equatorial_to_ecliptic_vec;
 use sim::game::contracts::{Contract, ContractKind as CoreContractKind};
 use sim::game::crew::{CrewMember, Role as CoreRole, StrainLevel as CoreStrainLevel};
 use sim::game::events::{EventKind as CoreEventKind, GameEvent};
 use sim::game::offers::{OfferInfeasible, OfferKind as CoreOfferKind};
 use sim::game::{
     Command, Entry, GameState, Happening, Location, Milestone as CoreMilestone, NewGame, NextStep,
-    Rejection, replay,
+    Rejection,
 };
-use sim::region::{Phase as CorePhase, Place as CorePlace, Voyage, VoyageError};
+use sim::region::Place as CorePlace;
+use sim::voyage::{Phase as CorePhase, Voyage, VoyageError};
 use sim::{Et, moon};
 
+use std::sync::Arc;
+
+use crate::scene::Point3;
 use crate::{BodyState, Profile, to_body_state};
 
 /// Places of the Earth–Moon region (names provisional).
@@ -57,6 +62,8 @@ impl From<CorePlace> for Place {
 pub enum Phase {
     /// Docked (before departure or with no voyage).
     Docked,
+    /// Cast off, waiting for the ignition window in the origin's orbit.
+    Holding,
     /// First burn.
     Burn,
     /// Zero-g coast.
@@ -73,6 +80,7 @@ impl From<CorePhase> for Phase {
     fn from(p: CorePhase) -> Self {
         match p {
             CorePhase::Docked => Self::Docked,
+            CorePhase::Holding => Self::Holding,
             CorePhase::Burn => Self::Burn,
             CorePhase::Coast => Self::Coast,
             CorePhase::Flip => Self::Flip,
@@ -176,6 +184,8 @@ pub enum EventKind {
 /// Milestone of a voyage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Milestone {
+    /// Ignition.
+    Ignition,
     /// End of the first burn.
     BurnEnd,
     /// Start of the turnaround.
@@ -187,6 +197,7 @@ pub enum Milestone {
 impl From<CoreMilestone> for Milestone {
     fn from(m: CoreMilestone) -> Self {
         match m {
+            CoreMilestone::Ignition => Self::Ignition,
             CoreMilestone::BurnEnd => Self::BurnEnd,
             CoreMilestone::Flip => Self::Flip,
             CoreMilestone::Braking => Self::Braking,
@@ -415,6 +426,8 @@ pub struct VoyageView {
     pub destination: Place,
     /// Departure as et.
     pub depart_et: f64,
+    /// Ignition as et (holding before).
+    pub ignition_et: f64,
     /// End of the first burn as et.
     pub burn_end_et: f64,
     /// Start of the turnaround as et.
@@ -432,10 +445,11 @@ fn voyage_view(v: &Voyage) -> VoyageView {
         origin: v.origin.into(),
         destination: v.destination.into(),
         depart_et: v.depart.0,
-        burn_end_et: v.burn_end().0,
+        ignition_et: v.ignition.0,
+        burn_end_et: v.burn_end.0,
         flip_start_et: v.flip_start().0,
-        braking_start_et: v.braking_start().0,
-        arrive_et: v.arrive().0,
+        braking_start_et: v.braking_start.0,
+        arrive_et: v.arrive.0,
         profile: v.profile.into(),
     }
 }
@@ -618,7 +632,7 @@ fn log_item_view(item: &sim::game::LogItem) -> LogItemView {
             v.place = Some(voyage.destination.into());
             v.offer = Some((*offer).into());
             v.contract = *contract;
-            v.arrive_et = Some(voyage.arrive().0);
+            v.arrive_et = Some(voyage.arrive.0);
         }
         Happening::Milestone(m) => {
             v.kind = HappeningKind::Milestone;
@@ -658,6 +672,8 @@ fn log_item_view(item: &sim::game::LogItem) -> LogItemView {
 /// What comes next on a voyage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum NextStepKind {
+    /// Ignition.
+    Ignition,
     /// End of the first burn.
     BurnEnd,
     /// Turnaround.
@@ -693,6 +709,8 @@ pub struct GameView {
     pub flown_m: f64,
     /// Current acceleration in m/s² (negative when braking).
     pub acceleration_m_per_s2: f64,
+    /// Direction of the ship's nose, unit vector, ecliptic of J2000.
+    pub nose: Point3,
     /// Jobs on offer here.
     pub board: Vec<ContractView>,
     /// Accepted job.
@@ -735,33 +753,105 @@ fn entry(e: &LogEntry) -> Entry {
     }
 }
 
-fn state(setup: &GameSetup, entries: &[LogEntry], now_et: f64) -> Result<GameState, GameError> {
-    let entries: Vec<Entry> = entries.iter().map(entry).collect();
-    replay(&new_game(setup), &entries, Et(now_et)).map_err(|e| GameError::Rejected {
-        index: e.index as u32,
-        kind: rejection_kind(e.rejection),
-        message: e.rejection.to_string(),
-    })
+fn rejected(index: usize, r: Rejection) -> GameError {
+    GameError::Rejected {
+        index: index as u32,
+        kind: rejection_kind(r),
+        message: r.to_string(),
+    }
 }
 
-/// The game at `now_et`, rebuilt from the setup and the commands.
-///
-/// # Errors
-/// [`GameError::Rejected`] with the first entry the core rejects.
+/// A game after its last command. Planning a voyage under gravity costs milliseconds, so the
+/// host opens a save once and asks this object instead of replaying the log every second.
+/// It never changes: a new command gives a new session.
+#[derive(Debug, uniffi::Object)]
+pub struct GameSession {
+    base: GameState,
+    commands: usize,
+}
+
+impl GameSession {
+    /// State at `now_et`, not before the last command.
+    fn at(&self, now_et: f64) -> GameState {
+        let mut s = self.base.clone();
+        if now_et > s.now.0 {
+            s.advance(Et(now_et));
+        }
+        s
+    }
+}
+
 #[uniffi::export]
-pub fn game_view(
-    setup: GameSetup,
-    entries: Vec<LogEntry>,
-    now_et: f64,
-) -> Result<GameView, GameError> {
-    let s = state(&setup, &entries, now_et)?;
+impl GameSession {
+    /// Rebuild a game from its log.
+    ///
+    /// # Errors
+    /// [`GameError::Rejected`] with the first entry the core rejects.
+    #[uniffi::constructor]
+    pub fn open(setup: GameSetup, entries: Vec<LogEntry>) -> Result<Arc<Self>, GameError> {
+        let mut base = GameState::new(&new_game(&setup));
+        for (i, e) in entries.iter().enumerate() {
+            base.apply(&entry(e)).map_err(|r| rejected(i, r))?;
+        }
+        Ok(Arc::new(Self {
+            base,
+            commands: entries.len(),
+        }))
+    }
+
+    /// The game with one more command.
+    ///
+    /// # Errors
+    /// [`GameError::Rejected`] if the core rejects it.
+    pub fn with_command(&self, command: LogEntry) -> Result<Arc<Self>, GameError> {
+        let mut base = self.base.clone();
+        base.apply(&entry(&command))
+            .map_err(|r| rejected(self.commands, r))?;
+        Ok(Arc::new(Self {
+            base,
+            commands: self.commands + 1,
+        }))
+    }
+
+    /// The game at `now_et` (or at the last command if that is later).
+    #[must_use]
+    pub fn view(&self, now_et: f64) -> GameView {
+        view(&self.at(now_et))
+    }
+
+    /// The three offers for a voyage to `destination` at `now_et` (empty underway).
+    #[must_use]
+    pub fn offers(&self, now_et: f64, destination: Place) -> Vec<OfferView> {
+        offer_views(&self.at(now_et), destination)
+    }
+
+    /// Path of the current voyage, geocentric in the ecliptic of J2000 (for map and 3D view),
+    /// `samples` + 1 points at equal times from ignition to arrival. Empty when docked.
+    #[must_use]
+    pub fn route(&self, samples: u32) -> Vec<Point3> {
+        match &self.base.location {
+            Location::Underway(v) if samples > 0 => (0..=samples)
+                .map(|i| {
+                    let x = f64::from(i) / f64::from(samples);
+                    equatorial_to_ecliptic_vec(
+                        v.path.at(v.ignition + (v.arrive - v.ignition) * x).r,
+                    )
+                    .into()
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn view(s: &GameState) -> GameView {
     let fix = s.fix();
     let (docked_at, voyage) = match &s.location {
         Location::Docked(p) => (Some((*p).into()), None),
         Location::Underway(v) => (None, Some(voyage_view(v))),
     };
     let next = s.next_step();
-    Ok(GameView {
+    GameView {
         now_et: s.now.0,
         ship: ShipView {
             name: s.ship.name.clone(),
@@ -779,11 +869,13 @@ pub fn game_view(
         phase: fix.phase.into(),
         flown_m: fix.flown.0,
         acceleration_m_per_s2: fix.acceleration.0,
+        nose: equatorial_to_ecliptic_vec(fix.nose).into(),
         board: s.board.iter().map(contract_view).collect(),
         accepted: s.accepted.as_ref().map(contract_view),
         event: s.event.as_ref().map(event_view),
         open_event: s.open_event().map(|e| e.id),
         next_step: next.map(|(_, step)| match step {
+            NextStep::Milestone(CoreMilestone::Ignition) => NextStepKind::Ignition,
             NextStep::Milestone(CoreMilestone::BurnEnd) => NextStepKind::BurnEnd,
             NextStep::Milestone(CoreMilestone::Flip) => NextStepKind::Flip,
             NextStep::Milestone(CoreMilestone::Braking) => NextStepKind::Braking,
@@ -792,7 +884,7 @@ pub fn game_view(
         }),
         next_step_et: next.map(|(at, _)| at.0),
         history: s.history.iter().map(log_item_view).collect(),
-    })
+    }
 }
 
 /// Kind of [`OfferView::infeasible`].
@@ -840,19 +932,8 @@ pub struct OfferView {
     pub infeasible: Option<OfferInfeasibility>,
 }
 
-/// The three offers for a voyage to `destination` at `now_et` (empty underway).
-///
-/// # Errors
-/// [`GameError::Rejected`] if the log is invalid.
-#[uniffi::export]
-pub fn game_offers(
-    setup: GameSetup,
-    entries: Vec<LogEntry>,
-    now_et: f64,
-    destination: Place,
-) -> Result<Vec<OfferView>, GameError> {
-    let s = state(&setup, &entries, now_et)?;
-    Ok(s.offers(destination.into())
+fn offer_views(s: &GameState, destination: Place) -> Vec<OfferView> {
+    s.offers(destination.into())
         .into_iter()
         .map(|o| match o.plan {
             Ok(p) => OfferView {
@@ -900,7 +981,7 @@ pub fn game_offers(
                 }
             }
         })
-        .collect())
+        .collect()
 }
 
 /// State of a place in the region frame (geocentric, equatorial ICRF/J2000).

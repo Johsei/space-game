@@ -66,8 +66,9 @@ export default function PlannerScreen() {
       )}
 
       <Text style={styles.note}>
-        Modell des Bordcomputers (Stand Stufe 1): gerade Strecke vom Start zum Ziel am
-        Ankunftsort, ohne Schwerkraft und ohne Angleichen der Bahngeschwindigkeit.
+        Die Tabellen rechnen mit der geraden Strecke vom Start zum Ziel am Ankunftsort. „Unter
+        Schwerkraft“ ist dieselbe Reise bis zu einem Haltepunkt am Ziel nachgeflogen, mit der
+        Anziehung von Sonne und Planeten und den Bahngeschwindigkeiten.
         Abgasgeschwindigkeit {speed(EXHAUST_VELOCITY)}.
       </Text>
     </Screen>
@@ -100,6 +101,10 @@ function PlanView({ result, maxG, target }: {
       ) : (
         <Card title={`Treibstoffärmstes Profil bis ${num(maxG, 1)} g`}>
           <Row label="Δv gesamt" value={speed(best.deltaVMPerS)} testID="delta-v" />
+          {result.flown !== undefined && (
+            <Row label="Δv unter Schwerkraft" value={speed(result.flown.deltaVMPerS)}
+              testID="delta-v-flown" />
+          )}
           <Row label="Brennen je Phase" value={`2 × ${duration(best.burnTimeS)}`} testID="burn" />
           <Row label="Gleitphase" value={duration(best.coastTimeS)} testID="coast" />
           <Row label="Beschleunigung" value={gForce(best.accelerationMPerS2)} />

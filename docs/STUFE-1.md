@@ -95,15 +95,24 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** Golden-Test gegen Horizons mit < 1 km Abweichung für Planeten und < 10 km für Monde. Dateigröße für 2020–2060 dokumentiert.
 
-## AP-04 Integrator und Abfangproblem `[ ]`
+## AP-04 Integrator und Abfangproblem `[x]` (22.12.2026, E-023)
 
-- Dormand-Prince (RK45, adaptiv) für ein Testpartikel im Gravitationsfeld aller Körper plus Schub
-- Abfangplanung: Startort jetzt, Zielort zur Ankunftszeit, inkl. Angleichen der Bahngeschwindigkeit des Ziels
-- Verfeinerung per Shooting-Methode, sodass das integrierte Schiff am Haltepunkt (z. B. 500 km vor dem Ziel, Relativgeschwindigkeit ≈ 0) ankommt
-- 🆕 Zusätzlicher Testfall im Revier: Erde → Mond, wo die Gravitation so groß ist wie der Schub
-- 🆕 Ersetzt die Vereinfachung „Gravitation vernachlässigt“ aus AP-12a (E-018)
+- `[x]` Dormand-Prince (RK45, adaptiv) für ein Testpartikel im Gravitationsfeld aller Körper plus Schub
+- `[x]` Abfangplanung: Startort jetzt, Zielort zur Ankunftszeit, inkl. Angleichen der Bahngeschwindigkeit des Ziels
+- `[x]` Verfeinerung per Shooting-Methode, sodass das integrierte Schiff am Haltepunkt (z. B. 500 km vor dem Ziel, Relativgeschwindigkeit ≈ 0) ankommt
+- `[x]` 🆕 Zusätzlicher Testfall im Revier: Erde → Mond, wo die Gravitation so groß ist wie der Schub
+- `[x]` 🆕 Ersetzt die Vereinfachung „Gravitation vernachlässigt“ aus AP-12a (E-018)
 
-**Abnahme:** Erde → Mars mit Ankunft in 72 h endet im Integrator innerhalb von 1.000 km und 1 m/s vom geplanten Haltepunkt. Determinismus-Test: zweimal integriert → bitgleich.
+**Abnahme:** Erde → Mars mit Ankunft in 72 h endet im Integrator innerhalb von 1.000 km und 1 m/s vom geplanten Haltepunkt. Determinismus-Test: zweimal integriert → bitgleich. ✔ (`core/tests/flight.rs`)
+
+**Erkenntnisse:**
+- **Aufbau:** `sim::flight` (Integrator, Schwerefelder, Shooting nach Broyden mit Newton als Rückfall) und `sim::voyage` (Suche nach Zündung und Ankunft im Revier). `sim::trip::fly_trip` fliegt Planetenreisen. Der Haltepunkt liegt 500 km über dem Ziel oder dort, wo dessen Schwerkraft höchstens halb so stark ist wie der Schub.
+- **Schwacher Schub in tiefer Bahn:** Bei 0,15 g ist die Erde an der Hochwacht sechsmal so stark wie das Triebwerk. Ein gerader Brennvorgang schlägt dort ein. Das Schiff steigt deshalb erst tangential, bis die Schwerkraft unter den halben Schub fällt. Der Abstieg ist derselbe Weg rückwärts.
+- **Zündung und Ankunft liegen auf vollen 10 Minuten.** So ändert sich ein Angebot nicht, während man es liest.
+- **Der Mond als Prüfkörper:** Der Integrator trägt den echten Mond sechs Tage weit und trifft Horizons auf 15 km.
+- **Reisezeiten:** nach Selene schonend 10,2 h statt 9,2 h, nach Ankerring 5,3 h statt 3 h. Auf kurzen Strecken ist „Schonend“ manchmal auch die sparsamste Reise, dann sind beide Angebote gleich.
+- **Rechenzeit:** eine Reise kostet einige Millisekunden. Die App fragt deshalb ein `GameSession`-Objekt, das den Spielstand einmal öffnet, statt jede Sekunde alles nachzurechnen. Tests des Kerns laufen optimiert (`Cargo.toml`), sonst dauern sie Minuten.
+- **Alte Spielstände** (Version 1) passen nicht mehr zu den neuen Bahnen. Die App übernimmt nur den Schiffsnamen.
 
 ## AP-05 Reiseereignisse und Standing Orders (Kern) `[ ]`
 
@@ -212,7 +221,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Mond:** Meeus hält mit Präzession die angegebenen 10″ fast ein (14″ im schlechtesten Fall). Ohne Präzession wäre der Fehler 2027 rund 0,37°, also 2.500 km.
 - **Bewegtes Ziel:** Die einfache Fixpunkt-Iteration T = f(d(T)) konvergiert nicht immer (Ziel in der niedrigen Erdbahn fliegt 7,7 km/s). Deshalb Suche in 2-Minuten-Schritten plus 60 Bisektionsschritte. Das findet die früheste Ankunft und ist deterministisch.
 - **Spielgefühl der Zahlen (Januar 2027, Start Hochwacht):** Nach Selene schnell 4,6 h mit 33 t Reaktionsmasse (3.300 Cr), schonend 9,2 h mit 17 t (1.700 Cr), sparsam rund 18 h mit 4,5 t (450 Cr). Nach Waage etwa 10 % kürzer. Nach Ankerring schnell 1,5 h, schonend 3 h. Eine Reise über Nacht ergibt sich von selbst, sparsam lohnt sich bei langer Frist deutlich. Ein Auftrag bringt nach der Formel etwa 2.000–8.000 Cr.
-- **Vereinfachung Geschwindigkeit:** Hochwacht fliegt 7,7 km/s, die Reise beginnt und endet in Ruhe im Revier-Rahmen. Bei Hochwacht → Selene mit 0,1 g wären das zusätzlich etwa 25 % Δv. AP-04 holt das nach.
+- **Vereinfachung Geschwindigkeit:** Hochwacht fliegt 7,7 km/s, die Reise beginnt und endet in Ruhe im Revier-Rahmen. Bei Hochwacht → Selene mit 0,1 g wären das zusätzlich etwa 25 % Δv. *Erledigt mit AP-04.*
 - **Instrumente als Daten (E-013):** Die Revierkarte projiziert in der App (reine Darstellung, wie die Sonnensystemkarte). Mit AP-04 sollte der Kern die Kartenmodelle liefern.
 - Das WASM-Modul ist jetzt 348 kB groß (vorher 237 kB).
 

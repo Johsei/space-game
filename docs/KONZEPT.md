@@ -1,6 +1,6 @@
 # Weltraumspiel – Zentrales Konzeptdokument (v2)
 
-*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel offen (Vorschläge in §13) · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026 · Entscheidungen 1–6 aus §13 am 27.11.2026 bestätigt, 7 am 28.11.2026, 8–11 am 22.12.2026*
+*Stand: 14.11.2026 · Version 2, vollständige Überarbeitung von Vision, Spieldesign, Tech-Stack, Entwicklungsweise und Roadmap · Arbeitstitel *Lichtminuten* (§13) · Zahlen in 4.3/4.4 durch Tests im Sim-Kern abgesichert, Himmelsdaten in 4.8 und 10 am 14.11.2026 nachgerechnet · Technikstand recherchiert im November 2026 · Entscheidungen 1–6 aus §13 am 27.11.2026 bestätigt, 7 am 28.11.2026, 8–11 am 22.12.2026*
 
 Dieses Dokument ist die Single Source of Truth für Vision, Designregeln, Physik, Architektur und Roadmap. Es dient gleichzeitig als Grundlage für die `CLAUDE.md` des Repositories. Die Abschnittsnummern sind gegenüber v1 unverändert, damit Verweise aus den anderen Docs gültig bleiben.
 
@@ -200,7 +200,7 @@ Neu in v2, bestätigt am 22.12.2026:
 
 ### 4.3 Reisezeiten (Brachistochrone)
 
-Formel: *t = 2·√(d/a)* (Hälfte beschleunigen, Wende, Hälfte bremsen; Gravitation vernachlässigt).
+Formel: *t = 2·√(d/a)* (Hälfte beschleunigen, Wende, Hälfte bremsen; Gravitation vernachlässigt). Die Tabelle ist die Faustregel für Entwürfe. Das Spiel fliegt seit AP-04 unter echter Schwerkraft.
 
 | Strecke | Distanz | 0,3 g | 1 g | 3 g |
 |---|---|---|---|---|
@@ -218,6 +218,17 @@ Spitzengeschwindigkeit Erde → Mars (nah) bei 1 g: ~875 km/s.
 
 **Konsequenz:** Reisen über Nacht (~20 h) sind regional (Erde–Mond-System, Jupitermonde, Nachbarasteroiden). Mars in 20 h würde ~6 g erfordern. Interplanetar dauert es mehrere Tage, das äußere System erfordert 2–3 g.
 
+**Unter Schwerkraft (AP-04):** Der Kern integriert jede Reise im Feld von Erde, Mond und Sonne (zwischen Planeten: Sonne und alle Planeten). Das Schiff wartet nach dem Ablegen auf das Zündfenster, steigt tangential aus der Bahn, brennt, gleitet, wendet und bremst in die Bahn des Ziels. Die Bahngeschwindigkeiten gehören zum Δv. Beispiel 19.02.2027, 19:30 UTC:
+
+| Reise | 0,15 g | 0,6 g |
+|---|---|---|
+| Hochwacht → Selene | 10,2 h, 41 km/s | 5,2 h, 92 km/s |
+| Hochwacht → Waage | 8,7 h, 39 km/s | 4,8 h, 90 km/s |
+| Hochwacht → Ankerring | 5,3 h, 17 km/s | 2,7 h, 40 km/s |
+| Waage → Selene | 4,3 h, 17 km/s | 2,0 h, 23 km/s |
+
+Erde → Mars in 72 h bei 1 g kostet unter Schwerkraft 981 km/s statt 968 km/s auf gerader Strecke. Zwischen den Planeten zählt der Schub, in Erdnähe die Bahn.
+
 ### 4.4 Das Reisedreieck: Schnell – Sparsam – Schonend (wähle zwei)
 
 Bei fester Ankunftszeit *T* sind Brennen-Gleiten-Brennen-Profile treibstoffsparender als Dauerbeschleunigung, belasten die Crew aber stärker.
@@ -234,7 +245,7 @@ Formeln: Distanz *d = a·t_b·(T − t_b)*, daraus *t_b = [T − √(T² − 4d/
 
 Beim Gleitflug ist die Crew schwerelos. Auch das ist ein Spielzustand.
 
-**Im Spiel (AP-12b):** Der Bordcomputer bietet für jeden Auftrag drei Reisen an. *Schnell:* früheste Ankunft mit der Höchstgrenze der Crew. *Sparsam:* kurz und hart brennen, lange gleiten, eine Stunde vor der Frist da. *Schonend:* früheste Ankunft mit der niedrigsten Komfortgrenze, ohne Belastung. Startwerte (vorläufig): Schiff 600 t trocken, 120 t Tank, v_e = 2.000 km/s, Reaktionsmasse 100 Cr/t, Startguthaben 5.000 Cr. Lohn: (1.500 Cr + 12 Cr/t + 6 Cr je 1.000 km) × (0,8 + 0,9 / Fristfaktor), Passagiere × 1,3, verspätet die Hälfte. Der Fristfaktor (1,3–3) ist das Verhältnis von Frist zur schonenden Reisedauer.
+**Im Spiel (AP-12b):** Der Bordcomputer bietet für jeden Auftrag drei Reisen an. *Schnell:* früheste Ankunft mit der Höchstgrenze der Crew. *Sparsam:* kurz und hart brennen, lange gleiten, mindestens eine Stunde vor der Frist da. *Schonend:* früheste Ankunft mit der niedrigsten Komfortgrenze, ohne Belastung. Startwerte (vorläufig): Schiff 600 t trocken, 120 t Tank, v_e = 2.000 km/s, Reaktionsmasse 100 Cr/t, Startguthaben 5.000 Cr. Lohn: (1.500 Cr + 12 Cr/t + 6 Cr je 1.000 km) × (0,8 + 0,9 / Fristfaktor), Passagiere × 1,3, verspätet die Hälfte. Der Fristfaktor (1,3–3) ist das Verhältnis von Frist zur schonenden Reisedauer, gerechnet ohne Schwerkraft plus 3 h für Zündfenster, Auf- und Abstieg.
 
 ### 4.5 Crew-Gesundheit unter Beschleunigung
 
@@ -831,9 +842,12 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 - [x] **10. Startwerte der Orte im Revier Erde–Mond:** Hochwacht 400 km bei 51,6°, Ankerring geostationär über 10° Ost, Waage im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn (AP-12a)
 - [x] **11. Apple Developer Program** vorerst nicht. Die App bleibt bis auf Weiteres Web-Version, AP-06b/AP-07b warten darauf.
 
-**Vorschläge vom 22.12.2026 (Jojo wählt):**
+- [x] **12. Arbeitstitel *Lichtminuten*,** vorerst (Jojo: „gerne erstmal deine Vorschläge belassen“).
+- [x] **13. Ortsnamen vorerst wie vorgeschlagen:** Station Hochwacht, Werft Ankerring, Depot Waage, Station Selene.
 
-- [ ] **Arbeitstitel.** Eine schnelle Websuche (22.12.2026) fand kein Spiel unter *Lichtminuten*, *Brennschluss* oder *Freifahrer*. Eine Markenrecherche bei DPMA und EUIPO steht aus und ist vor einer Veröffentlichung nötig.
+**Hintergrund zu 12 und 13, dazu Offenes:**
+
+- [x] **Arbeitstitel.** Eine schnelle Websuche (22.12.2026) fand kein Spiel unter *Lichtminuten*, *Brennschluss* oder *Freifahrer*. Eine Markenrecherche bei DPMA und EUIPO steht aus und ist vor einer Veröffentlichung nötig.
 
   | Titel | Für | Gegen |
   |---|---|---|
@@ -843,7 +857,7 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
   | **Sol, heute** | Bringt die „Parallele Gegenwart“ auf den Punkt | Komma im Titel, schwer zu suchen |
 
   *Wendepunkt* fällt raus: zu viele Bücher, Filme und Firmen tragen den Namen.
-- [ ] **Namen der Orte im Start-Revier.** Die vorläufigen Namen tragen gut, darum ist der Vorschlag, sie zu behalten und nur die Gattung zu schärfen. Jede Zeile mit einer Alternative, falls ein Name nicht gefällt.
+- [x] **Namen der Orte im Start-Revier.** Die vorläufigen Namen tragen gut, darum ist der Vorschlag, sie zu behalten und nur die Gattung zu schärfen. Jede Zeile mit einer Alternative, falls ein Name nicht gefällt.
 
   | Ort | Vorschlag | Bild | Alternative |
   |---|---|---|---|

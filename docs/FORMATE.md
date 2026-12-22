@@ -41,11 +41,11 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 ## Spielstand (AP-12c)
 
-Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`). Ablage im Browser unter dem Schlüssel `spacegame.save.v1` in `localStorage`, als JSON:
+Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`, in der App über `GameSession`). Ablage im Browser unter dem Schlüssel `spacegame.save.v2` in `localStorage`, als JSON:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "setup": { "seed": 1234567, "shipName": "Kestrel", "startEt": 851202222.2, "home": "hochwacht" },
   "entries": [
     { "atEt": 851202282.2, "command": { "type": "accept", "contract": 2 } },

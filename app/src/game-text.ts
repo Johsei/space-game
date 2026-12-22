@@ -52,6 +52,7 @@ export const PLACE_INFO: Record<Place, string> = {
 
 export const PHASE_TEXT: Record<Phase, string> = {
   [Phase.Docked]: "angedockt",
+  [Phase.Holding]: "wartet auf Zündfenster",
   [Phase.Burn]: "Brennen",
   [Phase.Coast]: "Gleitflug",
   [Phase.Flip]: "Wende",
@@ -67,7 +68,7 @@ export const OFFER_TITLE: Record<OfferKind, string> = {
 
 export const OFFER_HINT: Record<OfferKind, string> = {
   [OfferKind.Fast]: "So früh wie möglich, so hart wie die Crew es aushält.",
-  [OfferKind.Economical]: "Kurz und hart brennen, lange gleiten, eine Stunde vor der Frist da.",
+  [OfferKind.Economical]: "Kurz und hart brennen, lange gleiten, rechtzeitig vor der Frist da.",
   [OfferKind.Gentle]: "So früh wie möglich, ohne dass jemand über die Komfortgrenze muss.",
 };
 
@@ -84,6 +85,7 @@ export const STRAIN_TEXT: Record<StrainLevel, string> = {
 };
 
 export const NEXT_STEP_TEXT: Record<NextStepKind, string> = {
+  [NextStepKind.Ignition]: "Zündung",
   [NextStepKind.BurnEnd]: "Brennschluss",
   [NextStepKind.Flip]: "Wende",
   [NextStepKind.Braking]: "Bremsbeginn",
@@ -92,6 +94,7 @@ export const NEXT_STEP_TEXT: Record<NextStepKind, string> = {
 };
 
 const MILESTONE_TEXT: Record<Milestone, string> = {
+  [Milestone.Ignition]: "Zündung: Das Schiff verlässt seine Bahn",
   [Milestone.BurnEnd]: "Brennschluss, ab jetzt schwerelos",
   [Milestone.Flip]: "Wende: Das Schiff dreht das Triebwerk in Flugrichtung",
   [Milestone.Braking]: "Bremsbrennen begonnen",

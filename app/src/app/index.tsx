@@ -18,8 +18,8 @@ import {
   offerKey,
   offersAt,
   placeKey,
-  placePoint,
   regionPoints,
+  routeOf,
   type SaveGame,
   type SavedCommand,
   shipPoint,
@@ -47,7 +47,7 @@ import {
   ROLE_TEXT,
   STRAIN_TEXT,
 } from "@/game-text";
-import { randomSeed, useSave } from "@/save";
+import { oldShipName, randomSeed, useSave } from "@/save";
 import { colors, maxContentWidth, space } from "@/theme";
 import { useNow } from "@/use-now";
 
@@ -58,7 +58,8 @@ export default function BridgeScreen() {
 }
 
 function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
-  const [name, setName] = useState("");
+  const old = oldShipName();
+  const [name, setName] = useState(old ?? "");
   const shipName = name.trim();
   return (
     <Screen title="Brücke" subtitle="Ein Schiff im Erdorbit wartet auf sein Kommando.">
@@ -68,6 +69,12 @@ function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
           Drei Leute Crew, volle Tanks, 5.000 Cr in der Kasse. Das Schiff fliegt in Echtzeit,
           auch wenn die App zu ist.
         </Text>
+        {old !== undefined && (
+          <Text style={styles.note}>
+            Die Schiffe fliegen jetzt unter echter Schwerkraft. Der alte Spielstand passt nicht
+            mehr dazu, deshalb beginnt das Kommando neu.
+          </Text>
+        )}
         <TextInput value={name} onChangeText={setName} placeholder="Name deines Schiffs"
           placeholderTextColor={colors.muted} style={styles.input} maxLength={40}
           testID="ship-name" autoCapitalize="words" />
@@ -116,7 +123,7 @@ function Bridge({ save, setSave }: { save: SaveGame; setSave: (s: SaveGame | und
   return (
     <Screen title={view.ship.name} subtitle={subtitle}>
       <ReportCard view={view} save={save} setSave={setSave} now={now} />
-      <MapCard view={view} />
+      <MapCard view={view} save={save} />
       {message !== undefined && <Text style={styles.warn}>{message}</Text>}
       {view.voyage !== undefined ? (
         <>
@@ -162,21 +169,21 @@ function ReportCard({ view, save, setSave, now }: {
   );
 }
 
-function MapCard({ view }: { view: GameView }) {
+function MapCard({ view, save }: { view: GameView; save: SaveGame }) {
   const { width } = useWindowDimensions();
   const size = Math.min(width, maxContentWidth) - 2 * space.l;
   const points = regionPoints(view.nowEt);
-  const v = view.voyage;
-  const route: [ReturnType<typeof placePoint>, ReturnType<typeof placePoint>] | undefined = v
-    ? [placePoint(v.origin, v.departEt), placePoint(v.destination, v.arriveEt)]
-    : undefined;
+  const departEt = view.voyage?.departEt;
+  // The path only changes with a new voyage.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const route = useMemo(() => routeOf(save, 300), [departEt]);
   return (
     <View style={styles.map}>
       <RegionMap points={points} ship={shipPoint(view)} route={route} size={size}
         docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined} />
       <Text style={styles.note}>
-        Blick von Norden auf die Ekliptik, Abstände zur Erde wurzelskaliert. Die Strecke ist
-        geradlinig: Schwerkraft ist in dieser Version noch vernachlässigt.
+        Blick von Norden auf die Ekliptik, Abstände zur Erde wurzelskaliert. Die Bahn folgt der
+        Schwerkraft von Erde, Mond und Sonne.
       </Text>
     </View>
   );

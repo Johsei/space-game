@@ -93,7 +93,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 interface Frame {
   bodies: Map<SceneKey, { position: Vec; pole: Vec; prime: Vec; eqR: number; polR: number }>;
   places: Map<PlaceKey, Vec>;
-  ship?: { position: Vec; velocityDir: Vec; thrust: boolean; route?: [Vec, Vec]; dockedAt?: PlaceKey };
+  ship?: { position: Vec; nose: Vec; thrust: boolean; route?: Vec[]; dockedAt?: PlaceKey };
 }
 
 export class SolarRenderer {
@@ -118,6 +118,8 @@ export class SolarRenderer {
   private readonly ship: THREE.Group;
   private readonly plume: THREE.Mesh;
   private readonly route: THREE.Line;
+  /** The path whose points are in the route's geometry. */
+  private routePoints?: Vec[];
   private a: SceneSnapshot;
   private b: SceneSnapshot;
   private orbitsEt = -Infinity;
@@ -311,7 +313,7 @@ export class SolarRenderer {
     this.scene.add(this.ship, this.plume);
 
     this.route = new THREE.Line(
-      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(6, 3)),
+      new THREE.BufferGeometry(),
       new THREE.LineDashedMaterial({
         color: SHIP_COLOR,
         dashSize: 1,
@@ -404,12 +406,9 @@ export class SolarRenderer {
     const sa = this.a.ship;
     const sb = this.b.ship;
     if (sa && sb) {
-      const ea = this.a.bodies.find((x) => x.key === "earth")!.position;
-      const eb = this.b.bodies.find((x) => x.key === "earth")!.position;
       ship = {
         position: lerpVec(sa.position, sb.position, t),
-        // Direction of motion relative to the Earth (the ship's nose points there).
-        velocityDir: sub(sub(sb.position, eb), sub(sa.position, ea)),
+        nose: lerpVec(sa.nose, sb.nose, t),
         thrust: sa.accelerationMPerS2 !== 0,
         route: sa.route,
         dockedAt: sa.dockedAt,
@@ -590,7 +589,7 @@ export class SolarRenderer {
       const sp = rel(f.ship.position);
       this.ship.visible = true;
       this.ship.position.copy(sp);
-      const dir = new THREE.Vector3(f.ship.velocityDir.x, f.ship.velocityDir.y, f.ship.velocityDir.z);
+      const dir = new THREE.Vector3(f.ship.nose.x, f.ship.nose.y, f.ship.nose.z);
       if (dir.lengthSq() > 0) this.ship.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
       this.plume.visible = f.ship.thrust;
       if (f.ship.thrust) {
@@ -600,16 +599,21 @@ export class SolarRenderer {
       const route = f.ship.route;
       this.route.visible = !!route && nearEarth;
       if (route) {
-        const attr = this.route.geometry.getAttribute("position") as THREE.BufferAttribute;
-        const r0 = rel(route[0]);
-        const r1 = rel(route[1]);
-        attr.setXYZ(0, r0.x, r0.y, r0.z);
-        attr.setXYZ(1, r1.x, r1.y, r1.z);
-        attr.needsUpdate = true;
+        // Points relative to the Earth, in km; the line moves with the Earth.
+        if (route !== this.routePoints) {
+          this.routePoints = route;
+          this.route.geometry.dispose();
+          this.route.geometry = new THREE.BufferGeometry().setFromPoints(
+            route.map((p) => new THREE.Vector3(p.x / 1000, p.y / 1000, p.z / 1000)),
+          );
+          this.route.computeLineDistances();
+        }
+        this.route.position.copy(earthRel);
         const mat = this.route.material as THREE.LineDashedMaterial;
         mat.dashSize = camDist * 0.02;
         mat.gapSize = camDist * 0.015;
-        this.route.computeLineDistances();
+        // Up close the line would be visibly off the ship (it joins samples of the path).
+        mat.opacity = 0.7 * smoothstep(50, 1500, sp.distanceTo(this.camera.position));
       }
     } else {
       this.ship.visible = false;

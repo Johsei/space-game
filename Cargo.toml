@@ -15,3 +15,8 @@ unsafe_code = "forbid"
 # Transcendental functions of std (f64::sin, ...) go to the platform's math library and can
 # differ in the last bit between platforms. The core uses libm instead (see clippy.toml).
 disallowed_methods = "deny"
+
+# The core plans voyages by integrating many trajectories (AP-04). Without optimisation the
+# game tests take minutes. Debug assertions and overflow checks stay on.
+[profile.dev.package.sim-core]
+opt-level = 2
