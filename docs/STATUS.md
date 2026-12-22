@@ -5,9 +5,9 @@
 ## Aktueller Stand
 
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
-- **Erledigt:** AP-00, AP-00b, AP-01, AP-02, AP-06a, AP-07a, AP-12a–d (Vertikalschnitt „Erste Reise“, E-018), AP-13 (3D-Ansicht des Sonnensystems, E-021), AP-04 (Reisen unter Schwerkraft, E-023). Die Web-App liegt unter `spacegame.expo.app`. Sie startet jetzt auf der Brücke: Auftrag annehmen, eine von drei Reisen wählen, ablegen, und das Schiff fliegt in Echtzeit im Revier Erde–Mond.
+- **Erledigt:** AP-00, AP-00b, AP-01, AP-02, AP-06a, AP-07a, AP-12a–d (Vertikalschnitt „Erste Reise“, E-018), AP-13 (3D-Ansicht des Sonnensystems, E-021), AP-04 (Reisen unter Schwerkraft, E-023), AP-13b (echte Bilder, Sterne und Monde in 3D, E-024). Die Web-App liegt unter `spacegame.expo.app`. Sie startet jetzt auf der Brücke: Auftrag annehmen, eine von drei Reisen wählen, ablegen, und das Schiff fliegt in Echtzeit im Revier Erde–Mond.
 - **Wartet auf Jojo:** 🧑 Spieltest von AP-12 am iPhone (Auftrag abends annehmen, morgens nachsehen, Bericht lesen). 🧑 Eindruck der 3D-Ansicht am iPhone (AP-13).
-- **Als Nächstes (Auftrag von Jojo, 22.12.2026):** 3D-Ansicht ausbauen, dann AP-05/AP-09 und was der Spaßtest am Handy braucht, dann die Bedienung der App überarbeiten. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program.
+- **Als Nächstes (Auftrag von Jojo, 22.12.2026):** AP-05/AP-09 und was der Spaßtest am Handy braucht, dann die Bedienung der App überarbeiten. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program.
 - **Beschlüsse:** `ENTSCHEIDUNGEN.md` und Konzept §13. Seit 22.12.2026 beschlossen: E-009, E-011 bis E-013 und die Designregeln 9–12. Offen sind die Vorschläge und die Punkte unter „Später“ in §13.
 - **Expo:** Slug und Project ID stehen in `app/app.json`. `EXPO_TOKEN` liegt als GitHub-Secret vor.
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones. Native App (AP-06b/AP-07b) erst mit dem Programm.
@@ -29,3 +29,4 @@
 | 22.12.2026 | AP-13 im Claude-Code-Projekt | Jojo wünscht als Nächstes eine 3D-Ansicht. Umgesetzt: Darstellungsmodell im Kern (`sim::scene`), 3D-Tab mit three.js, Fokus auf dem eigenen Schiff, Shader für Sonne, Erde (echte Kontinente) und Planeten (E-021). Läuft im selben PR wie AP-12. |
 | 22.12.2026 | Automatisch mergen | PR #10 (AP-12 und AP-13) gemergt. Jojo will nicht mehr von Hand mergen. Ein eigener CI-Schritt merged grüne PRs von `claude/`-Branches und veröffentlicht die App, Entwürfe bleiben stehen (E-022). Branch-Schutz und GitHubs Auto-Merge gibt es im kostenlosen Plan für private Repos nicht. |
 | 22.12.2026 | AP-04 im Claude-Code-Projekt | Jojo findet den Stand gut, wünscht AP-04, eine reichere 3D-Ansicht, AP-05/09 und eine durchdachtere Bedienung. Arbeitstitel *Lichtminuten* und Ortsnamen bleiben vorerst. Umgesetzt: Reisen unter Schwerkraft (E-023), gekrümmte Bahn auf Karte und in 3D. |
+| 22.12.2026 | AP-13b im Claude-Code-Projekt | PR #12 (AP-04) gemergt. 3D-Ansicht ausgebaut: Bildkarten der Planeten, Stadtlichter, echter Sternhimmel, sieben große Monde, neue Modelle für Schiff und Stationen (E-024). |

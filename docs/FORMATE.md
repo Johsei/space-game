@@ -39,6 +39,10 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 `tests/golden/horizons_moon.csv` (AP-12a), erzeugt mit `tools/fetch_horizons.py --moon`: gleiches Format, Zeile mit `naif_id` 301, aber **geozentrisch** (Erdmittelpunkt, `500@399`), ICRF-äquatorial, 2000–2050 im Abstand von 6 Tagen (3044 Zeilen).
 
+`tests/golden/horizons_moons.csv` (AP-13b), erzeugt mit `tools/fetch_horizons.py --moons`: gleiches Format, sieben große Monde (501–504, 606, 703, 801), jeweils **relativ zum Mittelpunkt ihres Planeten**, 2021–2049 im Abstand von 157 Tagen (469 Zeilen).
+
+`app/public/stars.bin` (AP-13b), erzeugt mit `tools/make_sky_assets.py`: 8 Bytes je Stern, little endian, hellste zuerst. Drei `int16` für den Einheitsvektor × 32767 (Ekliptik J2000), ein `uint8` für (Helligkeit in mag + 2) × 25, ein `uint8` für die Temperatur / 100 K.
+
 ## Spielstand (AP-12c)
 
 Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`, in der App über `GameSession`). Ablage im Browser unter dem Schlüssel `spacegame.save.v2` in `localStorage`, als JSON:

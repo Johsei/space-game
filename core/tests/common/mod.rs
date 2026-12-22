@@ -34,9 +34,14 @@ pub fn et_utc(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: f64) -> Et {
     utc_to_et(&UtcDateTime::new(y, mo, d, h, mi, s))
 }
 
-/// Times and states of a golden file with one body (docs/FORMATE.md, km and km/s converted),
-/// `None` if it is missing and not required.
+/// Times and states of a golden file with one body, see [`golden_rows_by_id`].
 pub fn golden_rows(name: &str) -> Option<Vec<(Et, StateVector)>> {
+    golden_rows_by_id(name).map(|v| v.into_iter().map(|(_, et, s)| (et, s)).collect())
+}
+
+/// NAIF ids, times and states of a golden file (docs/FORMATE.md, km and km/s converted),
+/// `None` if it is missing and not required.
+pub fn golden_rows_by_id(name: &str) -> Option<Vec<(i32, Et, StateVector)>> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../tests/golden")
         .join(name);
@@ -58,6 +63,7 @@ pub fn golden_rows(name: &str) -> Option<Vec<(Et, StateVector)>> {
                 .collect();
             (f.len() == 8).then(|| {
                 (
+                    f[0] as i32,
                     jd_tdb_to_et(f[1]),
                     StateVector {
                         r: Vec3::new(f[2], f[3], f[4]) * 1e3,

@@ -239,7 +239,20 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Prüfwerte ohne Grafik:** Die Ausrichtung lässt sich gegen echte Ereignisse testen: Saturns Ringebene stand am 23.03.2025 genau auf der Erde und am 11.08.2009 auf der Sonne. Mittag in Greenwich mit der Zeitgleichung. Schiefe der Planetenachsen gegen ihre Bahn.
 - **Konventionen:** Die IAU legt den Nordpol auf die Nordseite der invariablen Ebene. Bei Venus und Uranus zeigt er gegen die Drehachse (Schiefe 180° minus Faktenblatt-Wert). Beim Mars fehlt dem Modell von 2015 ohne seine periodischen Terme 1,3° am Pol, deshalb gilt dort das Modell von 2009. Neptuns Pol schwankt um mehr als 0,5°, dieser Term ist drin.
 - **Zahlen im Bild:** Saturns Ringe stehen Ende 2026 nur wenige Grad offen (Durchgang 2025). Das sieht flach aus, ist aber richtig.
-- **Offen für später:** echte Sterne (Katalog), Monde der Gasriesen, Planetentexturen, native Fassung, kleineres Paket (three.js wird noch ganz geladen).
+- **Offen für später:** native Fassung, kleineres Paket (three.js wird noch ganz geladen).
+
+## AP-13b 3D-Ansicht ausbauen `[x]` 🆕 (Wunsch von Jojo am 22.12.2026, E-024)
+
+- `[x]` Kern: sieben große Monde von Jupiter, Saturn, Uranus und Neptun mit gebundener Rotation, geprüft gegen Horizons 2021–2049 zu anderen Zeitpunkten als denen der Anpassung (`tests/golden/horizons_moons.csv`).
+- `[x]` App: Bildkarten für Erde, Merkur, Mars, Mond, Jupiter, Saturn, Uranus, Neptun, Io, Ganymed und Triton. Stadtlichter auf der Nachtseite der Erde, Schatten der Saturnringe auf dem Planeten.
+- `[x]` Echter Sternhimmel (`app/public/stars.bin`) und Milchstraße.
+- `[x]` Schiff mit Cockpit, Fracht, Tanks, Radiatoren und Düse. Die vier Stationen haben eigene Formen.
+- **Abnahme:** Kern gegen Horizons ✔, im Browser durchgesehen ✔. 🧑 Eindruck am iPhone.
+
+**Erkenntnisse:**
+- Die Monde erscheinen erst in der Nähe ihres Planeten, sonst verdecken ihre Namen ihn.
+- Das angedockte Schiff wird 320 m neben der Stationsmitte gezeichnet. Das ist reine Darstellung.
+- Venus, Europa, Kallisto, Titan und Titania bleiben ohne Bild: Die Karten hatten keine geklärte oder keine passende Lizenz, bei der Venus zeigt die Karte die Oberfläche unter den Wolken.
 
 ## AP-08 Spielstand und Synchronisation `[ ]`
 

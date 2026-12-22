@@ -23,7 +23,8 @@ export function SolarSystem3D({ initialFocus, names, onReady, onFocus }: SolarSy
     const renderer = new SolarRenderer(
       el,
       {
-        landUrl: "/textures/earth-land.png",
+        textures: "/textures",
+        starsUrl: "/stars.bin",
         now: () => dateToEt(new Date()),
         // The save game is read on each sample (once a second), so a voyage started on the
         // bridge shows up here at once.

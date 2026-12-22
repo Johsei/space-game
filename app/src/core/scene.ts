@@ -19,10 +19,29 @@ import { Place } from "./generated/index";
 
 export type SceneKey =
   | "sun" | "mercury" | "venus" | "earth" | "moon" | "mars" | "jupiter" | "saturn" | "uranus"
-  | "neptune";
+  | "neptune" | MoonKey;
+
+/** Large moons of the giant planets. */
+export type MoonKey = "io" | "europa" | "ganymede" | "callisto" | "titan" | "titania" | "triton";
+
+/** Which planet a moon circles (presentation: labels and lines appear near the planet). */
+export const MOON_PARENT: Record<MoonKey | "moon", SceneKey> = {
+  moon: "earth",
+  io: "jupiter",
+  europa: "jupiter",
+  ganymede: "jupiter",
+  callisto: "jupiter",
+  titan: "saturn",
+  titania: "uranus",
+  triton: "neptune",
+};
+
+export const parentOf = (key: string): SceneKey | undefined =>
+  (MOON_PARENT as Record<string, SceneKey | undefined>)[key];
 
 export const SCENE_KEYS: readonly SceneKey[] = [
   "sun", "mercury", "venus", "earth", "moon", "mars", "jupiter", "saturn", "uranus", "neptune",
+  "io", "europa", "ganymede", "callisto", "titan", "titania", "triton",
 ];
 
 const BODY: Record<SceneKey, SceneBody> = {
@@ -36,6 +55,13 @@ const BODY: Record<SceneKey, SceneBody> = {
   saturn: SceneBody.Saturn,
   uranus: SceneBody.Uranus,
   neptune: SceneBody.Neptune,
+  io: SceneBody.Io,
+  europa: SceneBody.Europa,
+  ganymede: SceneBody.Ganymede,
+  callisto: SceneBody.Callisto,
+  titan: SceneBody.Titan,
+  titania: SceneBody.Titania,
+  triton: SceneBody.Triton,
 };
 
 const KEY = new Map<SceneBody, SceneKey>(SCENE_KEYS.map((k) => [BODY[k], k]));
@@ -133,8 +159,8 @@ export interface OrbitLine {
   key: SceneKey;
   /** x, y, z in m, closed polyline. */
   points: Float64Array;
-  /** The Moon's line is relative to the Earth, all others to the Sun. */
-  around: "sun" | "earth";
+  /** The body the line is relative to: the Sun for planets, the planet for moons. */
+  around: SceneKey;
 }
 
 /** Orbit lines of all bodies but the Sun, computed by the core at `et`. */
@@ -147,7 +173,7 @@ export function orbitLines(et: number, samples = 512): OrbitLine[] {
       points[3 * i + 1] = p.yM;
       points[3 * i + 2] = p.zM;
     });
-    return { key, points, around: key === "moon" ? "earth" : "sun" };
+    return { key, points, around: parentOf(key) ?? "sun" };
   });
 }
 
