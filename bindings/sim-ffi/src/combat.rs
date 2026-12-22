@@ -117,6 +117,8 @@ pub struct CombatBody {
 pub struct CombatView {
     /// Seconds since the start.
     pub time_s: f64,
+    /// How long to hold out, s.
+    pub duration_s: f64,
     /// How it stands.
     pub outcome: CombatOutcome,
     /// Position of the ship, m; y points away from the Earth.
@@ -206,6 +208,15 @@ pub struct Combat {
     events: Vec<CombatEvent>,
 }
 
+impl Combat {
+    pub(crate) fn of(state: State) -> Arc<Self> {
+        Arc::new(Self {
+            state,
+            events: Vec::new(),
+        })
+    }
+}
+
 #[uniffi::export]
 impl Combat {
     /// A new fight; the seed decides from where the attacks come.
@@ -256,6 +267,7 @@ impl Combat {
         };
         CombatView {
             time_s: s.time().0,
+            duration_s: s.duration.0,
             outcome: match s.outcome {
                 Outcome::Fighting => CombatOutcome::Fighting,
                 Outcome::Survived => CombatOutcome::Survived,

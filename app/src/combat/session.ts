@@ -45,7 +45,7 @@ export interface Moment {
   events: CombatEvent[];
 }
 
-type Handle = ReturnType<typeof Combat.start>;
+export type Handle = ReturnType<typeof Combat.start>;
 
 export class CombatSession {
   readonly scene: CombatScene = combatScene();
@@ -62,8 +62,9 @@ export class CombatSession {
   private decoyAsked = false;
   private readonly sources = new Map<string, CombatInput>();
 
-  constructor(readonly seed: number) {
-    this.fight = Combat.start(seed);
+  /** A seed for the trial, or a fight that is under way already. */
+  constructor(from: number | Handle) {
+    this.fight = typeof from === "number" ? Combat.start(from) : from;
     this.view = this.before = this.fight.view();
   }
 

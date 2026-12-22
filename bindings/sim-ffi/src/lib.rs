@@ -37,6 +37,7 @@ mod combat;
 mod game;
 mod pilot;
 mod scene;
+mod tactics;
 mod traffic;
 pub use combat::*;
 pub use game::*;

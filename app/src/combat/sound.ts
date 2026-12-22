@@ -11,6 +11,7 @@ export class CombatSound {
   private readonly rumbleTone: BiquadFilterNode;
   private readonly guns: GainNode;
   private warnAt = 0;
+  on = true;
 
   /** Browsers only allow sound that starts from a tap: create this in its handler. */
   constructor() {
@@ -103,6 +104,7 @@ export class CombatSound {
   }
 
   setOn(on: boolean): void {
+    this.on = on;
     this.out.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.02);
   }
 
