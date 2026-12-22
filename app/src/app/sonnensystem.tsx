@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
   top: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: space.l },
   title: { color: colors.text, fontSize: 22, fontWeight: "700" },
-  time: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  time: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 13, marginTop: 2 },
   where: { color: colors.good, fontSize: 13, marginTop: 2 },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },
   chips: { paddingHorizontal: space.l, gap: space.s },
