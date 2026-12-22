@@ -15,10 +15,13 @@ import { ThumbZone, TouchButton } from "@/components/touch-controls";
 import { type CombatEvent, CombatOutcome, type CombatView as Fight } from "@/core/combat";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
-import { loadSave, loadSettings } from "@/save";
+import { loadSave, loadSettings, storeSettings } from "@/save";
 import { colors, space } from "@/theme";
 
 const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
+
+/** How the hologram map is shown. */
+const SCOPES: ["off" | "small" | "large", string][] = [["off", "Aus"], ["small", "Klein"], ["large", "Groß"]];
 
 /** Any number will do as a seed; the core turns it into the course of the attack. */
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
@@ -34,6 +37,7 @@ export default function CombatScreen() {
   const [light, setLight] = useState<LightKey>("day");
   const [view, setView] = useState<Fight>(session.view);
   const [ready, setReady] = useState(false);
+  const [scope, setScope] = useState(() => loadSettings().scope ?? "small");
   const [round, setRound] = useState(0);
   const [sound, setSound] = useState(true);
   const [banner, setBanner] = useState<{ text: string; bad: boolean }>();
@@ -135,6 +139,10 @@ export default function CombatScreen() {
     s.start(autopilot);
   };
 
+  // Low in the middle, between the thumbs, where the eye finds it without searching.
+  const size = scope === "large" ? Math.min(260, width * 0.56, height * 0.46) : Math.min(180, width * 0.4, height * 0.36);
+  const spot = scope === "off" ? undefined : { size, x: width / 2, y: height - insets.bottom - (wide ? 12 : 64) - size / 2 };
+
   const over = view.outcome !== CombatOutcome.Fighting && !session.running;
   const left = Math.max(0, Math.ceil(session.scene.durationS - view.timeS));
   const low = view.hull < 0.35;
@@ -142,7 +150,7 @@ export default function CombatScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <CombatView key={round} session={session} quality={quality} light={light} shipName={shipName} onFrame={onFrame}
+        <CombatView key={round} session={session} quality={quality} light={light} scope={spot} shipName={shipName} onFrame={onFrame}
           onReady={() => setReady(true)} onProblem={(text, fatal) => setProblem({ text, fatal })} />
       )}
       {!ready && !problem?.fatal && (
@@ -214,6 +222,15 @@ export default function CombatScreen() {
                 <View style={styles.row}>
                   {LIGHTS.map(([k, name]) => (
                     <TouchButton key={k} label={name} testID={`light-${k}`} height={38} active={light === k} onTap={() => setLight(k)} />
+                  ))}
+                </View>
+                <View style={styles.row}>
+                  <Text style={styles.body}>Holo</Text>
+                  {SCOPES.map(([k, name]) => (
+                    <TouchButton key={k} label={name} testID={`scope-${k}`} height={38} active={scope === k} onTap={() => {
+                      setScope(k);
+                      storeSettings({ ...loadSettings(), scope: k });
+                    }} />
                   ))}
                 </View>
               </>

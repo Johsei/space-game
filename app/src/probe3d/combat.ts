@@ -9,8 +9,11 @@ import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
 import type { CombatSession } from "@/combat/session";
 
 import { Glows, Streaks } from "./effects";
+import { HOLO, holoMaterial, holoRing } from "./holo";
 import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
+import { Scope, type ScopeSpot } from "./scope";
+import { rangeText, squeeze, toMap } from "./scope-scale";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
 
@@ -32,6 +35,10 @@ const RED = new THREE.Color(1, 0.25, 0.12);
 const GOLD = new THREE.Color(1, 0.78, 0.3);
 const DUST = new THREE.Color(0.55, 0.62, 0.75);
 const TRAIL = 46;
+/** Reach of the hologram map, m. */
+const RANGE = 5000;
+const SCOPE_RED = new THREE.Color(HOLO.warn);
+const SCOPE_BLUE = new THREE.Color(HOLO.line);
 const DUST_BOX = 420;
 const DUST_COUNT = 260;
 /** Things further away than this are drawn closer and smaller: they keep their place in the picture. */
@@ -71,6 +78,7 @@ export class CombatRenderer extends Stage {
   private lag = new THREE.Vector3();
   private fov = 60;
   private placed = false;
+  private readonly scope = new Scope();
   private readonly ink: CanvasRenderingContext2D;
 
   constructor(host: HTMLElement, protected override readonly opt: CombatOptions) {
@@ -88,7 +96,48 @@ export class CombatRenderer extends Stage {
       this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
     }
     this.scene.add(this.glows.mesh, this.streaks.mesh, this.dust.mesh, this.flash);
+    this.scene.add(this.scope.group);
+    // Reach of the point defence and the cone behind the ship in which it is blind
+    const { defenceRangeM, blindAngleRad } = this.opt.session.scene;
+    const reach = squeeze(defenceRangeM, RANGE);
+    const blind = new THREE.Mesh(new THREE.ConeGeometry(reach * Math.tan(blindAngleRad), reach, 28, 1, true)
+      .translate(0, -reach / 2, 0).rotateX(-Math.PI / 2), holoMaterial(HOLO.warn, 0.13).mat);
+    this.scope.addPart(holoRing(reach, 0.007, holoMaterial(HOLO.line, 0.8).mat), blind);
     this.light(LIGHTS[this.opt.light]);
+  }
+
+  /** Where the hologram map stands; undefined switches it off. */
+  setScope(spot: ScopeSpot | undefined): void {
+    this.scope.setSpot(spot);
+  }
+
+  private drawScope(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, q: THREE.Quaternion, dt: number): void {
+    const s = this.scope;
+    s.place(this.camera, this.host.clientWidth, this.host.clientHeight, this.opt.session.running, dt);
+    if (!s.on) return;
+    const back = q.clone().invert();
+    const map = (p: THREE.Vector3) => {
+      const m = toMap(p.clone().applyQuaternion(back));
+      return m.setLength(squeeze(m.length(), RANGE));
+    };
+    s.begin(rangeText(RANGE));
+    for (const m of view.missiles) {
+      const p = rel(m);
+      const at = map(p);
+      // Those that have us beat faster the closer they are.
+      const beat = m.flag ? 0.75 + 0.5 * Math.sin(this.time * (m.timeToGoS !== undefined && m.timeToGoS < 2.5 ? 26 : 10)) : 0.35;
+      const v = toMap(vec(m.velocity).sub(vec(view.velocity)).applyQuaternion(back));
+      s.stalk(at, SCOPE_RED);
+      s.arrow(at, v.lengthSq() > 1 ? v : new THREE.Vector3(0, 0, -1), 0.1, SCOPE_RED, 1 + beat);
+      if (m.flag) s.rod(at, map(p.addScaledVector(vec(m.velocity).sub(vec(view.velocity)), 1.2)), 0.006, SCOPE_RED, 0.8);
+    }
+    for (const d of view.drones) {
+      const at = map(rel(d));
+      s.stalk(at, SCOPE_BLUE);
+      s.arrow(at, toMap(vec(d.nose).applyQuaternion(back)), 0.15, ICE, 1.6);
+    }
+    for (const d of view.decoys) s.dot(map(rel(d)), 0.03 + 0.012 * Math.sin(this.time * 40 + d.id), HOT, 1.6);
+    s.end();
   }
 
   setLight(key: LightKey): void {
@@ -142,6 +191,7 @@ export class CombatRenderer extends Stage {
     this.flash.intensity = this.blast * 30000;
     this.pain = Math.max(0, this.pain - dt * 1.2);
     this.drawMarks(view, rel, nose);
+    this.drawScope(view, rel, q, dt);
     this.opt.onFrame(view, now.events);
   }
 
@@ -401,6 +451,7 @@ export class CombatRenderer extends Stage {
 
   override dispose(): void {
     this.puffs?.dispose();
+    this.scope.dispose();
     for (const p of [this.glows, this.streaks, this.dust]) p.dispose();
     super.dispose();
   }

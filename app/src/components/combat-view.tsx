@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { CombatSession } from "@/combat/session";
 import type { CombatEvent, CombatView as Fight } from "@/core/combat";
 import type { QualityKey } from "@/probe3d/quality";
+import type { ScopeSpot } from "@/probe3d/scope";
 import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
 
@@ -12,6 +13,8 @@ export interface CombatViewProps {
   quality: QualityKey;
   light: LightKey;
   shipName: string;
+  /** Where the hologram map stands; undefined = off. */
+  scope: ScopeSpot | undefined;
   onFrame: (view: Fight, events: readonly CombatEvent[]) => void;
   onReady: () => void;
   onProblem: (text: string, fatal: boolean) => void;

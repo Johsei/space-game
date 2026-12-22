@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { FlightSession } from "@/flight/session";
 import type { CameraKey, FlightRenderer } from "@/probe3d/flight";
 import type { QualityKey } from "@/probe3d/quality";
+import type { ScopeSpot } from "@/probe3d/scope";
 import type { LightKey, StageInfo } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
 
@@ -13,6 +14,8 @@ export interface FlightViewProps {
   light: LightKey;
   camera: CameraKey;
   shipName: string;
+  /** Where the hologram map stands; undefined = off. */
+  scope: ScopeSpot | undefined;
   /** Text next to the mark on the target. */
   targetLabel: string;
   /** Before every picture, to ask the gamepad. */

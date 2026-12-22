@@ -29,6 +29,7 @@ export function CombatView(props: CombatViewProps) {
         onFrame: (v, e) => latest.current.onFrame(v, e),
       });
       renderer.current = r;
+      r.setScope(latest.current.scope);
       await r.ready();
       if (!gone) latest.current.onReady();
     }).catch((e: unknown) => {
@@ -41,6 +42,7 @@ export function CombatView(props: CombatViewProps) {
     };
   }, []);
   useEffect(() => renderer.current?.setLight(props.light), [props.light]);
+  useEffect(() => renderer.current?.setScope(props.scope), [props.scope?.x, props.scope?.y, props.scope?.size]);
 
   return (
     <div style={{ ...FILL, overflow: "hidden" }}>

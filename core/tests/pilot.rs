@@ -6,7 +6,7 @@ use sim::pilot::{
     Status, THRUSTER_ACCELERATION, TURN_ACCELERATION, TURN_RATE, WRECK_SPEED, advice, approach,
     autopilot, limit, mean_motion, pace, step,
 };
-use sim::{MetersPerSecond, Vec3};
+use sim::{MetersPerSecond, Seconds, Vec3, pilot};
 
 fn free(r: Vec3, v: Vec3) -> State {
     let mut s = State::docked(Station::Hochwacht).undock();
@@ -367,4 +367,39 @@ fn autopilot_takes_over_from_odd_places() {
         }
         assert_eq!(s.status, Status::Docked(Station::Depot), "{r:?} {s:?}");
     }
+}
+
+/// Clohessy-Wiltshire, closed form, for a start at the origin of the orbit with velocity along y:
+/// x = 2v/n (cos nt - 1), y = v/n sin nt.
+#[test]
+fn the_way_ahead_with_engines_off_follows_the_closed_solution() {
+    let n = pilot::mean_motion();
+    let start = Vec3::new(1_500.0, 0.0, 0.0);
+    let s = free(start, Vec3::new(0.0, 2.0, 0.0));
+    let c = pilot::coast(&s, Seconds(10.0), 30);
+    assert_eq!(c.path.len(), 31);
+    assert_eq!(c.end, Status::Free);
+    assert!(!c.touches);
+    let mut t = 0.0;
+    for p in &c.path {
+        let x = 2.0 * 2.0 / n * (libm::cos(n * t) - 1.0);
+        let y = 2.0 / n * libm::sin(n * t);
+        assert!((p.x - start.x - x).abs() < 0.3, "x at {t} s: {p:?}");
+        assert!((p.y - y).abs() < 0.3, "y at {t} s: {p:?}");
+        t += 10.0;
+    }
+}
+
+#[test]
+fn the_way_ahead_ends_at_a_station() {
+    // 100 m before Hochwacht's port, straight at it with 5 m/s: about 14 s to the wall.
+    let port = Station::Hochwacht.port();
+    let axis = Station::Hochwacht.axis();
+    let s = free(port + axis * (100.0 + pilot::SHIP_PORT.0), axis * -5.0);
+    let c = pilot::coast(&s, Seconds(2.0), 60);
+    assert!(c.touches || c.end == Status::Wrecked);
+    assert!(c.path.len() < 14, "{} points", c.path.len());
+    // Docked: nowhere to go.
+    let d = pilot::coast(&State::docked(Station::Hochwacht), Seconds(2.0), 60);
+    assert_eq!(d.path.len(), 2);
 }

@@ -1,8 +1,8 @@
 // One flight: keeps the core's state, hands it the player's input in whole steps and gives the
 // picture a position between the last two steps. No physics here.
 import {
-  type FlightControls, FlightPointing, type FlightScene, type FlightState, FlightStation, FlightStatus,
-  flightAdvance, flightDocked, flightScene, flightUndock, type Quaternion, type Vector,
+  type FlightCoast, type FlightControls, FlightPointing, type FlightScene, type FlightState, FlightStation, FlightStatus,
+  flightAdvance, flightCoast, flightDocked, flightScene, flightUndock, type Quaternion, type Vector,
 } from "@/core/pilot";
 
 /** What one source of input (thumb pads, keyboard, gamepad) asks for, all from -1 to 1. */
@@ -62,6 +62,15 @@ export class FlightSession {
 
   constructor(from: FlightStation = FlightStation.Hochwacht) {
     this.state = this.before = flightDocked(from);
+  }
+
+  /** Where the ship goes with all engines off, for as long as the crossing would still take. */
+  ahead(): FlightCoast {
+    const { position: r, velocity: v } = this.state;
+    const goal = this.scene.depot;
+    const far = this.state.target === FlightStation.Depot ? Math.hypot(r.x - goal.x, r.y - goal.y, r.z - goal.z) : Math.hypot(r.x, r.y, r.z);
+    const time = Math.min(300, Math.max(20, (1.3 * far) / Math.max(1, Math.hypot(v.x, v.y, v.z))));
+    return flightCoast(this.state, time / 40, 40);
   }
 
   setInput(source: string, input: Input): void {

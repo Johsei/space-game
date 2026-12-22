@@ -108,6 +108,8 @@ export interface Settings {
   quietTo: number;
   /** Graphics level of the flight mode; unset until chosen. */
   graphics?: "low" | "medium" | "high";
+  /** Hologram map in flight and fight; unset = small. */
+  scope?: "off" | "small" | "large";
 }
 
 export function loadSettings(): Settings {
