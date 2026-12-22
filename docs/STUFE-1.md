@@ -4,9 +4,9 @@
 
 Jedes Arbeitspaket (AP) ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Reihenfolge einhalten, außer ein AP ist ausdrücklich parallelisierbar.
 
-Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015, E-018): AP-00 → AP-00b → AP-06a → AP-07a → **AP-12a–d Vertikalschnitt „Erste Reise“** → AP-06b/AP-07b → AP-03 → AP-04/05/09 in voller Fassung, parallel ab AP-04 die Andockprobe AP-11
+Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test · 🆕 neu seit der Konzept-Überarbeitung vom 14.11.2026, am 27.11.2026 bestätigt (Konzept §13). Reihenfolge seit 28.11.2026 (E-015, E-018): AP-00 → AP-00b → AP-06a → AP-07a → **AP-12a–d Vertikalschnitt „Erste Reise“** → AP-13 3D-Ansicht (eingeschoben am 22.12.2026) → AP-06b/AP-07b → AP-03 → AP-04/05/09 in voller Fassung, parallel ab AP-04 die Andockprobe AP-11
 
-**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-12, dann AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Meilensteine der Stufe 1** (Konzept §10): M0 Zündung (AP-00, AP-00b, AP-06a, AP-07a, danach AP-03) · M1 Erste Nacht (AP-12 erledigt bis auf Jojos Test, dann AP-04 bis AP-09) · M1b Andockprobe (AP-11, parallel) · Spaß-Test (AP-10). Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -172,7 +172,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
-## AP-12 Vertikalschnitt „Erste Reise“ `[ ]` 🆕 🧑 (E-018, beschlossen am 28.11.2026)
+## AP-12 Vertikalschnitt „Erste Reise“ `[x]` 🆕 🧑 (E-018, beschlossen am 28.11.2026, umgesetzt am 22.12.2026)
 
 **Ziel:** aus dem Rechner ein erstes Spiel machen. Ein dünner Schnitt durch Kern und App im Revier Erde–Mond. Er nimmt einfache Fassungen von AP-04, AP-05, AP-07 und AP-09 vorweg. Testfrage: *Nimmt Jojo abends einen Auftrag an und schaut morgens freiwillig nach?*
 
@@ -181,32 +181,56 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Einfaches Crew-Modell: Jede Person hat eine Komfort-g-Grenze. Darüber steigt eine sichtbare Belastung, in v0 ohne Verletzungen. Das ausführliche Modell bleibt in Konzept §13.
 - Orte und Namen sind vorläufig, Jojo tauscht sie aus. Das Schiff benennt der Spieler.
 
-### AP-12a Revier Erde–Mond (Kern) `[ ]`
-- Mondbahn analytisch nach Meeus, *Astronomical Algorithms*, Kap. 47 (Genauigkeit etwa 10″), geozentrisch. Golden-Test gegen Horizons (Mond relativ zur Erde).
-- Lokaler Rahmen „Revier Erde“: geozentrisch, äquatorial, ICRF/J2000, ausdrücklich benannt.
-- Orte im Revier, Positionen und Geschwindigkeiten aus dem Kern, Namen vorläufig: **Station Hochwacht** (Erdorbit, 400 km), **Werft Ankerring** (geostationär), **Depot Waage** (Lagrange-Punkt L1 zwischen Erde und Mond), **Station Selene** (niedriger Mondorbit, 100 km).
-- `voyage`: Reise von Ort A zu Ort B mit Abflugzeit und Profil. „Wo ist mein Schiff jetzt?“ liefert Position, Geschwindigkeit und Phase (angedockt, Brennen, Gleiten, Wende, Bremsen, angekommen).
-- **Abnahme:** Golden-Test Mond grün. Für Hochwacht → Selene bei 0,1 g stimmt die Dauer mit der unabhängig nachgerechneten Brachistochrone überein. Position zu jedem Zeitpunkt deterministisch.
+### AP-12a Revier Erde–Mond (Kern) `[x]`
+- `[x]` Mondbahn nach Meeus Kap. 47 (`sim::moon`), mit Präzession vom mittleren Äquinoktium des Datums nach J2000 (Meeus 21.5). Beispiel 47.a des Buchs exakt nachgerechnet. Golden-Test gegen Horizons (Mond relativ zum Erdmittelpunkt, 2000–2050, 3044 Zeilen, `tools/fetch_horizons.py --moon`).
+- `[x]` Lokaler Rahmen „Revier Erde“ (`sim::region`): geozentrisch, äquatorial, ICRF/J2000.
+- `[x]` Orte mit den am 22.12.2026 bestätigten Startwerten: **Hochwacht** (Kreisbahn 400 km, 51,6°), **Ankerring** (geostationär über 10° Ost, Erddrehwinkel nach IERS), **Waage** (L1, γ = 0,1509 aus der Quintik des eingeschränkten Dreikörperproblems), **Selene** (polare Kreisbahn 100 km um den Mond).
+- `[x]` `plan_voyage`: schnellste Reise zum bewegten Ziel (frühester Schnittpunkt, Suche mit fester Schrittzahl) oder Ankunft zu fester Zeit. „Wo ist mein Schiff jetzt?“ (`Voyage::fix`) liefert Position, Geschwindigkeit und Phase (angedockt, Brennen, Gleiten, Wende, Bremsen, angekommen).
+- **Abnahme:** Golden-Test Mond grün ✔ (höchstens 14,3″ Richtung, 11,3 km Abstand, 0,14 m/s; Toleranz 20″, 15 km, 0,3 m/s). Hochwacht → Selene bei 0,1 g stimmt mit der unabhängig nachgerechneten Brachistochrone überein ✔ (T = √(t_W² + 4 d/a) auf 1 ms, etwa 10,5–11,4 h je nach Mondabstand). Position zu jedem Zeitpunkt deterministisch ✔ (Determinismus-Szenario erweitert).
 
-### AP-12b Schiff, Crew, Aufträge (Kern) `[ ]`
-- Schiff: Name, Trockenmasse, Fracht, Reaktionsmasse, Abgasgeschwindigkeit (Startwert 2.000 km/s)
-- Crew: drei Personen mit Rolle, Komfort-g und Höchst-g. Die niedrigste Komfortgrenze bestimmt das Standardprofil.
-- Aufträge: geseedeter Generator für 2–3 Angebote je Ort (Fracht oder Passagiere, Ziel, Masse, Frist, Lohn)
-- Drei Angebote aus dem Reisedreieck: *schnell*, *sparsam*, *schonend*, jeweils mit Ankunft, Δv, Reaktionsmasse, Crew-Belastung und Kosten. Ist ein Angebot unmöglich, liefert der Kern den Grund als Zahlen (E-017).
-- Spielzustand als Ereignisprotokoll: Befehle (Auftrag annehmen, ablegen) und Zeit ergeben den Zustand (Konzept 8.7). Einfaches Guthaben.
-- **Abnahme:** Gleiches Protokoll und gleicher Seed → gleicher Zustand. Jede angenommene Reise endet ohne Eingriff sicher am Ziel (Designregel 1).
+### AP-12b Schiff, Crew, Aufträge (Kern) `[x]`
+- `[x]` Schiff (`sim::game::crew`): Trockenmasse 600 t, Tank 120 t Reaktionsmasse, v_e = 2.000 km/s, 5.000 Cr Startguthaben, Reaktionsmasse 100 Cr/t. Alle Werte vorläufig, als benannte Konstanten.
+- `[x]` Crew: Ilka Brandt (Pilotin, Komfort 0,5 g, höchstens 1,5 g), Tomás Reyes (Ingenieur, 0,3 g / 1,0 g), Yuna Sato (Bordärztin aus einem Mondhabitat, 0,15 g / 0,6 g). Belastung in g-Stunden über Komfort, Erholung 0,25 je Stunde. Stufen: wohlauf, angestrengt (ab 0,5), erschöpft (ab 2).
+- `[x]` Auftragsbrett (`sim::game::contracts`): geseedet, 2–3 Aufträge je Ort, Fracht (20–150 t) oder Passagiere (4–24), Frist 1,3- bis 3-mal die schonende Reisedauer, Lohn nach Masse, Strecke und Dringlichkeit. Verspätet gibt es den halben Lohn.
+- `[x]` Drei Angebote (`sim::game::offers`): *schnell* (früheste Ankunft bei der Höchstgrenze der Crew), *sparsam* (kurz und hart brennen, eine Stunde vor der Frist da), *schonend* (früheste Ankunft bei der niedrigsten Komfortgrenze). Jeweils Ankunft, Δv, Reaktionsmasse, Kosten, Belastung je Person, Frist eingehalten. Unmögliches kommt als Zahlen (E-017).
+- `[x]` Spielzustand als Ereignisprotokoll (`sim::game`): Start und Befehle (annehmen, ablegen, entscheiden) ergeben mit der Zeit den Zustand. Zeit allein bewegt Meilensteine, Ereignisse, Ankunft mit Lohn und Nachtanken und ein neues Auftragsbrett.
+- **Abnahme:** Gleiches Protokoll und gleicher Seed → gleicher Zustand ✔. Jede angenommene Reise endet ohne Eingriff sicher am Ziel ✔ (Test über 120 Seeds, dazu 30 Spiele mit je drei Reisen hintereinander).
 
-### AP-12c Brücke und laufende Reise (App) `[ ]`
-- Ansicht Brücke: Schiff, Ort, Crew, Guthaben, Auftragsbrett, die drei Angebote, Ablegen
-- Revierkarte Erde–Mond mit Orten und dem Schiff in Echtzeit, Countdown zu Wende und Ankunft, bei Ankunft Lohn und neue Aufträge
-- Spielstand als Protokoll im Browser gespeichert, Zustand rechnet der Kern
-- Die bisherige Sonnensystemkarte bleibt als zweite Ansicht.
-- **Abnahme:** 🧑 Jojo nimmt am iPhone einen Auftrag an, schließt die App, öffnet sie Stunden später, und das Schiff steht plausibel auf der Strecke.
+### AP-12c Brücke und laufende Reise (App) `[x]`
+- `[x]` Ansicht Brücke (neuer Start-Tab): Schiff, Ort, Crew, Guthaben, Auftragsbrett, die drei Angebote, Ablegen
+- `[x]` Revierkarte Erde–Mond mit Orten, Mond und dem Schiff in Echtzeit (wurzelskaliert), Strecke als Linie. Countdown zum nächsten Schritt (Brennschluss, Wende, Bremsbeginn, Entscheidung, Ankunft), Fortschritt, Geschwindigkeit, Schub. Bei Ankunft Lohn und neue Aufträge.
+- `[x]` Spielstand als Protokoll im Browser (`localStorage`), Zustand rechnet der Kern (`app/src/core/game.ts`, Format in `docs/FORMATE.md`)
+- `[x]` Die bisherige Sonnensystemkarte bleibt als zweite Ansicht, der Planer als dritte.
+- **Abnahme:** 🧑 Jojo nimmt am iPhone einen Auftrag an, schließt die App, öffnet sie Stunden später, und das Schiff steht plausibel auf der Strecke. *Offen: Test durch Jojo mit der Vorschau-Version aus dem PR.* Im Browser (Playwright, iPhone-Format) durchgespielt: neues Spiel, Auftrag, Angebote, Ablegen, nach 30 Stunden Pause angedockt mit Lohn und Bericht.
 
-### AP-12d Ereignis und Morgenbericht `[ ]`
-- Ein Ereignis unterwegs mit echter Abwägung, Entscheidungsfenster in Stunden und sicherem Standard (Designregeln 1–3), aus dem Kern geseedet
-- Morgenbericht als Text aus dem Protokoll: Position, was geschah, was entschieden wurde, was offen ist, ein Satz zur Crew. Der Kern liefert Daten, die App formuliert (E-017).
-- **Abnahme:** 🧑 Jojo liest nach einer Nachtreise den Bericht und findet ihn lesenswert.
+### AP-12d Ereignis und Morgenbericht `[x]`
+- `[x]` Ein Ereignis je Reise ab 3 Stunden (`sim::game::events`), geseedet, ausgelöst bei 20–60 % der Strecke, Fenster bis 4 Stunden (mindestens 1,2 h), sicherer Standard. *Kühlmitteldruck fällt:* unterwegs reparieren (Belastung für den Ingenieur) oder Werft bei Ankunft (1.200 Cr, Standard). *Treibender Container:* bergen (3 t Reaktionsmasse, Belastung für die Pilotin, Bergegut 500–3.000 Cr, Wert erst danach bekannt) oder weiterfliegen (Standard). Keine Option ändert die Bahn (v0).
+- `[x]` Morgenbericht aus dem Protokoll: Position, was geschah (mit Uhrzeit), was entschieden wurde (auch vom Bordcomputer per Standard), was offen ist, ein Satz zur Crew. Der Kern liefert das Logbuch, die App formuliert (`app/src/game-text.ts`, E-017). Er erscheint, sobald es Ungelesenes gibt, eigene Befehle zählen nicht.
+- **Abnahme:** 🧑 Jojo liest nach einer Nachtreise den Bericht und findet ihn lesenswert. *Offen.*
+
+**Erkenntnisse:**
+- **Mond:** Meeus hält mit Präzession die angegebenen 10″ fast ein (14″ im schlechtesten Fall). Ohne Präzession wäre der Fehler 2027 rund 0,37°, also 2.500 km.
+- **Bewegtes Ziel:** Die einfache Fixpunkt-Iteration T = f(d(T)) konvergiert nicht immer (Ziel in der niedrigen Erdbahn fliegt 7,7 km/s). Deshalb Suche in 2-Minuten-Schritten plus 60 Bisektionsschritte. Das findet die früheste Ankunft und ist deterministisch.
+- **Spielgefühl der Zahlen (Januar 2027, Start Hochwacht):** Nach Selene schnell 4,6 h mit 33 t Reaktionsmasse (3.300 Cr), schonend 9,2 h mit 17 t (1.700 Cr), sparsam rund 18 h mit 4,5 t (450 Cr). Nach Waage etwa 10 % kürzer. Nach Ankerring schnell 1,5 h, schonend 3 h. Eine Reise über Nacht ergibt sich von selbst, sparsam lohnt sich bei langer Frist deutlich. Ein Auftrag bringt nach der Formel etwa 2.000–8.000 Cr.
+- **Vereinfachung Geschwindigkeit:** Hochwacht fliegt 7,7 km/s, die Reise beginnt und endet in Ruhe im Revier-Rahmen. Bei Hochwacht → Selene mit 0,1 g wären das zusätzlich etwa 25 % Δv. AP-04 holt das nach.
+- **Instrumente als Daten (E-013):** Die Revierkarte projiziert in der App (reine Darstellung, wie die Sonnensystemkarte). Mit AP-04 sollte der Kern die Kartenmodelle liefern.
+- Das WASM-Modul ist jetzt 348 kB groß (vorher 237 kB).
+
+## AP-13 3D-Ansicht des Sonnensystems `[x]` 🆕 🧑 (Wunsch von Jojo am 22.12.2026, E-021)
+
+**Ziel:** Das Spiel fängt an, cool auszusehen. Eine zoombare, drehbare 3D-Ansicht mit dem echten Stand von jetzt, standardmäßig auf das eigene Schiff gerichtet. Die Sonne leuchtet und beleuchtet die Planeten. Läuft auf dem Handy.
+
+- `[x]` Kern (`sim::scene`): Erde selbst (Schwerpunkt minus μ*·Mond), Mond heliozentrisch, Ausrichtung nach IAU/WGCCRE (Erde mit dem Erddrehwinkel), Radien nach JPL, Bahnlinien als Kepler-Ellipse der oskulierenden Elemente (funktionieren auch nach 2050), Mondbahn über einen siderischen Monat, Orte des Reviers in der Szene, Saturnringe. 10 Tests gegen unabhängige Werte.
+- `[x]` Anbindung: `scene_bodies`, `scene_orbit`, `scene_from_region`, `saturn_rings`. Node-Test ergänzt.
+- `[x]` App: Tab „Sonnensystem“ in 3D (three.js, E-021). Fokus-Chips (Schiff, Erde, Mond, Sonne, Übersicht, Planeten), Flug zwischen den Zielen, Antippen eines Namens fokussiert. Route und Triebwerksglühen während der Reise. Shader für Erde, Gasriesen, Mars, Venus, Gesteinskörper, Sonne mit Glühen, Ringe mit Planetenschatten.
+- `[x]` Landmaske der Erde aus Natural Earth (`tools/make_earth_texture.py`, `app/public/textures/earth-land.png`).
+- **Abnahme:** 🧑 Jojo öffnet die Vorschau am iPhone. Das Schiff ist im Bild, Zoom und Drehen laufen flüssig, und die Ansicht fühlt sich cool an. *Offen.* Im Browser (Playwright, iPhone-Format, Software-Grafik) durchgespielt: Schiff angedockt und unterwegs, Zoom bis an den Rumpf und hinaus bis Saturn, Antippen, alle Chips.
+
+**Erkenntnisse:**
+- **Prüfwerte ohne Grafik:** Die Ausrichtung lässt sich gegen echte Ereignisse testen: Saturns Ringebene stand am 23.03.2025 genau auf der Erde und am 11.08.2009 auf der Sonne. Mittag in Greenwich mit der Zeitgleichung. Schiefe der Planetenachsen gegen ihre Bahn.
+- **Konventionen:** Die IAU legt den Nordpol auf die Nordseite der invariablen Ebene. Bei Venus und Uranus zeigt er gegen die Drehachse (Schiefe 180° minus Faktenblatt-Wert). Beim Mars fehlt dem Modell von 2015 ohne seine periodischen Terme 1,3° am Pol, deshalb gilt dort das Modell von 2009. Neptuns Pol schwankt um mehr als 0,5°, dieser Term ist drin.
+- **Zahlen im Bild:** Saturns Ringe stehen Ende 2026 nur wenige Grad offen (Durchgang 2025). Das sieht flach aus, ist aber richtig.
+- **Offen für später:** echte Sterne (Katalog), Monde der Gasriesen, Planetentexturen, native Fassung, kleineres Paket (three.js wird noch ganz geladen).
 
 ## AP-08 Spielstand und Synchronisation `[ ]`
 

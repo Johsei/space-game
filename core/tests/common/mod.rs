@@ -28,3 +28,8 @@ pub fn et_of(y: i32, m: u32, d: u32) -> Et {
 pub const HOUR: Seconds = Seconds(3600.0);
 /// One day.
 pub const DAY: Seconds = Seconds(86_400.0);
+
+/// et of a UTC date and time.
+pub fn et_utc(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: f64) -> Et {
+    utc_to_et(&UtcDateTime::new(y, mo, d, h, mi, s))
+}

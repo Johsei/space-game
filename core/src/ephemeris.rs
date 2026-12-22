@@ -8,7 +8,7 @@ use core::fmt;
 
 use crate::constants::{self, DEG_TO_RAD};
 use crate::time::jd_tdb_to_et;
-use crate::units::{Et, Meters, Radians};
+use crate::units::{Et, Meters, Radians, Seconds};
 use crate::vec3::{StateVector, Vec3};
 
 /// Solar-system bodies by NAIF ID. Barycentres (1..=8) for planets with moons.
@@ -225,7 +225,50 @@ impl AnalyticEphemeris {
             .iter()
             .position(|&b| b == body)
             .ok_or(EphemerisError::AnalyticUnsupportedBody)?;
-        let el = &TABLE1[idx];
+        let o = Osculating::at(&TABLE1[idx], et);
+        let (a, e) = (o.a, o.e);
+
+        let ecc_anom = solve_kepler(Radians(o.mean_anomaly), e).0;
+        let cos_e = libm::cos(ecc_anom);
+        let sin_e = libm::sin(ecc_anom);
+        let sqrt_1me2 = (1.0 - e * e).sqrt();
+
+        // Mean motion from the tabulated mean-longitude rate (rad/s).
+        let n = o.n;
+        let e_dot = n / (1.0 - e * cos_e);
+
+        // Orbital plane: x towards perihelion.
+        let xp = a * (cos_e - e);
+        let yp = a * sqrt_1me2 * sin_e;
+        let vxp = -a * sin_e * e_dot;
+        let vyp = a * sqrt_1me2 * cos_e * e_dot;
+
+        let rotate = |x: f64, y: f64| o.rotate(x, y);
+        Ok(StateVector {
+            r: rotate(xp, yp),
+            v: rotate(vxp, vyp),
+        })
+    }
+}
+
+/// Osculating elements of [`TABLE1`] at one instant (SI, radians), and the rotation from the
+/// orbital plane (x towards perihelion) to the ecliptic of J2000.
+struct Osculating {
+    a: f64,
+    e: f64,
+    mean_anomaly: f64,
+    /// Mean motion from the tabulated mean-longitude rate, rad/s.
+    n: f64,
+    co: f64,
+    so: f64,
+    cn: f64,
+    sn: f64,
+    ci: f64,
+    si: f64,
+}
+
+impl Osculating {
+    fn at(el: &Elements, et: Et) -> Self {
         // Centuries since J2000 directly from et. Going through the Julian date
         // (~2.46e6 days) would quantise time to ~50 microseconds, i.e. ~1 m of Mars motion.
         let cy = et.0 / (constants::DAYS_PER_JULIAN_CENTURY * constants::SECONDS_PER_DAY);
@@ -237,38 +280,89 @@ impl AnalyticEphemeris {
         let varpi = (el.varpi + el.varpi_dot * cy) * DEG_TO_RAD;
         let node = (el.node + el.node_dot * cy) * DEG_TO_RAD;
         let omega = varpi - node; // argument of perihelion
-        let mean_anomaly = l - varpi;
-
-        let ecc_anom = solve_kepler(Radians(mean_anomaly), e).0;
-        let cos_e = libm::cos(ecc_anom);
-        let sin_e = libm::sin(ecc_anom);
-        let sqrt_1me2 = (1.0 - e * e).sqrt();
-
-        // Mean motion from the tabulated mean-longitude rate (rad/s).
         let n = el.l_dot * DEG_TO_RAD
             / (constants::DAYS_PER_JULIAN_CENTURY * constants::SECONDS_PER_DAY);
-        let e_dot = n / (1.0 - e * cos_e);
+        Self {
+            a,
+            e,
+            mean_anomaly: l - varpi,
+            n,
+            co: libm::cos(omega),
+            so: libm::sin(omega),
+            cn: libm::cos(node),
+            sn: libm::sin(node),
+            ci: libm::cos(inc),
+            si: libm::sin(inc),
+        }
+    }
 
-        // Orbital plane: x towards perihelion.
-        let xp = a * (cos_e - e);
-        let yp = a * sqrt_1me2 * sin_e;
-        let vxp = -a * sin_e * e_dot;
-        let vyp = a * sqrt_1me2 * cos_e * e_dot;
+    fn rotate(&self, x: f64, y: f64) -> Vec3 {
+        let Self {
+            co,
+            so,
+            cn,
+            sn,
+            ci,
+            si,
+            ..
+        } = *self;
+        Vec3::new(
+            (co * cn - so * sn * ci) * x + (-so * cn - co * sn * ci) * y,
+            (co * sn + so * cn * ci) * x + (-so * sn + co * cn * ci) * y,
+            (so * si) * x + (co * si) * y,
+        )
+    }
+}
 
-        let (co, so) = (libm::cos(omega), libm::sin(omega));
-        let (cn, sn) = (libm::cos(node), libm::sin(node));
-        let (ci, si) = (libm::cos(inc), libm::sin(inc));
-        let rotate = |x: f64, y: f64| {
-            Vec3::new(
-                (co * cn - so * sn * ci) * x + (-so * cn - co * sn * ci) * y,
-                (co * sn + so * cn * ci) * x + (-so * sn + co * cn * ci) * y,
-                (so * si) * x + (co * si) * y,
-            )
-        };
-        Ok(StateVector {
-            r: rotate(xp, yp),
-            v: rotate(vxp, vyp),
-        })
+impl AnalyticEphemeris {
+    /// The orbit of a planet as a closed polyline: the Kepler ellipse of the osculating
+    /// elements at `et`, heliocentric, ecliptic of J2000, m. `samples` points evenly spaced in
+    /// eccentric anomaly (denser where the orbit curves most), the first point repeated at the
+    /// end. For maps only: the real path drifts slowly away from the ellipse (the elements
+    /// change by their rates), which is far below what a map shows.
+    ///
+    /// Works for any `et`, also outside the 1800–2050 span of positions: the line is a shape,
+    /// not a prediction.
+    ///
+    /// # Errors
+    /// [`EphemerisError::AnalyticUnsupportedBody`] for the Sun.
+    pub fn orbit_ellipse(
+        &self,
+        body: Body,
+        et: Et,
+        samples: usize,
+    ) -> Result<Vec<Vec3>, EphemerisError> {
+        let idx = Body::PLANETS
+            .iter()
+            .position(|&b| b == body)
+            .ok_or(EphemerisError::AnalyticUnsupportedBody)?;
+        let o = Osculating::at(&TABLE1[idx], et);
+        let n = samples.max(3);
+        let b = o.a * (1.0 - o.e * o.e).sqrt();
+        #[allow(clippy::cast_precision_loss)] // n is a few hundred
+        let points = (0..=n)
+            .map(|i| {
+                let ecc = 2.0 * constants::PI * (i % n) as f64 / n as f64;
+                o.rotate(o.a * (libm::cos(ecc) - o.e), b * libm::sin(ecc))
+            })
+            .collect();
+        Ok(points)
+    }
+
+    /// Sidereal orbital period from the tabulated mean-longitude rate.
+    ///
+    /// # Errors
+    /// [`EphemerisError::AnalyticUnsupportedBody`] for the Sun.
+    pub fn sidereal_period(&self, body: Body) -> Result<Seconds, EphemerisError> {
+        let idx = Body::PLANETS
+            .iter()
+            .position(|&b| b == body)
+            .ok_or(EphemerisError::AnalyticUnsupportedBody)?;
+        Ok(Seconds(
+            360.0 / TABLE1[idx].l_dot
+                * constants::DAYS_PER_JULIAN_CENTURY
+                * constants::SECONDS_PER_DAY,
+        ))
     }
 }
 

@@ -6,6 +6,26 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-021 · 22.12.2026 · 3D-Ansicht mit three.js im Browser, Kern liefert die Szene
+
+**Entscheidung (AP-13, auf Jojos Wunsch vorgezogen):**
+- **Werkzeug:** three.js (0.188) direkt, ohne React-Three-Fiber. Die Ansicht läuft vorerst nur im Browser (WebGL, auch Safari auf dem iPhone). Die native App bekommt später eine eigene Leinwand (expo-gl oder Skia), der Renderer ist dafür von React getrennt (`app/src/scene3d/`).
+- **Kern zuerst (E-013):** `sim::scene` liefert Positionen (die Erde selbst statt des Schwerpunkts Erde–Mond), Pol und Nullmeridian nach IAU, Radien nach JPL und Bahnlinien als Kepler-Ellipsen. Die App rechnet keine Bahnen. Sie fragt den Kern einmal pro Sekunde und interpoliert dazwischen linear (Fehler unter 1 m selbst in der niedrigen Erdbahn).
+- **Darstellung:** gleitender Ursprung im fokussierten Objekt (in km, damit float32 auf der GPU genügt), logarithmischer Tiefenpuffer, eigene schlichte Shader statt Texturen. Einzige Textur ist die Landmaske der Erde aus Natural Earth (gemeinfrei, `tools/make_earth_texture.py`).
+**Begründung:** Jojo will die Ansicht als ersten „Wow-Moment“ am Handy. three.js ist im Web ausgereift, braucht keine weitere Abhängigkeit im Kern und läuft auf dem iPhone. React-Three-Fiber brächte für zehn Körper kaum Nutzen, aber eine zweite Abstraktion.
+**Folgen:** Das Sonnensystem-Paket der App wächst um etwa 900 kB (lädt erst beim Öffnen des Tabs). Die frühere 2D-Karte entfällt, der Planer bleibt.
+
+## E-020 · 22.12.2026 · Erste Reise: Mond nach Meeus, Spielstand als Protokoll, Zufall im Kern
+
+**Entscheidung (umgesetzt in AP-12, technische Wahl ohne Spielfolgen):**
+- **Mond:** analytisch nach Meeus Kap. 47 (gekürzte ELP-2000/82, 60 + 60 Terme), mit Präzession nach J2000 (Meeus 21.5). Gegen Horizons 2000–2050: höchstens 14,3″ Richtung, 11,3 km Abstand, 0,14 m/s. AP-03 ersetzt das durch SPICE-Daten.
+- **Revier Erde:** eigener Rahmen, geozentrisch, äquatorial ICRF/J2000 (`sim::region`). Orte als idealisierte Bahnen.
+- **Zufall:** eigener SplitMix64 im Kern (`sim::rng`, 30 Zeilen), keine neue Abhängigkeit. Jeder Strom hat einen Zweck-Tag, damit Auftragsbrett und Ereignisse sich nicht gegenseitig verschieben.
+- **Spielstand:** nur das Protokoll (Start und Befehle mit Zeit), Zustand per `replay` (Konzept 8.7). In der Web-App in `localStorage` (Format in `docs/FORMATE.md`). Das ist auch die Form, die der Akteur pro Schiff ab AP-08 speichert (E-011).
+- **Wende:** Jede Reise hat mindestens 10 Minuten Gleitflug für die Drehung des Schiffs. Die schnellste Reise ist damit T = √(t_W² + 4 d/a) statt 2√(d/a).
+**Begründung:** Spielbar im Revier Erde–Mond ohne SPICE und ohne Server, deterministisch auf allen Plattformen. Der Determinismus-Fingerabdruck deckt Mond, Orte, Reise und Spiel ab und wurde bewusst neu gesetzt.
+**Folgen:** Ein Spielstand bleibt nur gültig, solange Kern und Regeln gleich rechnen. Ändern sich Regeln (Lohnformel, Ereignisse), braucht der Spielstand eine Versionsnummer der Regeln. Das kommt mit AP-08.
+
 ## E-019 · 22.12.2026 · Umzug in ein Claude-Code-Projekt, Repo als einzige Quelle
 
 **Entscheidung (Jojo):** Konzept, Planung und Umsetzung laufen künftig in einem Claude-Code-Projekt mit Koordinator. Das Repo ist die einzige Quelle für alle Docs, der Spiegel im claude.ai-Projekt entfällt. Der Leitfaden geht in `CLAUDE.md` (Regeln) und `docs/STATUS.md` (Stand, Historie) auf.
@@ -48,19 +68,19 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ## E-013 · 14.11.2026 · Instrumente als Daten
 
-**Status:** vorgeschlagen
+**Status:** beschlossen am 22.12.2026
 **Entscheidung:** Der Kern liefert für Karten und Lagebilder fertige Anzeige-Modelle (Linienzüge, Marker, Ellipsen, Beschriftungen). Godot und die App zeichnen sie nur.
 **Begründung:** Ein Instrument wird einmal entworfen und ohne Grafik getestet. Cockpit-Display und Handy zeigen dasselbe. Das Handy als zusätzliches Cockpit-Display ergibt sich von selbst. Konzept 8.8.
 
 ## E-012 · 14.11.2026 · KI im Spiel in vier Stufen
 
-**Status:** vorgeschlagen
+**Status:** beschlossen am 22.12.2026
 **Entscheidung:** Stufe 0 deterministisch (Regeln, Vorlagen), Stufe 1 Sprachmodell auf dem Gerät, Stufe 2 kleines Cloud-Modell, Stufe 3 großes Cloud-Modell, dazu ein Selbsthoster-Endpunkt. Ein Werkzeugkatalog für alle Stufen, erzeugt aus den Typen des Kerns.
 **Begründung:** Das Spiel bleibt ohne Sprachmodell vollständig. Kosten entstehen nur dort, wo sie Wert bringen. On-Device-Modelle mit Tool-Calling sind seit iOS 26 verfügbar. Konzept 7.2 und 8.9.
 
 ## E-011 · 14.11.2026 · Kein Server bis AP-08, danach Akteur pro Schiff
 
-**Status:** vorgeschlagen (Auswahl der Plattform bei AP-08)
+**Status:** beschlossen am 22.12.2026. Die Plattform wird bei AP-08 gewählt.
 **Entscheidung:** Stufe 1 läuft ohne Server (das Handy rechnet). Die Andockprobe koppelt Handy und PC im Heimnetz. Ab AP-08: ein Akteur pro Schiff mit Ereignisprotokoll und Wecker zum nächsten Ereignis. Empfohlene Plattform: Cloudflare Workers mit Durable Objects (SQLite, Alarme), Kern als WASM. Alternative B: kleiner Rust-Server (axum) mit SQLite oder Postgres in Docker auf einem VPS.
 **Begründung:** Das eventbasierte Modell aus Konzept 8.6 braucht keinen dauernd laufenden Server und keinen eigenen Scheduler. Ersetzt die Annahme „FastAPI + PostgreSQL“ aus v1. Der Kern ist von der Hülle unabhängig, ein Wechsel bleibt möglich.
 
@@ -72,7 +92,7 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ## E-009 · 14.11.2026 · Godot 4.7.x festgeschrieben, Bestätigung nach der Andockprobe
 
-**Status:** vorgeschlagen (präzisiert E-003)
+**Status:** beschlossen am 22.12.2026 (präzisiert E-003). Die endgültige Engine-Bestätigung fällt nach der Andockprobe.
 **Entscheidung:** Client auf Godot 4.7.x, Version im Repo festgeschrieben. Kern über godot-rust (gdext), Szenenlogik in GDScript. Die endgültige Engine-Bestätigung fällt nach der Graybox „Andockprobe“ in Stufe 1, nicht erst in Stufe 2.
 **Begründung:** 4.6 und 4.7 bringen Jolt als Standardphysik, HDR-Ausgabe und Flächenlichter. Das hilft Cockpit und Belichtung. UE 5.7/5.8 hat bei KI-Werkzeugen aufgeholt, bleibt aber wegen binärer Assets, langer Iteration und fehlender Ausführbarkeit in Cloud-Sessions Fallback.
 

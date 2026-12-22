@@ -116,6 +116,24 @@ scalar_unit!(
     /// Plane angle in radians.
     Radians
 );
+scalar_unit!(
+    /// Mass in kilograms.
+    Kilograms
+);
+
+impl Kilograms {
+    /// Edge conversion from tonnes.
+    #[must_use]
+    pub const fn from_tonnes(t: f64) -> Self {
+        Self(t * 1000.0)
+    }
+
+    /// Edge conversion to tonnes.
+    #[must_use]
+    pub const fn as_tonnes(self) -> f64 {
+        self.0 / 1000.0
+    }
+}
 
 impl Meters {
     /// Edge conversion from kilometres.

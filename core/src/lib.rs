@@ -1,5 +1,6 @@
 //! Authoritative simulation core (Stufe 1): time scales, analytic ephemerides, Chebyshev
-//! ephemeris format SGEPH, the 1D travel planner and trips between bodies.
+//! ephemeris format SGEPH, the 1D travel planner, trips between bodies, the Moon and the
+//! Earth–Moon region with its places and voyages (AP-12a).
 //!
 //! Conventions (see `CLAUDE.md`):
 //! * SI units everywhere, as newtypes from [`units`] at the public interfaces, `f64` inside.
@@ -15,7 +16,12 @@ pub mod chebyshev;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;
+pub mod game;
+pub mod moon;
 pub mod planner;
+pub mod region;
+pub mod rng;
+pub mod scene;
 pub mod time;
 pub mod trip;
 pub mod units;
@@ -24,5 +30,7 @@ pub mod vec3;
 pub use ephemeris::{
     AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,
 };
-pub use units::{Et, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime};
+pub use units::{
+    Et, Kilograms, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds, UnixTime,
+};
 pub use vec3::{StateVector, Vec3};

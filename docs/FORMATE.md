@@ -36,3 +36,28 @@ naif_id,jd_tdb,x_km,y_km,z_km,vx_kms,vy_kms,vz_kms
 ```
 
 Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und km/s.
+
+`tests/golden/horizons_moon.csv` (AP-12a), erzeugt mit `tools/fetch_horizons.py --moon`: gleiches Format, Zeile mit `naif_id` 301, aber **geozentrisch** (Erdmittelpunkt, `500@399`), ICRF-äquatorial, 2000–2050 im Abstand von 6 Tagen (3044 Zeilen).
+
+## Spielstand (AP-12c)
+
+Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`). Ablage im Browser unter dem Schlüssel `spacegame.save.v1` in `localStorage`, als JSON:
+
+```json
+{
+  "version": 1,
+  "setup": { "seed": 1234567, "shipName": "Kestrel", "startEt": 851202222.2, "home": "hochwacht" },
+  "entries": [
+    { "atEt": 851202282.2, "command": { "type": "accept", "contract": 2 } },
+    { "atEt": 851202282.2, "command": { "type": "depart", "destination": "selene", "offer": "gentle" } },
+    { "atEt": 851230000.0, "command": { "type": "decide", "event": 1, "option": 0 } }
+  ],
+  "reportSeenEt": 851230000.0
+}
+```
+
+- `seed`: 32 Bit, beim neuen Spiel zufällig gewählt. Alle Zufallsströme des Spiels hängen daran (SplitMix64, `sim::rng`).
+- `startEt`, `atEt`: TDB-Sekunden seit J2000. Einträge sind zeitlich geordnet.
+- Orte: `hochwacht`, `ankerring`, `waage`, `selene`. Angebote: `fast`, `economical`, `gentle`.
+- `reportSeenEt`: bis hier hat der Spieler das Logbuch gelesen (Morgenbericht). Reine App-Angabe, der Kern kennt sie nicht.
+- Ein Eintrag, den der Kern ablehnt, macht den Spielstand ungültig. Die App zeigt das an und bietet ein neues Spiel an. Neue Befehle prüft der Kern, bevor sie gespeichert werden.

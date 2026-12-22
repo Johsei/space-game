@@ -1,0 +1,812 @@
+// The 3D view of the solar system (AP-13), web only (WebGL in the browser, also iPhone Safari).
+//
+// What it does, and what it does not:
+// * It draws what the core says (src/core/scene.ts): positions, orientations, radii, orbit
+//   lines. It computes no positions. Between two core samples one second apart it
+//   interpolates linearly for smooth motion (error below 1 m even for a station in low orbit).
+// * Floating origin: everything is drawn relative to the focused object, in km. float32 on the
+//   GPU stays precise near the camera, from a 60 m ship up to Neptune's orbit.
+// * Labels are HTML on top of the canvas: crisp text, tappable to change the focus.
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+import type { PlaceKey } from "@/core/game";
+import type { OrbitLine, SceneKey, SceneSnapshot, Vec } from "@/core/scene";
+
+import {
+  GLOW_FRAGMENT,
+  GLOW_VERTEX,
+  PLANET_FRAGMENT,
+  RING_FRAGMENT,
+  RING_VERTEX,
+  SPHERE_VERTEX,
+  SUN_FRAGMENT,
+  SURFACE,
+} from "./shaders";
+
+export type FocusKey = SceneKey | "ship" | PlaceKey;
+
+export interface RendererOptions {
+  /** URL of the Earth's land mask (public/textures/earth-land.png). */
+  landUrl: string;
+  /** Current time as et. */
+  now: () => number;
+  /** Core snapshot at an et. */
+  sample: (et: number) => SceneSnapshot;
+  /** Orbit lines (core), refreshed rarely. */
+  orbits: (et: number) => OrbitLine[];
+  /** Saturn's ring radii in m. */
+  rings: { innerM: number; outerM: number; cassiniInnerM: number; cassiniOuterM: number };
+  names: Record<FocusKey, string>;
+  colors: Record<SceneKey, string>;
+  /** Called when the user taps a label. */
+  onFocus?: (key: FocusKey) => void;
+}
+
+interface Look {
+  kind: number;
+  a: string;
+  b: string;
+  atmo?: string;
+  atmoStrength?: number;
+  bands?: number;
+}
+
+const LOOKS: Record<Exclude<SceneKey, "sun">, Look> = {
+  mercury: { kind: SURFACE.rock, a: "#6f6a66", b: "#a7a29c" },
+  venus: { kind: SURFACE.venus, a: "#d9c08a", b: "#f2e3bd", atmo: "#f7e7b8", atmoStrength: 0.5 },
+  earth: { kind: SURFACE.earth, a: "#000000", b: "#000000", atmo: "#5d9bff", atmoStrength: 0.9 },
+  moon: { kind: SURFACE.rock, a: "#5e5c59", b: "#a9a6a0" },
+  mars: { kind: SURFACE.mars, a: "#a3482b", b: "#d58a5a", atmo: "#e8a27a", atmoStrength: 0.2 },
+  jupiter: { kind: SURFACE.gas, a: "#a87d5a", b: "#f0e6d4", bands: 34, atmo: "#d8c6a8", atmoStrength: 0.15 },
+  saturn: { kind: SURFACE.gas, a: "#d6bb87", b: "#efe3c2", bands: 26, atmo: "#efe0b8", atmoStrength: 0.15 },
+  uranus: { kind: SURFACE.ice, a: "#8fd1dc", b: "#b9e6ec", bands: 8, atmo: "#bff0ff", atmoStrength: 0.35 },
+  neptune: { kind: SURFACE.ice, a: "#3e62d6", b: "#6f8ff0", bands: 10, atmo: "#8fb0ff", atmoStrength: 0.35 },
+};
+
+const SHIP_COLOR = "#7dffb0";
+const PLACE_COLOR = "#9fb4e0";
+/** Places and the ship's route are shown when the camera is this close to the Earth (km). */
+const REGION_RANGE_KM = 3e6;
+const MAX_DISTANCE_KM = 2.5e10;
+const FOCUS_SECONDS = 1.4;
+
+type Item = {
+  key: FocusKey;
+  el: HTMLDivElement;
+  dot: HTMLDivElement;
+  /** Higher first when labels collide. */
+  priority: number;
+};
+
+const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const lerpVec = (a: Vec, b: Vec, t: number): Vec => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+  z: a.z + (b.z - a.z) * t,
+});
+const len = (v: Vec) => Math.hypot(v.x, v.y, v.z);
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/** Interpolated state between the two snapshots around the current moment. */
+interface Frame {
+  bodies: Map<SceneKey, { position: Vec; pole: Vec; prime: Vec; eqR: number; polR: number }>;
+  places: Map<PlaceKey, Vec>;
+  ship?: { position: Vec; velocityDir: Vec; thrust: boolean; route?: [Vec, Vec]; dockedAt?: PlaceKey };
+}
+
+export class SolarRenderer {
+  private readonly gl: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly starScene = new THREE.Scene();
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly starCamera: THREE.PerspectiveCamera;
+  private readonly controls: OrbitControls;
+  private readonly labels: HTMLDivElement;
+  private readonly items: Item[] = [];
+  /** Screen positions of the labels drawn in the last frame, for taps. */
+  private shown: { key: FocusKey; x: number; y: number }[] = [];
+  private down?: { x: number; y: number; t: number };
+  private readonly meshes = new Map<SceneKey, THREE.Mesh>();
+  private readonly materials: THREE.ShaderMaterial[] = [];
+  private readonly orbitObjects = new Map<SceneKey, { line: THREE.Line; radiusKm: number; around: "sun" | "earth" }>();
+  private readonly ring: THREE.Mesh;
+  private readonly ringMaterial: THREE.ShaderMaterial;
+  private readonly glow: THREE.Mesh;
+  private readonly glowMaterial: THREE.ShaderMaterial;
+  private readonly ship: THREE.Group;
+  private readonly plume: THREE.Mesh;
+  private readonly route: THREE.Line;
+  private a: SceneSnapshot;
+  private b: SceneSnapshot;
+  private orbitsEt = -Infinity;
+  private focus: FocusKey;
+  private focusAnim?: {
+    from: FocusKey;
+    start: number;
+    fromLog: number;
+    toLog: number;
+    fromDir: THREE.Vector3;
+    toDir: THREE.Vector3;
+  };
+  private raf = 0;
+  private readonly resize: ResizeObserver;
+  private disposed = false;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly opt: RendererOptions,
+    initialFocus: FocusKey,
+  ) {
+    this.gl = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.gl.autoClear = false;
+    this.gl.setClearColor(0x000000, 1);
+    const canvas = this.gl.domElement;
+    canvas.style.display = "block";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+    canvas.style.touchAction = "none";
+    host.appendChild(canvas);
+
+    this.labels = document.createElement("div");
+    Object.assign(this.labels.style, {
+      position: "absolute",
+      inset: "0",
+      pointerEvents: "none",
+      overflow: "hidden",
+      fontFamily: "-apple-system, system-ui, sans-serif",
+    });
+    host.appendChild(this.labels);
+
+    this.camera = new THREE.PerspectiveCamera(50, 1, 1e-4, 1e11);
+    this.camera.up.set(0, 0, 1);
+    this.starCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.enablePan = false;
+    this.controls.zoomSpeed = 1.6;
+    this.controls.rotateSpeed = 0.6;
+    this.controls.maxDistance = MAX_DISTANCE_KM;
+    this.controls.addEventListener("start", () => {
+      this.focusAnim = undefined;
+    });
+
+    // Labels never take pointer events, so a drag or pinch that starts on a name still
+    // turns and zooms. A short tap near a name focuses that object.
+    canvas.addEventListener("pointerdown", (e) => {
+      this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      const d = this.down;
+      this.down = undefined;
+      if (!d || performance.now() - d.t > 400 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
+      const box = canvas.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      let best: { key: FocusKey; d: number } | undefined;
+      for (const l of this.shown) {
+        const dist = Math.hypot(l.x - x, l.y - y);
+        if (dist < 28 && (!best || dist < best.d)) best = { key: l.key, d: dist };
+      }
+      if (best && best.key !== this.focus) {
+        this.setFocus(best.key);
+        this.opt.onFocus?.(best.key);
+      }
+    });
+
+    this.buildStars();
+    const land = new THREE.TextureLoader().load(opt.landUrl);
+    land.colorSpace = THREE.NoColorSpace;
+    land.anisotropy = 4;
+
+    const sphere = new THREE.SphereGeometry(1, 96, 64);
+    // Sun
+    const sunMat = new THREE.ShaderMaterial({
+      vertexShader: SPHERE_VERTEX,
+      fragmentShader: SUN_FRAGMENT,
+      uniforms: { uTime: { value: 0 } },
+    });
+    this.materials.push(sunMat);
+    this.meshes.set("sun", new THREE.Mesh(sphere, sunMat));
+    this.glowMaterial = new THREE.ShaderMaterial({
+      vertexShader: GLOW_VERTEX,
+      fragmentShader: GLOW_FRAGMENT,
+      uniforms: { uColor: { value: new THREE.Color("#ffd9a0") }, uCore: { value: 0.1 } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.glowMaterial);
+    this.glow.renderOrder = 10;
+    this.scene.add(this.glow);
+    // Planets and Moon
+    for (const [key, look] of Object.entries(LOOKS) as [Exclude<SceneKey, "sun">, Look][]) {
+      const mat = new THREE.ShaderMaterial({
+        vertexShader: SPHERE_VERTEX,
+        fragmentShader: PLANET_FRAGMENT,
+        uniforms: {
+          uSunPos: { value: new THREE.Vector3() },
+          uKind: { value: look.kind },
+          uColorA: { value: new THREE.Color(look.a) },
+          uColorB: { value: new THREE.Color(look.b) },
+          uAtmo: { value: new THREE.Color(look.atmo ?? "#000000") },
+          uAtmoStrength: { value: look.atmoStrength ?? 0 },
+          uBands: { value: look.bands ?? 0 },
+          uTime: { value: 0 },
+          uLand: { value: land },
+        },
+      });
+      this.materials.push(mat);
+      this.meshes.set(key, new THREE.Mesh(sphere, mat));
+    }
+    for (const m of this.meshes.values()) {
+      m.matrixAutoUpdate = false;
+      this.scene.add(m);
+    }
+    // Saturn's rings, geometry in km in the ring plane (local x-y)
+    const r = opt.rings;
+    this.ringMaterial = new THREE.ShaderMaterial({
+      vertexShader: RING_VERTEX,
+      fragmentShader: RING_FRAGMENT,
+      uniforms: {
+        uSunPos: { value: new THREE.Vector3() },
+        uCenter: { value: new THREE.Vector3() },
+        uPlanetR: { value: 60_268 },
+        uNormal: { value: new THREE.Vector3(0, 0, 1) },
+        uInner: { value: r.innerM / 1000 },
+        uOuter: { value: r.outerM / 1000 },
+        uCassIn: { value: r.cassiniInnerM / 1000 },
+        uCassOut: { value: r.cassiniOuterM / 1000 },
+      },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.ring = new THREE.Mesh(
+      new THREE.RingGeometry(r.innerM / 1000, r.outerM / 1000, 256, 1),
+      this.ringMaterial,
+    );
+    this.ring.matrixAutoUpdate = false;
+    this.scene.add(this.ring);
+
+    // The ship: about 60 m long, drawn to scale (km).
+    this.ship = new THREE.Group();
+    const hullMat = new THREE.ShaderMaterial({
+      vertexShader: SPHERE_VERTEX,
+      fragmentShader: PLANET_FRAGMENT,
+      uniforms: {
+        uSunPos: { value: new THREE.Vector3() },
+        uKind: { value: SURFACE.rock },
+        uColorA: { value: new THREE.Color("#8b9099") },
+        uColorB: { value: new THREE.Color("#d5d9df") },
+        uAtmo: { value: new THREE.Color("#000000") },
+        uAtmoStrength: { value: 0 },
+        uBands: { value: 0 },
+        uTime: { value: 0 },
+        uLand: { value: land },
+      },
+    });
+    this.materials.push(hullMat);
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.045, 24), hullMat);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.015, 24), hullMat);
+    nose.position.y = 0.03;
+    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.008, 24, 1, true), hullMat);
+    bell.position.y = -0.026;
+    this.ship.add(hull, nose, bell);
+    this.plume = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.ShaderMaterial({
+        vertexShader: GLOW_VERTEX,
+        fragmentShader: GLOW_FRAGMENT,
+        uniforms: { uColor: { value: new THREE.Color("#9fd0ff") }, uCore: { value: 0.15 } },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.plume.scale.setScalar(0.05);
+    this.scene.add(this.ship, this.plume);
+
+    this.route = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(6, 3)),
+      new THREE.LineDashedMaterial({
+        color: SHIP_COLOR,
+        dashSize: 1,
+        gapSize: 1,
+        transparent: true,
+        opacity: 0.7,
+      }),
+    );
+    this.route.frustumCulled = false;
+    this.scene.add(this.route);
+
+    this.buildLabels();
+    const et = opt.now();
+    this.a = opt.sample(Math.floor(et));
+    this.b = opt.sample(Math.floor(et) + 1);
+    this.refreshOrbits(et);
+    this.focus = initialFocus;
+    this.placeCamera(initialFocus, this.frame(et));
+
+    this.resize = new ResizeObserver(() => this.onResize());
+    this.resize.observe(host);
+    this.onResize();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /** Move the camera's focus to another object, with a short flight. */
+  setFocus(key: FocusKey) {
+    if (key === this.focus) {
+      this.placeCamera(key, this.frame(this.opt.now()));
+      return;
+    }
+    const from = this.focus;
+    this.focus = key;
+    const f = this.frame(this.opt.now());
+    const d = this.camera.position.length();
+    this.focusAnim = {
+      from,
+      start: performance.now(),
+      fromLog: Math.log(d),
+      toLog: Math.log(this.defaultDistance(key, f)),
+      fromDir: this.camera.position.clone().normalize(),
+      toDir: this.viewDirection(key, f),
+    };
+  }
+
+  /** Overview of the planets: focus on the Sun, from far out. */
+  overview() {
+    if (this.focus === "sun") this.focus = "earth";
+    this.setFocus("sun");
+    if (this.focusAnim) this.focusAnim.toLog = Math.log(1.2e9);
+  }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.resize.disconnect();
+    this.controls.dispose();
+    this.gl.dispose();
+    this.host.removeChild(this.gl.domElement);
+    this.host.removeChild(this.labels);
+  }
+
+  // --- time and data -------------------------------------------------------------------
+
+  /** Interpolated state at et, sampling the core every second. */
+  private frame(et: number): Frame {
+    if (et > this.b.et || et < this.a.et - 1) {
+      if (et > this.b.et + 1 || et < this.a.et - 1) {
+        this.a = this.opt.sample(Math.floor(et));
+      } else {
+        this.a = this.b;
+      }
+      this.b = this.opt.sample(Math.floor(et) + 1);
+    }
+    const t = Math.min(Math.max((et - this.a.et) / (this.b.et - this.a.et), 0), 1);
+    const bodies: Frame["bodies"] = new Map();
+    this.a.bodies.forEach((ba, i) => {
+      const bb = this.b.bodies[i];
+      bodies.set(ba.key, {
+        position: lerpVec(ba.position, bb.position, t),
+        pole: ba.pole,
+        prime: lerpVec(ba.primeMeridian, bb.primeMeridian, t),
+        eqR: ba.equatorialRadiusM,
+        polR: ba.polarRadiusM,
+      });
+    });
+    const places: Frame["places"] = new Map();
+    this.a.places.forEach((pa, i) => places.set(pa.key, lerpVec(pa.position, this.b.places[i].position, t)));
+    let ship: Frame["ship"];
+    const sa = this.a.ship;
+    const sb = this.b.ship;
+    if (sa && sb) {
+      const ea = this.a.bodies.find((x) => x.key === "earth")!.position;
+      const eb = this.b.bodies.find((x) => x.key === "earth")!.position;
+      ship = {
+        position: lerpVec(sa.position, sb.position, t),
+        // Direction of motion relative to the Earth (the ship's nose points there).
+        velocityDir: sub(sub(sb.position, eb), sub(sa.position, ea)),
+        thrust: sa.accelerationMPerS2 !== 0,
+        route: sa.route,
+        dockedAt: sa.dockedAt,
+      };
+    }
+    return { bodies, places, ship };
+  }
+
+  private refreshOrbits(et: number) {
+    this.orbitsEt = et;
+    for (const o of this.opt.orbits(et)) {
+      const pts = new Float32Array(o.points.length);
+      let radius = 0;
+      for (let i = 0; i < o.points.length; i += 3) {
+        pts[i] = o.points[i] / 1000;
+        pts[i + 1] = o.points[i + 1] / 1000;
+        pts[i + 2] = o.points[i + 2] / 1000;
+        radius = Math.max(radius, Math.hypot(pts[i], pts[i + 1], pts[i + 2]));
+      }
+      let obj = this.orbitObjects.get(o.key);
+      if (!obj) {
+        const line = new THREE.Line(
+          new THREE.BufferGeometry(),
+          new THREE.LineBasicMaterial({ color: this.opt.colors[o.key], transparent: true, opacity: 0.5 }),
+        );
+        line.frustumCulled = false;
+        this.scene.add(line);
+        obj = { line, radiusKm: radius, around: o.around };
+        this.orbitObjects.set(o.key, obj);
+      }
+      obj.line.geometry.setAttribute("position", new THREE.BufferAttribute(pts, 3));
+      obj.radiusKm = radius;
+    }
+  }
+
+  private positionOf(key: FocusKey, f: Frame): Vec {
+    if (key === "ship") return f.ship?.position ?? f.bodies.get("earth")!.position;
+    const body = f.bodies.get(key as SceneKey);
+    if (body) return body.position;
+    return f.places.get(key as PlaceKey)!;
+  }
+
+  private radiusKm(key: FocusKey, f: Frame): number {
+    const body = f.bodies.get(key as SceneKey);
+    return body ? body.eqR / 1000 : 0.03;
+  }
+
+  /** A good camera distance for an object, km. */
+  private defaultDistance(key: FocusKey, f: Frame): number {
+    if (key === "ship") {
+      const earth = f.bodies.get("earth")!.position;
+      const fromEarth = f.ship ? len(sub(f.ship.position, earth)) / 1000 : 7000;
+      return Math.min(Math.max(3.2 * fromEarth, 25_000), 2e6);
+    }
+    if (key === "sun") return 4.5e6;
+    const body = f.bodies.get(key as SceneKey);
+    if (body) return (body.eqR / 1000) * (key === "earth" ? 3.6 : key === "saturn" ? 7 : 4.5);
+    return 200;
+  }
+
+  /** Put the camera at a good distance and angle: towards the Sun, so the lit side shows. */
+  private placeCamera(key: FocusKey, f: Frame) {
+    this.camera.position.copy(this.viewDirection(key, f).multiplyScalar(this.defaultDistance(key, f)));
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+  }
+
+  /** Direction from the object to the camera for a good first look. */
+  private viewDirection(key: FocusKey, f: Frame): THREE.Vector3 {
+    const p = this.positionOf(key, f);
+    const toSun = new THREE.Vector3(-p.x, -p.y, -p.z).normalize();
+    const dir = new THREE.Vector3();
+    if (key === "ship" && f.ship) {
+      const earth = f.bodies.get("earth")!.position;
+      const away = new THREE.Vector3(p.x - earth.x, p.y - earth.y, p.z - earth.z).normalize();
+      dir.copy(away).multiplyScalar(0.8).addScaledVector(toSun, 0.55).add(new THREE.Vector3(0, 0, 0.35));
+    } else if (key === "sun") {
+      dir.set(0.3, -1, 0.45);
+    } else {
+      dir.copy(toSun).applyAxisAngle(new THREE.Vector3(0, 0, 1), 0.6).add(new THREE.Vector3(0, 0, 0.3));
+    }
+    return dir.normalize();
+  }
+
+  // --- drawing ---------------------------------------------------------------------------
+
+  private loop = () => {
+    if (this.disposed) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const et = this.opt.now();
+    if (Math.abs(et - this.orbitsEt) > 600) this.refreshOrbits(et);
+    const f = this.frame(et);
+
+    // Focus, with the flight between two objects.
+    let focus = this.positionOf(this.focus, f);
+    if (this.focusAnim) {
+      const k = Math.min((performance.now() - this.focusAnim.start) / (FOCUS_SECONDS * 1000), 1);
+      const e = ease(k);
+      focus = lerpVec(this.positionOf(this.focusAnim.from, f), focus, e);
+      const d = Math.exp(this.focusAnim.fromLog + (this.focusAnim.toLog - this.focusAnim.fromLog) * e);
+      const dir = this.focusAnim.fromDir.clone().lerp(this.focusAnim.toDir, e);
+      if (dir.lengthSq() < 1e-6) dir.copy(this.focusAnim.toDir);
+      this.camera.position.copy(dir.normalize().multiplyScalar(d));
+      if (k >= 1) this.focusAnim = undefined;
+    }
+    this.controls.minDistance = this.focusAnim ? 0 : this.minDistance(this.focus, f);
+    this.controls.update();
+
+    const rel = (v: Vec) => new THREE.Vector3((v.x - focus.x) / 1000, (v.y - focus.y) / 1000, (v.z - focus.z) / 1000);
+    const sunRel = rel({ x: 0, y: 0, z: 0 });
+    const time = performance.now() / 1000;
+    for (const m of this.materials) {
+      if (m.uniforms.uSunPos) m.uniforms.uSunPos.value.copy(sunRel);
+      if (m.uniforms.uTime) m.uniforms.uTime.value = time;
+    }
+
+    // Bodies: oriented ellipsoids. Sphere geometry: local y = pole, local x = longitude 0,
+    // local z = longitude 90° west.
+    for (const [key, mesh] of this.meshes) {
+      const b = f.bodies.get(key)!;
+      const pos = rel(b.position);
+      const pole = new THREE.Vector3(b.pole.x, b.pole.y, b.pole.z);
+      const prime = new THREE.Vector3(b.prime.x, b.prime.y, b.prime.z).normalize();
+      const west = new THREE.Vector3().crossVectors(prime, pole);
+      const eq = b.eqR / 1000;
+      const pol = b.polR / 1000;
+      mesh.matrix.set(
+        prime.x * eq, pole.x * pol, west.x * eq, pos.x,
+        prime.y * eq, pole.y * pol, west.y * eq, pos.y,
+        prime.z * eq, pole.z * pol, west.z * eq, pos.z,
+        0, 0, 0, 1,
+      );
+      mesh.matrixWorldNeedsUpdate = true;
+      if (key === "saturn") {
+        const ringX = prime;
+        const ringY = new THREE.Vector3().crossVectors(pole, prime);
+        this.ring.matrix.set(
+          ringX.x, ringY.x, pole.x, pos.x,
+          ringX.y, ringY.y, pole.y, pos.y,
+          ringX.z, ringY.z, pole.z, pos.z,
+          0, 0, 0, 1,
+        );
+        this.ring.matrixWorldNeedsUpdate = true;
+        this.ringMaterial.uniforms.uSunPos.value.copy(sunRel);
+        this.ringMaterial.uniforms.uCenter.value.copy(pos);
+        this.ringMaterial.uniforms.uPlanetR.value = eq;
+        this.ringMaterial.uniforms.uNormal.value.copy(pole);
+      }
+    }
+
+    const camDist = this.camera.position.length();
+    const pxPerRad = this.gl.domElement.clientHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+
+    // Sun glow: at least 70 px wide, at most 12 solar radii.
+    const sunR = f.bodies.get("sun")!.eqR / 1000;
+    const sunDist = sunRel.distanceTo(this.camera.position);
+    const minWorld = (70 / pxPerRad) * sunDist;
+    const glowSize = Math.max(minWorld, sunR * 12);
+    this.glow.position.copy(sunRel);
+    this.glow.quaternion.copy(this.camera.quaternion);
+    this.glow.scale.setScalar(glowSize);
+    this.glowMaterial.uniforms.uCore.value = Math.max((2 * sunR) / glowSize, 0.05);
+
+    // Orbit lines fade out when the camera is close compared to the orbit (the line would
+    // then be visibly off the planet: it is an ellipse, the planet's position is exact).
+    const earthRel = rel(f.bodies.get("earth")!.position);
+    for (const [key, o] of this.orbitObjects) {
+      o.line.position.copy(o.around === "earth" ? earthRel : sunRel);
+      const ratio = camDist / o.radiusKm;
+      const mat = o.line.material as THREE.LineBasicMaterial;
+      mat.opacity = 0.55 * smoothstep(0.0015, 0.015, ratio);
+      o.line.visible = mat.opacity > 0.01 && (key !== "moon" || camDist < 5e7);
+    }
+
+    // Ship and route
+    const nearEarth = earthRel.distanceTo(this.camera.position) < REGION_RANGE_KM;
+    if (f.ship) {
+      const sp = rel(f.ship.position);
+      this.ship.visible = true;
+      this.ship.position.copy(sp);
+      const dir = new THREE.Vector3(f.ship.velocityDir.x, f.ship.velocityDir.y, f.ship.velocityDir.z);
+      if (dir.lengthSq() > 0) this.ship.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      this.plume.visible = f.ship.thrust;
+      if (f.ship.thrust) {
+        this.plume.position.copy(sp).addScaledVector(dir, -0.04);
+        this.plume.quaternion.copy(this.camera.quaternion);
+      }
+      const route = f.ship.route;
+      this.route.visible = !!route && nearEarth;
+      if (route) {
+        const attr = this.route.geometry.getAttribute("position") as THREE.BufferAttribute;
+        const r0 = rel(route[0]);
+        const r1 = rel(route[1]);
+        attr.setXYZ(0, r0.x, r0.y, r0.z);
+        attr.setXYZ(1, r1.x, r1.y, r1.z);
+        attr.needsUpdate = true;
+        const mat = this.route.material as THREE.LineDashedMaterial;
+        mat.dashSize = camDist * 0.02;
+        mat.gapSize = camDist * 0.015;
+        this.route.computeLineDistances();
+      }
+    } else {
+      this.ship.visible = false;
+      this.plume.visible = false;
+      this.route.visible = false;
+    }
+
+    // Stars: same orientation as the camera, at infinity.
+    this.starCamera.quaternion.copy(this.camera.quaternion);
+    this.gl.clear();
+    this.gl.render(this.starScene, this.starCamera);
+    this.gl.clearDepth();
+    this.gl.render(this.scene, this.camera);
+
+    this.updateLabels(f, rel, pxPerRad, nearEarth);
+  };
+
+  private minDistance(key: FocusKey, f: Frame): number {
+    if (key === "ship") return 0.05;
+    const body = f.bodies.get(key as SceneKey);
+    if (body) return (body.eqR / 1000) * (key === "sun" ? 1.6 : 1.12);
+    return 0.5;
+  }
+
+  private onResize() {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    if (w === 0 || h === 0) return;
+    this.gl.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.starCamera.aspect = w / h;
+    this.starCamera.updateProjectionMatrix();
+  }
+
+  // --- stars -----------------------------------------------------------------------------
+
+  /** A fixed, seeded star field: decoration only (real star positions come later). */
+  private buildStars() {
+    let seed = 0x5eed;
+    const rnd = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const n = 4000;
+    const pos = new Float32Array(n * 3);
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const z = rnd() * 2 - 1;
+      const phi = rnd() * Math.PI * 2;
+      const r = Math.sqrt(1 - z * z);
+      pos.set([r * Math.cos(phi) * 5, r * Math.sin(phi) * 5, z * 5], i * 3);
+      const bright = Math.pow(rnd(), 6) * 0.9 + 0.12;
+      const tint = rnd();
+      col.set(
+        tint < 0.15 ? [bright * 0.8, bright * 0.88, bright] : tint > 0.88 ? [bright, bright * 0.88, bright * 0.75] : [bright, bright, bright],
+        i * 3,
+      );
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true });
+    this.starScene.add(new THREE.Points(geo, mat));
+  }
+
+  // --- labels ----------------------------------------------------------------------------
+
+  private buildLabels() {
+    const add = (key: FocusKey, color: string, priority: number) => {
+      const el = document.createElement("div");
+      Object.assign(el.style, {
+        position: "absolute",
+        left: "0",
+        top: "0",
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+        pointerEvents: "none",
+        whiteSpace: "nowrap",
+        color,
+        fontSize: "12px",
+        textShadow: "0 0 4px #000, 0 0 2px #000",
+        willChange: "transform",
+        userSelect: "none",
+        padding: "6px",
+        margin: "-6px",
+      });
+      const dot = document.createElement("div");
+      Object.assign(dot.style, {
+        width: "7px",
+        height: "7px",
+        borderRadius: "50%",
+        background: color,
+        boxShadow: `0 0 6px ${color}`,
+        flex: "0 0 auto",
+      });
+      const text = document.createElement("span");
+      text.textContent = this.opt.names[key];
+      el.append(dot, text);
+      this.labels.appendChild(el);
+      this.items.push({ key, el, dot, priority });
+    };
+    add("ship", SHIP_COLOR, 100);
+    add("sun", this.opt.colors.sun, 90);
+    add("earth", this.opt.colors.earth, 80);
+    add("moon", this.opt.colors.moon, 60);
+    for (const k of ["jupiter", "saturn", "mars", "venus", "mercury", "uranus", "neptune"] as const) {
+      add(k, this.opt.colors[k], 50);
+    }
+    for (const k of ["hochwacht", "ankerring", "waage", "selene"] as const) add(k, PLACE_COLOR, 20);
+    this.items.sort((a, b) => b.priority - a.priority);
+  }
+
+  private updateLabels(
+    f: Frame,
+    rel: (v: Vec) => THREE.Vector3,
+    pxPerRad: number,
+    nearEarth: boolean,
+  ) {
+    const w = this.gl.domElement.clientWidth;
+    const h = this.gl.domElement.clientHeight;
+    const camPos = this.camera.position;
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    const occluders = [...f.bodies.entries()].map(([k, b]) => ({ key: k, c: rel(b.position), r: b.eqR / 1000 }));
+    const placed: { x: number; y: number }[] = [];
+    this.shown = [];
+    for (const item of this.items) {
+      let world: THREE.Vector3 | undefined;
+      let radius = 0;
+      if (item.key === "ship") {
+        if (f.ship) world = rel(f.ship.position);
+        radius = 0.03;
+      } else if (f.bodies.has(item.key as SceneKey)) {
+        const b = f.bodies.get(item.key as SceneKey)!;
+        world = rel(b.position);
+        radius = b.eqR / 1000;
+      } else if (nearEarth) {
+        // Places are hidden when the ship is docked there: the ship's label stands for it.
+        if (f.ship?.dockedAt !== item.key) world = rel(f.places.get(item.key as PlaceKey)!);
+        radius = 0.05;
+      }
+      const toObj = world ? world.clone().sub(camPos) : undefined;
+      const dist = toObj?.length() ?? 0;
+      let visible = !!world && toObj!.dot(forward) > 0;
+      if (visible && world) {
+        // Hidden behind a body?
+        const dirN = toObj!.clone().normalize();
+        for (const o of occluders) {
+          if (o.key === item.key) continue;
+          const oc = o.c.clone().sub(camPos);
+          const along = oc.dot(dirN);
+          if (along <= 0 || along >= dist) continue;
+          const perp2 = oc.lengthSq() - along * along;
+          if (perp2 < o.r * o.r) {
+            visible = false;
+            break;
+          }
+        }
+      }
+      if (!visible || !world) {
+        item.el.style.display = "none";
+        continue;
+      }
+      const ndc = world.clone().project(this.camera);
+      const x = (ndc.x * 0.5 + 0.5) * w;
+      const y = (-ndc.y * 0.5 + 0.5) * h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) {
+        item.el.style.display = "none";
+        continue;
+      }
+      const apparentPx = (radius / dist) * pxPerRad;
+      // A body that fills a good part of the screen needs no label (the chip names it).
+      if (apparentPx > 30 && item.key !== "ship") {
+        item.el.style.display = "none";
+        continue;
+      }
+      const clash = placed.some((p) => Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 16);
+      if (clash && item.key !== "ship") {
+        item.el.style.display = "none";
+        continue;
+      }
+      placed.push({ x, y });
+      this.shown.push({ key: item.key, x, y });
+      item.el.style.display = "flex";
+      item.dot.style.visibility = apparentPx > 3.5 ? "hidden" : "visible";
+      // Label beside the disc once the body is drawn larger than a dot.
+      const offset = apparentPx > 3.5 ? apparentPx + 2 : 0;
+      item.el.style.transform = `translate(${Math.round(x - 3.5 + offset)}px, ${Math.round(y - 3.5)}px)`;
+    }
+  }
+}
+
+function smoothstep(e0: number, e1: number, x: number) {
+  const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1);
+  return t * t * (3 - 2 * t);
+}

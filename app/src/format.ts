@@ -56,7 +56,13 @@ export function speed(mPerS: number): string {
 /** Acceleration in m/s² as multiples of standard gravity (G0 = 9.80665 m/s²). */
 export function gForce(mPerS2: number): string {
   const g = mPerS2 / 9.80665;
-  return `${num(g, Math.abs(g) < 0.1 ? 2 : 1)}${NBSP}g`;
+  // Below 1 g a second decimal where it matters (crew limits such as 0,15 g), never a
+  // trailing zero: 0,5 g, 0,15 g, 0,05 g.
+  if (Math.abs(g) < 1) {
+    const two = num(g, 2);
+    return `${two.endsWith("0") ? num(g, 1) : two}${NBSP}g`;
+  }
+  return `${num(g, 1)}${NBSP}g`;
 }
 
 /** Dimensionless ratio such as the mass ratio, two decimals. */
@@ -80,4 +86,27 @@ export function dateTime(d: Date, timeZone?: string): string {
     minute: "2-digit",
     timeZone,
   }).format(d);
+}
+
+/** Credits, whole numbers with thousands separators, e.g. "6.250 Cr". */
+export function credits(x: number): string {
+  return `${num(Math.round(x))}${NBSP}Cr`;
+}
+
+/** Mass in kg as tonnes: one decimal below 100 t, e.g. "3,2 t". */
+export function mass(kg: number): string {
+  const t = kg / 1000;
+  return `${num(t, Math.abs(t) < 100 ? 1 : 0)}${NBSP}t`;
+}
+
+/** Short time for reports and countdowns: "19:30" today, else weekday and time ("Fr, 19:30"). */
+export function shortTime(d: Date, now: Date, timeZone?: string): string {
+  const day = (x: Date) =>
+    new Intl.DateTimeFormat("de-DE", { year: "numeric", month: "2-digit", day: "2-digit", timeZone })
+      .format(x);
+  const time = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone })
+    .format(d);
+  if (day(d) === day(now)) return time;
+  const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "short", timeZone }).format(d);
+  return `${weekday}, ${time}`;
 }

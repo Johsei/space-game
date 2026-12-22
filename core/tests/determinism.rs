@@ -3,7 +3,7 @@
 //! 1. Same inputs give bit-identical outputs within one build (as in the C++ suite).
 //! 2. The same scenario gives the same bits on every platform. The reference fingerprint
 //!    (`sim::determinism::REFERENCE_FINGERPRINT`) was computed on x86_64 Linux when the core
-//!    was ported (AP-00b). CI checks it natively on Linux, macOS (aarch64) and Windows, and
+//!    was ported (AP-00b) and recomputed when AP-12 extended the scenario. CI checks it natively on Linux, macOS (aarch64) and Windows, and
 //!    on wasm32 in Node through the bindings (AP-06a, `bindings/sim-ffi/tests/node`).
 
 use sim::determinism::{REFERENCE_FINGERPRINT, SCENARIO_LEN, fingerprint, scenario};

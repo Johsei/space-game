@@ -5,6 +5,8 @@
 // 2. Concept examples (docs/KONZEPT.md 4.3 and 4.4, same cases as tools/compare_simplan.sh):
 //    native simplan's stdout equals the same report rendered from planArrival, byte by byte.
 // 3. The slim API: utcToEt, etToUtc, bodyState, errors as exceptions.
+// 4. AP-12: the Earth–Moon region and the game (setup + commands -> state), errors as
+//    exceptions with the index of the rejected entry.
 //
 // Run: npm run build (WASM + bindings) and cargo build --release -p simplan, then npm test.
 // SIMPLAN may point to another simplan binary.
@@ -23,9 +25,23 @@ import {
   CoreError,
   determinismFingerprint,
   etToUtc,
+  GameCommand,
+  GameError,
+  gameOffers,
+  gameView,
   InfeasibleKind,
+  moonState,
+  OfferKind,
+  Phase,
+  Place,
+  placeState,
   planArrival,
   referenceFingerprint,
+  saturnRings,
+  SceneBody,
+  sceneBodies,
+  sceneFromRegion,
+  sceneOrbit,
   uniffiInitAsync,
   utcToEt,
 } from "../generated/index";
@@ -147,5 +163,87 @@ describe("slim API", () => {
     const needed = (4 * early.distanceM) / (3600 * 3600);
     assert.ok(Math.abs(early.infeasible!.neededMPerS2! / needed - 1) < 1e-12);
     assert.match(early.infeasible!.message, /^arrival too early/);
+  });
+});
+
+describe("game (AP-12)", () => {
+  // Computed lazily: suite bodies run before the WASM module is initialised.
+  let start = 0;
+  let setup = { seed: 42, shipName: "Kestrel", startEt: 0, home: Place.Hochwacht };
+  before(() => {
+    start = utcToEt("2027-02-19T19:30Z");
+    setup = { ...setup, startEt: start };
+  });
+
+  it("places and the Moon are in the region frame", () => {
+    const m = moonState(start);
+    const r = Math.hypot(m.xM, m.yM, m.zM);
+    assert.ok(r > 356e6 && r < 407e6, `Moon at ${r} m`);
+    const h = placeState(Place.Hochwacht, start);
+    assert.ok(Math.abs(Math.hypot(h.xM, h.yM, h.zM) - 6_778_137) < 1e-3);
+  });
+
+  it("a voyage runs without input and arrives", () => {
+    const docked = gameView(setup, [], start);
+    assert.equal(docked.dockedAt, Place.Hochwacht);
+    assert.ok(docked.board.length >= 2 && docked.board.length <= 3);
+    const job = docked.board[0];
+    const at = start + 60;
+    const accept = { atEt: at, command: new GameCommand.Accept({ contract: job.id }) };
+    const offers = gameOffers(setup, [accept], at, job.destination);
+    assert.deepEqual(offers.map((o) => o.kind), [OfferKind.Fast, OfferKind.Economical, OfferKind.Gentle]);
+    const gentle = offers[2];
+    assert.equal(gentle.infeasible, undefined);
+    assert.equal(gentle.meetsDeadline, true);
+    const depart = {
+      atEt: at,
+      command: new GameCommand.Depart({ destination: job.destination, offer: OfferKind.Gentle }),
+    };
+    const underway = gameView(setup, [accept, depart], at + 1);
+    assert.equal(underway.phase, Phase.Burn);
+    const arrive = underway.voyage!.arriveEt;
+    assert.equal(arrive, gentle.voyage!.arriveEt);
+    const later = gameView(setup, [accept, depart], arrive + 1);
+    assert.equal(later.dockedAt, job.destination);
+    assert.ok(later.history.some((h) => h.pay === job.pay));
+    // Same log, same state.
+    assert.deepEqual(gameView(setup, [accept, depart], arrive + 1), later);
+  });
+
+  it("a rejected entry throws with its index", () => {
+    const bad = { atEt: start + 10, command: new GameCommand.Accept({ contract: 999 }) };
+    assert.throws(
+      () => gameView(setup, [bad], start + 20),
+      (e: unknown) => GameError.Rejected.instanceOf(e) && e.inner.index === 0,
+    );
+  });
+});
+
+describe("scene (AP-13)", () => {
+  it("bodies: Earth about 1 AU from the Sun, Moon about 384,000 km from the Earth", () => {
+    const et = utcToEt("2027-02-20T00:00:00Z");
+    const bodies = sceneBodies(et);
+    assert.equal(bodies.length, 10);
+    const at = (b: SceneBody) => bodies.find((x) => x.body === b)!.position;
+    const e = at(SceneBody.Earth);
+    const m = at(SceneBody.Moon);
+    const au = 149_597_870_700;
+    assert.ok(Math.abs(Math.hypot(e.xM, e.yM, e.zM) / au - 0.989) < 0.01);
+    const d = Math.hypot(m.xM - e.xM, m.yM - e.yM, m.zM - e.zM);
+    assert.ok(d > 3.56e8 && d < 4.07e8);
+    const sun = bodies.find((x) => x.body === SceneBody.Sun)!;
+    assert.equal(sun.equatorialRadiusM, 695_700_000);
+  });
+
+  it("orbit lines are closed; places move into the scene", () => {
+    const et = utcToEt("2027-02-20T00:00:00Z");
+    const line = sceneOrbit(SceneBody.Mars, et, 180);
+    assert.equal(line.length, 181);
+    assert.deepEqual(line[0], line[180]);
+    const local = placeState(Place.Hochwacht, et);
+    const p = sceneFromRegion({ xM: local.xM, yM: local.yM, zM: local.zM }, et);
+    const e = sceneBodies(et).find((x) => x.body === SceneBody.Earth)!.position;
+    assert.ok(Math.abs(Math.hypot(p.xM - e.xM, p.yM - e.yM, p.zM - e.zM) - 6_778_137) < 1);
+    assert.ok(saturnRings().outerM > saturnRings().innerM);
   });
 });
