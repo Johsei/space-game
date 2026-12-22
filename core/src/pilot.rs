@@ -435,6 +435,53 @@ fn tide(r: Vec3, v: Vec3, n: f64) -> Vec3 {
     )
 }
 
+/// Where a flight goes with all engines off.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coast {
+    /// Centre of the ship at equal intervals, m, starting now.
+    pub path: Vec<Vec3>,
+    /// State at the end: [`Status::Free`] unless the way ends at a station.
+    pub end: Status,
+    /// Whether the ship touches a station on the way without docking.
+    pub touches: bool,
+}
+
+/// Follows the ship for `points` times `every` with all engines off. Ends early at a station.
+#[must_use]
+pub fn coast(s: &State, every: Seconds, points: u32) -> Coast {
+    let off = Controls {
+        assist: false,
+        ..Controls::default()
+    };
+    // At least one step; the rest is cut off, not negative.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = (every.0 / STEP.0).round().clamp(1.0, 36_000.0) as u32;
+    let mut out = Coast {
+        path: vec![s.r],
+        end: s.status,
+        touches: false,
+    };
+    let mut now = State {
+        bump: MetersPerSecond::ZERO,
+        ..*s
+    };
+    for _ in 0..points {
+        for _ in 0..steps {
+            if now.status != Status::Free || now.bump.0 > 0.0 {
+                break;
+            }
+            now = step(&now, &off);
+        }
+        out.path.push(now.r);
+        out.end = now.status;
+        out.touches = now.bump.0 > 0.0 && !matches!(now.status, Status::Docked(_));
+        if now.status != Status::Free || out.touches {
+            break;
+        }
+    }
+    out
+}
+
 /// One step of [`STEP`] seconds.
 #[must_use]
 pub fn step(s: &State, c: &Controls) -> State {

@@ -51,6 +51,7 @@ export function FlightView(props: FlightViewProps) {
         });
         renderer.current = r;
         r.setCamera(latest.current.camera);
+        r.setScope(latest.current.scope);
         await r.ready();
         if (!gone) latest.current.onReady(r);
       },
@@ -67,6 +68,7 @@ export function FlightView(props: FlightViewProps) {
   }, []);
   useEffect(() => renderer.current?.setCamera(props.camera), [props.camera]);
   useEffect(() => renderer.current?.setLight(props.light), [props.light]);
+  useEffect(() => renderer.current?.setScope(props.scope), [props.scope?.x, props.scope?.y, props.scope?.size]);
 
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "#000" }}>

@@ -356,3 +356,10 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Grenzen:** Tempo auf echten Geräten nicht geprüft. Nur im Browser.
 
 **Abnahme:** 🧑 Du öffnest das Cockpit während einer Reise öfter, als du müsstest.
+
+## AP-17 Hologramm-Karte im Flug und im Gefecht `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-033)
+
+- `[x]` Kern: Weg voraus ohne Triebwerke (`pilot::coast`), geprüft gegen die geschlossene Lösung
+- `[x]` Karte mit Stielen, wechselndem Maßstab, Stationen, Einflugweg (`app/src/probe3d/scope.ts`)
+- `[x]` Im Gefecht: Angreifer, Köder, Reichweite der Abwehr, toter Winkel
+- **Abnahme:** 🧑 Du schaust beim Fliegen von selbst darauf.

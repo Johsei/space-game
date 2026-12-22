@@ -180,6 +180,10 @@ pub struct CombatScene {
     pub duration_s: f64,
     /// Decoys at the start.
     pub decoys: u32,
+    /// Reach of the point defence, m.
+    pub defence_range_m: f64,
+    /// Behind the ship the point defence is blind: half the angle of that cone, rad.
+    pub blind_angle_rad: f64,
 }
 
 /// Fixed numbers of the fight.
@@ -190,6 +194,8 @@ pub fn combat_scene() -> CombatScene {
         step_s: sim::pilot::STEP.0,
         duration_s: core::DURATION.0,
         decoys: core::DECOYS,
+        defence_range_m: core::DEFENCE_RANGE,
+        blind_angle_rad: core::BLIND_ANGLE,
     }
 }
 

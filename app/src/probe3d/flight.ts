@@ -3,11 +3,14 @@
 // from the core through the flight session, this file only draws them.
 import * as THREE from "three/webgpu";
 
-import { type FlightState, FlightStation, FlightStatus, type Vector } from "@/core/pilot";
+import { type FlightCoast, type FlightState, FlightStation, FlightStatus, type Vector } from "@/core/pilot";
 import type { FlightSession } from "@/flight/session";
 
 import { buildDepot, buildStation, type Station } from "./models";
+import { HOLO } from "./holo";
 import { Puffs } from "./puffs";
+import { Scope, type ScopeSpot } from "./scope";
+import { rangeFor, rangeText, toMap } from "./scope-scale";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 
 export type CameraKey = "chase" | "nose";
@@ -31,6 +34,12 @@ export interface FlightOptions extends StageOptions {
 }
 
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
+const LINE = new THREE.Color(HOLO.line);
+const GOAL = new THREE.Color("#ffd76a");
+const WAY = new THREE.Color(HOLO.ship);
+const WARN = new THREE.Color(HOLO.warn);
+/** How often the way ahead is worked out anew, s. */
+const AHEAD_S = 0.2;
 const SPECKS = 170;
 const SPECK_BOX = 130;
 
@@ -52,6 +61,10 @@ export class FlightRenderer extends Stage {
     new THREE.OctahedronGeometry(0.035), new THREE.MeshBasicMaterial({ color: "#9aa3b2" }), SPECKS);
   private readonly speckAt: THREE.Vector3[] = [];
   private puffs?: Puffs;
+  private readonly scope = new Scope();
+  private range = 3500;
+  private coast?: FlightCoast;
+  private coastAt = -1;
 
   constructor(host: HTMLElement, protected override readonly opt: FlightOptions) {
     super(host, opt);
@@ -81,9 +94,15 @@ export class FlightRenderer extends Stage {
     this.scene.add(this.specks);
     this.puffs = new Puffs();
     this.ship.add(this.puffs.mesh);
+    this.scene.add(this.scope.group);
     this.ports.push(new THREE.Vector3(-42.6, 0, 0), depot.position.clone().add(new THREE.Vector3(36.6, 0, 0)));
     this.lightKey = this.opt.light;
     this.light(LIGHTS[this.lightKey]);
+  }
+
+  /** Where the hologram map stands; undefined switches it off. */
+  setScope(spot: ScopeSpot | undefined): void {
+    this.scope.setSpot(spot);
   }
 
   setLight(key: LightKey): void {
@@ -170,6 +189,75 @@ export class FlightRenderer extends Stage {
     this.moveCamera(q, dt);
     this.moveSpecks();
     this.marks(state);
+    this.drawScope(state, q, dt);
+  }
+
+  private drawScope(state: FlightState, q: THREE.Quaternion, dt: number): void {
+    const free = state.status === FlightStatus.Free;
+    this.scope.place(this.camera, this.host.clientWidth, this.host.clientHeight, free, dt);
+    if (!free || !this.scope.on) return;
+    const back = q.clone().invert();
+    const here = this.ship.position;
+    const goal = this.ports[state.target === FlightStation.Depot ? 1 : 0];
+    const wanted = rangeFor(goal.distanceTo(here) * 1.08);
+    this.range += (wanted - this.range) * (1 - Math.exp(-dt * 3));
+    const map = (p: THREE.Vector3) => toMap(p.clone().sub(here).applyQuaternion(back)).divideScalar(this.range);
+    const s = this.scope;
+    s.begin(rangeText(wanted));
+    this.ports.forEach((port, i) => {
+      const centre = i === 1 ? vec(this.opt.session.scene.depot) : new THREE.Vector3();
+      const out = port.clone().sub(centre).normalize();
+      const at = map(port);
+      if (at.length() > 1.15) return;
+      const color = port === goal ? GOAL : LINE;
+      const big = THREE.MathUtils.clamp(40 / this.range, 0.1, 0.4);
+      const dir = toMap(out.clone().applyQuaternion(back));
+      const mid = at.clone().addScaledVector(dir, -big);
+      s.stalk(at, color);
+      if (i === 0) {
+        // Hochwacht: its ring as twelve beads around the axis
+        const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+        const other = dir.clone().cross(side);
+        let before: THREE.Vector3 | undefined;
+        for (let k = 0; k <= 12; k++) {
+          const a = (k / 12) * 2 * Math.PI + this.station.spin.rotation.y;
+          const p = mid.clone().addScaledVector(side, Math.cos(a) * big).addScaledVector(other, Math.sin(a) * big);
+          if (before) s.rod(before, p, big * 0.09, color, 1.4);
+          before = p;
+        }
+      } else {
+        // Kontor: a cage of four tanks around its core
+        const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
+        const other = dir.clone().cross(side);
+        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const p = mid.clone().addScaledVector(side, 0.34 * a * big).addScaledVector(other, 0.34 * b * big);
+          s.rod(p.clone().addScaledVector(dir, 0.45 * big), p.addScaledVector(dir, -0.45 * big), big * 0.12, color, 0.8);
+        }
+      }
+      s.rod(mid.clone().addScaledVector(dir, -big * 0.8), at, big * 0.16, color, 1.4);
+      // The way in: a corridor straight out of the port
+      if (port === goal) {
+        for (let k = 1; k <= 5; k++) s.dot(at.clone().addScaledVector(dir, k * 0.08), 0.018, GOAL, 1.4 - k * 0.18);
+      }
+    });
+    // Where the ship drifts with its engines off
+    if (this.coastAt < 0 || this.time - this.coastAt > AHEAD_S || this.time < this.coastAt) {
+      this.coast = this.opt.session.ahead();
+      this.coastAt = this.time;
+    }
+    const { path, ends, touches } = this.coast!;
+    const color = touches ? WARN : WAY;
+    path.forEach((p, i) => {
+      const at = map(vec(p));
+      if (at.length() < 0.12 || at.length() > 1.1) return;
+      s.dot(at, 0.02, color, 1.6 - i / path.length);
+    });
+    if (ends && path.length > 2) {
+      const beat = touches ? 0.6 + 0.4 * Math.sin(this.time * 9) : 1;
+      const at = map(vec(path[path.length - 1]));
+      if (at.length() < 1.1) s.dot(at, 0.05 * beat, color, 1.6);
+    }
+    s.end();
   }
 
   private moveCamera(q: THREE.Quaternion, dt: number): void {
@@ -247,6 +335,7 @@ export class FlightRenderer extends Stage {
   override dispose(): void {
     this.specks.dispose();
     this.puffs?.dispose();
+    this.scope.dispose();
     super.dispose();
   }
 }

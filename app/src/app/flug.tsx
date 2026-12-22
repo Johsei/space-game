@@ -3,7 +3,7 @@
 // A practice flight: it has nothing to do with the game's save and costs nothing.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FlightView } from "@/components/flight-view";
@@ -26,6 +26,8 @@ const POINTINGS: [FlightPointing, string, Action & ("target" | "brake" | "dock")
   [FlightPointing.Brake, "Bremsen", "brake"],
   [FlightPointing.Dock, "Andocken", "dock"],
 ];
+/** How the hologram map is shown. */
+const SCOPES: ["off" | "small" | "large", string][] = [["off", "Aus"], ["small", "Klein"], ["large", "Groß"]];
 /** Closer than this the nose camera helps more than the view from behind. */
 const NOSE_CAMERA_M = 200;
 
@@ -43,6 +45,7 @@ export default function FlightScreen() {
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
   const [info, setInfo] = useState<StageInfo>();
+  const [scope, setScope] = useState(() => loadSettings().scope ?? "small");
   const [looking, setLooking] = useState(false);
   const view = useRef<FlightRenderer>(undefined);
   const [, redraw] = useState(0);
@@ -150,6 +153,19 @@ export default function FlightScreen() {
   const pad = Math.round(Math.min(148, Math.max(112, Math.min(width, height) * 0.33)));
   const side = Math.round(Math.min(72, width - 2 * pad - 2 * space.m - 2 * space.s));
 
+  const chooseScope = (s: typeof scope) => {
+    setScope(s);
+    storeSettings({ ...loadSettings(), scope: s });
+  };
+  // Upright above the right thumb, across under the buttons at the top right.
+  const small = Math.min(172, Math.max(118, Math.min(width * 0.4, height * 0.31)));
+  const scopeSize = scope === "large" ? Math.min(width * 0.76, height * 0.46, 420) : small;
+  const spot = scope === "off" ? undefined : {
+    size: scopeSize,
+    x: wide ? width - insets.right - space.m - scopeSize / 2 : width - 10 - scopeSize / 2,
+    y: wide ? insets.top + 54 + scopeSize / 2 : height - insets.bottom - pad - 110 - (width < 380 ? 50 : 0) - 3 * space.m - scopeSize / 2,
+  };
+
   const pointings = (
     <View style={styles.wrap} pointerEvents="box-none">
       {POINTINGS.map(([p, name, key]) => (
@@ -164,7 +180,7 @@ export default function FlightScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <FlightView key={`${quality}-${sessionKey(session)}`} session={session} quality={quality} light={light} camera={camera}
+        <FlightView key={`${quality}-${sessionKey(session)}`} session={session} quality={quality} light={light} camera={camera} scope={spot}
           shipName={shipName} targetLabel={`${STATION_NAME[target]} ${metres(read.distanceM)}`}
           onFrame={askGamepad} onLook={setLooking}
           onReady={(r) => {
@@ -226,6 +242,11 @@ export default function FlightScreen() {
         )}
       </View>
 
+      {free && ready && spot && (
+        <Pressable testID="flight-scope" accessibilityRole="button" accessibilityLabel="Hologramm größer oder kleiner"
+          onPress={() => chooseScope(scope === "large" ? "small" : "large")}
+          style={{ position: "absolute", left: spot.x - spot.size / 2, top: spot.y - spot.size / 2, width: spot.size, height: spot.size }} />
+      )}
       {free && ready && (
         <View style={[styles.controls, {
           paddingBottom: insets.bottom + space.m, paddingLeft: insets.left + space.m, paddingRight: insets.right + space.m,
@@ -286,6 +307,7 @@ export default function FlightScreen() {
                   setQuality(q);
                   storeSettings({ ...loadSettings(), graphics: q });
                 }} />
+                <Choice title="Holo" options={SCOPES} value={scope} id="scope" onChange={chooseScope} />
                 <TouchButton label={session.leg ? `Weiter zu ${STATION_NAME[target]}` : "Ablegen"} testID="flight-undock"
                   height={48} active onTap={() => act("undock")} />
                 {width > 900 && (
@@ -383,7 +405,7 @@ function Choice<K extends string>({ title, options, value, id, onChange }: {
 const shade = { textShadowColor: "#000", textShadowRadius: 6 };
 
 const styles = StyleSheet.create({
-  recentre: { alignSelf: "flex-end" },
+  recentre: { alignSelf: "flex-start" },
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   loading: { position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: space.m },
   top: { position: "absolute", left: 0, right: 0, top: 0, gap: space.s },

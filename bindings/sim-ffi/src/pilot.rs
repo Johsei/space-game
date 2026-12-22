@@ -316,6 +316,29 @@ pub fn flight_advance(state: FlightState, controls: FlightControls, steps: u32) 
     s.into()
 }
 
+/// Where the flight goes with all engines off.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct FlightCoast {
+    /// Centre of the ship at equal intervals, m, starting now.
+    pub path: Vec<Vector>,
+    /// The way ends at a station.
+    pub ends: bool,
+    /// It ends with a knock and not in the latches.
+    pub touches: bool,
+}
+
+/// Follows the ship for `points` times `every_s` with all engines off.
+#[uniffi::export]
+#[must_use]
+pub fn flight_coast(state: FlightState, every_s: f64, points: u32) -> FlightCoast {
+    let c = pilot::coast(&State::from(state), sim::units::Seconds(every_s), points);
+    FlightCoast {
+        path: c.path.into_iter().map(Into::into).collect(),
+        ends: c.touches || c.end != Status::Free,
+        touches: c.touches || c.end == Status::Wrecked,
+    }
+}
+
 /// Reads the instruments.
 #[uniffi::export]
 #[must_use]
