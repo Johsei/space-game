@@ -6,10 +6,25 @@ use sim::constants::{GM_EARTH, PI, R_EARTH};
 use sim::helm::{Jets, Rules, Steering};
 use sim::pilot::{self, STEP, Station};
 use sim::sortie::{
-    AIR_TOP, Attack, Cause, HEAT_LIMIT, Orbit, Orders, Phase, Pointing, Reference, Start, State,
-    TUBES, Warning, air_density, orbit_radius,
+    AIR_TOP, Attack, Cause, HEAT_LIMIT, Input, Orbit, Orders, Phase, Pointing, Reference, Start,
+    State, TUBES, Warning, air_density, orbit_radius,
 };
 use sim::{Meters, Seconds, Vec3};
+
+/// A flight on its own: one input for the one ship.
+trait Alone {
+    fn go(&mut self, c: &Controls, rules: &Rules, orders: &Orders);
+}
+
+impl Alone for State {
+    fn go(&mut self, c: &Controls, rules: &Rules, orders: &Orders) {
+        self.step(&[Input {
+            controls: *c,
+            rules: *rules,
+            orders: *orders,
+        }]);
+    }
+}
 
 const ORDERS: Orders = Orders {
     berth: false,
@@ -30,7 +45,7 @@ fn lever() -> Rules {
 
 fn run(s: &mut State, c: &Controls, o: &Orders, seconds: f64) {
     for _ in 0..(seconds / STEP.0).round() as u32 {
-        s.step(c, &lever(), o);
+        s.go(c, &lever(), o);
     }
 }
 
@@ -38,33 +53,33 @@ fn run(s: &mut State, c: &Controls, o: &Orders, seconds: f64) {
 fn in_orbit(extra: f64) -> State {
     let mut s = State::new(1, Start::Approach);
     let a = orbit_radius().0;
-    s.fight.ship.r = Vec3::new(a, 0.0, 0.0);
-    s.fight.ship.v = Vec3::new(0.0, -(GM_EARTH / a).sqrt() - extra, 0.0);
+    s.fight.crafts[0].ship.r = Vec3::new(a, 0.0, 0.0);
+    s.fight.crafts[0].ship.v = Vec3::new(0.0, -(GM_EARTH / a).sqrt() - extra, 0.0);
     s
 }
 
 #[test]
 fn a_docked_ship_goes_round_with_the_station() {
     let mut s = State::new(1, Start::Docked);
-    let before = s.local();
+    let before = s.local(0);
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
-    assert!((s.local().r - before.r).norm() < 1e-6);
+    assert!((s.local(0).r - before.r).norm() < 1e-6);
     // Half a degree in 7.7 s: 460 km in a minute.
     let v = (GM_EARTH / orbit_radius().0).sqrt();
-    assert!((s.fight.ship.v.norm() - v).abs() < 0.1);
-    assert!((s.fight.ship.r.x - 60.0 * v).abs() < 1_000.0);
+    assert!((s.fight.crafts[0].ship.v.norm() - v).abs() < 0.1);
+    assert!((s.fight.crafts[0].ship.r.x - 60.0 * v).abs() < 1_000.0);
 }
 
 #[test]
 fn near_the_station_it_drifts_as_in_the_docking_flight() {
     let mut s = State::new(1, Start::Approach);
-    let mut p = s.local();
+    let mut p = s.local(0);
     let off = pilot::Controls::default();
     for _ in 0..(120.0 / STEP.0) as u32 {
-        s.step(&Controls::default(), &lever(), &ORDERS);
+        s.go(&Controls::default(), &lever(), &ORDERS);
         p = pilot::step(&p, &off);
     }
-    let gap = (s.local().r - p.r).norm();
+    let gap = (s.local(0).r - p.r).norm();
     assert!(gap < 0.05, "{gap}");
 }
 
@@ -74,9 +89,11 @@ fn small_steps_and_time_lapse_agree() {
     let mut b = a.clone();
     run(&mut a, &Controls::default(), &ORDERS, 200.0);
     assert_eq!(b.coast(Seconds(200.0)), Seconds(200.0));
-    assert!((a.fight.ship.r - b.fight.ship.r).norm() < 0.5);
-    let energy =
-        |s: &State| s.fight.ship.v.dot(s.fight.ship.v) / 2.0 - GM_EARTH / s.fight.ship.r.norm();
+    assert!((a.fight.crafts[0].ship.r - b.fight.crafts[0].ship.r).norm() < 0.5);
+    let energy = |s: &State| {
+        s.fight.crafts[0].ship.v.dot(s.fight.crafts[0].ship.v) / 2.0
+            - GM_EARTH / s.fight.crafts[0].ship.r.norm()
+    };
     assert!((energy(&a) / energy(&in_orbit(50.0)) - 1.0).abs() < 1e-7);
 }
 
@@ -86,7 +103,7 @@ fn braking_lowers_the_far_side_and_speeding_up_raises_it() {
     let v0 = (GM_EARTH / a0).sqrt();
     for extra in [-90.0, 100.0] {
         let s = in_orbit(extra);
-        let o = s.orbit(64);
+        let o = s.orbit(0, 64);
         // Vis-viva: 1/a = 2/r − v²/GM; the far side is at 2a − r.
         let v = v0 + extra;
         let far = 2.0 / (2.0 / a0 - v * v / GM_EARTH) - a0 - R_EARTH;
@@ -100,29 +117,29 @@ fn braking_lowers_the_far_side_and_speeding_up_raises_it() {
             "{far} {o:?}"
         );
         // The path begins and ends at the ship.
-        assert!((o.points[0] - s.fight.ship.r).norm() < 1e-3);
-        assert!((o.points[64] - s.fight.ship.r).norm() < 1e-3);
+        assert!((o.points[0] - s.fight.crafts[0].ship.r).norm() < 1e-3);
+        assert!((o.points[64] - s.fight.crafts[0].ship.r).norm() < 1e-3);
     }
     // 90 m/s are enough to come down into the air: 2a − r = 6,469 km, 91 km up.
-    let low = in_orbit(-90.0).orbit(8).low.0;
+    let low = in_orbit(-90.0).orbit(0, 8).low.0;
     assert!((low - 91e3).abs() < 1e3, "{low}");
 }
 
 #[test]
 fn the_times_to_the_lowest_and_highest_point_are_right() {
     let mut s = in_orbit(300.0);
-    let o = s.orbit(8);
+    let o = s.orbit(0, 8);
     let a = f64::midpoint(o.low.0, o.high.unwrap().0) + R_EARTH;
     let period = 2.0 * PI * (a * a * a / GM_EARTH).sqrt();
     assert!((o.period.unwrap().0 - period).abs() < 1e-3);
     assert!((o.to_high.unwrap().0 - period / 2.0).abs() < 1e-3);
     s.coast(o.to_high.unwrap());
-    assert!((s.height().0 - o.high.unwrap().0).abs() < 5.0);
-    assert!((s.fight.ship.r - o.high_at.unwrap()).norm() < 100.0);
-    s.coast(s.orbit(1).to_low);
-    assert!((s.height().0 - 400e3).abs() < 20.0);
+    assert!((s.height(0).0 - o.high.unwrap().0).abs() < 5.0);
+    assert!((s.fight.crafts[0].ship.r - o.high_at.unwrap()).norm() < 100.0);
+    s.coast(s.orbit(0, 1).to_low);
+    assert!((s.height(0).0 - 400e3).abs() < 20.0);
     // The circle: 92.4 minutes at 400 km above the equator's radius.
-    let circle = in_orbit(0.0).orbit(8);
+    let circle = in_orbit(0.0).orbit(0, 8);
     assert!((circle.period.unwrap().0 / 60.0 - 92.56).abs() < 0.05);
     assert!(circle.eccentricity < 1e-9);
 }
@@ -131,14 +148,14 @@ fn the_times_to_the_lowest_and_highest_point_are_right() {
 fn fast_enough_the_ship_leaves_the_earth() {
     // Escape takes √2 times the speed of the circle.
     let v0 = (GM_EARTH / orbit_radius().0).sqrt();
-    assert!(in_orbit(0.414 * v0).orbit(8).high.is_some());
+    assert!(in_orbit(0.414 * v0).orbit(0, 8).high.is_some());
     let mut s = in_orbit(0.5 * v0);
-    let o = s.orbit(32);
+    let o = s.orbit(0, 32);
     assert!(o.high.is_none() && o.period.is_none() && o.to_low.0.abs() < 1e-6);
     // e = r v²/GM − 1 at the lowest point = 1.5² − 1
     assert!((o.eccentricity - 1.25).abs() < 1e-9);
     s.coast(Seconds(1_000.0));
-    let later = s.orbit(32);
+    let later = s.orbit(0, 32);
     assert!(
         (later.to_low.0 + 1_000.0).abs() < 1e-3,
         "{:?}",
@@ -170,18 +187,21 @@ fn too_deep_the_ship_burns_up() {
     while s.can_warp() {
         lapse += s.coast(Seconds(10.0)).0;
     }
-    assert!(lapse > 1_000.0 && s.phase == Phase::Free, "{lapse}");
-    assert!((s.height().0 - 130e3).abs() < 2e3);
+    assert!(
+        lapse > 1_000.0 && s.flights[0].phase == Phase::Free,
+        "{lapse}"
+    );
+    assert!((s.height(0).0 - 130e3).abs() < 2e3);
     let mut glow = 0.0_f64;
     for _ in 0..(900.0 / STEP.0) as u32 {
-        s.step(&Controls::default(), &lever(), &ORDERS);
-        glow = glow.max(s.heat);
-        if s.phase != Phase::Free {
+        s.go(&Controls::default(), &lever(), &ORDERS);
+        glow = glow.max(s.flights[0].heat);
+        if s.flights[0].phase != Phase::Free {
             break;
         }
     }
-    assert_eq!(s.phase, Phase::Lost(Cause::BurntUp));
-    let h = s.height().0;
+    assert_eq!(s.flights[0].phase, Phase::Lost(Cause::BurntUp));
+    let h = s.height(0).0;
     assert!((70e3..100e3).contains(&h), "{h}");
     assert!(glow > 1.0);
     // The limit is what a hull with emissivity 0.8 sheds at 1,070 K.
@@ -192,30 +212,30 @@ fn too_deep_the_ship_burns_up() {
 fn a_shallow_dip_can_be_flown_out_of() {
     // Down to 105 km: warm, but the ship comes round again.
     let mut s = in_orbit(-84.5);
-    let low = s.orbit(1).low.0;
+    let low = s.orbit(0, 1).low.0;
     assert!((100e3..110e3).contains(&low), "{low}");
     while s.can_warp() {
         s.coast(Seconds(10.0));
     }
     run(&mut s, &Controls::default(), &ORDERS, 1_500.0);
-    assert_eq!(s.phase, Phase::Free);
+    assert_eq!(s.flights[0].phase, Phase::Free);
     assert!(
-        s.fight.ship.hull > 0.99 && s.height().0 > 130e3,
+        s.fight.crafts[0].ship.hull > 0.99 && s.height(0).0 > 130e3,
         "{:?}",
-        s.height()
+        s.height(0)
     );
 }
 
 #[test]
 fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
     let mut s = State::new(1, Start::Docked);
-    s.fight.ship.hull = 0.5;
-    s.undock();
+    s.fight.crafts[0].ship.hull = 0.5;
+    s.undock(0);
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
-    let p = s.local();
+    let p = s.local(0);
     let far = (p.port() - Station::Hochwacht.port()).norm();
     assert!(
-        (50.0..150.0).contains(&far) && s.phase == Phase::Free,
+        (50.0..150.0).contains(&far) && s.flights[0].phase == Phase::Free,
         "{far}"
     );
     let auto = Orders {
@@ -223,20 +243,20 @@ fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
         ..ORDERS
     };
     let mut t = 0.0;
-    while s.phase == Phase::Free && t < 600.0 {
-        s.step(&Controls::default(), &lever(), &auto);
+    while s.flights[0].phase == Phase::Free && t < 600.0 {
+        s.go(&Controls::default(), &lever(), &auto);
         t += STEP.0;
     }
-    assert_eq!(s.phase, Phase::Docked(Station::Depot), "{t}");
-    assert_eq!(s.goal, Station::Hochwacht);
-    assert!((s.fight.ship.hull - 1.0).abs() < 1e-12 && s.fight.tubes == TUBES);
-    assert!(s.bump.0 < 0.7);
+    assert_eq!(s.flights[0].phase, Phase::Docked(Station::Depot), "{t}");
+    assert_eq!(s.flights[0].goal, Station::Hochwacht);
+    assert!((s.fight.crafts[0].ship.hull - 1.0).abs() < 1e-12 && s.fight.crafts[0].tubes == TUBES);
+    assert!(s.flights[0].bump.0 < 0.7);
 }
 
 #[test]
 fn the_docking_computer_takes_the_stick_as_a_speed() {
     let mut s = State::new(1, Start::Approach);
-    assert!(s.can_berth());
+    assert!(s.can_berth(0));
     let berth = Orders {
         berth: true,
         ..ORDERS
@@ -246,14 +266,14 @@ fn the_docking_computer_takes_the_stick_as_a_speed() {
         ..Controls::default()
     };
     run(&mut s, &c, &berth, 10.0);
-    assert!(s.berthing);
+    assert!(s.flights[0].berthing);
     assert!(
-        (4.0..15.5).contains(&s.local().v.norm()),
+        (4.0..15.5).contains(&s.local(0).v.norm()),
         "{}",
-        s.local().v.norm()
+        s.local(0).v.norm()
     );
     run(&mut s, &Controls::default(), &berth, 25.0);
-    assert!(s.local().v.norm() < 0.05, "letting go stops the ship");
+    assert!(s.local(0).v.norm() < 0.05, "letting go stops the ship");
 }
 
 /// Ship with its nose at the hub of the station, `gap` metres in front of the ring's plane but
@@ -262,8 +282,8 @@ fn towards_the_ring(gap: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
     let turn = s.station_attitude();
     let (r, v) = s.station(Station::Hochwacht);
-    s.fight.ship.r = r + turn.apply(Vec3::new(-gap, pilot::RING_RADIUS.0, 0.0));
-    s.fight.ship.v = v + turn.apply(Vec3::new(speed, 0.0, 0.0));
+    s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-gap, pilot::RING_RADIUS.0, 0.0));
+    s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(speed, 0.0, 0.0));
     s
 }
 
@@ -276,12 +296,12 @@ fn slow_the_ship_keeps_itself_off_the_wall() {
         let mut warned = false;
         let mut least = f64::INFINITY;
         for _ in 0..(gap / speed / STEP.0) as u32 + 1_800 {
-            s.step(&Controls::default(), &lever(), &ORDERS);
-            warned |= s.warning == Warning::Avoiding;
-            least = least.min(pilot::clearance(&s.local()).unwrap().0.0);
+            s.go(&Controls::default(), &lever(), &ORDERS);
+            warned |= s.flights[0].warning == Warning::Avoiding;
+            least = least.min(pilot::clearance(&s.local(0)).unwrap().0.0);
         }
-        assert!(warned && s.phase == Phase::Free, "{speed}");
-        assert!(s.bump.0 == 0.0 && least > 0.5, "{speed} {least}");
+        assert!(warned && s.flights[0].phase == Phase::Free, "{speed}");
+        assert!(s.flights[0].bump.0 == 0.0 && least > 0.5, "{speed} {least}");
     }
 }
 
@@ -295,8 +315,8 @@ fn pushed_against_the_wall_it_still_does_not_touch() {
     };
     // Later it slips along the ring, and past it nothing is in the way any more.
     run(&mut s, &c, &ORDERS, 6.0);
-    assert!(s.phase == Phase::Free && s.bump.0 == 0.0);
-    assert_eq!(s.warning, Warning::Avoiding);
+    assert!(s.flights[0].phase == Phase::Free && s.flights[0].bump.0 == 0.0);
+    assert_eq!(s.flights[0].warning, Warning::Avoiding);
 }
 
 #[test]
@@ -308,11 +328,11 @@ fn at_full_thrust_from_afar_it_warns_and_crashes() {
     };
     let mut warned = false;
     for _ in 0..900 {
-        s.step(&c, &lever(), &ORDERS);
-        warned |= s.warning == Warning::Collision;
+        s.go(&c, &lever(), &ORDERS);
+        warned |= s.flights[0].warning == Warning::Collision;
     }
     assert!(warned);
-    assert_eq!(s.phase, Phase::Lost(Cause::Crash));
+    assert_eq!(s.flights[0].phase, Phase::Lost(Cause::Crash));
 }
 
 #[test]
@@ -320,19 +340,19 @@ fn guided_missiles_go_where_they_are_sent() {
     let mut hits = 0;
     for seed in 0..10 {
         let mut s = State::new(seed, Start::Approach);
-        s.fight.ship.r = s.fight.ship.r + Vec3::new(20_000.0, 0.0, 0.0);
-        s.call(Attack::Drones);
-        assert!(!s.can_warp() && !s.can_berth());
+        s.fight.crafts[0].ship.r = s.fight.crafts[0].ship.r + Vec3::new(20_000.0, 0.0, 0.0);
+        s.call(0, Attack::Drones);
+        assert!(!s.can_warp() && !s.can_berth(0));
         run(&mut s, &Controls::default(), &ORDERS, 1.1);
         assert_eq!(s.fight.drones.len(), 2);
         // Look at the first one, then fire.
-        let to = s.fight.drones[0].r - s.fight.ship.r;
-        s.fight.ship.attitude = pilot::Attitude::facing(to / to.norm());
+        let to = s.fight.drones[0].r - s.fight.crafts[0].ship.r;
+        s.fight.crafts[0].ship.attitude = pilot::Attitude::facing(to / to.norm());
         let id = s.fight.drones[0].id;
-        s.launch(id);
-        assert_eq!(s.fight.tubes, TUBES - 1);
+        s.launch(0, id);
+        assert_eq!(s.fight.crafts[0].tubes, TUBES - 1);
         for _ in 0..(20.0 / STEP.0) as u32 {
-            s.step(
+            s.go(
                 &Controls::default(),
                 &lever(),
                 &Orders {
@@ -340,7 +360,7 @@ fn guided_missiles_go_where_they_are_sent() {
                     ..ORDERS
                 },
             );
-            assert!(s.fight.defending.is_none());
+            assert!(s.fight.crafts[0].defending.is_none());
         }
         hits += u32::from(!s.fight.drones.iter().any(|d| d.id == id));
     }
@@ -357,7 +377,7 @@ fn the_pilot_survives_a_raid_and_someone_asleep_does_not() {
             ..ORDERS
         };
         run(&mut s, &Controls::default(), &o, 110.0);
-        s.phase
+        s.flights[0].phase
     };
     let won = (0..12).filter(|&i| fight(i, true) == Phase::Free).count();
     let slept = (0..12).filter(|&i| fight(i, false) == Phase::Free).count();
@@ -371,11 +391,11 @@ fn the_pilot_survives_a_raid_and_someone_asleep_does_not() {
 #[test]
 fn speed_is_measured_against_what_is_near() {
     let mut s = in_orbit(0.0);
-    assert!((s.fight.ship.v - s.reference(Reference::Orbit)).norm() < 1e-6);
+    assert!((s.fight.crafts[0].ship.v - s.reference(0, Reference::Orbit)).norm() < 1e-6);
     // On the circle both agree, 10 km higher the wheel is 1.5 n Δr faster.
-    assert!((s.reference(Reference::Station) - s.reference(Reference::Auto)).norm() < 1e-6);
-    s.fight.ship.r = Vec3::new(orbit_radius().0 + 10_000.0, 0.0, 0.0);
-    let d = (s.reference(Reference::Station) - s.reference(Reference::Orbit)).norm();
+    assert!((s.reference(0, Reference::Station) - s.reference(0, Reference::Auto)).norm() < 1e-6);
+    s.fight.crafts[0].ship.r = Vec3::new(orbit_radius().0 + 10_000.0, 0.0, 0.0);
+    let d = (s.reference(0, Reference::Station) - s.reference(0, Reference::Orbit)).norm();
     assert!(
         (d - 1.5 * pilot::mean_motion() * 10_000.0).abs() < 0.05,
         "{d}"
@@ -385,11 +405,11 @@ fn speed_is_measured_against_what_is_near() {
 #[test]
 fn the_nose_goes_where_it_is_told_and_stays() {
     let mut s = in_orbit(0.0);
-    s.fight.ship.v = s.fight.ship.v + Vec3::new(0.0, 0.0, 40.0);
+    s.fight.crafts[0].ship.v = s.fight.crafts[0].ship.v + Vec3::new(0.0, 0.0, 40.0);
     for (pointing, of) in [
-        (Pointing::Back, -s.fight.ship.v),
-        (Pointing::Out, s.fight.ship.r),
-        (Pointing::Ahead, s.fight.ship.v),
+        (Pointing::Back, -s.fight.crafts[0].ship.v),
+        (Pointing::Out, s.fight.crafts[0].ship.r),
+        (Pointing::Ahead, s.fight.crafts[0].ship.v),
         (Pointing::Against, Vec3::new(0.0, 0.0, -1.0)),
     ] {
         for (jets, seconds) in [(Jets::Agile, 8.0), (Jets::Realistic, 25.0)] {
@@ -401,13 +421,13 @@ fn the_nose_goes_where_it_is_told_and_stays() {
             };
             let o = Orders { pointing, ..ORDERS };
             for _ in 0..(seconds / STEP.0) as u32 {
-                s.step(&Controls::default(), &rules, &o);
+                s.go(&Controls::default(), &rules, &o);
             }
-            let nose = s.fight.ship.attitude.nose();
+            let nose = s.fight.crafts[0].ship.attitude.nose();
             let cos = nose.dot(of) / of.norm();
             // The directions turn by 0.065 degrees per second with the orbit.
             assert!(cos > 0.999, "{pointing:?} {jets:?} {cos}");
-            assert!(s.fight.ship.rate.norm() < 0.05);
+            assert!(s.fight.crafts[0].ship.rate.norm() < 0.05);
         }
     }
 }
@@ -420,15 +440,15 @@ fn pictures_are_taken_from_a_place_that_moves_along() {
         up: 1.0,
         ..Controls::default()
     };
-    let before = s.origin;
+    let before = s.flights[0].origin;
     run(&mut s, &c, &ORDERS, 3.0);
     // 20 m/s² ahead and 25 up for 3 s: 144 m; the orbit has carried both on by 23 km.
-    let way = (s.fight.ship.r - s.origin).norm();
+    let way = (s.fight.crafts[0].ship.r - s.flights[0].origin).norm();
     assert!(
         (way - 0.5 * 9.0 * (20.0_f64 * 20.0 + 25.0 * 25.0).sqrt()).abs() < 2.0,
         "{way}"
     );
-    assert!((s.origin - before).norm() > 22_000.0);
+    assert!((s.flights[0].origin - before).norm() > 22_000.0);
 }
 
 #[test]
@@ -445,11 +465,11 @@ fn the_open_hangar_is_as_solid_as_it_looks() {
     let mut s = State::new(1, Start::Approach);
     let turn = s.station_attitude();
     let (r, v) = s.station(Station::Hochwacht);
-    s.fight.ship.r = r + turn.apply(Vec3::new(-260.0, 24.0, 0.0));
-    s.fight.ship.v = v + turn.apply(Vec3::new(5.0, 0.0, 0.0));
+    s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-260.0, 24.0, 0.0));
+    s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(5.0, 0.0, 0.0));
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
-    assert!(s.phase == Phase::Free && s.bump.0 == 0.0);
+    assert!(s.flights[0].phase == Phase::Free && s.flights[0].bump.0 == 0.0);
     // The drum ends 90 m from the centre; nose cone 28 m ahead of the ship's middle.
-    let x = s.local().r.x;
+    let x = s.local(0).r.x;
     assert!((-130.0..-118.0).contains(&x), "{x}");
 }

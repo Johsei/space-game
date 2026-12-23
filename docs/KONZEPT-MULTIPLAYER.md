@@ -18,7 +18,7 @@
 - **Ein sehr billiger Kern.** Gemessen am 23.12.2026 in der Cloud-Umgebung: 0,7 bis 0,8 µs je Schritt und Schiff, nativ wie als WASM, auch im Gefecht mit bis zu 25 Objekten. Ein Schiff mit 60 Schritten pro Sekunde braucht also etwa 0,005 % eines Prozessorkerns.
 - **Keine Treffer in Nullzeit.** Lenkwaffen und Geschosse fliegen sichtbar. Die schwierigste Technik aus Shootern, das Zurückspulen der Welt beim Schuss, brauchen wir nicht.
 
-**Was fehlt:** `combat::State` und `sortie::State` kennen genau ein Schiff. Gegner sind eine eigene Sorte Objekt, und das Bezugssystem hängt am Spieler. Das muss sich bei jeder Option ändern.
+**Was fehlte (seit AP-25 erledigt, E-042):** `combat::State` und `sortie::State` kannten genau ein Schiff. Gegner waren eine eigene Sorte Objekt, und das Bezugssystem hing am Spieler.
 
 ## Die Optionen
 

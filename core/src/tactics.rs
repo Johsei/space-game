@@ -1063,11 +1063,11 @@ impl State {
         let Some(mut fight) = self.close_fight() else {
             return;
         };
-        while fight.outcome == combat::Outcome::Fighting {
-            let c = combat::instinct(&fight);
-            fight.step(&c);
+        while fight.crafts[0].alive() {
+            let c = crate::bots::instinct(&fight, 0);
+            fight.step(&[c]);
         }
-        self.resolve(fight.ship.hull);
+        self.resolve(fight.crafts[0].ship.hull);
     }
 }
 

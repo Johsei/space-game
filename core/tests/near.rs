@@ -4,8 +4,23 @@
 use sim::combat::{Controls, SIDE};
 use sim::helm::{Jets, REAL_SIDE, Rules, Steering, approach_speed};
 use sim::pilot::{STEP, Station};
-use sim::sortie::{Orders, Phase, Pointing, Reference, Start, State};
+use sim::sortie::{Input, Orders, Phase, Pointing, Reference, Start, State};
 use sim::{Meters, Vec3};
+
+/// A flight on its own: one input for the one ship.
+trait Alone {
+    fn go(&mut self, c: &Controls, rules: &Rules, orders: &Orders);
+}
+
+impl Alone for State {
+    fn go(&mut self, c: &Controls, rules: &Rules, orders: &Orders) {
+        self.step(&[Input {
+            controls: *c,
+            rules: *rules,
+            orders: *orders,
+        }]);
+    }
+}
 
 const ORDERS: Orders = Orders {
     berth: false,
@@ -31,25 +46,25 @@ fn with(steering: Steering) -> Rules {
 
 fn run(s: &mut State, c: &Controls, rules: &Rules, o: &Orders, seconds: f64) {
     for _ in 0..(seconds / STEP.0).round() as u32 {
-        s.step(c, rules, o);
+        s.go(c, rules, o);
     }
 }
 
 fn to_port(s: &State, station: Station) -> f64 {
-    (station.port() - s.local().port()).norm()
+    (station.port() - s.local(0).port()).norm()
 }
 
 /// In the station's rest frame: `at` metres from the port of `goal` along its axis, `side` beside
 /// it, with `speed` past it.
 fn passing(at: f64, side: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
-    s.goal = Station::Depot;
+    s.flights[0].goal = Station::Depot;
     let (centre, moving) = s.station(Station::Depot);
     let turn = s.station_attitude();
     let x = turn.apply(Vec3::new(1.0, 0.0, 0.0));
     let z = turn.apply(Vec3::new(0.0, 0.0, 1.0));
-    s.fight.ship.r = centre + x * at + z * side;
-    s.fight.ship.v = moving - x * speed;
+    s.fight.crafts[0].ship.r = centre + x * at + z * side;
+    s.fight.crafts[0].ship.v = moving - x * speed;
     s
 }
 
@@ -65,8 +80,8 @@ fn whoever_steers_at_the_station_stops_before_it_instead_of_circling() {
     // The case from the phone: 1.3 km beside it, 148 m/s, the crew worn out. Fourteen m/s² bend
     // such a flight to a circle of 148²/14 = 1.6 km, so it went round and round.
     let mut s = passing(300.0, 1_300.0, 148.0);
-    s.fight.ship.exhausted = true;
-    s.fight.ship.strain = 0.9;
+    s.fight.crafts[0].ship.exhausted = true;
+    s.fight.crafts[0].ship.strain = 0.9;
     run(
         &mut s,
         &Controls::default(),
@@ -74,10 +89,10 @@ fn whoever_steers_at_the_station_stops_before_it_instead_of_circling() {
         &bow_to_port(),
         90.0,
     );
-    assert_eq!(s.phase, Phase::Free);
-    assert!(s.local().v.norm() < 0.1, "{:?}", s.local().v);
+    assert_eq!(s.flights[0].phase, Phase::Free);
+    assert!(s.local(0).v.norm() < 0.1, "{:?}", s.local(0).v);
     assert!(to_port(&s, Station::Depot) < 450.0);
-    assert!(!s.fight.ship.exhausted && s.fight.ship.strain < 0.1);
+    assert!(!s.fight.crafts[0].ship.exhausted && s.fight.crafts[0].ship.strain < 0.1);
 }
 
 #[test]
@@ -97,11 +112,15 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
         let mut fastest: f64 = 0.0;
         for _ in 0..300 {
             run(&mut s, &c, &with(steering), &bow_to_port(), 1.0);
-            fastest = fastest.max(s.local().v.norm());
-            assert_eq!(s.phase, Phase::Free, "{steering:?} {throttle} {boost}");
+            fastest = fastest.max(s.local(0).v.norm());
+            assert_eq!(
+                s.flights[0].phase,
+                Phase::Free,
+                "{steering:?} {throttle} {boost}"
+            );
         }
         assert!(fastest > 30.0);
-        assert!(s.local().v.norm() < 1.5, "{steering:?} {:?}", s.local().v);
+        assert!(s.local(0).v.norm() < 1.5, "{steering:?} {:?}", s.local(0).v);
         assert!(
             to_port(&s, Station::Depot) < 450.0,
             "{steering:?} {}",
@@ -114,7 +133,7 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
 fn after_undocking_turning_is_only_turning() {
     for steering in ALL {
         let mut s = State::new(1, Start::Docked);
-        s.undock();
+        s.undock(0);
         // Turning at once must neither stop the ship in the door nor make it drift.
         let turn = Controls {
             yaw: 0.6,
@@ -123,17 +142,17 @@ fn after_undocking_turning_is_only_turning() {
         };
         run(&mut s, &turn, &with(steering), &ORDERS, 3.0);
         let mut waited = 3;
-        while s.leaving.is_some() {
+        while s.flights[0].leaving.is_some() {
             run(&mut s, &turn, &with(steering), &ORDERS, 1.0);
             waited += 1;
             assert!(waited < 12, "still backing out");
         }
         run(&mut s, &turn, &with(steering), &ORDERS, 1.0);
-        let (before, nose) = (s.local().r, s.local().attitude.nose());
+        let (before, nose) = (s.local(0).r, s.local(0).attitude.nose());
         run(&mut s, &turn, &with(steering), &ORDERS, 3.0);
-        assert!(s.fine);
-        assert!(s.local().attitude.nose().dot(nose) < 0.6, "it turns");
-        let way = (s.local().r - before).norm();
+        assert!(s.flights[0].fine);
+        assert!(s.local(0).attitude.nose().dot(nose) < 0.6, "it turns");
+        let way = (s.local(0).r - before).norm();
         assert!(way < 0.3, "{steering:?} moved {way} m while turning");
     }
 }
@@ -148,11 +167,15 @@ fn close_by_a_stick_is_a_speed_and_letting_go_means_stop() {
         };
         run(&mut s, &half, &with(steering), &ORDERS, 3.0);
         // Half of twelve, across the way to the station so that nothing limits it.
-        assert!((s.local().v.norm() - 6.0).abs() < 0.3, "{:?}", s.local().v);
+        assert!(
+            (s.local(0).v.norm() - 6.0).abs() < 0.3,
+            "{:?}",
+            s.local(0).v
+        );
         run(&mut s, &Controls::default(), &with(steering), &ORDERS, 3.0);
-        assert!(s.local().v.norm() < 0.05);
+        assert!(s.local(0).v.norm() < 0.05);
         // What the player reads says so too.
-        assert!(s.seen().ship.v.norm() < 0.05);
+        assert!(s.seen(0).crafts[0].ship.v.norm() < 0.05);
     }
 }
 
@@ -176,7 +199,7 @@ fn the_assist_can_leave_again_and_the_lever_is_never_in_doubt() {
         ..Controls::default()
     };
     run(&mut s, &ahead, &with(Steering::Assist), &away, 8.0);
-    assert!(s.local().v.norm() > 100.0);
+    assert!(s.local(0).v.norm() > 100.0);
     // With the lever Newton rules, near or not: half of 50 m/s² for a second. Faster than the
     // fine control allows, the ship keeps its speed.
     let mut s = passing(320.0, 0.0, 0.0);
@@ -192,7 +215,7 @@ fn the_assist_can_leave_again_and_the_lever_is_never_in_doubt() {
         ..Controls::default()
     };
     run(&mut s, &engine, &with(Steering::Direct), &away, 1.0);
-    let v = s.local().v.norm();
+    let v = s.local(0).v.norm();
     assert!((v - 25.0).abs() < 0.2, "{v}");
     run(
         &mut s,
@@ -201,7 +224,7 @@ fn the_assist_can_leave_again_and_the_lever_is_never_in_doubt() {
         &away,
         2.0,
     );
-    assert!((s.local().v.norm() - v).abs() < 0.2);
+    assert!((s.local(0).v.norm() - v).abs() < 0.2);
 }
 
 #[test]
