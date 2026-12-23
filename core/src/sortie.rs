@@ -15,7 +15,7 @@
 
 use crate::combat::{self, Controls, Outcome};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::helm::{self, Around, Jets, Rules};
+use crate::helm::{self, Around, Jets, Near, Rules};
 use crate::pilot::{self, Attitude, STEP, Station};
 use crate::region::HOCHWACHT_ALTITUDE;
 use crate::units::{Kilograms, Meters, MetersPerSecond, Seconds};
@@ -56,6 +56,8 @@ const BURN_RATE: f64 = 0.06;
 const COAST_STEP: Seconds = Seconds(1.0);
 /// The station counts as reference within this distance.
 const STATION_REFERENCE: f64 = 20_000.0;
+/// Half the size of a station with a ship before it, m: from afar it is a ball.
+const STATION_SIZE: f64 = 250.0;
 /// How far the ship backs out after undocking, m.
 const BACK_OUT: f64 = 55.0;
 
@@ -200,6 +202,8 @@ pub struct State {
     pub fight: combat::State,
     /// The docking computer has the thrusters.
     pub berthing: bool,
+    /// The sticks ask for speeds, see [`helm::fine`].
+    pub fine: bool,
     /// Heat flow as a share of [`HEAT_LIMIT`].
     pub heat: f64,
     /// Collision avoidance.
@@ -210,7 +214,7 @@ pub struct State {
     /// where they are as seen from here. For pictures.
     pub origin: Vec3,
     /// Backing out of the port it has just left.
-    leaving: Option<Station>,
+    pub leaving: Option<Station>,
 }
 
 /// Radius of the station's orbit.
@@ -269,6 +273,7 @@ impl State {
             goal: Station::Depot,
             fight,
             berthing: false,
+            fine: false,
             heat: 0.0,
             warning: Warning::None,
             bump: MetersPerSecond::ZERO,
@@ -400,6 +405,7 @@ impl State {
             reference: self.reference(by),
             up: unit(ship.r, Vec3::new(0.0, 1.0, 0.0)),
             guard: None,
+            near: None,
         }
     }
 
@@ -469,7 +475,7 @@ impl State {
         }
     }
 
-    /// Whether the player has a hand on anything that moves the ship.
+    /// Whether the player has a hand on anything that moves or turns the ship.
     fn touched(c: &Controls) -> bool {
         c.halt
             || c.boost
@@ -483,6 +489,7 @@ impl State {
         self.fight.happenings.clear();
         self.warning = Warning::None;
         self.berthing = false;
+        self.fine = false;
         if !matches!(self.phase, Phase::Lost(_)) {
             self.origin = self.origin + self.fight.around.reference * STEP.0;
         }
@@ -503,14 +510,29 @@ impl State {
         }
         self.fight.defence = orders.defence;
         self.fight.rules = *rules;
-        if Self::touched(c) {
+        // Turning alone does not stop the ship from backing out, and has to wait until its bow is
+        // through the door.
+        let push = Controls {
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            ..*c
+        };
+        if Self::touched(&push) {
             self.leaving = None;
         }
         let threatened = self.fight.threatened();
         if self.leaving.is_some() && !threatened {
             let p = self.local();
             let out = (p.port() - self.goal.other().port()).norm() > BACK_OUT;
-            self.dock_step(&Controls::default(), !out, rules);
+            // The fine control backs the ship out quickly and holds it there.
+            self.fight.rules.steering = helm::Steering::Direct;
+            self.fight.rules.fine = true;
+            let back = Controls {
+                forward: if out { 0.0 } else { -1.0 },
+                ..Controls::default()
+            };
+            self.free_step(&back, orders);
             if out && p.v.norm() < 0.05 {
                 self.leaving = None;
             }
@@ -588,9 +610,18 @@ impl State {
         let c = &self.hold(c, orders);
         let mut around = self.around(orders.reference, drag);
         let near = self.station_distance().0 < pilot::SENSOR_RANGE.0;
-        if near {
-            around.guard = self.watch(c);
+        let room = if near {
+            pilot::clearance(&self.local())
+        } else {
+            None
+        };
+        if let Some((gap, out)) = room {
+            around.guard = self.watch(c, gap, out);
         }
+        if !self.fight.threatened() && self.by_station(orders.reference) {
+            around.near = Some(self.next_to(room));
+        }
+        self.fine = helm::fine(&self.fight.ship, c, &self.fight.rules, &around);
         self.fight.around = around;
         let (r, v) = (self.fight.ship.r, self.fight.ship.v);
         self.fight.shift(-r, -v);
@@ -599,6 +630,8 @@ impl State {
         self.fight.others(c);
         self.fight.shift(r + v * STEP.0, v);
         self.time.0 += STEP.0;
+        // Speed and what it is measured against belong to the same moment.
+        self.fight.around.reference = self.reference(orders.reference);
         if near {
             let mut p = self.local();
             if !pilot::latch(&mut p) {
@@ -666,11 +699,27 @@ impl State {
         out
     }
 
+    /// The nearer station for the helm: its walls if the sensors see them, else its middle.
+    fn next_to(&self, room: Option<(Meters, Vec3)>) -> Near {
+        if let Some((gap, out)) = room {
+            return Near {
+                gap,
+                out: station_turn(self.time).apply(out),
+            };
+        }
+        let r = self.fight.ship.r;
+        let [a, b] = [Station::Hochwacht, Station::Depot].map(|s| r - self.station(s).0);
+        let way = if a.norm() < b.norm() { a } else { b };
+        Near {
+            gap: Meters((way.norm() - STATION_SIZE).max(0.0)),
+            out: unit(way, Vec3::new(0.0, 1.0, 0.0)),
+        }
+    }
+
     /// Looks for walls in the way. Slow, the thrusters hold the ship off; fast, only a warning
     /// is left. The last metres to a port are free.
-    fn watch(&mut self, c: &Controls) -> Option<(Vec3, f64)> {
+    fn watch(&mut self, c: &Controls, Meters(gap): Meters, out: Vec3) -> Option<(Vec3, f64)> {
         let p = self.local();
-        let (Meters(gap), out) = pilot::clearance(&p)?;
         let u = -p.v.dot(out);
         let strong = match self.fight.rules.jets {
             Jets::Agile => combat::SIDE_WEAK,

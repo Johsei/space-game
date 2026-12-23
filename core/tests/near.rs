@@ -1,0 +1,221 @@
+//! Flying close to a station (E-039): the ship must come to rest before it, turning must be
+//! nothing but turning, and a stick must be a speed.
+
+use sim::combat::{Controls, SIDE};
+use sim::helm::{Jets, REAL_SIDE, Rules, Steering, approach_speed};
+use sim::pilot::{STEP, Station};
+use sim::sortie::{Orders, Phase, Pointing, Reference, Start, State};
+use sim::{Meters, Vec3};
+
+const ORDERS: Orders = Orders {
+    berth: false,
+    autopilot: false,
+    defence: false,
+    reference: Reference::Auto,
+    pointing: Pointing::Free,
+};
+
+const ALL: [Steering; 4] = [
+    Steering::Direct,
+    Steering::Follow,
+    Steering::Cruise,
+    Steering::Assist,
+];
+
+fn with(steering: Steering) -> Rules {
+    Rules {
+        steering,
+        ..Rules::default()
+    }
+}
+
+fn run(s: &mut State, c: &Controls, rules: &Rules, o: &Orders, seconds: f64) {
+    for _ in 0..(seconds / STEP.0).round() as u32 {
+        s.step(c, rules, o);
+    }
+}
+
+fn to_port(s: &State, station: Station) -> f64 {
+    (station.port() - s.local().port()).norm()
+}
+
+/// In the station's rest frame: `at` metres from the port of `goal` along its axis, `side` beside
+/// it, with `speed` past it.
+fn passing(at: f64, side: f64, speed: f64) -> State {
+    let mut s = State::new(1, Start::Approach);
+    s.goal = Station::Depot;
+    let (centre, moving) = s.station(Station::Depot);
+    let turn = s.station_attitude();
+    let x = turn.apply(Vec3::new(1.0, 0.0, 0.0));
+    let z = turn.apply(Vec3::new(0.0, 0.0, 1.0));
+    s.fight.ship.r = centre + x * at + z * side;
+    s.fight.ship.v = moving - x * speed;
+    s
+}
+
+fn bow_to_port() -> Orders {
+    Orders {
+        pointing: Pointing::Goal,
+        ..ORDERS
+    }
+}
+
+#[test]
+fn whoever_steers_at_the_station_stops_before_it_instead_of_circling() {
+    // The case from the phone: 1.3 km beside it, 148 m/s, the crew worn out. Fourteen m/s² bend
+    // such a flight to a circle of 148²/14 = 1.6 km, so it went round and round.
+    let mut s = passing(300.0, 1_300.0, 148.0);
+    s.fight.ship.exhausted = true;
+    s.fight.ship.strain = 0.9;
+    run(
+        &mut s,
+        &Controls::default(),
+        &with(Steering::Assist),
+        &bow_to_port(),
+        90.0,
+    );
+    assert_eq!(s.phase, Phase::Free);
+    assert!(s.local().v.norm() < 0.1, "{:?}", s.local().v);
+    assert!(to_port(&s, Station::Depot) < 450.0);
+    assert!(!s.fight.ship.exhausted && s.fight.ship.strain < 0.1);
+}
+
+#[test]
+fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
+    for (steering, throttle, boost) in [
+        (Steering::Assist, 0.0, false),
+        (Steering::Assist, 0.0, true),
+        (Steering::Cruise, 1.0, false),
+        (Steering::Cruise, 0.3, false),
+    ] {
+        let mut s = passing(300.0, 6_000.0, 0.0);
+        let c = Controls {
+            throttle,
+            boost,
+            ..Controls::default()
+        };
+        let mut fastest: f64 = 0.0;
+        for _ in 0..300 {
+            run(&mut s, &c, &with(steering), &bow_to_port(), 1.0);
+            fastest = fastest.max(s.local().v.norm());
+            assert_eq!(s.phase, Phase::Free, "{steering:?} {throttle} {boost}");
+        }
+        assert!(fastest > 30.0);
+        assert!(s.local().v.norm() < 1.5, "{steering:?} {:?}", s.local().v);
+        assert!(
+            to_port(&s, Station::Depot) < 450.0,
+            "{steering:?} {}",
+            to_port(&s, Station::Depot)
+        );
+    }
+}
+
+#[test]
+fn after_undocking_turning_is_only_turning() {
+    for steering in ALL {
+        let mut s = State::new(1, Start::Docked);
+        s.undock();
+        // Turning at once must neither stop the ship in the door nor make it drift.
+        let turn = Controls {
+            yaw: 0.6,
+            pitch: 0.3,
+            ..Controls::default()
+        };
+        run(&mut s, &turn, &with(steering), &ORDERS, 3.0);
+        let mut waited = 3;
+        while s.leaving.is_some() {
+            run(&mut s, &turn, &with(steering), &ORDERS, 1.0);
+            waited += 1;
+            assert!(waited < 12, "still backing out");
+        }
+        run(&mut s, &turn, &with(steering), &ORDERS, 1.0);
+        let (before, nose) = (s.local().r, s.local().attitude.nose());
+        run(&mut s, &turn, &with(steering), &ORDERS, 3.0);
+        assert!(s.fine);
+        assert!(s.local().attitude.nose().dot(nose) < 0.6, "it turns");
+        let way = (s.local().r - before).norm();
+        assert!(way < 0.3, "{steering:?} moved {way} m while turning");
+    }
+}
+
+#[test]
+fn close_by_a_stick_is_a_speed_and_letting_go_means_stop() {
+    for steering in ALL {
+        let mut s = passing(320.0, 0.0, 0.0);
+        let half = Controls {
+            right: 0.5,
+            ..Controls::default()
+        };
+        run(&mut s, &half, &with(steering), &ORDERS, 3.0);
+        // Half of twelve, across the way to the station so that nothing limits it.
+        assert!((s.local().v.norm() - 6.0).abs() < 0.3, "{:?}", s.local().v);
+        run(&mut s, &Controls::default(), &with(steering), &ORDERS, 3.0);
+        assert!(s.local().v.norm() < 0.05);
+        // What the player reads says so too.
+        assert!(s.seen().ship.v.norm() < 0.05);
+    }
+}
+
+#[test]
+fn the_assist_can_leave_again_and_the_lever_is_never_in_doubt() {
+    // Away from the station: full thrust leads out of the zone and up to speed.
+    let away = Orders {
+        pointing: Pointing::Out,
+        ..ORDERS
+    };
+    let mut s = passing(320.0, 0.0, 0.0);
+    run(
+        &mut s,
+        &Controls::default(),
+        &with(Steering::Assist),
+        &away,
+        15.0,
+    );
+    let ahead = Controls {
+        boost: true,
+        ..Controls::default()
+    };
+    run(&mut s, &ahead, &with(Steering::Assist), &away, 8.0);
+    assert!(s.local().v.norm() > 100.0);
+    // With the lever Newton rules, near or not: half of 50 m/s² for a second. Faster than the
+    // fine control allows, the ship keeps its speed.
+    let mut s = passing(320.0, 0.0, 0.0);
+    run(
+        &mut s,
+        &Controls::default(),
+        &with(Steering::Direct),
+        &away,
+        15.0,
+    );
+    let engine = Controls {
+        throttle: 0.5,
+        ..Controls::default()
+    };
+    run(&mut s, &engine, &with(Steering::Direct), &away, 1.0);
+    let v = s.local().v.norm();
+    assert!((v - 25.0).abs() < 0.2, "{v}");
+    run(
+        &mut s,
+        &Controls::default(),
+        &with(Steering::Direct),
+        &away,
+        2.0,
+    );
+    assert!((s.local().v.norm() - v).abs() < 0.2);
+}
+
+#[test]
+fn the_approach_speed_leaves_room_to_stop() {
+    for jets in [Jets::Agile, Jets::Realistic] {
+        let rules = Rules {
+            jets,
+            ..with(Steering::Assist)
+        };
+        let side = if jets == Jets::Agile { SIDE } else { REAL_SIDE };
+        for gap in [5.0, 50.0, 500.0, 5_000.0] {
+            // v² / 2a must fit into the gap.
+            let v = approach_speed(Meters(gap), &rules).0;
+            assert!(v * v / (2.0 * side) < gap, "{gap} {v}");
+        }
+    }
+}

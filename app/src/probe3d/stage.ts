@@ -12,6 +12,7 @@ import * as THREE from "three/webgpu";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { buildMaterials, buildShip, type Materials, SHIP_NOZZLE_Y } from "./models";
+import { Plumes } from "./plumes";
 import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
 
 /** The model has its nose along y, the core along x. */
@@ -274,8 +275,13 @@ export abstract class Stage extends View {
   protected materials!: Materials;
   private freeMaterials?: () => void;
   protected readonly ship = new THREE.Group();
-  private readonly plume = new THREE.Group();
-  private readonly thrust = uniform(0);
+  /** The main engine: hot gas, much narrower than that of the thrusters. */
+  private readonly plume = new Plumes([{ at: new THREE.Vector3(0, SHIP_NOZZLE_Y + 1, 0), blow: new THREE.Vector3(0, -1, 0) }], {
+    length: 90, spread: 0.42, focus: 34, throat: 1.2, power: 11, speed: 260, glow: "#6f9cff", glowPower: 7, glowReach: 5,
+  });
+  /** All gas that the Sun lights up. */
+  protected readonly gases = [this.plume];
+  private thrust = 0;
   /** 0..1, where the flame of the main engine is going. */
   protected thrustGoal = 0;
   private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
@@ -284,6 +290,7 @@ export abstract class Stage extends View {
   protected readonly lamps: THREE.SpotLight[] = [];
   private environment?: THREE.RenderTarget;
   private shadowHalf = 0;
+  private readonly haze = new THREE.Color();
   /** Away from the Earth and height in km, for all light. */
   protected readonly sky = { up: new THREE.Vector3(0, 1, 0), height: 400 };
 
@@ -306,8 +313,7 @@ export abstract class Stage extends View {
     const { materials, dispose } = buildMaterials(this.opt.quality === "low" ? 512 : 1024);
     this.materials = materials;
     this.freeMaterials = dispose;
-    this.ship.add(buildShip(materials, this.opt.shipName), this.plume, this.engineLight);
-    this.buildPlume();
+    this.ship.add(buildShip(materials, this.opt.shipName), this.plume.mesh, this.engineLight);
     this.engineLight.position.y = SHIP_NOZZLE_Y - 3;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(q.shadowMap);
@@ -317,9 +323,9 @@ export abstract class Stage extends View {
 
   protected step(dt: number): void {
     this.frame(dt);
-    this.thrust.value += (this.thrustGoal - this.thrust.value) * Math.min(1, dt * 6);
-    this.plume.visible = this.thrust.value > 0.01;
-    this.engineLight.intensity = 900 * this.thrust.value;
+    this.thrust += (this.thrustGoal - this.thrust) * Math.min(1, dt * 6);
+    this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
+    this.engineLight.intensity = 900 * this.thrust;
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
     this.backdrop.update(this.time, this.camera);
     this.shine();
@@ -327,38 +333,10 @@ export abstract class Stage extends View {
   }
 
   protected tearDown(): void {
+    for (const g of this.gases) g.dispose();
     this.backdrop?.dispose();
     this.freeMaterials?.();
     this.environment?.dispose();
-  }
-
-  /** Exhaust in a vacuum: bright at the throat, spreading and fading fast. */
-  private buildPlume(): void {
-    const layer = (length: number, width: number, color: THREE.ColorRepresentation, power: number) => {
-      const pts = Array.from({ length: 24 }, (_, i) => {
-        const t = i / 23;
-        return new THREE.Vector2(1.1 + width * Math.pow(t, 0.75), -length * t);
-      });
-      const mat = new THREE.MeshBasicNodeMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      });
-      const tint = new THREE.Color(color);
-      mat.colorNode = Fn(() => {
-        const t = uv().y; // 0 at the throat
-        // Seen edge-on the shell looks thin at its rim: fade there for a soft outline.
-        const facing = dot(normalize(normalView), positionViewDirection).abs();
-        const flicker = positionWorld.x.mul(0.9).add(positionWorld.y).sin().mul(0.05).add(0.95);
-        return vec3(tint.r, tint.g, tint.b).mul(exp(t.mul(-5.5))).mul(smoothstep(0, 1, facing).pow(1.6))
-          .mul(smoothstep(1, 0.7, t)).mul(power).mul(this.thrust).mul(flicker);
-      })();
-      const mesh = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), mat);
-      mesh.position.y = SHIP_NOZZLE_Y + 4.6;
-      this.plume.add(mesh);
-    };
-    layer(60, 16, "#5a86ff", 1.6);
-    layer(34, 5, "#a9c8ff", 5);
-    layer(14, 1.4, "#ffffff", 16);
-    this.plume.visible = false;
   }
 
   protected addLamp(at: THREE.Vector3, target: THREE.Vector3): void {
@@ -393,6 +371,9 @@ export abstract class Stage extends View {
     this.sun.visible = up > 0;
     this.sun.intensity = SUN_LIGHT * up;
     this.sun.color.set("#ffb070").lerp(WHITE_SUN, THREE.MathUtils.smoothstep(height, 0, 9));
+    // Gas scatters a small part of the light evenly.
+    this.haze.copy(this.sun.color).multiplyScalar(0.2 * this.sun.intensity).addScalar(0.05);
+    for (const g of this.gases) g.light.value.copy(this.haze);
   }
 
   /** What metal reflects: dark space, the lit Earth below, the glare of the Sun. */

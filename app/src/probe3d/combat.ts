@@ -100,8 +100,9 @@ export class CombatRenderer extends Stage {
   protected build(): void {
     this.missileModel = buildMissile(this.materials);
     this.droneModel = buildDrone(this.materials);
-    this.puffs = new Puffs(2.6);
-    this.ship.add(this.puffs.mesh);
+    this.puffs = new Puffs();
+    this.ship.add(this.puffs.plumes.mesh);
+    this.gases.push(this.puffs.plumes);
     for (let i = 0; i < DUST_COUNT; i++) {
       const f = (k: number) => ((i * k) % 1) * DUST_BOX;
       this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
@@ -518,7 +519,6 @@ export class CombatRenderer extends Stage {
   }
 
   override dispose(): void {
-    this.puffs?.dispose();
     for (const p of [this.glows, this.streaks, this.dust]) p.dispose();
     super.dispose();
   }

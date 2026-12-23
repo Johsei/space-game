@@ -65,7 +65,7 @@ export class CombatSession implements FightSource {
   /** The menu is open: the clock waits. */
   paused = false;
   rules: HelmRules = {
-    mode: HelmMode.Assist, realisticJets: false, stopTurning: true, manualRoll: false, engineBurn: 0, jetBurn: 0,
+    mode: HelmMode.Assist, realisticJets: false, stopTurning: true, manualRoll: false, fine: true, engineBurn: 0, jetBurn: 0,
   };
   /** Called when the screen has to show something else. */
   onChange: () => void = () => {};

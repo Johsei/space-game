@@ -16,6 +16,8 @@ export interface HelmSetup {
   roll: boolean;
   /** Thumb up lowers the nose, as with a yoke. */
   invert: boolean;
+  /** Close to a station the sticks ask for speeds: let go, and the ship stands still (E-039). */
+  fine: boolean;
   /** Consumption, 1 = real. */
   engineBurn: number;
   jetBurn: number;
@@ -28,7 +30,7 @@ export interface HelmSetup {
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
-  control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false,
+  control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
   engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", reference: "auto",
 };
 
@@ -45,7 +47,7 @@ export const CONTROL_HINT: Record<HelmSetup["control"], string> = {
   free: "Der Hebel gibt Schub, das Schiff behält Tempo und Richtung. Echt, und am besten für Umlaufbahnen.",
   follow: "Der Hebel gibt Schub, kleine Düsen drehen die Flugrichtung der Nase nach. Dein Tempo bleibt.",
   cruise: "Der Hebel stellt das Tempo, bis 400 m/s. Hebel auf Aus heißt anhalten.",
-  assist: "Ohne Hebel: Das Schiff fliegt mit 130 m/s der Nase nach. Daumen hoch ist Vollschub, runter bremst.",
+  assist: "Ohne Hebel: Das Schiff fliegt mit 130 m/s der Nase nach und bremst vor Stationen von selbst. Daumen hoch ist Vollschub, runter bremst.",
 };
 
 export function loadSetup(): HelmSetup {
@@ -66,6 +68,7 @@ export const rulesOf = (s: HelmSetup): HelmRules => ({
   realisticJets: s.jets === "realistic",
   stopTurning: s.stopTurning,
   manualRoll: s.roll,
+  fine: s.fine,
   engineBurn: s.engineBurn,
   jetBurn: s.jetBurn,
 });
@@ -88,6 +91,10 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
       {
         key: "stopTurning", name: "Drehung", options: [[true, "Stoppt selbst"], [false, "Dreht weiter"]],
         hint: "Dreht weiter: Du musst selbst gegensteuern, wie im echten Weltraum.",
+      },
+      {
+        key: "fine", name: "An Stationen", options: [[true, "Feinsteuerung"], [false, "Aus"]],
+        hint: "Feinsteuerung: Näher als 400 Meter und langsamer als 20 m/s stellst du mit den Sticks das Tempo. Loslassen heißt stehen bleiben.",
       },
       {
         key: "jets", name: "Schubdüsen", options: [["agile", "Kräftig"], ["realistic", "Realistisch"]],

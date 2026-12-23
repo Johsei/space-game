@@ -9,6 +9,10 @@
 //! sets the engine and the thrusters take away sideways speed, so the course turns after the
 //! nose; with *Cruise* it sets the speed itself.
 //!
+//! Close to a station (E-039) speed is limited by the room ahead wherever the computer sets it,
+//! see [`approach_speed`]. Slow and without the main engine the sticks then ask for a speed
+//! instead of a push, whatever the steering: let go, and the ship stands still.
+//!
 //! **What is real.** Mass falls with the fuel, thrust stays, so a light ship accelerates
 //! better. Fuel follows the rocket equation for two engines: the fusion drive with an exhaust
 //! speed of 2,000 km/s and thrusters that blow out heated water with 4.4 km/s. Both take from
@@ -24,7 +28,7 @@ use crate::combat::{Controls, SIDE, SIDE_WEAK, Ship, TURN_ACCELERATION, TURN_RAT
 use crate::constants::G0;
 use crate::game::crew;
 use crate::pilot::{Attitude, STEP};
-use crate::units::{Kilograms, MetersPerSecond};
+use crate::units::{Kilograms, Meters, MetersPerSecond};
 use crate::vec3::Vec3;
 
 /// Exhaust speed of the small thrusters: water heated by the reactor.
@@ -39,6 +43,16 @@ pub const REAL_SIDE: f64 = 2.5;
 pub const MOST_RATE: f64 = 1.6;
 /// Speed [`Steering::Cruise`] flies with the lever at full, m/s.
 pub const CRUISE_MOST: MetersPerSecond = MetersPerSecond(400.0);
+/// Closer to a station than this the sticks ask for speeds, see [`fine`] …
+pub const FINE_ROOM: Meters = Meters(400.0);
+/// … as long as the ship is slower than this.
+pub const FINE_LIMIT: MetersPerSecond = MetersPerSecond(20.0);
+/// Speed at full stick there, m/s.
+pub const FINE_SPEED: MetersPerSecond = MetersPerSecond(12.0);
+/// Share of the turning rate that is left there.
+const FINE_TURN: f64 = 0.5;
+/// What the crew bears for good, m/s²; the computer never asks for more on its own.
+const BEARABLE: f64 = 3.6 * G0;
 /// Length of the ship, m, for the moment of inertia of a rod.
 pub const LENGTH: f64 = 66.0;
 /// Distance between the thruster blocks at bow and stern, m.
@@ -78,6 +92,8 @@ pub struct Rules {
     pub stop_turning: bool,
     /// The player rolls the ship. Otherwise the horizon stays level.
     pub manual_roll: bool,
+    /// Close to a station the sticks ask for speeds, see [`fine`].
+    pub fine: bool,
     /// Consumption of the main engine; 1 is real, 0 none.
     pub engine_burn: f64,
     /// Consumption of the thrusters; 1 is real, 0 none.
@@ -92,6 +108,7 @@ impl Default for Rules {
             jets: Jets::Agile,
             stop_turning: true,
             manual_roll: false,
+            fine: true,
             engine_burn: 0.0,
             jet_burn: 0.0,
         }
@@ -143,6 +160,8 @@ pub struct Around {
     /// Collision avoidance: the way out, length 1, and how hard to push there, m/s². Thrust
     /// against it is cut.
     pub guard: Option<(Vec3, f64)>,
+    /// The next station, if it matters: nobody has time for it under fire.
+    pub near: Option<Near>,
 }
 
 impl Default for Around {
@@ -153,7 +172,45 @@ impl Default for Around {
             reference: Vec3::ZERO,
             up: Vec3::new(0.0, 1.0, 0.0),
             guard: None,
+            near: None,
         }
+    }
+}
+
+/// The station next to the ship.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Near {
+    /// Room between hull and station.
+    pub gap: Meters,
+    /// Direction away from it, length 1.
+    pub out: Vec3,
+}
+
+/// How fast the ship may come closer with `gap` to go: a tenth of the way per second, and never
+/// more than sixty percent of the thrusters can stop.
+#[must_use]
+pub fn approach_speed(gap: Meters, rules: &Rules) -> MetersPerSecond {
+    let gap = gap.0.max(0.0);
+    MetersPerSecond((gap / 10.0).min((1.2 * side_most(rules) * gap).sqrt()) + 0.5)
+}
+
+/// Whether the sticks ask for speeds now: slow, close to a station, main engine off.
+#[must_use]
+pub fn fine(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> bool {
+    let engine = rules.steering != Steering::Assist && (c.boost || c.throttle > 0.02);
+    rules.fine
+        && !engine
+        && around.near.is_some_and(|n| n.gap.0 < FINE_ROOM.0)
+        && (s.v - around.reference).norm() < FINE_LIMIT.0
+}
+
+/// Most speed along `way` (length 1) that still leaves room to stop before the station.
+fn allowed(way: Vec3, rules: &Rules, around: &Around) -> f64 {
+    match around.near {
+        Some(n) if rules.fine && -way.dot(n.out) > 0.05 => {
+            approach_speed(n.gap, rules).0 / -way.dot(n.out)
+        }
+        _ => f64::INFINITY,
     }
 }
 
@@ -163,9 +220,11 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     let full = mass(TANK).0;
     let light = full / mass(s.fuel).0;
     let dry = s.fuel.0 <= 0.0;
-    let turning = turn(s, c, rules, around.up, if dry { 0.0 } else { light });
+    let fine = fine(s, c, rules, around);
+    let turning = turn(s, c, rules, around.up, if dry { 0.0 } else { light }, fine);
 
     let (engine, jets) = match rules.steering {
+        _ if fine => (Vec3::ZERO, manoeuvre(s, c, rules, around)),
         Steering::Assist => assist(s, c, rules, around),
         Steering::Direct | Steering::Follow | Steering::Cruise => direct(s, c, rules, around),
     };
@@ -185,6 +244,15 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
         (Vec3::ZERO, Vec3::ZERO)
     } else {
         (engine * light, jets * light)
+    };
+    // Only a hand on stick or lever may ask more of the crew than it can bear.
+    let hand = c.boost || stick(c.up) != 0.0 || stick(c.right) != 0.0;
+    let own = matches!(rules.steering, Steering::Assist | Steering::Cruise) && !hand;
+    let much = (engine + jets).norm() / BEARABLE;
+    let (engine, jets) = if own && much > 1.0 {
+        (engine / much, jets / much)
+    } else {
+        (engine, jets)
     };
     let thrust = engine + jets;
     // Constant acceleration during the step: exact for the thrust, second order for gravity.
@@ -227,11 +295,12 @@ pub fn turning(rules: &Rules) -> (f64, f64) {
 }
 
 /// Turns the ship; answers the turning acceleration the thrusters gave, rad/s².
-fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64) -> f64 {
+fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64, fine: bool) -> f64 {
     let dt = STEP.0;
     let (yaw, pitch, roll) = (stick(c.yaw), stick(c.pitch), stick(c.roll));
     let (most, pace) = turning(rules);
     let most = most * light;
+    let pace = if fine { pace * FINE_TURN } else { pace };
     let y_axis = Vec3::new(0.0, 1.0, 0.0);
     // The sticks refer to the ship itself or, with a level horizon, to what the player sees.
     let (up, right) = if rules.manual_roll {
@@ -248,10 +317,11 @@ fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64) -> f64
     wanted.x = if rules.manual_roll {
         roll * pace
     } else {
-        // The ship leans into the turn.
+        // The ship leans into the turn, but not where it has to fit through a door.
+        let lean = if fine { 0.0 } else { 0.75 };
         let own_up = s.attitude.apply(y_axis);
         let bank = libm::atan2(own_up.dot(right), own_up.dot(up));
-        ((0.75 * yaw - bank) * 3.0 * slow).clamp(-1.6 * slow, 1.6 * slow)
+        ((lean * yaw - bank) * 3.0 * slow).clamp(-1.6 * slow, 1.6 * slow)
     };
     let step = most * dt;
     let follow = |w: f64, r: f64| r + (w - r).clamp(-step, step);
@@ -298,6 +368,47 @@ fn side_power(s: &Ship, rules: &Rules) -> f64 {
     }
 }
 
+/// Close to a station: each axis has the speed its stick asks for, zero when let go.
+fn manoeuvre(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> Vec3 {
+    let side = side_power(s, rules);
+    let nose = s.attitude.nose();
+    let (up, right) = if rules.manual_roll {
+        (
+            s.attitude.apply(Vec3::new(0.0, 1.0, 0.0)),
+            s.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
+        )
+    } else {
+        level(s.attitude, around.up)
+    };
+    // The assist has no lever: its full thrust and brake are ahead and back here. Ahead may get
+    // faster, or it would never leave.
+    let assist = rules.steering == Steering::Assist;
+    let ahead = if assist && c.boost {
+        1.0
+    } else if assist && c.brake {
+        -1.0
+    } else {
+        stick(c.forward)
+    };
+    let fast = if assist && ahead > 0.0 {
+        CRUISE
+    } else {
+        FINE_SPEED.0
+    };
+    let mut goal = nose * (ahead * fast.min(allowed(nose * ahead.signum(), rules, around)));
+    if c.halt {
+        goal = Vec3::ZERO;
+    } else {
+        for (axis, x) in [(up, stick(c.up)), (right, stick(c.right))] {
+            let most = FINE_SPEED.0.min(allowed(axis * x.signum(), rules, around));
+            goal = goal + axis * (x * most);
+        }
+    }
+    let ask = (goal - (s.v - around.reference)) / 0.4;
+    let n = ask.norm();
+    if n > side { ask * (side / n) } else { ask }
+}
+
 /// The ship follows its nose. Main engine and thrusters, m/s².
 fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     // The player's up and right count, not the leaning ship's.
@@ -320,7 +431,8 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
             CREEP
         } else {
             CRUISE
-        };
+        }
+        .min(allowed(nose, rules, around));
         let engine = if boost { BOOST } else { MAIN };
         let ask = ((goal - along) / 0.4).clamp(-side_most(rules), engine);
         // Only the thrusters can push back.
@@ -384,8 +496,8 @@ fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
                 jets = jets + axis * a;
             }
             if rules.steering == Steering::Cruise && !c.boost && c.forward.abs() <= 0.05 {
-                let lack = cruise_speed(c.throttle).0 - v.dot(nose);
-                let a = (lack / 0.4).clamp(-side, most);
+                let goal = cruise_speed(c.throttle).0.min(allowed(nose, rules, around));
+                let a = ((goal - v.dot(nose)) / 0.4).clamp(-side, MAIN);
                 // Fine work is for the thrusters, and only they can push back.
                 if a > side.min(3.0) {
                     engine = nose * a;
