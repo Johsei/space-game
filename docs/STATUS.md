@@ -1,45 +1,32 @@
-# Status und Historie
+# Status
 
-*Hier steht, wo das Projekt gerade ist. Wer ein Arbeitspaket abschließt oder eine Entscheidung einträgt, aktualisiert diese Datei im selben PR. Stand: 23.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 23.12.2026*
 
 ## Aktueller Stand
 
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
-- **Erledigt:** AP-00, AP-00b, AP-01, AP-02, AP-06a, AP-07a, AP-12a–d (Vertikalschnitt „Erste Reise“, E-018), AP-13 (3D-Ansicht des Sonnensystems, E-021), AP-04 (Reisen unter Schwerkraft, E-023), AP-13b (echte Bilder, Sterne und Monde in 3D, E-024), AP-13c (scharfe Erde auf der Karte, E-030), AP-15 (Gefechtsprobe, E-031), AP-16 (Cockpit, E-032), AP-17 (Hologramm-Karte, E-033), AP-18 (Lagebild, E-034), AP-05, AP-05b, AP-09 und AP-09b (zehn Ereignisse, Dauerbefehle, Verkehr, Labor, Linter, E-025), AP-14 (neue Bedienung der App), AP-11a und AP-11 (Grafikprobe und Flugmodus im Browser, E-028, E-029). Die Web-App liegt unter `spacegame.expo.app`. Sie startet jetzt auf der Brücke: Auftrag annehmen, eine von drei Reisen wählen, ablegen, und das Schiff fliegt in Echtzeit im Revier Erde–Mond, AP-19 (Steuerung und Hologramm zum Einstellen, E-035), AP-20 und AP-21 (ein Flug um die Erde mit Umlaufbahn, Andocken und Gefecht, E-036), AP-22 (neue Station, E-037), AP-23 (Anzeige, Menü, Joysticks und Gas geben im Flug, E-038), AP-24 (Feinsteuerung an Stationen, Gas, Werkzeuge fürs Repo, E-039, E-040).
-- **Wartet auf Jojo:** 🧑 Ruhig ablegen und andocken? Gefällt das Gas? (AP-24). 🧑 Welche der vier Arten, Gas zu geben, passt? (AP-23). 🧑 Gefällt die neue Station? (AP-22). 🧑 Neuen Flug ausprobieren: ablegen, andocken, Gegner rufen, Bahn ändern (AP-20, AP-21). 🧑 Welche Einstellung der Steuerung passt? (AP-19). 🧑 Landekonzept lesen und fünf Fragen beantworten (`docs/KONZEPT-LANDUNG.md`). 🧑 Lagebild spielen: spannend oder zu viel? (AP-18). 🧑 Cockpit ansehen: Aussehen, Aufteilung, Bedienung (AP-16). 🧑 Spieltest von AP-12 am iPhone (Auftrag abends annehmen, morgens nachsehen, Bericht lesen). 🧑 Inhaltliche Durchsicht der zehn Ereignisse in `content/events/` (AP-09). 🧑 Eindruck der neuen Bedienung (AP-14). 🧑 Eindruck der 3D-Ansicht am iPhone (AP-13).
-- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** AP-20 bis AP-22 sind fertig, jetzt zählt Jojos Eindruck. Danach AP-10 (Spaß-Test) mit Jojo selbst, danach AP-08 mit echten Mitteilungen oder AP-03. Die native App (AP-06b/AP-07b) wartet auf das Apple Developer Program.
-- **Beschlüsse:** `ENTSCHEIDUNGEN.md` und Konzept §13. Seit 22.12.2026 beschlossen: E-009, E-011 bis E-013 und die Designregeln 9–12. Offen sind die Vorschläge und die Punkte unter „Später“ in §13.
-- **Expo:** Slug und Project ID stehen in `app/app.json`. `EXPO_TOKEN` liegt als GitHub-Secret vor.
-- **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones. Native App (AP-06b/AP-07b) erst mit dem Programm.
+- **Was es gibt:** die Web-App unter `spacegame.expo.app`.
+  - *Reisen:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
+  - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
+  - *Lagebild:* Gefecht über 50.000 km als Übung.
+  - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
+- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Multiplayer-Test mit zwei Handys in derselben Welt. Zuerst Optionen vorstellen und gemeinsam entscheiden, dann bauen. Danach AP-10 (Spaß-Test).
+- **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
+- **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
 - **Zielmarken:** Mars-Opposition am 20.02.2027, Spaß-Test März–April 2027, Apophis-Vorbeiflug am 13.04.2029.
 
-## Historie
+## Wartet auf Jojo 🧑
 
-| Zeitraum | Chat | Ergebnis |
-|---|---|---|
-| bis 10.10.2026 | Konzept-Chats außerhalb des Projekts, dazu ein Alternativkonzept (`KONZEPT.md` im Ordner Projekte/space-game auf Jojos Rechner) | Grundidee, im Konzept-Dokument konsolidiert |
-| 10.–13.10.2026 | „Weltraumspiel-Konzept entwickeln“ | Konzept mit 6 Säulen, Sensorik/Radar/Sonden („Information ist Licht“), Wechsel UE5 → Godot 4 für Vibe-Coding, Repo Stufe 1 mit AP-01/02, Entscheidungen E-001 bis E-007 |
-| 12.11.2026 | Arbeitsweise und Tech-Setup | Projektkontext vervollständigt (Leitfaden, Entscheidungslog, Datenformate). Evaluation Remote-Workflow und Companion-Stack mit Empfehlung Expo (`Arbeitsweise-und-Setup.md`). Rückfragen geklärt: Abkapselung (Gaming-PC unter Linux als Heim-Runner, MacBook nur im eigenen Benutzer), Einrichtung des Code-Tabs und Projektkontext über das Repo, Begriffe (PWA, Expo, EAS, TestFlight), Ablaufdiagramm. |
-| 14.11.2026 | Konzept-Überarbeitung v2 | Alles hinterfragt und neu bewertet. Konzept v2: Gesamtvision, drei Versprechen, vier Zeitskalen, Reviere und Passagen, Setting-Vorschlag „Parallele Gegenwart“, Himmelskalender mit echten Ereignissen, Morgenbericht, Signaturerlebnis „Die Jagd“, Regisseur mit Spielfenstern, Berufe, Havarie, Echos, Companion als eigenes Spiel. Tech-Stack v2 als Vorschlag (Rust-Kern, Godot 4.7, Expo SDK 58 mit UniFFI, Akteur pro Schiff, KI in vier Stufen, Instrumente als Daten; E-008 bis E-013). Entwicklung mit vier Prüfschleifen, Zeitraffer-Labor, Ereignis-Linter, Nachtschicht. Roadmap mit Meilensteinen M0 bis M5 an Himmelsereignissen. Neue APs 00, 00b, 05b, 09b, 11. Sechs Entscheidungen warten auf Jojo. |
-| 27.11.2026 | Arbeitsweise und Tech-Setup (Fortsetzung) | Repo aus dem Verlauf vom 13.10. rekonstruiert (Zip fehlte), gebaut und getestet. Zwei Commits vorbereitet: Stand AP-01/02 und Übernahme aller Projekt-Docs nach `docs/` (neu: `docs/ARBEITSWEISE.md`, `docs/README.md`). `CLAUDE.md` um drei Arbeitsregeln ergänzt. Claude-GitHub-App für das private Repo installiert, Push auf `Johsei/space-game` erledigt. Alle sechs Entscheidungen aus Konzept §13 beschlossen (E-008 und E-010 beschlossen, E-014 neu), als PR ins Repo und in die Projekt-Docs übernommen. Schritt-für-Schritt-Anleitung für die Cloud-Umgebung „spacegame“ gegen die aktuelle Doku geprüft und eingetragen: Netzwerk Custom mit JPL-Domains, Setup-Skript mit Rust-Zielen, Auftrag für die erste Session. Expo-Token auf AP-07 verschoben, bevorzugt EAS Workflows ohne Token in der Cloud. 28.11.: PR #1 gemergt, Umgebung angelegt, PR-Workflow als Regel 10 festgelegt. |
-| 28.11.2026 | Arbeitsweise und Tech-Setup (Fortsetzung) | Erster Echtbetrieb vom Handy aus: Cloud-Umgebung `spacegame` angelegt, PR-Workflow als Regel 10 festgelegt. Mit Cloud-Sessions erledigt: AP-00 (CI-Zuschnitt, Golden-Daten, Toleranzen nach JPLs Nennfehler), AP-00b (Kern in Rust, `libm` schließt die Determinismus-Lücke, auf dem ARM-Mac bitgleich), AP-06a (WASM über `uniffi-bindgen-react-native`, E-016) und AP-07a (Web-App, E-017). E-015 beschlossen: zuerst etwas Spielbares am Handy (Web-Version), AP-03 danach. Jojos Feedback zu AP-07a („kein Spielwert“) führte zu E-018, dem Vertikalschnitt „Erste Reise“ (AP-12). |
-| 22.12.2026 | Arbeitsweise und Tech-Setup (Fortsetzung) | Jojo empfindet den Ablauf mit Kopieren zwischen Projekt-Chat und Code-Sessions als ineffizient. Recherche zum Stand der Technik bei autonomen Coding-Agenten (Dezember 2026). Vorschlag Arbeitsweise v3: Claude-Code-Projekt mit Koordinator statt Kopieren, Rückfallebene `/goal` in einer Cloud-Session. |
-| 22.12.2026 | Umzug | Jojo zieht das Projekt in ein Claude-Code-Projekt um (E-019). Der Leitfaden aus dem claude.ai-Projekt ist in `CLAUDE.md` und diese Datei aufgegangen. |
-| 22.12.2026 | AP-12 im Claude-Code-Projekt | Jojo bestätigt die offenen Vorschläge (E-009, E-011 bis E-013, Designregeln 9–12) und die Startwerte der Orte. Umgesetzt: Mond nach Meeus mit Golden-Test, Revier Erde–Mond mit vier Orten, Reisen mit Phasen, Schiff, Crew mit Belastung, Auftragsbrett, drei Angebote, Spiel als Ereignisprotokoll, zwei Ereignisse, Morgenbericht; in der App die Brücke mit Revierkarte (E-020). Vorschläge für Arbeitstitel und Ortsnamen in Konzept §13. Apple Developer Program vorerst nicht. |
-| 22.12.2026 | AP-13 im Claude-Code-Projekt | Jojo wünscht als Nächstes eine 3D-Ansicht. Umgesetzt: Darstellungsmodell im Kern (`sim::scene`), 3D-Tab mit three.js, Fokus auf dem eigenen Schiff, Shader für Sonne, Erde (echte Kontinente) und Planeten (E-021). Läuft im selben PR wie AP-12. |
-| 22.12.2026 | Automatisch mergen | PR #10 (AP-12 und AP-13) gemergt. Jojo will nicht mehr von Hand mergen. Ein eigener CI-Schritt merged grüne PRs von `claude/`-Branches und veröffentlicht die App, Entwürfe bleiben stehen (E-022). Branch-Schutz und GitHubs Auto-Merge gibt es im kostenlosen Plan für private Repos nicht. |
-| 22.12.2026 | AP-04 im Claude-Code-Projekt | Jojo findet den Stand gut, wünscht AP-04, eine reichere 3D-Ansicht, AP-05/09 und eine durchdachtere Bedienung. Arbeitstitel *Lichtminuten* und Ortsnamen bleiben vorerst. Umgesetzt: Reisen unter Schwerkraft (E-023), gekrümmte Bahn auf Karte und in 3D. |
-| 22.12.2026 | AP-13b im Claude-Code-Projekt | PR #12 (AP-04) gemergt. 3D-Ansicht ausgebaut: Bildkarten der Planeten, Stadtlichter, echter Sternhimmel, sieben große Monde, neue Modelle für Schiff und Stationen (E-024). |
-| 22.12.2026 | AP-05/09 und neue Bedienung | PR #13 (AP-13b) gemergt. Zehn Ereignisse als Dateien mit Linter, Dauerbefehle, Schiffsverkehr, Zeitraffer-Labor, Regelversion für Spielstände (E-025). App neu geordnet: Brücke, Karte, Logbuch, Schiff; dazu Kalender-Erinnerung, Sicherung, Testbericht, Symbol für den Home-Bildschirm (AP-14). Befund des Labors: Reisen im Revier dauern etwa 8 Stunden, wer nur zweimal am Tag schaut, verpasst die meisten Fragen. |
-| 22.12.2026 | Rückmeldung vom iPhone | PR #14 gemergt. Jojo: Übersichtskarte unleserlich, Schiff wirkt wie am Boden. Neue Karte aus dem Kern (`sim::chart`, E-026), Umlaufbahnen in 3D, Höhe und Umlaufzeit als Text, Kamera von der Seite. Vorschlag für einen Flugmodus im Browser (E-027). |
-| 22.12.2026 | Grafikrichtung und Grafikprobe | PR #15 gemergt. Jojo bestätigt den Flugmodus im Browser (E-027) und die Grafikrichtung (E-028): realistisch, WebGPU, Handy zuerst, neuestes iOS darf Voraussetzung sein. Grafikprobe in den Einstellungen gebaut (AP-11a), Messung am iPhone steht aus. |
-| 22.12.2026 | Flugmodus | PR #16 gemergt. Jojo misst am iPhone 60 Bilder/s auf allen Stufen und findet die Grafik gut, die Erde soll schärfer werden. Gebaut: Flugmodus mit Physik im Kern (AP-11, E-029), zweite Station, scharfe Karte von Europa aus Satellitenbildern mit echten Wolken. |
-| 22.12.2026 | Rückmeldung zum Flugmodus | PR #17 gemergt. Jojo: Flug und Steuerung schon gut, Kamera soll stehen bleiben, Wolken schöner. Beides umgesetzt. Offene Frage, wie sich Gefechte fliegen sollen: vier Optionen in Konzept §13. |
-| 22.12.2026 | Scharfe Erde auf der Karte | PR #18 gemergt. Jojo: Kamera und Wolken super, auf der Karte ist die Erde unscharf und das Schiff steht scheinbar still. Umgesetzt in AP-13c (E-030). Für Gefechte wählt Jojo Option 2 (Lagebild und Handsteuerung), als Nächstes kommt die Gefechtsprobe. |
-| 22.12.2026 | Gefechtsprobe | PR #19 gemergt. Jojo fragt, warum im Konzept „Kein Dogfight“ steht: Es kam mit der Überarbeitung vom 14.11. hinein. Jetzt ersetzt durch Lagebild plus Handsteuerung (E-031). Gefechtsprobe gebaut (AP-15), Flugmodus flinker. |
-| 23.12.2026 | Cockpit | PR #20 gemergt. Jojo wünscht für die Nacht: Lagebild, ein tolles Cockpit, ein Hologramm für den Flugmodus und ein Konzept für Landungen auf Planeten. Mehr Aufträge und genauere Bahnen sind gerade nicht wichtig. Cockpit gebaut (AP-16), dann die Hologramm-Karte für Flug und Gefecht (AP-17) und das Lagebild (AP-18). Landekonzept geschrieben (`docs/KONZEPT-LANDUNG.md`). |
-| 23.12.2026 | Neue Steuerung | PR #21 bis #24 gemergt. Jojo ist von der Gefechtsprobe begeistert und wünscht Schubhebel, realistische Physik, Umlaufbahnen und einen gemeinsamen Flug mit Andocken und Gefecht (E-035). Schritt 1 gebaut: einstellbare Steuerung und Hologramm in der Ecke (AP-19). |
-| 23.12.2026 | Ein Flug um die Erde | PR #25 gemergt. Umlaufbahn (AP-20) und gemeinsamer Flug (AP-21) zusammen gebaut, weil beide denselben Kern brauchen (E-036). Ersetzt Flugmodus und Gefechtsprobe. |
-| 23.12.2026 | Neue Station | PR #26 gemergt. Hochwacht neu gebaut: Hangar, Kommandodeck, großer Wohnring, Reaktor mit Radiatoren, Verkehr (AP-22, E-037). |
-| 23.12.2026 | Bedienung im Flug | PR #27 gemergt. Jojo: Hologramm fehlt oft, Anzeigen und Tasten brauchen zu viel Platz, Joysticks stören die Kamera, Karte zu weit weg. Alles umgebaut, dazu vier Arten Gas zu geben (AP-23, E-038). |
-| 23.12.2026 | Feinsteuerung, Gas, Repo | PR #28 gemergt. Jojo: Hologramm ist jetzt immer da. Schiff kreiselte beim Anflug, Drehen schob es weg, Düsengas sah simpel aus. Alles behoben (AP-24, E-039), dazu Regeln und Werkzeuge für KI-Agenten (E-040). |
+| Frage | Paket |
+|---|---|
+| **Multiplayer: Vorschlag annehmen oder ändern?** (`docs/KONZEPT-MULTIPLAYER.md`) | AP-25 bis AP-27 |
+| Ruhig ablegen und andocken? Gefällt das Gas, läuft das Bild flüssig? | AP-24 |
+| Welche der vier Arten, Gas zu geben, wird Standard? Bis dahin „Frei“ | AP-23 |
+| Gefällt die neue Station? | AP-22 |
+| Bahn heben und senken, Gegner abwehren und am Kontor andocken in einem Flug | AP-20, AP-21 |
+| Lagebild: spannend oder zu viel? | AP-18 |
+| Cockpit: Aussehen, Aufteilung, Bedienung | AP-16 |
+| Reise über Nacht: Auftrag abends annehmen, morgens nachsehen, Bericht lesen | AP-12, AP-14 |
+| Zehn Ereignisse in `content/events/` durchsehen | AP-09 |
+| Landekonzept lesen und fünf Fragen beantworten (`docs/KONZEPT-LANDUNG.md`) | – |
+| Namen der Crew, Name der zweiten Station (Arbeitsname „Kontor“) | Konzept §13 |

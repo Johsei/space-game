@@ -37,7 +37,7 @@ fn analytic_ephemeris_within_table_1_accuracy_of_horizons() {
     // and Saturn 0.155 deg = 558" (2005-2008). An independent reimplementation from the
     // published elements reproduces these values, so they are inherent to Table 1.
     // Jupiter 0.15 deg and Saturn 0.17 deg (~ the 600" nominal) cover them; decided by the
-    // project owner on 28.11.2026 (docs/STUFE-1.md, AP-02). In 2026-2031 Jupiter stays
+    // project owner on 28.11.2026 (docs/archiv/ARBEITSPAKETE.md, AP-02). In 2026-2031 Jupiter stays
     // below 0.05 deg and Saturn below 0.08 deg. Tolerances get tightened for
     // ChebyshevEphemeris in AP-03.
     let tolerance: BTreeMap<i32, (f64, f64)> = BTreeMap::from([

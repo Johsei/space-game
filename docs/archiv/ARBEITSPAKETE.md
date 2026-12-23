@@ -1,0 +1,362 @@
+# Erledigte Arbeitspakete der Stufe 1
+
+*Archiv. Beschreibt, was wann wie gebaut wurde. Was heute gilt, steht im Code, im Konzept und in `docs/entscheidungen/`. Offene Pakete und offene Abnahmen: `docs/STUFE-1.md`. Neue erledigte Pakete unten anfügen.*
+
+## AP-00 Infrastruktur `[x]` 🆕
+
+- Privates GitHub-Repo, CI (Linux bei jedem Push, macOS und Windows nur für PRs auf `main`), Cloud-Umgebung, Abgleich Repo ↔ Projekt-Docs
+- Expo-Konto und Apple Developer Program: verschoben nach AP-07a (Expo) und AP-07b (Apple)
+- Details: `Arbeitsweise-und-Setup.md` §8 und §9
+- Stand 27.11.2026: privates Repo `Johsei/space-game` angelegt, Claude-GitHub-App installiert, Stand AP-01/02 und alle Docs auf `main`. Offen: CI-Schnitt, Cloud-Umgebung (JPL-Domains, Rust-Toolchain), Horizons-Golden-Daten aus AP-02, später Expo und Apple.
+- Stand 28.11.2026: Beschluss-PR #1 gemergt (CI auf allen drei Plattformen grün), Cloud-Umgebung `spacegame` angelegt. Nächster Schritt: erste Cloud-Session mit dem Auftrag aus `ARBEITSWEISE.md` §8 B5.
+- Stand 28.11.2026 (erste Cloud-Session, §8 B5): Umgebung geprüft, sie entspricht `tools/cloud-setup.sh` (Rust 1.100.1 stable mit `clippy`, `rustfmt` und den Zielen `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`; `numpy` 2.5.3, `spiceypy` 8.4.0; Horizons-API erreichbar, ein Wiederholungsversuch war wegen eines abgebrochenen Proxy-Tunnels nötig). `[x]` CI-Schnitt: Linux bei jedem Push, macOS und Windows nur bei PRs auf `main`. `[x]` Horizons-Golden-Daten eingecheckt, Golden-Test grün (siehe AP-02). Offen: Expo und Apple (AP-07), Abnahme über AP-03.
+
+**Abnahme:** ~~AP-03~~ AP-00b wird vom Handy als Cloud-Session gestartet und kommt als grüner PR zurück (geändert am 28.11.2026, E-015). ✔ PR #4, CI auf Linux, macOS (Apple Silicon) und Windows grün.
+
+## AP-00b Kern nach Rust portieren `[x]` 🆕 (E-008, beschlossen am 27.11.2026, umgesetzt am 28.11.2026)
+
+- `[x]` Cargo-Workspace im Repo-Root: Crate `core/` (`sim-core`, Bibliothek `sim`) mit `time`, `planner`, `ephemeris` (analytisch), `chebyshev` (SGEPH lesen und schreiben), CLI `apps/simplan` mit denselben Optionen. Toolchain fest auf Rust 1.100.1 (`rust-toolchain.toml`).
+- `[x]` Alle Tests aus AP-01/02 übernommen, Referenzzahlen und Toleranzen unverändert (37 Tests, davon 4 neu: strengerer ISO-Parser, SGEPH-Datei über Pfad, Reisedreieck-Tabelle `compare_accelerations`, plattformübergreifender Fingerabdruck; dazu die Prüfung der Koeffizientenzahl beim Schreiben im bestehenden SGEPH-Test)
+- `[x]` `libm` 0.2.16 als einzige Abhängigkeit, Einheiten als Newtypes an den öffentlichen Schnittstellen (`sim::units`)
+- `[x]` `CLAUDE.md`, Entscheidungslog und README angepasst. Der C++-Stand liegt im Branch `archive/cpp-kern`, weil der GitHub-Proxy keine Tags zulässt.
+- `[x]` Vergleichsskript `tools/compare_simplan.sh`, CI auf Cargo umgestellt (fmt, clippy, test, `cargo check` für wasm32 und iOS)
+
+**Abnahme:** `cargo test` reproduziert alle Zahlen aus Konzept 4.3 und 4.4. ✔ `simplan` liefert für die Beispiele dieselben Ausgaben wie die C++-Fassung (Vergleichsskript). ✔ 25 von 25 Fällen sind byte-gleich (Ausgabe, Fehlermeldungen, Exit-Code).
+
+**Erkenntnisse:**
+- **libm schließt die sin/cos-Lücke.** `libm` (Rust-Portierung von musl) rechnet sin, cos, exp, log, atan2 und acos rein in Software aus IEEE-Grundrechenarten. Hardwarepfade nutzt es nur für Operationen, die IEEE 754 exakt rundet (sqrt, fma, floor). Rust fasst nichts still zu FMA zusammen. Gegenprobe: glibc und `libm` unterscheiden sich bei rund 3 % aller sin/cos-Werte und 10 % der exp-Werte in der letzten Stelle. Die Lücke war also real. Der Determinismus-Test liefert auf x86_64 (Debug und Release) und wasm32 (in Node) denselben Fingerabdruck. Die CI prüft ihn bei PRs auf macOS (aarch64) und Windows. iOS folgt mit AP-06. Grenzen: Gleiche Bits gibt es nur bei gleicher `libm`-Version (`Cargo.lock`) und gleicher Reihenfolge der Rechenschritte. `clippy.toml` verbietet `f64::sin` und Verwandte, damit niemand versehentlich die Plattformbibliothek nutzt.
+- **C++ und Rust rechnen fast bitgleich.** Bei einer Million Vergleichswerten (alle Planeten über 50 Jahre, Planer) sind 91,4 % bitgleich. Der Rest weicht in den letzten Bits ab (glibc gegen `libm`), Positionen um höchstens 2,2 mm. In der `simplan`-Ausgabe (0,1 Mio. km Auflösung) ist das unsichtbar.
+- **Bewusste kleine Abweichungen der Rust-Fassung:** Der ISO-8601-Parser akzeptiert nur Ziffern (C++ nahm `-1` als Stunde und `nan` als Sekunde an). `simplan` meldet ungültige Zahlen wie `--max-g abc` als Fehler, statt sie wie `atof` als 0 zu lesen. SGEPH liest Little Endian explizit, auch auf Big-Endian-Rechnern. Malformed SGEPH-Daten reservieren keinen Speicher nach ungeprüften Zählern.
+- **Fehler als Werte:** Der Planer liefert `Result<Profile, Infeasible>`, die Ephemeriden `Result<StateVector, EphemerisError>`. Die Begründungstexte sind dieselben wie in C++.
+- Der Golden-Test schlägt in der CI fehl, wenn die Daten fehlen (`SIM_REQUIRE_GOLDEN`). Lokal wird er weiter übersprungen.
+
+## AP-01 Repo-Gerüst, Zeit, Reiseplaner (1D) `[x]`
+
+- CMake-Projekt, CTest, CI für Linux/macOS/Windows (seit AP-00b Cargo, siehe dort)
+- `sim::time`: UTC ↔ TDB (Sekunden seit J2000), Schaltsekundentabelle
+- `sim::planner`: Brachistochrone, Brennen–Gleiten–Brennen bei fester Ankunftszeit, Raketengleichung, Reichweite bei Δv-Budget
+- CLI `simplan`
+
+**Abnahme:** Alle Zahlen aus Konzept Abschnitt 4.3 und 4.4 werden durch Tests reproduziert. ✔
+
+**Erkenntnis:** Bei fester Ankunftszeit sinkt der Δv-Bedarf monoton mit der Beschleunigung. Das treibstoffärmste Profil innerhalb eines g-Limits ist daher immer „mit dem Limit brennen, dazwischen gleiten“. Der Planer braucht keine Optimierung, nur eine geschlossene Formel. Der echte Zielkonflikt liegt zwischen Treibstoff und g-Belastung – genau das Reisedreieck.
+
+## AP-02 Analytische Ephemeriden `[x]`
+
+- `sim::AnalyticEphemeris` auf Basis der JPL-Näherung „Approximate Positions of the Planets“, Table 1 (gültig 1800–2050)
+- Kepler-Löser, Rotation Ekliptik → ICRF-äquatorial, Position und Geschwindigkeit
+- Plausibilitätstests mit unabhängig bekannten Ereignissen (Mars-Opposition 2025, Bahnradien)
+- Golden-Test-Rahmen (`tools/fetch_horizons.py`, `tests/test_golden.cpp`, seit AP-00b `core/tests/golden.rs`)
+
+**Erkenntnisse:**
+- Präzisionsfalle gefunden und behoben: Die Zeit über das Julianische Datum (~2,46·10⁶ Tage) zu rechnen, quantisiert sie auf ~50 µs. Das sind beim Mars ~1 m Positionsrauschen. Jetzt wird direkt aus `et` gerechnet, ein Regressionstest sichert das ab.
+- Konzepttabelle 4.3 korrigiert: Erde → Mars (fern) bei 3 g sind 2,6 d, nicht 2,7 d.
+- Echte Nahbegegnungen Erde–Mars 2025–2040 liegen zwischen 57 und 101 Mio. km. Im Oktober 2026 sind es ~235 Mio. km.
+
+**Abnahme:** Plausibilitätstests grün. ✔ Golden-Daten `tests/golden/horizons_planets.csv` erzeugt und eingecheckt (28.11.2026, 2000–2050, Schritt 73 d, 2008 Zeilen). ✔ Golden-Test grün ✔, nachdem Jojo am 28.11.2026 die Toleranzen für Jupiter und Saturn angehoben hat (Option a, siehe unten).
+
+**Golden-Test-Befund (28.11.2026):** Schlechteste heliozentrische Richtungsabweichung je Körper gegen Horizons, dazu die Toleranz im Test und JPLs eigener Nennfehler für Table 1 (heliozentrische Länge λ):
+
+| Körper | Abweichung | Toleranz (alt) | JPL-Nennfehler λ | Zeilen über alter Toleranz |
+|---|---|---|---|---|
+| Merkur | 0,0067° | 0,02° | 15″ | 0 |
+| Venus | 0,0075° | 0,02° | 20″ | 0 |
+| Erde-Mond-Schwerpunkt | 0,0062° | 0,02° | 20″ | 0 |
+| Mars | 0,0274° | 0,03° | 40″ | 0 |
+| Jupiter | **0,1434°** (516″) | 0,10° (360″) | 400″ (0,111°) | 17, alle 2046–2049 |
+| Saturn | **0,1552°** (558″) | 0,15° (540″) | 600″ (0,167°) | 14, alle 2005–2008 |
+| Uranus | 0,0314° | 0,10° | 50″ | 0 |
+| Neptun | 0,0161° | 0,05° | 10″ | 0 |
+
+- Der Code ist nicht die Ursache: Eine unabhängige Python-Nachrechnung direkt aus den Table-1-Elementen der JPL-Seite liefert dieselben Werte auf vier Stellen.
+- Die Toleranzen für Jupiter und Saturn sind enger als JPLs eigener Nennfehler. Saturn liegt innerhalb des Nennfehlers, Jupiter überschreitet ihn am Rand der Gültigkeit (2046–2049) um rund 30 %.
+- Im Spielzeitraum 2026–2031 liegen Jupiter bei höchstens 0,043° und Saturn bei 0,074°, also innerhalb der Toleranzen.
+- Nebenbefund: Neptun passt gegen den Schwerpunkt des Sonnensystems (`500@0`) viel besser (11″) als gegen die Sonne (58″). Die äußeren Elemente sind offenbar eher baryzentrisch angepasst, die inneren heliozentrisch. Für Jupiter und Saturn ändert das nichts Wesentliches.
+- Optionen waren: (a) Toleranzen anheben, (b) Test auf den Spielzeitraum begrenzen, (c) Test rot lassen bis AP-03.
+- **Beschlossen (Jojo, 28.11.2026): Option a.** Neue Richtungstoleranzen: Jupiter 0,15° (vorher 0,10°), Saturn 0,17° (vorher 0,15°, entspricht etwa dem Nennfehler von 600″). Alle übrigen Toleranzen bleiben. Der Testkommentar in `tests/test_golden.cpp` nennt jetzt die richtigen JPL-Nennfehler. Der alte Kommentar sprach von „~10 Bogenminuten von der Erde aus“, JPL gibt die Werte aber heliozentrisch an.
+
+## AP-04 Integrator und Abfangproblem `[x]` (22.12.2026, E-023)
+
+- `[x]` Dormand-Prince (RK45, adaptiv) für ein Testpartikel im Gravitationsfeld aller Körper plus Schub
+- `[x]` Abfangplanung: Startort jetzt, Zielort zur Ankunftszeit, inkl. Angleichen der Bahngeschwindigkeit des Ziels
+- `[x]` Verfeinerung per Shooting-Methode, sodass das integrierte Schiff am Haltepunkt (z. B. 500 km vor dem Ziel, Relativgeschwindigkeit ≈ 0) ankommt
+- `[x]` 🆕 Zusätzlicher Testfall im Revier: Erde → Mond, wo die Gravitation so groß ist wie der Schub
+- `[x]` 🆕 Ersetzt die Vereinfachung „Gravitation vernachlässigt“ aus AP-12a (E-018)
+
+**Abnahme:** Erde → Mars mit Ankunft in 72 h endet im Integrator innerhalb von 1.000 km und 1 m/s vom geplanten Haltepunkt. Determinismus-Test: zweimal integriert → bitgleich. ✔ (`core/tests/flight.rs`)
+
+**Erkenntnisse:**
+- **Aufbau:** `sim::flight` (Integrator, Schwerefelder, Shooting nach Broyden mit Newton als Rückfall) und `sim::voyage` (Suche nach Zündung und Ankunft im Revier). `sim::trip::fly_trip` fliegt Planetenreisen. Der Haltepunkt liegt 500 km über dem Ziel oder dort, wo dessen Schwerkraft höchstens halb so stark ist wie der Schub.
+- **Schwacher Schub in tiefer Bahn:** Bei 0,15 g ist die Erde an der Hochwacht sechsmal so stark wie das Triebwerk. Ein gerader Brennvorgang schlägt dort ein. Das Schiff steigt deshalb erst tangential, bis die Schwerkraft unter den halben Schub fällt. Der Abstieg ist derselbe Weg rückwärts.
+- **Zündung und Ankunft liegen auf vollen 10 Minuten.** So ändert sich ein Angebot nicht, während man es liest.
+- **Der Mond als Prüfkörper:** Der Integrator trägt den echten Mond sechs Tage weit und trifft Horizons auf 15 km.
+- **Reisezeiten:** nach Selene schonend 10,2 h statt 9,2 h, nach Ankerring 5,3 h statt 3 h. Auf kurzen Strecken ist „Schonend“ manchmal auch die sparsamste Reise, dann sind beide Angebote gleich.
+- **Rechenzeit:** eine Reise kostet einige Millisekunden. Die App fragt deshalb ein `GameSession`-Objekt, das den Spielstand einmal öffnet, statt jede Sekunde alles nachzurechnen. Tests des Kerns laufen optimiert (`Cargo.toml`), sonst dauern sie Minuten.
+- **Alte Spielstände** (Version 1) passen nicht mehr zu den neuen Bahnen. Die App übernimmt nur den Schiffsnamen.
+
+## AP-05 Reiseereignisse und Standing Orders (Kern) `[x]` (E-025)
+
+- `events`: geseedete Ereignis-Priority-Queue (Wende, Ankunft, Nachrichteneingang mit Lichtlaufzeit, Systemausfall, Begegnung)
+- `rules`: minimale Regel-Engine für Standing Orders (Reserven, Weckkriterien, Default-Reaktionen)
+- Jedes Ereignis hat eine sichere Default-Reaktion (Designregel 1)
+- 🆕 Ereignisprotokoll als Wahrheit: Zustand entsteht durch Wiederabspielen (Konzept 8.7)
+- 🆕 `report`: Morgenbericht als strukturierte Daten aus dem Protokoll (Konzept 6.3)
+- 🆕 Eine erste, einfache Fassung von Protokoll, Ereignis und Morgenbericht entsteht in AP-12b und AP-12d (E-018). AP-05 baut sie aus.
+
+**Abnahme:** Eine 20-h-Reise ohne Spielereingriff endet bei 1.000 zufälligen Seeds immer sicher ✔. Gleicher Seed → identisches Ereignisprotokoll ✔ (`core/tests/events.rs`).
+
+**Umgesetzt:** ein Ereignis je angefangene 7 Stunden Reise (keines unter 3 Stunden, höchstens vier). Folgen können später eintreffen als die Entscheidung. Statt einer Priority-Queue sortiert `advance` die wenigen Termine einer Reise nach Zeit.
+
+**Vereinfachungen:** Kein Ereignis ändert die Bahn. Die Regel-Engine kennt nur drei Reaktionen je Kategorie und zwei Grenzen, keine Weckkriterien.
+
+## AP-05b Zeitraffer-Labor `[x]` 🆕 (parallel zu AP-06 möglich)
+
+- `lab/`: spielt Reisen im Zeitraffer durch, mit Bots für drei Spielerprofile (schaut zweimal täglich, schaut nie, Vielspieler)
+- Bericht je Lauf: Ereignisse pro Tag, längste Leerlaufstrecke, Benachrichtigungen pro Tag, Anteil sicherer Ausgänge, Verbrauch von Reaktionsmasse, Crew-Belastung
+- Läuft in der CI und als nächtlicher Langlauf
+
+**Abnahme:** 10.000 Reisen laufen in unter einer Minute. Der Bericht entsteht als Datei im PR. Eine absichtlich eingebaute Regelverletzung (Frist unter einer Stunde) wird gemeldet. Alles erfüllt ✔ (25 s). Der Bericht steht auf der Seite des CI-Laufs und hängt dort als Datei an, nicht im PR. Der nächtliche Langlauf fehlt noch.
+
+**Befund:** Reisen im Revier dauern im Mittel etwa 8 Stunden. Ein Spieler, der nur um 7 und 20 Uhr schaut, trifft die meisten Fragen nicht rechtzeitig, dann gilt der sichere Standard. Längere Fenster ändern daran wenig. Es hilft eine Erinnerung (Kalender, AP-14), später Mitteilungen (AP-08) und der Regisseur mit Spielfenstern (Stufe 2).
+
+## AP-06a Kern als WASM für Web und Node `[x]` 🆕 (E-015, umgesetzt am 28.11.2026)
+
+- `[x]` Schlanke API (`planArrival`, `bodyState`, `utcToEt`, dazu `etToUtc` und der Determinismus-Fingerabdruck) im Bindungs-Crate `bindings/sim-ffi` als WASM-Paket für Browser und Node. Einheiten SI, im Feldnamen genannt (`distanceM`, `burnTimeS`, `deltaVMPerS` …), Zeiten als `et`.
+- `[x]` Schnittstelle als UniFFI-Annotationen. Die WASM-Ausgabe von `uniffi-bindgen-react-native` trägt (Variante `wasm2`, Version 0.31.0-8), AP-06b übernimmt das Crate für iOS (E-016). Kein `wasm-bindgen` nötig.
+- `[x]` Kern zuerst: Die Reiseplanung (Strecke, Lichtlaufzeit, empfohlenes Profil, Reisedreieck), bisher in `simplan`, ist jetzt das Kernmodul `sim::trip` mit 6 neuen Tests gegen eine feste Test-Ephemeride. Das Determinismus-Szenario ist von den Tests nach `sim::determinism` umgezogen, damit Node und später iOS es aufrufen können. `simplan` rechnet über `sim::trip`, die Ausgabe ist unverändert (Vergleichsskript gegen C++: 25 von 25 gleich). Der Kern hängt weiter nur an `libm`.
+- `[x]` Node-Testskript `bindings/sim-ffi/js/test/core.test.ts` (21 Tests): 16 Konzept-Fälle aus 4.3 und 4.4, dieselben wie in `tools/compare_simplan.sh`, ergeben aus WASM byte-gleich dieselbe Ausgabe wie das native `simplan`. Der Fingerabdruck aus WASM gleicht der nativen Referenz. Dazu kommen Prüfungen der API und der Fehlerfälle.
+- `[x]` CI-Job `wasm` (Linux, bei jedem Push): baut das Paket, führt den Node-Test aus und lädt das Paket als Artefakt `sim-wasm` hoch.
+
+**Abnahme:** Das Node-Testskript liefert für die Konzept-Beispiele dieselben Zahlen wie `simplan`. ✔ Die CI baut das WASM-Paket. ✔
+
+**Erkenntnisse:**
+- **Fehler im Werkzeug gefunden:** Ein direkt zurückgegebener `u64` kommt in JavaScript als vorzeichenbehafteter BigInt an. Der Fingerabdruck geht deshalb als Text über die Schnittstelle. Bis zur Behebung gibt es keine `u64`-Rückgabewerte an der Schnittstelle (E-016).
+- **Rundung beim Formatieren:** Rust rundet bei `{:.2}` einen exakten Gleichstand zur geraden Ziffer (2,625 d wird „2.62 d“), JavaScripts `toFixed` rundet auf („2.63 d“). Die Zahlen sind gleich, nur die Anzeige weicht ab. Der Test-Formatierer rundet wie Rust. Für AP-07a heißt das: Wo Handy und CLI dieselbe Anzeige zeigen sollen, braucht die App diese Rundung, oder der Kern liefert den formatierten Text.
+- `wasm2` läuft nicht unter Hermes (kein WebAssembly). Für Expo Web (AP-07a) passt es, für die native App gilt AP-06b mit JSI. Das Werkzeug bietet dafür auch `jsi2` an, einen generischen JSI-Player ohne erzeugten C++-Code. Das ist in AP-06b zu prüfen.
+- Das WASM-Modul ist 237 kB groß (Release, unkomprimiert). Die Kommandozeile `ubrn` wird beim ersten Aufruf aus den npm-Quellen gebaut, das dauert etwa eine Minute.
+
+## AP-12 Vertikalschnitt „Erste Reise“ `[x]` 🆕 🧑 (E-018, beschlossen am 28.11.2026, umgesetzt am 22.12.2026)
+
+**Ziel:** aus dem Rechner ein erstes Spiel machen. Ein dünner Schnitt durch Kern und App im Revier Erde–Mond. Er nimmt einfache Fassungen von AP-04, AP-05, AP-07 und AP-09 vorweg. Testfrage: *Nimmt Jojo abends einen Auftrag an und schaut morgens freiwillig nach?*
+
+**Vereinfachungen in v0 (bewusst, im Code und in der App vermerkt):**
+- Gravitation vernachlässigt: geradlinige Brennen–Gleiten–Brennen-Profile zum Zielort zur Ankunftszeit. Das Angleichen der Bahngeschwindigkeit (einige km/s) ist vernachlässigt. AP-04 ersetzt das.
+- Einfaches Crew-Modell: Jede Person hat eine Komfort-g-Grenze. Darüber steigt eine sichtbare Belastung, in v0 ohne Verletzungen. Das ausführliche Modell bleibt in Konzept §13.
+- Orte und Namen sind vorläufig, Jojo tauscht sie aus. Das Schiff benennt der Spieler.
+
+### AP-12a Revier Erde–Mond (Kern) `[x]`
+- `[x]` Mondbahn nach Meeus Kap. 47 (`sim::moon`), mit Präzession vom mittleren Äquinoktium des Datums nach J2000 (Meeus 21.5). Beispiel 47.a des Buchs exakt nachgerechnet. Golden-Test gegen Horizons (Mond relativ zum Erdmittelpunkt, 2000–2050, 3044 Zeilen, `tools/fetch_horizons.py --moon`).
+- `[x]` Lokaler Rahmen „Revier Erde“ (`sim::region`): geozentrisch, äquatorial, ICRF/J2000.
+- `[x]` Orte mit den am 22.12.2026 bestätigten Startwerten: **Hochwacht** (Kreisbahn 400 km, 51,6°), **Ankerring** (geostationär über 10° Ost, Erddrehwinkel nach IERS), **Waage** (L1, γ = 0,1509 aus der Quintik des eingeschränkten Dreikörperproblems), **Selene** (polare Kreisbahn 100 km um den Mond).
+- `[x]` `plan_voyage`: schnellste Reise zum bewegten Ziel (frühester Schnittpunkt, Suche mit fester Schrittzahl) oder Ankunft zu fester Zeit. „Wo ist mein Schiff jetzt?“ (`Voyage::fix`) liefert Position, Geschwindigkeit und Phase (angedockt, Brennen, Gleiten, Wende, Bremsen, angekommen).
+- **Abnahme:** Golden-Test Mond grün ✔ (höchstens 14,3″ Richtung, 11,3 km Abstand, 0,14 m/s; Toleranz 20″, 15 km, 0,3 m/s). Hochwacht → Selene bei 0,1 g stimmt mit der unabhängig nachgerechneten Brachistochrone überein ✔ (T = √(t_W² + 4 d/a) auf 1 ms, etwa 10,5–11,4 h je nach Mondabstand). Position zu jedem Zeitpunkt deterministisch ✔ (Determinismus-Szenario erweitert).
+
+### AP-12b Schiff, Crew, Aufträge (Kern) `[x]`
+- `[x]` Schiff (`sim::game::crew`): Trockenmasse 600 t, Tank 120 t Reaktionsmasse, v_e = 2.000 km/s, 5.000 Cr Startguthaben, Reaktionsmasse 100 Cr/t. Alle Werte vorläufig, als benannte Konstanten.
+- `[x]` Crew: Ilka Brandt (Pilotin, Komfort 0,5 g, höchstens 1,5 g), Tomás Reyes (Ingenieur, 0,3 g / 1,0 g), Yuna Sato (Bordärztin aus einem Mondhabitat, 0,15 g / 0,6 g). Belastung in g-Stunden über Komfort, Erholung 0,25 je Stunde. Stufen: wohlauf, angestrengt (ab 0,5), erschöpft (ab 2).
+- `[x]` Auftragsbrett (`sim::game::contracts`): geseedet, 2–3 Aufträge je Ort, Fracht (20–150 t) oder Passagiere (4–24), Frist 1,3- bis 3-mal die schonende Reisedauer, Lohn nach Masse, Strecke und Dringlichkeit. Verspätet gibt es den halben Lohn.
+- `[x]` Drei Angebote (`sim::game::offers`): *schnell* (früheste Ankunft bei der Höchstgrenze der Crew), *sparsam* (kurz und hart brennen, eine Stunde vor der Frist da), *schonend* (früheste Ankunft bei der niedrigsten Komfortgrenze). Jeweils Ankunft, Δv, Reaktionsmasse, Kosten, Belastung je Person, Frist eingehalten. Unmögliches kommt als Zahlen (E-017).
+- `[x]` Spielzustand als Ereignisprotokoll (`sim::game`): Start und Befehle (annehmen, ablegen, entscheiden) ergeben mit der Zeit den Zustand. Zeit allein bewegt Meilensteine, Ereignisse, Ankunft mit Lohn und Nachtanken und ein neues Auftragsbrett.
+- **Abnahme:** Gleiches Protokoll und gleicher Seed → gleicher Zustand ✔. Jede angenommene Reise endet ohne Eingriff sicher am Ziel ✔ (Test über 120 Seeds, dazu 30 Spiele mit je drei Reisen hintereinander).
+
+### AP-12c Brücke und laufende Reise (App) `[x]`
+- `[x]` Ansicht Brücke (neuer Start-Tab): Schiff, Ort, Crew, Guthaben, Auftragsbrett, die drei Angebote, Ablegen
+- `[x]` Revierkarte Erde–Mond mit Orten, Mond und dem Schiff in Echtzeit (wurzelskaliert), Strecke als Linie. Countdown zum nächsten Schritt (Brennschluss, Wende, Bremsbeginn, Entscheidung, Ankunft), Fortschritt, Geschwindigkeit, Schub. Bei Ankunft Lohn und neue Aufträge.
+- `[x]` Spielstand als Protokoll im Browser (`localStorage`), Zustand rechnet der Kern (`app/src/core/game.ts`, Format in `docs/FORMATE.md`)
+- `[x]` Die bisherige Sonnensystemkarte bleibt als zweite Ansicht, der Planer als dritte.
+- **Abnahme:** 🧑 Jojo nimmt am iPhone einen Auftrag an, schließt die App, öffnet sie Stunden später, und das Schiff steht plausibel auf der Strecke. *Offen: Test durch Jojo mit der Vorschau-Version aus dem PR.* Im Browser (Playwright, iPhone-Format) durchgespielt: neues Spiel, Auftrag, Angebote, Ablegen, nach 30 Stunden Pause angedockt mit Lohn und Bericht.
+
+### AP-12d Ereignis und Morgenbericht `[x]`
+- `[x]` Ein Ereignis je Reise ab 3 Stunden (`sim::game::events`), geseedet, ausgelöst bei 20–60 % der Strecke, Fenster bis 4 Stunden (mindestens 1,2 h), sicherer Standard. *Kühlmitteldruck fällt:* unterwegs reparieren (Belastung für den Ingenieur) oder Werft bei Ankunft (1.200 Cr, Standard). *Treibender Container:* bergen (3 t Reaktionsmasse, Belastung für die Pilotin, Bergegut 500–3.000 Cr, Wert erst danach bekannt) oder weiterfliegen (Standard). Keine Option ändert die Bahn (v0).
+- `[x]` Morgenbericht aus dem Protokoll: Position, was geschah (mit Uhrzeit), was entschieden wurde (auch vom Bordcomputer per Standard), was offen ist, ein Satz zur Crew. Der Kern liefert das Logbuch, die App formuliert (`app/src/game-text.ts`, E-017). Er erscheint, sobald es Ungelesenes gibt, eigene Befehle zählen nicht.
+- **Abnahme:** 🧑 Jojo liest nach einer Nachtreise den Bericht und findet ihn lesenswert. *Offen.*
+
+**Erkenntnisse:**
+- **Mond:** Meeus hält mit Präzession die angegebenen 10″ fast ein (14″ im schlechtesten Fall). Ohne Präzession wäre der Fehler 2027 rund 0,37°, also 2.500 km.
+- **Bewegtes Ziel:** Die einfache Fixpunkt-Iteration T = f(d(T)) konvergiert nicht immer (Ziel in der niedrigen Erdbahn fliegt 7,7 km/s). Deshalb Suche in 2-Minuten-Schritten plus 60 Bisektionsschritte. Das findet die früheste Ankunft und ist deterministisch.
+- **Spielgefühl der Zahlen (Januar 2027, Start Hochwacht):** Nach Selene schnell 4,6 h mit 33 t Reaktionsmasse (3.300 Cr), schonend 9,2 h mit 17 t (1.700 Cr), sparsam rund 18 h mit 4,5 t (450 Cr). Nach Waage etwa 10 % kürzer. Nach Ankerring schnell 1,5 h, schonend 3 h. Eine Reise über Nacht ergibt sich von selbst, sparsam lohnt sich bei langer Frist deutlich. Ein Auftrag bringt nach der Formel etwa 2.000–8.000 Cr.
+- **Vereinfachung Geschwindigkeit:** Hochwacht fliegt 7,7 km/s, die Reise beginnt und endet in Ruhe im Revier-Rahmen. Bei Hochwacht → Selene mit 0,1 g wären das zusätzlich etwa 25 % Δv. *Erledigt mit AP-04.*
+- **Instrumente als Daten (E-013):** Die Revierkarte projiziert in der App (reine Darstellung, wie die Sonnensystemkarte). Mit AP-04 sollte der Kern die Kartenmodelle liefern.
+- Das WASM-Modul ist jetzt 348 kB groß (vorher 237 kB).
+
+## AP-13 3D-Ansicht des Sonnensystems `[x]` 🆕 🧑 (Wunsch von Jojo am 22.12.2026, E-021)
+
+**Ziel:** Das Spiel fängt an, cool auszusehen. Eine zoombare, drehbare 3D-Ansicht mit dem echten Stand von jetzt, standardmäßig auf das eigene Schiff gerichtet. Die Sonne leuchtet und beleuchtet die Planeten. Läuft auf dem Handy.
+
+- `[x]` Kern (`sim::scene`): Erde selbst (Schwerpunkt minus μ*·Mond), Mond heliozentrisch, Ausrichtung nach IAU/WGCCRE (Erde mit dem Erddrehwinkel), Radien nach JPL, Bahnlinien als Kepler-Ellipse der oskulierenden Elemente (funktionieren auch nach 2050), Mondbahn über einen siderischen Monat, Orte des Reviers in der Szene, Saturnringe. 10 Tests gegen unabhängige Werte.
+- `[x]` Anbindung: `scene_bodies`, `scene_orbit`, `scene_from_region`, `saturn_rings`. Node-Test ergänzt.
+- `[x]` App: Tab „Sonnensystem“ in 3D (three.js, E-021). Fokus-Chips (Schiff, Erde, Mond, Sonne, Übersicht, Planeten), Flug zwischen den Zielen, Antippen eines Namens fokussiert. Route und Triebwerksglühen während der Reise. Shader für Erde, Gasriesen, Mars, Venus, Gesteinskörper, Sonne mit Glühen, Ringe mit Planetenschatten.
+- `[x]` Landmaske der Erde aus Natural Earth (`tools/make_earth_texture.py`, `app/public/textures/earth-land.png`).
+- **Abnahme:** 🧑 Jojo öffnet die Vorschau am iPhone. Das Schiff ist im Bild, Zoom und Drehen laufen flüssig, und die Ansicht fühlt sich cool an. *Offen.* Im Browser (Playwright, iPhone-Format, Software-Grafik) durchgespielt: Schiff angedockt und unterwegs, Zoom bis an den Rumpf und hinaus bis Saturn, Antippen, alle Chips.
+
+**Erkenntnisse:**
+- **Prüfwerte ohne Grafik:** Die Ausrichtung lässt sich gegen echte Ereignisse testen: Saturns Ringebene stand am 23.03.2025 genau auf der Erde und am 11.08.2009 auf der Sonne. Mittag in Greenwich mit der Zeitgleichung. Schiefe der Planetenachsen gegen ihre Bahn.
+- **Konventionen:** Die IAU legt den Nordpol auf die Nordseite der invariablen Ebene. Bei Venus und Uranus zeigt er gegen die Drehachse (Schiefe 180° minus Faktenblatt-Wert). Beim Mars fehlt dem Modell von 2015 ohne seine periodischen Terme 1,3° am Pol, deshalb gilt dort das Modell von 2009. Neptuns Pol schwankt um mehr als 0,5°, dieser Term ist drin.
+- **Zahlen im Bild:** Saturns Ringe stehen Ende 2026 nur wenige Grad offen (Durchgang 2025). Das sieht flach aus, ist aber richtig.
+- **Offen für später:** native Fassung, kleineres Paket (three.js wird noch ganz geladen).
+
+## AP-13b 3D-Ansicht ausbauen `[x]` 🆕 (Wunsch von Jojo am 22.12.2026, E-024)
+
+- `[x]` Kern: sieben große Monde von Jupiter, Saturn, Uranus und Neptun mit gebundener Rotation, geprüft gegen Horizons 2021–2049 zu anderen Zeitpunkten als denen der Anpassung (`tests/golden/horizons_moons.csv`).
+- `[x]` App: Bildkarten für Erde, Merkur, Mars, Mond, Jupiter, Saturn, Uranus, Neptun, Io, Ganymed und Triton. Stadtlichter auf der Nachtseite der Erde, Schatten der Saturnringe auf dem Planeten.
+- `[x]` Echter Sternhimmel (`app/public/stars.bin`) und Milchstraße.
+- `[x]` Schiff mit Cockpit, Fracht, Tanks, Radiatoren und Düse. Die vier Stationen haben eigene Formen.
+- **Abnahme:** Kern gegen Horizons ✔, im Browser durchgesehen ✔. 🧑 Eindruck am iPhone.
+
+**Erkenntnisse:**
+- Die Monde erscheinen erst in der Nähe ihres Planeten, sonst verdecken ihre Namen ihn.
+- Das angedockte Schiff wird 320 m neben der Stationsmitte gezeichnet. Das ist reine Darstellung.
+- Venus, Europa, Kallisto, Titan und Titania bleiben ohne Bild: Die Karten hatten keine geklärte oder keine passende Lizenz, bei der Venus zeigt die Karte die Oberfläche unter den Wolken.
+
+## AP-13c Scharfe Erde und sichtbare Bewegung `[x]` 🆕 (Wunsch von Jojo am 22.12.2026, E-030)
+
+- `[x]` Kern: `PlaceOrbit` nennt das Bahntempo (geprüft gegen √(GM/r): 7,67 km/s bei 400 km).
+- `[x]` Weltkarte in Kacheln (`tools/make_earth_region.py world`), geladen je nach Blickpunkt (`app/src/scene3d/earth-tiles.ts`), echte Wolken mit Schatten, Lufthülle am Rand.
+- `[x]` Die Kamera dreht mit der Bahn, Striche der Bahn stehen fest, Anzeige „400 km über der Erde · 7,7 km/s“.
+- 🧑 Eindruck am iPhone: scharf genug, läuft es flüssig?
+
+## AP-09 Erste Ereignisse und Sensor-Grundlage `[x]` bis auf 🧑 (E-025)
+
+- NPC-Verkehr mit Transpondern, Regel „brennende Schiffe sind sichtbar“
+- 5–10 handgeschriebene Ereignisse mit echten Abwägungen (Konzept 3.3), eines davon ein Piratenkontakt
+- Lichtlaufzeit für alle Nachrichten
+- 🆕 Ereignisse als Dateien mit Schema unter `content/events/`
+- 🆕 Das erste Ereignis entsteht in AP-12d (E-018)
+
+**Abnahme:** 🧑 Inhaltliche Durchsicht der Ereignisse. *Offen.*
+
+**Umgesetzt:** zehn Ereignisse, eines davon ein Kontakt ohne Transponder. Neun fremde Schiffe fliegen echte Reisen unter Schwerkraft (`sim::traffic`), gesehen mit Lichtlaufzeit. Eines sendet keinen Transponder und ist nur sichtbar, solange es brennt. **Vereinfachung:** Ereignisse und Verkehr wissen noch nichts voneinander.
+
+## AP-09b Ereignis-Linter `[x]` 🆕
+
+- Prüft jede Ereignisdatei gegen die Designregeln: mindestens zwei echte Optionen, sicherer Default, Entscheidungsfenster in Stunden, kein Zwang, Lichtlaufzeit berücksichtigt
+- Persona-Lektorat als optionaler Schritt: Ein Modell liest Ereignisketten aus dem Labor aus Sicht dreier Spielertypen und markiert Pflichtgefühl
+
+**Abnahme:** Der Linter läuft in der CI. Drei absichtlich fehlerhafte Beispielereignisse werden mit verständlicher Begründung abgelehnt ✔ (`core/tests/bad_events/`). Das Persona-Lektorat (optional) ist nicht gebaut.
+
+## AP-14 Bedienung der App und Rüstzeug für den Spaß-Test `[x]` bis auf 🧑 (Wunsch von Jojo am 22.12.2026)
+
+- `[x]` Vier Bereiche: **Brücke** (was jetzt zählt, das Dringendste oben), **Karte** (3D), **Logbuch**, **Schiff** (Crew, Tanks, Dauerbefehle, von dort Reiseplaner und Einstellungen). Ein Punkt an der Brücke zeigt, dass etwas wartet.
+- `[x]` Entscheidungen: Antwort antippen, Folgen sehen, bestätigen. Reisen: drei Angebote nebeneinander, ein Knopf zum Ablegen. Unterwegs: Zeit bis zur Ankunft groß, Balken mit den Flugphasen.
+- `[x]` Fremde Schiffe auf der Revierkarte, in 3D und als Liste.
+- `[x]` Erinnerung über den Kalender mit Ruhezeit, Symbol und Vollbild vom Home-Bildschirm, Sicherung des Spielstands, Testbericht zum Kopieren.
+- `[x]` Nach Jojos erster Rückmeldung: Übersichtskarte aus dem Kern (E-026), Umlaufbahnen der Stationen in 3D, Höhe und Umlaufzeit des Schiffs.
+- **Abnahme:** 🧑 Jojo spielt eine Reise am iPhone. *Offen.* Im Browser (iPhone-Format) durchgespielt ✔.
+
+## AP-11a Grafikprobe im Browser `[x]` (E-028)
+
+- `[x]` Seite „Grafikprobe“ in den Einstellungen (`app/src/probe3d`): Schiff vor Hochwacht, 400 km über der Erde, frei drehbar, ohne Steuerung
+- `[x]` WebGPU mit three.js, umschaltbar auf WebGL 2; drei Qualitätsstufen; drei Lichtstimmungen; Triebwerk
+- `[x]` Schiff und Station als detaillierte Modelle im Code, Oberflächen beim Start berechnet, Erde in 4K mit Wolken und Atmosphäre
+- `[x]` Messung aller drei Stufen mit kopierbarem Ergebnis, sonst automatische Anpassung der Auflösung
+- **Grenzen:** reine Kulisse. Lage, Licht und Drehung sind gestellt und kommen nicht aus dem Kern. Geprüft ist die Probe nur mit Software-Grafik im Testbrowser, über das Tempo auf echten Geräten sagt das nichts.
+- **Messung am iPhone (Safari 27, WebGPU):** Niedrig, Mittel und Hoch je 60 Bilder/s, in den langsamsten Momenten 41, 28 und 46. WebGL 2 deutlich langsamer. Standard ist „Hoch“.
+- **Abnahme:** `[x]` Jojo: „Die Grafik ist geil“, nur die Erde sollte schärfer sein (umgesetzt in AP-11).
+
+## AP-11 Andockprobe im Browser `[x]` bis auf 🧑 (E-027, E-029)
+
+- `[x]` Kern `sim::pilot`: Flug unter Schwerkraft mit festem Schritt, Triebwerk und Steuerdüsen, Ausrichten, Flughilfe, Kontakt, Andocken, Hinweise, Autopilot. Geprüft gegen die geschlossene Lösung der Clohessy-Wiltshire-Gleichungen und mit Flügen von Dock zu Dock (`core/tests/pilot.rs`, ersetzt den Szenario-Runner)
+- `[x]` Seite „Von Hand fliegen“ (Tab Schiff): zwei Daumenfelder, Tastatur, Gamepad, Außen- und Bugkamera, Andockanzeige
+- `[x]` Zweite Station „Kontor“ (Arbeitsname), Gasstöße der Steuerdüsen, Sonne und Boden wandern mit der Umlaufbahn
+- `[x]` Scharfe Karte von Europa mit echten Wolken
+- `[x]` Nach Jojos erstem Flug: Die Kamera bleibt stehen, wo man sie hindreht, dazu Zoom mit zwei Fingern oder Mausrad und „Blick zurücksetzen“. Wolken aus dem feinsten GOES-Kanal (500 m) mit Höhe, Schatten und feiner Struktur
+- **Erkenntnis:** Drei Kilometer reichen für einen Flug von rund vier Minuten. Ohne Flughilfe ist die Bahnmechanik schon auf dieser Strecke deutlich zu spüren.
+- **Grenzen:** Das Tempo auf echten Geräten ist nur für die Grafikprobe gemessen, nicht für den Flugmodus. Ein Gamepad ist nur im Test mit nachgestellten Werten geprüft.
+
+*Für die spätere PC-Fassung mit Godot bleibt: Kern-Anbindung, Szenario-Runner (`godot --headless --scenario=dock_test`), Screenshot-Schleife, Handy als zweites Display.*
+
+**Abnahme:** 🧑 Du dockst dreimal hintereinander an und willst es ein viertes Mal tun.
+
+## AP-15 Gefechtsprobe `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-031)
+
+- `[x]` Kern `sim::combat`: Gefechtsleistung, Lenkwaffen, Drohnen, Abwehrkanone, Buggeschütz, Köder, Belastung der Crew, ein Bordpilot zum Vorführen. Geprüft mit Bewegungsgleichungen und Piloten verschiedenen Könnens (`core/tests/combat.rs`)
+- `[x]` Seite „Gefechtsprobe“ (Tab Schiff): Daumenflächen, Tastatur, Gamepad, Marken mit Sekunden bis zum Einschlag, Bild mit Leuchtspur und Explosionen, Töne aus dem Schiff
+- `[x]` Flugmodus lebendiger abgestimmt, der Autopilot braucht jetzt unter fünf Minuten
+- **Erkenntnis (200 Gefechte je Pilot):** Wer nichts tut, verliert immer, nach im Mittel 46 Sekunden. Wer nur stur ausweicht, überlebt etwa jedes zweite Gefecht. Der Bordpilot überlebt alle.
+- **Grenzen:** Tempo und Ton sind auf echten Geräten nicht geprüft, hier nur mit Software-Grafik.
+
+**Abnahme:** 🧑 Du willst nach dem ersten Gefecht sofort noch eins, und du weißt, warum du getroffen wurdest.
+
+## AP-16 Cockpit für die Reise `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-032)
+
+- `[x]` Kabine in 3D mit Fensterfront, Armaturen, Sitz und bewegtem Kleinkram, Sonnenlicht wandert durch den Raum
+- `[x]` Echter Himmel vom Schiff aus, mit Marken für Ziel, Mond, Erde und Planeten
+- `[x]` Drei Anzeigen (Reise, Schiff und Crew, Radar), Lampenreihe, Schalter für Dauerbefehle, Hebel zum Ablegen
+- `[x]` Hologramm der Region mit Vorschau der ganzen Reise
+- `[x]` Kabinenlicht hell oder rot, Alarm in Bernstein, Ton auf Wunsch
+- **Grenzen:** Tempo auf echten Geräten nicht geprüft. Nur im Browser.
+
+**Abnahme:** 🧑 Du öffnest das Cockpit während einer Reise öfter, als du müsstest.
+
+## AP-17 Hologramm-Karte im Flug und im Gefecht `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-033)
+
+- `[x]` Kern: Weg voraus ohne Triebwerke (`pilot::coast`), geprüft gegen die geschlossene Lösung
+- `[x]` Karte mit Stielen, wechselndem Maßstab, Stationen, Einflugweg (`app/src/probe3d/scope.ts`)
+- `[x]` Im Gefecht: Angreifer, Köder, Reichweite der Abwehr, toter Winkel
+- **Abnahme:** 🧑 Du schaust beim Fliegen von selbst darauf.
+
+## AP-18 Lagebild für Gefechte `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 22.12.2026, E-034)
+
+- `[x]` Kern `sim::tactics`: Sensorik, Vermutungen, Befehle, Lenkwaffen mit begrenzter Reserve, Köder, Angreifer, Bordcomputer. Getestet gegen Formeln und mit ganzen Gefechten (`core/tests/tactics.rs`)
+- `[x]` Seite „Lagebild“ als Hologramm-Tisch: Tippen setzt den Kurs, Zeitraffer hält bei Entscheidungen an
+- `[x]` Übergang in die Handsteuerung und zurück; der Bildschirm der Gefechtsprobe ist dafür ein eigenes Bauteil (`components/fight.tsx`)
+- **Erkenntnis:** Schon einfache Sensorregeln reichen für das Katz-und-Maus-Spiel. Köder abwerfen und dunkel werden ist deutlich besser als Weglaufen.
+- **Grenzen:** eine Ebene, keine Schwerkraft, kein Bezug zum Spielstand, nur im Browser.
+- **Abnahme:** 🧑 Du willst nach dem ersten Gefecht ein zweites.
+
+## AP-19 Steuerung und Hologramm zum Einstellen `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 23.12.2026, E-035)
+
+- `[x]` Kern `sim::helm`: Schubhebel, sechs Richtungen für die Düsen, Rollen, Drehen ohne Hilfe, Halt, Treibstoff. Geprüft gegen Newton und die Raketengleichung (`core/tests/helm.rs`)
+- `[x]` Einstellungsmenü im Flug, das Gefecht hält solange an (`components/helm-menu.tsx`, `flight/setup.ts`)
+- `[x]` Schubhebel, drei Arten für den linken Daumen, Rolltasten (`components/helm-controls.tsx`)
+- `[x]` Hologramm in der Ecke, drei Ausrichtungen, vier Maßstäbe
+- **Grenzen:** Noch ohne Schwerkraft (AP-20). Der Flugmodus zum Andocken hat noch seine eigene Steuerung (AP-21).
+- **Abnahme:** 🧑 Du hast eine Einstellung gefunden, bei der du nicht mehr über die Steuerung nachdenkst.
+
+## AP-20 Echte Umlaufbahn `[x]` bis auf 🧑 (E-036)
+
+- **Kern (`sim::sortie`):** Alles fällt um die Erde (Zentralkraft). Bahn mit tiefstem und höchstem Punkt, Umlaufzeit und Weg (`orbit`), Zeitraffer (`coast`), Luft nach der US-Standardatmosphäre 1976, Hitze nach Sutton und Graves, Verglühen über 60 kW/m²
+- **Bild:** Die Erde liegt dort, wo sie wirklich ist, Sonne und Tageszeit wandern mit. Karte mit der ganzen Erde und der Bahn (rot, wo sie in die Luft führt), Vorschau beim Schieben, Nase halten (Voraus, Zurück, Außen, Erde, Bremsen, Dock), Zeit bis 1.000-fach. Glut beim Eintauchen
+- **Prüfung:** gegen Kepler und Vis-viva: Umlauf 92,6 min, 90 m/s Bremsen senken die andere Seite auf 91 km, Flucht ab dem 1,41-fachen Tempo
+- **Grenzen:** runde Erde ohne Mond und Sonne, Luft dreht sich nicht mit der Erde, kein Auftrieb
+- **Abnahme:** 🧑 Du hast die Bahn angehoben, gesenkt und einmal das Schiff verglühen lassen und verstanden, warum.
+
+## AP-21 Ein gemeinsamer Flug `[x]` bis auf 🧑 (E-036)
+
+- **Eine Seite `/flug`** ersetzt Flugmodus und Gefechtsprobe. Schnellstarts: Ablegen, Andocken, Gefecht. Andocken füllt Tank, Hülle und Munition auf
+- **Andockhilfe:** Der linke Daumen gibt ein Tempo vor, loslassen hält an, die Nase zeigt zum Dock. Der Autopilot dockt aus acht Kilometern allein an oder kämpft
+- **Gefecht:** Gegner rufen (Lenkwaffen, Drohnen, Angriff in Wellen), PDCs an und aus, sechs Lenkraketen: Drohne antippen, „Rakete“. Das Buggeschütz ruht
+- **Kollisionsschutz:** Unter 30 m/s hält sich das Schiff selbst von Wänden fern, darüber warnt es nur
+- **Prüfung:** Tests im Kern für 1, 6 und 20 m/s auf den Ring zu (berührt nicht), Vollschub aus 1.400 m (warnt, zerschellt), Lenkraketen treffen in mindestens 8 von 10 Fällen
+- **Abnahme:** 🧑 Ablegen, Gegner abwehren und am Kontor andocken in einem Flug, ohne nachzulesen.
+
+## AP-22 Neue Station `[x]` bis auf 🧑 (E-037)
+
+- Hochwacht ist jetzt 305 m lang, der Wohnring misst 340 m. Offener, beleuchteter Hangar mit Andockhals und fünf Landeplätzen, Kommandodeck, Wohnring mit Gärten unter Glas, sechs Tanks, Reaktor am Ende eines langen Gitters, vier Radiatoren. Fünf kleine Fähren fliegen feste Runden
+- **Kern:** Umrisse für Kollisionen passen zum Modell (`sim::pilot`, `solids`), neu ist der flache Zylinder. Halbe Erdschwere auf dem Ringboden bei 1,6 Umdrehungen je Minute
+- **Bild:** neue ruhige Hülle aus großen Platten (`plates`), Kamera bleibt außerhalb der Station
+- **Grenzen:** Die Fähren sind nur Bild, man stößt nicht mit ihnen zusammen. In den Hangar kann man nicht hineinfliegen. Kontor ist unverändert
+- **Abnahme:** 🧑 Sieht die Station so aus, wie du sie dir gewünscht hast, und läuft es daneben flüssig?
+
+## AP-23 Mehr Bild, bessere Bedienung im Flug `[x]` bis auf 🧑 (Rückmeldung von Jojo am 23.12.2026, E-038)
+
+- **Runde Anzeige** oben in der Ecke statt der Balken: Tempo in der Mitte, darum je ein Bogen für Hülle, Tank, Crew und im Gefecht PDC. Worte erscheinen nur, wenn etwas knapp wird
+- **Menü ☰** klappt daneben aus: Karte, Computer, Gefecht, Ton, Einstellungen, Verlassen und die Art, Gas zu geben
+- **Hologramm** hat die andere Ecke für sich. Es wird jetzt scharf über das Bild gezeichnet und hängt nicht mehr an der Auflösung der 3D-Szene, die auf dem Handy bei Last sinkt
+- **Joysticks** stehen fest und reagieren nur in ihrem Kreis. Daneben dreht der Finger die Kamera. Der linke hält Abstand zum Schubhebel
+- **Vier Arten, Gas zu geben:** Frei, Kurs folgt, Tempomat, Assistent (`sim::helm::Steering`)
+- **Karte:** näher beim Öffnen, Tasten + und −, zwei Finger oder Mausrad. Nah heran folgt sie dem Schiff
+- **Prüfung:** Tests im Kern für die zwei neuen Arten (Bremsweg und Endtempo von Hand gerechnet), Berührungen im Browser nachgestellt
+- **Abnahme:** 🧑 Welche Art, Gas zu geben, fühlt sich am Handy am besten an? Ist das Hologramm immer da?
+
+## AP-24 Ruhig an der Station, echtes Gas, besseres Repo `[x]` bis auf 🧑 (Rückmeldung von Jojo am 23.12.2026, E-039, E-040)
+
+- **Kreiseln am Kontor, Ursache:** Der Assistent flog immer mit 130 m/s der Nase nach. Mit erschöpfter Crew bleiben den Düsen 14 m/s², das reicht bei 148 m/s nur für einen Kreis von 1,6 km. Das Schiff kreiste also um die Station
+- **Anflugbremse:** Assistent und Tempomat werden vor einer Station langsamer, höchstens ein Zehntel des Abstands pro Sekunde. Sie erschöpfen die Crew nicht mehr von allein
+- **Drehen schob das Schiff weg, Ursache:** Schon die erste Berührung brach das Ablegen ab und ließ das Schiff treiben (Frei: 8 m), beim Assistenten gab sie sogar Schub (409 m)
+- **Feinsteuerung** näher als 400 m und langsamer als 20 m/s: Die Sticks stellen das Tempo (bis 12 m/s), Loslassen heißt stehen bleiben, die Nase dreht halb so schnell. Abschaltbar
+- **Ablegen** dauert unter 12 s statt über 20. Drehen bricht es nicht mehr ab
+- **Gas aus den Düsen** neu gerechnet (`app/src/probe3d/plumes.ts`), Recherche und Regeln für Gas und Explosionen in `docs/GRAFIK-EFFEKTE.md`
+- **Repo:** kurze `CLAUDE.md`, Regeln pro Bereich, Werkzeuge in `tools/dev/`
+- **Prüfung:** `core/tests/near.rs` stellt den Fall vom Handy nach
+- **Abnahme:** 🧑 Lässt es sich jetzt ruhig ablegen und andocken? Gefällt das Gas, und bleibt das Bild flüssig?

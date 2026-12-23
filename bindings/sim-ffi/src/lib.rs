@@ -441,7 +441,7 @@ pub fn fly_arrival(request: ArrivalRequest) -> Result<Option<FlownArrival>, Core
 // The fingerprints are returned as decimal text, not as u64: uniffi-bindgen-react-native
 // 0.31.0-8 (wasm2) hands a returned u64 to JavaScript as the signed i64 of the wasm ABI
 // (16745672089484082538 arrives as -1701071984225469078). The bits are right, the reading is
-// not. Text is unambiguous on every host. See docs/ENTSCHEIDUNGEN.md E-016.
+// not. Text is unambiguous on every host. See docs/entscheidungen/E-016.md.
 
 /// Fingerprint of the determinism scenario computed on this platform
 /// (`sim::determinism`), as decimal text. Must equal [`reference_fingerprint`].
