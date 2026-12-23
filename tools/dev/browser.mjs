@@ -47,10 +47,25 @@ export async function phone(browser, { width = 390, height = 700, onError = (t) 
     viewport: { width, height }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
   const page = await context.newPage();
-  page.on("pageerror", (e) => onError(e.message));
-  page.on("console", (m) => m.type() === "error" && onError(m.text().slice(0, 500)));
+  // A picture taken away while its shaders are still being compiled; slow machines see it a lot.
+  const report = (t) => !t.includes("Instance dropped in popErrorScope") && onError(t.slice(0, 500));
+  page.on("pageerror", (e) => report(e.message));
+  page.on("console", (m) => m.type() === "error" && report(m.text()));
   return page;
 }
+
+/** Waits until the picture is complete: shaders are compiled one after another, and what has none
+ *  yet is left out. After `grab`. */
+export const drawn = (page) => page.evaluate(async () => {
+  const end = performance.now() + 90_000;
+  for (let same = 0, last = 0; same < 6;) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const now = R.gl.info.render.drawCalls;
+    same = now > 20 && Math.abs(now - last) < 4 ? same + 1 : 0;
+    last = now;
+    if (performance.now() > end) throw new Error(`the picture is not complete: ${now} draw calls`);
+  }
+});
 
 /** Session and renderer live in hooks of the screen: walks up from the menu button to find them.
  *  They become `S` and `R` in the page. */

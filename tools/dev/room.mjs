@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 
-import { grab, launch, phone, serve, shots } from "./browser.mjs";
+import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
@@ -73,7 +73,7 @@ const look = (page, zoom = 1) => pictures && page.evaluate((zoom) => {
   const on = (v) => d[0] * v.x + d[1] * v.y + d[2] * v.z;
   const right = R.dir.clone().cross(R.up);
   R.look = { yaw: Math.atan2(-on(right), on(R.dir)), pitch: Math.atan2(on(R.up), Math.hypot(on(R.dir), on(right))), zoom };
-}, zoom).then(() => page.waitForTimeout(1500));
+}, zoom).then(() => page.waitForTimeout(500)).then(() => drawn(page));
 
 try {
   const [a, b] = [await device(), await device()];

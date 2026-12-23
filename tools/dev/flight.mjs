@@ -9,6 +9,7 @@
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
 //         wait:800                     ms of real drawing
+//         drawn                        waits until nothing is missing in the picture any more
 //         shot | shot:name             picture to target/shots/, listed at the end
 //         say:S.now.heightM            prints an expression; S = SortieSession, R = renderer
 //
@@ -16,7 +17,7 @@
 // The container has no GPU: a picture takes half a second, so never run two of these at once.
 import path from "node:path";
 
-import { grab, launch, phone, serve, shots } from "./browser.mjs";
+import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -62,7 +63,8 @@ try {
     else if (what === "tap") {
       if (!await page.getByTestId(arg).count()) await page.getByTestId("flight-menu").click();
       await page.getByTestId(arg).click();
-    } else if (what === "wait") await page.waitForTimeout(Number(arg));
+    } else if (what === "drawn") await drawn(page);
+    else if (what === "wait") await page.waitForTimeout(Number(arg));
     else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));
     else if (what === "shot") {
       const file = path.join(shots, `${name}-${arg || pictures.length}.png`);

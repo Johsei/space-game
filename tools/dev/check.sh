@@ -20,7 +20,7 @@ fi
 wait
 # After everything else: without a graphics chip the browser needs the whole machine.
 if [ "$1" != core ] && [ ! -s "$log/failed" ]; then
-  run flight "node tools/dev/flight.mjs undock run:3 wait:1000 shot:undock && node tools/dev/flight.mjs fight run:6 wait:1000 shot:fight"
+  run flight "node tools/dev/flight.mjs undock run:3 drawn shot:undock && node tools/dev/flight.mjs fight run:6 drawn shot:fight"
   run room "node tools/dev/room.mjs --shots"
 fi
 [ ! -s "$log/failed" ]
