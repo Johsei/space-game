@@ -112,18 +112,55 @@ fn stick(x: f64) -> f64 {
     x.clamp(-1.0, 1.0)
 }
 
-/// Turns, pushes and moves the ship for one step of [`STEP`]. `pull` is the acceleration by
-/// gravity in the ship's frame; the crew does not feel it.
-pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, pull: Vec3) {
+/// What the ship flies through and is measured against.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Around {
+    /// Acceleration by gravity and air, m/s²; the crew does not feel it.
+    pub pull: Vec3,
+    /// Velocity that counts as standing still, m/s.
+    pub reference: Vec3,
+    /// Away from the ground, length 1: where a level horizon has its top.
+    pub up: Vec3,
+    /// Collision avoidance: the way out, length 1, and how hard to push there, m/s². Thrust
+    /// against it is cut.
+    pub guard: Option<(Vec3, f64)>,
+}
+
+impl Default for Around {
+    /// A frame that falls with the ship, y away from the Earth.
+    fn default() -> Self {
+        Self {
+            pull: Vec3::ZERO,
+            reference: Vec3::ZERO,
+            up: Vec3::new(0.0, 1.0, 0.0),
+            guard: None,
+        }
+    }
+}
+
+/// Turns, pushes and moves the ship for one step of [`STEP`].
+pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     let dt = STEP.0;
     let full = mass(TANK).0;
     let light = full / mass(s.fuel).0;
     let dry = s.fuel.0 <= 0.0;
-    let turning = turn(s, c, rules, if dry { 0.0 } else { light });
+    let turning = turn(s, c, rules, around.up, if dry { 0.0 } else { light });
 
     let (engine, jets) = match rules.steering {
-        Steering::Assist => assist(s, c, rules),
-        Steering::Direct => direct(s, c, rules),
+        Steering::Assist => assist(s, c, rules, around),
+        Steering::Direct => direct(s, c, rules, around),
+    };
+    let (engine, jets) = match around.guard {
+        Some((out, push)) => (
+            // Past the wall is not good enough: something else may stand there.
+            if engine.dot(out) < 0.3 * engine.norm() {
+                Vec3::ZERO
+            } else {
+                engine
+            },
+            jets - out * jets.dot(out).min(0.0) + out * push.min(side_most(rules)),
+        ),
+        None => (engine, jets),
     };
     let (engine, jets) = if dry {
         (Vec3::ZERO, Vec3::ZERO)
@@ -131,8 +168,10 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, pull: Vec3) {
         (engine * light, jets * light)
     };
     let thrust = engine + jets;
-    s.v = s.v + (thrust + pull) * dt;
-    s.r = s.r + s.v * dt;
+    // Constant acceleration during the step: exact for the thrust, second order for gravity.
+    let before = s.v;
+    s.v = s.v + (thrust + around.pull) * dt;
+    s.r = s.r + (before + s.v) * (dt / 2.0);
     s.spent = MetersPerSecond(s.spent.0 + thrust.norm() * dt);
     s.thrust = s.attitude.inverse().apply(thrust);
     s.engine = engine.norm();
@@ -159,14 +198,20 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, pull: Vec3) {
     }
 }
 
-/// Turns the ship; answers the turning acceleration the thrusters gave, rad/s².
-fn turn(s: &mut Ship, c: &Controls, rules: &Rules, light: f64) -> f64 {
-    let dt = STEP.0;
-    let (yaw, pitch, roll) = (stick(c.yaw), stick(c.pitch), stick(c.roll));
-    let (most, pace) = match rules.jets {
+/// Turning acceleration of a full tank, rad/s², and the rate asked for at full stick, rad/s.
+#[must_use]
+pub fn turning(rules: &Rules) -> (f64, f64) {
+    match rules.jets {
         Jets::Agile => (TURN_ACCELERATION, TURN_RATE),
         Jets::Realistic => (REAL_TURN_ACCELERATION, REAL_TURN_RATE),
-    };
+    }
+}
+
+/// Turns the ship; answers the turning acceleration the thrusters gave, rad/s².
+fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64) -> f64 {
+    let dt = STEP.0;
+    let (yaw, pitch, roll) = (stick(c.yaw), stick(c.pitch), stick(c.roll));
+    let (most, pace) = turning(rules);
     let most = most * light;
     let y_axis = Vec3::new(0.0, 1.0, 0.0);
     // The sticks refer to the ship itself or, with a level horizon, to what the player sees.
@@ -176,7 +221,7 @@ fn turn(s: &mut Ship, c: &Controls, rules: &Rules, light: f64) -> f64 {
             s.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
         )
     } else {
-        level(s.attitude)
+        level(s.attitude, sky)
     };
     let back = s.attitude.inverse();
     let mut wanted = back.apply(up * (-yaw * pace) + right * (pitch * pace));
@@ -235,15 +280,16 @@ fn side_power(s: &Ship, rules: &Rules) -> f64 {
 }
 
 /// The ship follows its nose. Main engine and thrusters, m/s².
-fn assist(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
+fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     // The player's up and right count, not the leaning ship's.
-    let (up, right) = level(s.attitude);
+    let (up, right) = level(s.attitude, around.up);
+    let v = s.v - around.reference;
     let nose = s.attitude.nose();
     let boost = c.boost && !s.exhausted;
     let side = side_power(s, rules);
     let mut thrust = Vec3::ZERO;
     let mut jets = Vec3::ZERO;
-    let along = s.v.dot(nose);
+    let along = v.dot(nose);
     if c.drift {
         if boost {
             thrust = nose * BOOST;
@@ -271,7 +317,7 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
         } else if c.drift {
             0.0
         } else {
-            (-s.v.dot(axis) / 0.4).clamp(-side, side)
+            (-v.dot(axis) / 0.4).clamp(-side, side)
         };
         jets = jets + axis * a;
     }
@@ -279,7 +325,7 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
 }
 
 /// The lever sets the engine, the sticks set the thrusters. Main engine and thrusters, m/s².
-fn direct(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
+fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     let side = side_power(s, rules);
     let nose = s.attitude.nose();
     let most = if s.exhausted { MAIN } else { BOOST };
@@ -291,7 +337,7 @@ fn direct(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
     let engine = nose * (lever * BOOST).min(most);
     let ask = if c.halt {
         // Stand still against the local reference.
-        let v = s.v * (-1.0 / 0.4);
+        let v = (s.v - around.reference) * (-1.0 / 0.4);
         let n = v.norm();
         return (Vec3::ZERO, if n > side { v * (side / n) } else { v });
     } else {
@@ -301,7 +347,7 @@ fn direct(s: &Ship, c: &Controls, rules: &Rules) -> (Vec3, Vec3) {
                 s.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
             )
         } else {
-            level(s.attitude)
+            level(s.attitude, around.up)
         };
         nose * stick(c.forward) + up * stick(c.up) + right * stick(c.right)
     };

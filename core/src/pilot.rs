@@ -42,6 +42,8 @@ pub const WRECK_SPEED: MetersPerSecond = MetersPerSecond(3.0);
 pub const DEPOT_DISTANCE: Meters = Meters(3_000.0);
 /// Distance of the ship's docking port from its centre.
 pub const SHIP_PORT: Meters = Meters(28.2);
+/// From here on the ship measures its distance to every part of a station.
+pub const SENSOR_RANGE: Meters = Meters(1_500.0);
 /// Turning rate of Hochwacht's ring, rad/s.
 pub const RING_RATE: f64 = 0.12;
 
@@ -662,7 +664,7 @@ fn map2(a: Vec3, b: Vec3, f: impl Fn(f64, f64) -> f64) -> Vec3 {
 }
 
 /// Closes the latches when a port is reached within the limits.
-fn latch(s: &mut State) -> bool {
+pub(crate) fn latch(s: &mut State) -> bool {
     for station in [Station::Hochwacht, Station::Depot] {
         let a = approach(s, station);
         let closing = -s.v.dot(station.axis());
@@ -796,8 +798,38 @@ const HULL: [(Vec3, f64); 9] = [
     (Vec3::new(-16.4, -15.0, 0.0), 4.0),
 ];
 
+/// Room between the ship and the nearest part of a station: how much, and the direction away
+/// from it, length 1. `None` further than [`SENSOR_RANGE`] from both stations.
+#[must_use]
+pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
+    let mut best: Option<(f64, Vec3)> = None;
+    for station in [Station::Hochwacht, Station::Depot] {
+        if (s.r - station.centre()).norm() > SENSOR_RANGE.0 {
+            continue;
+        }
+        for solid in solids(station, s.steps) {
+            for (at, radius) in HULL {
+                let p = station.local(s.r + s.attitude.apply(at));
+                let (q, around) = solid.nearest(p);
+                let away = p - q;
+                let long = away.norm();
+                let gap = long - radius - around;
+                if best.is_none_or(|(b, _)| gap < b) {
+                    let out = if long > 1e-9 {
+                        away / long
+                    } else {
+                        Vec3::new(0.0, 1.0, 0.0)
+                    };
+                    best = Some((gap, station.global(out)));
+                }
+            }
+        }
+    }
+    best.map(|(gap, out)| (Meters(gap), out))
+}
+
 /// Pushes the ship out of anything it touches; too fast, and it is wrecked.
-fn collide(s: &mut State) {
+pub(crate) fn collide(s: &mut State) {
     for station in [Station::Hochwacht, Station::Depot] {
         if (s.r - station.centre()).norm() > 160.0 {
             continue;

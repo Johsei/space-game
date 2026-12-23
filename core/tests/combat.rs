@@ -101,7 +101,7 @@ fn level_axes_are_at_right_angles() {
         (Vec3::new(0.0, -0.28, 0.96), 3.0),
     ] {
         let a = Attitude::facing(nose).times(Attitude::about(Vec3::new(1.0, 0.0, 0.0), roll));
-        let (up, right) = level(a);
+        let (up, right) = level(a, Vec3::new(0.0, 1.0, 0.0));
         assert!((up.norm() - 1.0).abs() < 1e-9 && (right.norm() - 1.0).abs() < 1e-9);
         assert!(up.dot(nose).abs() < 1e-9 && (nose.cross(up) - right).norm() < 1e-9);
     }

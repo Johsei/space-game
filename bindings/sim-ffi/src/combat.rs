@@ -204,7 +204,9 @@ pub struct CombatView {
     pub fuel_kg: f64,
     /// Fuel left, share of a full tank.
     pub fuel: f64,
-    /// Speed against the orbit the ship started on, m/s.
+    /// Velocity that counts as standing still, m/s.
+    pub reference: Vector,
+    /// Speed against it, m/s.
     pub speed_m_per_s: f64,
     /// Way from the plane of the ecliptic to its north, in the frame of the fight.
     pub ecliptic_north: Vector,
@@ -216,6 +218,10 @@ pub struct CombatView {
     pub rounds: Vec<CombatBody>,
     /// Burning decoys.
     pub decoys: Vec<CombatBody>,
+    /// The ship's own guided missiles.
+    pub own: Vec<CombatBody>,
+    /// Guided missiles left.
+    pub tubes_left: u32,
     /// What the point defence fires at.
     pub defending: Option<Vector>,
     /// Direction the bow gun needs for its best target.
@@ -310,10 +316,7 @@ impl Combat {
                 controls.into()
             };
             state.step(&c);
-            events.extend(state.happenings.iter().map(|&(h, at)| CombatEvent {
-                what: happening(h),
-                at: at.into(),
-            }));
+            events.extend(events_of(&state));
         }
         Arc::new(Self { state, events })
     }
@@ -321,93 +324,115 @@ impl Combat {
     /// Everything there is to show.
     #[must_use]
     pub fn view(&self) -> CombatView {
-        let s = &self.state;
-        let ship = &s.ship;
-        let aim = s.aim();
-        let plain = |id, r: sim::Vec3, v: sim::Vec3| CombatBody {
-            id,
-            position: r.into(),
-            velocity: v.into(),
-            nose: v.into(),
-            flag: false,
-            burning: false,
-            armour: 1.0,
-            time_to_go_s: None,
-        };
-        CombatView {
-            time_s: s.time().0,
-            duration_s: s.duration.0,
-            outcome: match s.outcome {
-                Outcome::Fighting => CombatOutcome::Fighting,
-                Outcome::Survived => CombatOutcome::Survived,
-                Outcome::Lost => CombatOutcome::Lost,
-            },
-            position: ship.r.into(),
-            velocity: ship.v.into(),
-            attitude: Quaternion {
-                x: ship.attitude.v.x,
-                y: ship.attitude.v.y,
-                z: ship.attitude.v.z,
-                w: ship.attitude.w,
-            },
-            up: if s.rules.manual_roll {
-                ship.attitude.apply(sim::Vec3::new(0.0, 1.0, 0.0)).into()
-            } else {
-                core::level(ship.attitude).0.into()
-            },
-            rate: ship.rate.into(),
-            thrust: ship.thrust.into(),
-            engine_m_per_s2: ship.engine,
-            hull: ship.hull,
-            heat: ship.heat,
-            overheated: ship.overheated,
-            strain: ship.strain,
-            exhausted: ship.exhausted,
-            decoys_left: ship.decoys,
-            spent_m_per_s: ship.spent.0,
-            fuel_kg: ship.fuel.0,
-            fuel: ship.fuel.0 / helm::TANK.0,
-            speed_m_per_s: ship.v.norm(),
-            ecliptic_north: core::ecliptic_north().into(),
-            missiles: s
-                .missiles
-                .iter()
-                .map(|m| CombatBody {
-                    flag: m.lock == Lock::Ship,
-                    burning: m.burning(),
-                    armour: m.armour,
-                    time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v),
-                    ..plain(m.id, m.r, m.v)
-                })
-                .collect(),
-            drones: s
-                .drones
-                .iter()
-                .map(|d| CombatBody {
-                    nose: d.nose.into(),
-                    armour: d.armour,
-                    ..plain(d.id, d.r, d.v)
-                })
-                .collect(),
-            rounds: s
-                .rounds
-                .iter()
-                .map(|r| CombatBody {
-                    flag: r.own,
-                    ..plain(0, r.r, r.v)
-                })
-                .collect(),
-            decoys: s.decoys.iter().map(|d| plain(d.id, d.r, d.v)).collect(),
-            defending: s.defending.map(Into::into),
-            aim: aim.map(|a| a.0.into()),
-            aim_ready: aim.is_some_and(|a| a.1),
-            events: self.events.clone(),
-            missiles_down: s.tally.missiles_down,
-            missiles_dodged: s.tally.missiles_dodged,
-            missiles_hit: s.tally.missiles_hit,
-            drones_down: s.tally.drones_down,
-        }
+        view(&self.state, self.events.clone())
     }
+}
+
+/// Everything there is to show of a fight.
+pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
+    let ship = &s.ship;
+    let aim = s.aim().filter(|_| s.bow_gun);
+    let plain = |id, r: sim::Vec3, v: sim::Vec3| CombatBody {
+        id,
+        position: r.into(),
+        velocity: v.into(),
+        nose: v.into(),
+        flag: false,
+        burning: false,
+        armour: 1.0,
+        time_to_go_s: None,
+    };
+    CombatView {
+        time_s: s.time().0,
+        duration_s: s.duration.0,
+        outcome: match s.outcome {
+            Outcome::Fighting => CombatOutcome::Fighting,
+            Outcome::Survived => CombatOutcome::Survived,
+            Outcome::Lost => CombatOutcome::Lost,
+        },
+        position: ship.r.into(),
+        velocity: ship.v.into(),
+        attitude: Quaternion {
+            x: ship.attitude.v.x,
+            y: ship.attitude.v.y,
+            z: ship.attitude.v.z,
+            w: ship.attitude.w,
+        },
+        up: if s.rules.manual_roll {
+            ship.attitude.apply(sim::Vec3::new(0.0, 1.0, 0.0)).into()
+        } else {
+            core::level(ship.attitude, s.around.up).0.into()
+        },
+        rate: ship.rate.into(),
+        thrust: ship.thrust.into(),
+        engine_m_per_s2: ship.engine,
+        hull: ship.hull,
+        heat: ship.heat,
+        overheated: ship.overheated,
+        strain: ship.strain,
+        exhausted: ship.exhausted,
+        decoys_left: ship.decoys,
+        spent_m_per_s: ship.spent.0,
+        fuel_kg: ship.fuel.0,
+        fuel: ship.fuel.0 / helm::TANK.0,
+        speed_m_per_s: (ship.v - s.around.reference).norm(),
+        reference: s.around.reference.into(),
+        ecliptic_north: core::ecliptic_north().into(),
+        missiles: s
+            .missiles
+            .iter()
+            .map(|m| CombatBody {
+                flag: m.lock == Lock::Ship,
+                burning: m.burning(),
+                armour: m.armour,
+                time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v),
+                ..plain(m.id, m.r, m.v)
+            })
+            .collect(),
+        drones: s
+            .drones
+            .iter()
+            .map(|d| CombatBody {
+                nose: d.nose.into(),
+                armour: d.armour,
+                ..plain(d.id, d.r, d.v)
+            })
+            .collect(),
+        rounds: s
+            .rounds
+            .iter()
+            .map(|r| CombatBody {
+                flag: r.own,
+                ..plain(0, r.r, r.v)
+            })
+            .collect(),
+        decoys: s.decoys.iter().map(|d| plain(d.id, d.r, d.v)).collect(),
+        own: s
+            .own
+            .iter()
+            .map(|m| CombatBody {
+                burning: m.burning(),
+                ..plain(m.id, m.r, m.v)
+            })
+            .collect(),
+        tubes_left: s.tubes,
+        defending: s.defending.map(Into::into),
+        aim: aim.map(|a| a.0.into()),
+        aim_ready: aim.is_some_and(|a| a.1),
+        events,
+        missiles_down: s.tally.missiles_down,
+        missiles_dodged: s.tally.missiles_dodged,
+        missiles_hit: s.tally.missiles_hit,
+        drones_down: s.tally.drones_down,
+    }
+}
+
+/// What happened in the last step.
+pub(crate) fn events_of(s: &State) -> impl Iterator<Item = CombatEvent> + '_ {
+    s.happenings.iter().map(|&(h, at)| CombatEvent {
+        what: happening(h),
+        at: at.into(),
+    })
 }
 
 fn happening(h: Happening) -> CombatHappening {
