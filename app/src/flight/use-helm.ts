@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { combatKeys, combatPad, isCombatKey, leverKeys } from "@/combat/keys";
 import { type CombatInput, IDLE } from "@/combat/session";
-import type { HelmRules } from "@/core/combat";
+import { cruiseSpeed, type HelmRules } from "@/core/combat";
 import type { ScopeSpot } from "@/probe3d/scope";
 
 import { type HelmSetup, loadSetup, rulesOf, storeSetup } from "./setup";
+import { pace } from "./words";
 
 interface Flown {
   rules: HelmRules;
@@ -22,7 +23,7 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
   const touch = useRef<CombatInput>(IDLE);
   const keys = useRef(new Set<string>());
   const last = useRef(0);
-  const lever = setup.control === "lever";
+  const lever = setup.control !== "assist";
   session.rules = rulesOf(setup);
   session.paused = menu;
   const latest = useRef({ lever, throttle, onKey });
@@ -78,7 +79,7 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     setSetup(next);
     if (next.control === "assist") setLever(0);
     // A thumb that was held while its control vanished must not push on.
-    touch.current = { ...IDLE, throttle: next.control === "lever" ? latest.current.throttle : 0 };
+    touch.current = { ...IDLE, throttle: next.control !== "assist" ? latest.current.throttle : 0 };
     session.setInput("touch", touch.current);
   };
 
@@ -95,13 +96,19 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
   return { setup, change, menu, setMenu, lever, throttle, setLever, thumbs, poll };
 }
 
-/** Where the hologram map stands on the screen; undefined when switched off. */
+/** Under the lever: the speed asked for, or how hard the main engine pushes. */
+export function leverNote(setup: HelmSetup, throttle: number, engineMPerS2: number): string {
+  if (setup.control === "cruise") return pace(cruiseSpeed(throttle)).replace(/,\d+ m/, " m");
+  return `${(engineMPerS2 / 9.80665).toFixed(1).replace(".", ",")} g`;
+}
+
+/** Where the hologram map on the screen; undefined when switched off. */
 export function scopeSpot(setup: HelmSetup, width: number, height: number, insets: { top: number; bottom: number; left: number; right: number },
   zoom: number): ScopeSpot | undefined {
   if (setup.holo === "off") return undefined;
-  const size = setup.holo === "large" ? Math.min(260, width * 0.56, height * 0.5) : Math.min(180, width * 0.38, height * 0.36);
-  const x = setup.holoPlace === "bottom" ? width / 2 : setup.holoPlace === "left" ? size / 2 + 10 + insets.left
-    : width - size / 2 - 10 - insets.right;
-  const y = setup.holoPlace === "bottom" ? height - insets.bottom - (width > height ? 84 : 256) - size / 2 : insets.top + 78 + size / 2;
+  const size = setup.holo === "large" ? Math.min(260, width * 0.54, height * 0.6) : Math.min(180, width * 0.4, height * 0.42);
+  const x = setup.holoPlace === "bottom" ? width / 2 : setup.holoPlace === "left" ? size / 2 + 8 + insets.left
+    : width - size / 2 - 8 - insets.right;
+  const y = setup.holoPlace === "bottom" ? height - insets.bottom - (width > height ? 84 : 256) - size / 2 : insets.top + 8 + size / 2;
   return { size, x, y, zoom, axes: setup.holoAxes };
 }

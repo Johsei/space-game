@@ -5,6 +5,10 @@
 //! engine, small thrusters push along each axis, and nothing else happens. Both obey Newton: no
 //! drag, no top speed.
 //!
+//! Between the two lie two half-automatic ways, both with the lever (E-038): with *Follow* it
+//! sets the engine and the thrusters take away sideways speed, so the course turns after the
+//! nose; with *Cruise* it sets the speed itself.
+//!
 //! **What is real.** Mass falls with the fuel, thrust stays, so a light ship accelerates
 //! better. Fuel follows the rocket equation for two engines: the fusion drive with an exhaust
 //! speed of 2,000 km/s and thrusters that blow out heated water with 4.4 km/s. Both take from
@@ -33,6 +37,8 @@ pub const REAL_TURN_RATE: f64 = 0.5;
 pub const REAL_SIDE: f64 = 2.5;
 /// Without help from the computer the thrusters stop pushing at this rate, rad/s.
 pub const MOST_RATE: f64 = 1.6;
+/// Speed [`Steering::Cruise`] flies with the lever at full, m/s.
+pub const CRUISE_MOST: MetersPerSecond = MetersPerSecond(400.0);
 /// Length of the ship, m, for the moment of inertia of a rod.
 pub const LENGTH: f64 = 66.0;
 /// Distance between the thruster blocks at bow and stern, m.
@@ -45,6 +51,11 @@ pub enum Steering {
     Assist,
     /// The lever sets the engine and the ship keeps whatever speed it has.
     Direct,
+    /// Like [`Steering::Direct`], but thrusters brake every speed across the nose. Speed along it
+    /// stays.
+    Follow,
+    /// The lever sets a speed along the nose, see [`cruise_speed`]; the ship holds it.
+    Cruise,
 }
 
 /// How strong the small thrusters are.
@@ -99,6 +110,14 @@ impl Rules {
     }
 }
 
+/// Speed asked for by the lever with [`Steering::Cruise`]. Square, so that there is room for slow
+/// flight near a station: a tenth of the way is 4 m/s.
+#[must_use]
+pub fn cruise_speed(throttle: f64) -> MetersPerSecond {
+    let x = throttle.clamp(0.0, 1.0);
+    MetersPerSecond(CRUISE_MOST.0 * x * x)
+}
+
 /// Fuel in a full tank.
 pub const TANK: Kilograms = crew::REACTION_MASS_CAPACITY;
 
@@ -148,7 +167,7 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
 
     let (engine, jets) = match rules.steering {
         Steering::Assist => assist(s, c, rules, around),
-        Steering::Direct => direct(s, c, rules, around),
+        Steering::Direct | Steering::Follow | Steering::Cruise => direct(s, c, rules, around),
     };
     let (engine, jets) = match around.guard {
         Some((out, push)) => (
@@ -324,7 +343,7 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
     (thrust, jets)
 }
 
-/// The lever sets the engine, the sticks set the thrusters. Main engine and thrusters, m/s².
+/// The lever sets engine or speed, the sticks set the thrusters. Main engine and thrusters, m/s².
 fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     let side = side_power(s, rules);
     let nose = s.attitude.nose();
@@ -334,7 +353,7 @@ fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
     } else {
         c.throttle.clamp(0.0, 1.0)
     };
-    let engine = nose * (lever * BOOST).min(most);
+    let mut engine = nose * (lever * BOOST).min(most);
     let ask = if c.halt {
         // Stand still against the local reference.
         let v = (s.v - around.reference) * (-1.0 / 0.4);
@@ -349,7 +368,36 @@ fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
         } else {
             level(s.attitude, around.up)
         };
-        nose * stick(c.forward) + up * stick(c.up) + right * stick(c.right)
+        let push = nose * stick(c.forward) + up * stick(c.up) + right * stick(c.right);
+        if rules.steering == Steering::Direct {
+            push * side
+        } else {
+            let v = s.v - around.reference;
+            let mut jets = nose * (stick(c.forward) * side);
+            // An axis nobody pushes along comes to rest.
+            for (axis, x) in [(up, stick(c.up)), (right, stick(c.right))] {
+                let a = if x.abs() > 0.05 {
+                    x * side
+                } else {
+                    (-v.dot(axis) / 0.4).clamp(-side, side)
+                };
+                jets = jets + axis * a;
+            }
+            if rules.steering == Steering::Cruise && !c.boost && c.forward.abs() <= 0.05 {
+                let lack = cruise_speed(c.throttle).0 - v.dot(nose);
+                let a = (lack / 0.4).clamp(-side, most);
+                // Fine work is for the thrusters, and only they can push back.
+                if a > side.min(3.0) {
+                    engine = nose * a;
+                } else {
+                    engine = Vec3::ZERO;
+                    jets = jets + nose * a;
+                }
+            } else if rules.steering == Steering::Cruise && !c.boost {
+                engine = Vec3::ZERO;
+            }
+            jets
+        }
     };
-    (engine, ask * side)
+    (engine, ask)
 }

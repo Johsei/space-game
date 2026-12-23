@@ -9,11 +9,12 @@ import type { CombatSession } from "@/combat/session";
 import type { CombatSound } from "@/combat/sound";
 import { headline } from "@/combat/words";
 import { CombatView } from "@/components/combat-view";
+import { type Arc, FlightMenu, HudCorner, StatusDial } from "@/components/flight-hud";
 import { HelmControls } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { TouchButton } from "@/components/touch-controls";
 import type { CombatEvent, CombatView as Moment } from "@/core/combat";
-import { scopeSpot, useHelm } from "@/flight/use-helm";
+import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import { pace } from "@/flight/words";
 import type { QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
@@ -50,6 +51,7 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
   const helm = useHelm(session, visible);
   const { setup, menu, lever, throttle, setLever, thumbs } = helm;
   const [zoom, setZoom] = useState(0);
+  const [fold, setFold] = useState(false);
 
   const onFrame = (v: Moment, events: readonly CombatEvent[]) => {
     audio.current?.update(v, events, session.running);
@@ -71,7 +73,14 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
   const spot = scopeSpot(setup, width, height, insets, zoom);
 
   const left = Math.max(0, Math.ceil(view.durationS - view.timeS));
-  const low = view.hull < 0.35;
+  const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
+  const arcs: Arc[] = [
+    { key: "hull", name: "Hülle", value: view.hull, alert: view.hull < 0.35 ? `Hülle ${Math.round(view.hull * 100)} %` : undefined },
+    { key: "tank", name: "Tank", value: view.fuel, alert: view.fuel < 0.2 ? `Tank ${Math.round(view.fuel * 100)} %` : undefined },
+    { key: "crew", name: "Crew", value: 1 - view.strain, alert: view.exhausted ? "Crew: Pause" : undefined },
+    { key: "guns", name: "PDC", value: 1 - view.heat, alert: view.overheated ? "PDC heiß" : undefined },
+  ];
+  const top = insets.top + (wide ? 8 : Math.max(150, spot && setup.holoPlace !== "bottom" ? 14 + spot.size : 0));
 
   return (
     <View style={styles.root}>
@@ -85,31 +94,14 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
           <Text style={styles.body}>Baut die Szene …</Text>
         </View>
       )}
-      <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <View style={styles.row} pointerEvents="box-none">
-          <TouchButton label="‹" testID="combat-back" width={42} onTap={onBack} />
-          <View style={styles.gauges} pointerEvents="none">
-            <Gauge name="Hülle" value={view.hull} color={low ? colors.warn : colors.good} testID="combat-hull" />
-            <Gauge name={view.overheated ? "Abwehr heiß" : "Abwehr"} value={1 - view.heat} testID="combat-heat"
-              color={view.overheated ? colors.warn : colors.accent} />
-            <Gauge name={view.exhausted ? "Crew: Pause" : "Crew"} value={1 - view.strain} testID="combat-strain"
-              color={view.exhausted ? colors.warn : colors.accent} />
-            <Gauge name={view.fuel > 0 ? "Tank" : "Tank leer"} value={view.fuel} testID="helm-fuel"
-              color={view.fuel < 0.2 ? colors.warn : colors.accent} />
-          </View>
-          <TouchButton label="⚙" testID="helm-menu-open" width={42} height={38} active={menu} onTap={() => helm.setMenu(!menu)} />
-          <Text style={styles.clock} testID="combat-clock">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</Text>
-          <TouchButton label={sound ? "♪" : "♪̸"} testID="combat-sound" width={42} height={38} active={sound}
-            onTap={() => {
-              setSound(!sound);
-              audio.current?.setOn(!sound);
-            }} />
-        </View>
-        {ready && session.running && (
-          <Text style={[styles.speed, setup.holo !== "off" && setup.holoPlace === "left" && { marginLeft: (spot?.size ?? 0) + 8 }]} testID="helm-speed">
-            {pace(view.speedMPerS)}<Text style={styles.small}>  gegen die Umlaufbahn</Text>
-          </Text>
-        )}
+      <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
+        {ready && session.running && !menu ? (
+          <HudCorner mirrored={mirrored}>
+            <StatusDial speed={pace(view.speedMPerS)} notes={[`noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`]} arcs={arcs}
+              onTap={() => setFold(!fold)} />
+            <TouchButton label="☰" testID="combat-menu" width={42} height={40} active={fold} onTap={() => setFold(!fold)} />
+          </HudCorner>
+        ) : !menu && <TouchButton label="‹" testID="combat-back" width={42} onTap={onBack} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
         {banner && session.running && (
           <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>
@@ -123,24 +115,27 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
       )}
       {ready && session.running && !menu && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          g={view.engineMPerS2 / 9.80665} onInput={thumbs}>
+          note={leverNote(setup, throttle, view.engineMPerS2)} onInput={thumbs}>
           <TouchButton label={`Köder ${view.decoysLeft}`} testID="combat-decoy" height={lever ? 46 : 50} disabled={view.decoysLeft === 0}
             onHold={(d) => thumbs({ decoy: d })} />
         </HelmControls>
       )}
+      {fold && ready && session.running && !menu && (
+        <FlightMenu arcs={arcs} setup={setup} onSetup={helm.change} onClose={() => setFold(false)} maxHeight={height - top - insets.bottom - 12}
+          style={wide ? { top, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) } : { top, left: 12, right: 12 }}
+          items={[
+            { label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
+            {
+              label: sound ? "Ton an" : "Ton aus", testID: "combat-sound", active: sound, stay: true, onTap: () => {
+                setSound(!sound);
+                audio.current?.setOn(!sound);
+              },
+            },
+            { label: "Verlassen", testID: "combat-back", onTap: onBack },
+          ]} />
+      )}
       {!menu && children}
       {menu && <HelmMenu setup={setup} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
-    </View>
-  );
-}
-
-export function Gauge({ name, value, color, testID }: { name: string; value: number; color: string; testID: string }) {
-  return (
-    <View style={styles.gauge} testID={testID} accessibilityLabel={`${name}: ${Math.round(value * 100)} Prozent`}>
-      <Text style={styles.small} numberOfLines={1}>{name}</Text>
-      <View style={styles.bar}>
-        <View style={[styles.fill, { width: `${Math.round(value * 100)}%`, backgroundColor: color }]} />
-      </View>
     </View>
   );
 }
@@ -151,13 +146,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   loading: { position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: space.m },
   top: { position: "absolute", left: 0, right: 0, top: 0, gap: space.s, paddingHorizontal: space.m },
-  row: { flexDirection: "row", alignItems: "center", gap: space.s },
-  gauges: { flex: 1, flexDirection: "row", gap: space.s },
-  gauge: { flex: 1, maxWidth: 150, gap: 3 },
-  bar: { height: 7, borderRadius: 4, backgroundColor: "rgba(20, 28, 52, 0.8)", overflow: "hidden" },
-  fill: { height: 7, borderRadius: 4 },
-  clock: { color: colors.text, fontSize: 19, fontWeight: "700", fontVariant: ["tabular-nums"], ...shade },
-  speed: { color: colors.text, fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"], ...shade },
   banner: { alignSelf: "center", color: colors.text, fontSize: 18, fontWeight: "700", ...shade },
   bad: { color: "#ff7a6b" },
   small: { color: colors.text, fontSize: 11, ...shade },

@@ -89,7 +89,6 @@ export class CombatRenderer extends Stage {
   /** Draw the circle where the nose points. */
   protected sighted = true;
   protected readonly scope = new Scope();
-  private readonly guns = new THREE.Group();
   private spot?: ScopeSpot;
   protected readonly ink: CanvasRenderingContext2D;
 
@@ -108,14 +107,6 @@ export class CombatRenderer extends Stage {
       this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
     }
     this.scene.add(this.glows.mesh, this.streaks.mesh, this.dust.mesh, this.flash);
-    this.scene.add(this.scope.group);
-    // Reach of the point defence and the cone behind the ship in which it is blind
-    const { defenceRangeM, blindAngleRad } = this.opt.session.scene;
-    const reach = squeeze(defenceRangeM, BUILT);
-    const blind = new THREE.Mesh(new THREE.ConeGeometry(reach * Math.tan(blindAngleRad), reach, 28, 1, true)
-      .translate(0, -reach / 2, 0).rotateX(-Math.PI / 2), holoMaterial(HOLO.warn, 0.13).mat);
-    this.guns.add(holoRing(reach, 0.007, holoMaterial(HOLO.line, 0.8).mat), blind);
-    this.scope.addPart(this.guns);
     this.light(LIGHTS[this.opt.light]);
   }
 
@@ -127,8 +118,7 @@ export class CombatRenderer extends Stage {
 
   private drawScope(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, q: THREE.Quaternion, dt: number): void {
     const s = this.scope;
-    s.place(this.camera, this.host.clientWidth, this.host.clientHeight, this.opt.session.running, dt);
-    if (!s.on) return;
+    if (!s.open(this.opt.session.running, dt)) return;
     const range = stepFor(this.spot?.zoom ?? 0);
     const reach = (m: number) => squeeze(m, range, Math.min(350, range * 0.07));
     const axes = axesFor(this.spot?.axes ?? "ship", q, vec(view.eclipticNorth), this.orbitAxes);
@@ -136,10 +126,8 @@ export class CombatRenderer extends Stage {
     const own = back.clone().multiply(q);
     s.setShip(toMap(X.clone().applyQuaternion(own)), toMap(new THREE.Vector3(0, 1, 0).applyQuaternion(own)));
     // The guns' reach turns with the ship. Too big for the map: only the blind cone would be left of it.
-    const guns = this.opt.session.scene.defenceRangeM;
-    this.guns.visible = guns < range;
-    this.guns.scale.setScalar(reach(guns) / squeeze(guns, BUILT));
-    this.guns.quaternion.copy(MAP_TURN).multiply(own).multiply(MAP_TURN.clone().invert());
+    const { defenceRangeM: guns, blindAngleRad } = this.opt.session.scene;
+    s.setGuns(guns < range ? reach(guns) : undefined, blindAngleRad, MAP_TURN.clone().multiply(own).multiply(MAP_TURN.clone().invert()));
     const map = (p: THREE.Vector3) => {
       const m = toMap(p.clone().applyQuaternion(back));
       return m.setLength(reach(m.length()));
@@ -168,7 +156,7 @@ export class CombatRenderer extends Stage {
       s.arrow(at, toMap(vec(m.velocity).sub(vec(view.velocity)).applyQuaternion(back)), 0.08, OWN, 1.6);
     }
     this.moreScope(s, map, (v) => toMap(v.clone().applyQuaternion(back)), range);
-    s.end();
+    s.end(this.ink);
   }
 
   /** Further things on the hologram map. `map` places a point given from the ship, `turn` only turns. */
@@ -531,7 +519,6 @@ export class CombatRenderer extends Stage {
 
   override dispose(): void {
     this.puffs?.dispose();
-    this.scope.dispose();
     for (const p of [this.glows, this.streaks, this.dust]) p.dispose();
     super.dispose();
   }

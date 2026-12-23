@@ -34,6 +34,10 @@ const PORT_AT: Record<SortiePort, THREE.Vector3> = {
   [SortiePort.Hochwacht]: new THREE.Vector3(-114.6, 0, 0),
   [SortiePort.Depot]: new THREE.Vector3(36.6, 0, 0),
 };
+/** The map opens close enough to see where the ship is over the ground. */
+const MAP_START: Look = { yaw: 0, pitch: 0, zoom: 0.8 };
+/** Nearest and farthest view of the map, as shares of the distance that shows the whole orbit. */
+const MAP_ZOOM: [number, number] = [0.06, 8];
 const PLASMA = new THREE.Color(1, 0.42, 0.2);
 const WHITE_HOT = new THREE.Color(1, 0.8, 0.62);
 const BEACON = new THREE.Color(1, 0.92, 0.75);
@@ -63,7 +67,7 @@ export class SortieRenderer extends CombatRenderer {
   private readonly near = { [SortiePort.Hochwacht]: new THREE.Group(), [SortiePort.Depot]: new THREE.Group() };
   private cam: CameraKey = "chase";
   private look: Look = { ...STRAIGHT };
-  private mapLook: Look = { ...STRAIGHT };
+  private mapLook: Look = { ...MAP_START };
   /** Axes of the map: towards the ship when it was opened, and the orbit's pole. */
   private map?: { out: THREE.Vector3; pole: THREE.Vector3 };
   private orbit?: SortieOrbit;
@@ -76,7 +80,7 @@ export class SortieRenderer extends CombatRenderer {
   constructor(host: HTMLElement, protected override readonly opt: SortieOptions) {
     super(host, opt);
     this.sighted = false;
-    watchFingers(this.gl.domElement, () => (this.map ? this.mapLook : this.look), () => (this.map ? [0.45, 6] : [0.5, 6]),
+    watchFingers(this.gl.domElement, () => (this.map ? this.mapLook : this.look), () => (this.map ? MAP_ZOOM : [0.5, 6]),
       () => this.opt.onLook(true), (x, y) => this.tap(x, y));
   }
 
@@ -123,14 +127,14 @@ export class SortieRenderer extends CombatRenderer {
 
   resetLook(): void {
     this.look = { ...STRAIGHT };
-    this.mapLook = { ...STRAIGHT };
+    this.mapLook = { ...MAP_START };
     this.opt.onLook(false);
   }
 
   /** The whole Earth with the orbit instead of the ship. */
   setMap(on: boolean): void {
     if (on === (this.map !== undefined)) return;
-    this.mapLook = { ...STRAIGHT };
+    this.mapLook = { ...MAP_START };
     this.opt.onLook(false);
     if (on) {
       const { position, velocity } = this.opt.session.now;
@@ -139,6 +143,12 @@ export class SortieRenderer extends CombatRenderer {
     } else {
       this.map = undefined;
     }
+  }
+
+  /** Brings the map nearer (below 1) or takes it farther away. */
+  zoomMap(factor: number): void {
+    this.mapLook.zoom = THREE.MathUtils.clamp(this.mapLook.zoom * factor, ...MAP_ZOOM);
+    this.opt.onLook(true);
   }
 
   /** Marks the drone nearest to a tap; CSS pixels in the picture. Whether there was one. */
@@ -363,7 +373,13 @@ export class SortieRenderer extends CombatRenderer {
     const east = map.pole.clone().cross(map.out);
     const dir = map.out.clone().multiplyScalar(Math.cos(yaw) * Math.cos(pitch))
       .addScaledVector(east, Math.sin(yaw) * Math.cos(pitch)).addScaledVector(map.pole, Math.sin(pitch));
-    const eye = dir.clone().multiplyScalar(far);
+    // Far out the Earth is in the middle, close by the ship.
+    const ship = vec(session.now.position);
+    const close = 1 - THREE.MathUtils.smoothstep(this.mapLook.zoom, 0.15, 0.8);
+    const eye = ship.clone().multiplyScalar(close).addScaledVector(dir, far);
+    // Never under the ground
+    if (eye.length() < earthRadiusM * 1.06) eye.setLength(earthRadiusM * 1.06);
+    const above = eye.clone().normalize();
     this.camera.position.set(0, 0, 0);
     this.camera.up.copy(map.pole);
     // Room for the instruments below: the Earth a little higher.
@@ -372,16 +388,15 @@ export class SortieRenderer extends CombatRenderer {
     if (this.camera.aspect < 1) this.camera.rotateX(-0.1);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
-    this.backdrop.place = { up: dir, height: (far - earthRadiusM) / 1000, seconds: session.around.seconds };
+    this.backdrop.place = { up: above, height: (eye.length() - earthRadiusM) / 1000, seconds: session.around.seconds };
     this.shades({ ...LIGHTS.day, stars: 0.35 });
     const [w, h] = this.readyInk();
-    const ship = vec(session.now.position);
     drawOrbit(this.ink, w, h, { camera: this.camera, at: eye, scale: 1e-3, radius: earthRadiusM }, {
       orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.hochwacht)),
       nose: X.clone().applyQuaternion(new THREE.Quaternion(now.attitude.x, now.attitude.y, now.attitude.z, now.attitude.w)),
       burnHeight: HOT_AIR,
     });
-    this.scope.place(this.camera, w, h, false, dt);
+    this.scope.open(false, dt);
     this.opt.onFrame(now.view, now.events);
   }
 

@@ -1,7 +1,7 @@
 // One fight: hands the player's input to the core in whole steps and gives the picture a moment
 // between the last two. No physics here.
 import {
-  Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView, type HelmRules,
+  Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView, HelmMode, type HelmRules,
 } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { blend, turn } from "@/flight/blend";
@@ -65,7 +65,7 @@ export class CombatSession implements FightSource {
   /** The menu is open: the clock waits. */
   paused = false;
   rules: HelmRules = {
-    assist: true, realisticJets: false, stopTurning: true, manualRoll: false, engineBurn: 0, jetBurn: 0,
+    mode: HelmMode.Assist, realisticJets: false, stopTurning: true, manualRoll: false, engineBurn: 0, jetBurn: 0,
   };
   /** Called when the screen has to show something else. */
   onChange: () => void = () => {};

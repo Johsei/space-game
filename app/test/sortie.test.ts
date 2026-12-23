@@ -4,6 +4,8 @@ import { before, describe, it } from "node:test";
 import { combatKeys, soften } from "../src/combat/keys";
 import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
+import { HelmMode } from "../src/core/combat";
+import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
 import { SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
 import { alarm, dockHint, duration, metres, pace } from "../src/flight/words";
@@ -132,5 +134,26 @@ describe("flight words", () => {
   it("sticks have a dead zone and reach full deflection", () => {
     assert.equal(soften(0.1), 0);
     assert.equal(soften(-1), -1);
+  });
+});
+
+describe("ways to give thrust", () => {
+  it("each choice has its mode in the core, and old settings still load", () => {
+    const modes = CONTROLS.map(([control]) => rulesOf({ ...DEFAULT_SETUP, control }).mode);
+    assert.deepEqual(modes, [HelmMode.Direct, HelmMode.Follow, HelmMode.Cruise, HelmMode.Assist]);
+    assert.equal(withControl({ ...DEFAULT_SETUP, control: "lever" as never }).control, "free");
+    assert.equal(withControl({ ...DEFAULT_SETUP, control: "assist" }).control, "assist");
+  });
+
+  it("the cruise control holds the speed of the lever and stops when it is off", () => {
+    const s = new SortieSession(1, SortieStart.Raid);
+    s.rules = rulesOf({ ...DEFAULT_SETUP, control: "cruise" });
+    // Half the way is a quarter of 400 m/s.
+    s.setInput("touch", { ...IDLE, throttle: 0.5 });
+    for (let i = 0; i < 480; i++) s.advance(1 / 60);
+    assert.ok(Math.abs(s.view.speedMPerS - 100) < 1, String(s.view.speedMPerS));
+    s.setInput("touch", IDLE);
+    for (let i = 0; i < 480; i++) s.advance(1 / 60);
+    assert.ok(s.view.speedMPerS < 1, String(s.view.speedMPerS));
   });
 });

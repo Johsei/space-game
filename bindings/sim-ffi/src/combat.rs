@@ -61,11 +61,31 @@ impl From<CombatControls> for Controls {
     }
 }
 
+/// Who turns the sticks into thrust.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum HelmMode {
+    /// The ship follows its nose, without a lever.
+    Assist,
+    /// The lever sets the engine, the ship keeps whatever speed it has.
+    Direct,
+    /// The lever sets the engine, thrusters brake every speed across the nose.
+    Follow,
+    /// The lever sets the speed along the nose.
+    Cruise,
+}
+
+/// Speed the lever asks for with [`HelmMode::Cruise`], m/s.
+#[uniffi::export]
+#[must_use]
+pub fn cruise_speed(throttle: f64) -> f64 {
+    sim::helm::cruise_speed(throttle).0
+}
+
 /// How the ship is flown.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct HelmRules {
-    /// The ship follows its nose; otherwise the lever sets the engine.
-    pub assist: bool,
+    /// Who turns the sticks into thrust.
+    pub mode: HelmMode,
     /// Thrusters as strong as a ship of this size could have.
     pub realistic_jets: bool,
     /// Turning ends when the stick is let go.
@@ -81,10 +101,11 @@ pub struct HelmRules {
 impl From<HelmRules> for Rules {
     fn from(r: HelmRules) -> Self {
         Self {
-            steering: if r.assist {
-                Steering::Assist
-            } else {
-                Steering::Direct
+            steering: match r.mode {
+                HelmMode::Assist => Steering::Assist,
+                HelmMode::Direct => Steering::Direct,
+                HelmMode::Follow => Steering::Follow,
+                HelmMode::Cruise => Steering::Cruise,
             },
             jets: if r.realistic_jets {
                 Jets::Realistic

@@ -31,7 +31,7 @@ export function HelmMenu({ setup, onChange, onClose, bottom }: {
                         onTap={() => onChange({ ...setup, [c.key]: value })} />
                     ))}
                   </View>
-                  {c.hint && <Text style={styles.hint}>{c.hint}</Text>}
+                  {c.hint && <Text style={styles.hint}>{typeof c.hint === "function" ? c.hint(setup) : c.hint}</Text>}
                 </View>
               ))}
             </View>

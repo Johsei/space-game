@@ -57,7 +57,7 @@ export function watchFingers(canvas: HTMLElement, look: () => Look, range: () =>
     }
   };
   canvas.addEventListener("pointerup", up);
-  canvas.addEventListener("pointercancel", (e) => void at.delete(e.pointerId));
+  for (const lost of ["pointercancel", "lostpointercapture"] as const) canvas.addEventListener(lost, (e) => void at.delete(e.pointerId));
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     zoom(Math.exp(MathUtils.clamp(e.deltaY, -100, 100) * 0.002));
