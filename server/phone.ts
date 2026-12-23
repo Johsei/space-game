@@ -1,0 +1,91 @@
+// A player without a screen: the same client as in the app, for tests and measurements.
+import { fileURLToPath } from "node:url";
+import {
+  HelmMode, RoomClient, RoomMode, type RoomSetup, RoomSkill, SortiePointing, SortieReference, uniffiInitAsync,
+} from "./src/generated/index";
+
+export { RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene } from "./src/generated/index";
+
+await uniffiInitAsync(new URL(`file://${fileURLToPath(new URL("./src/generated/sim_ffi.wasm", import.meta.url))}`));
+
+export const DUEL: RoomSetup = { mode: RoomMode.Everyone, bots: 0, skill: RoomSkill.Medium };
+export const STILL = {
+  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: false, brake: false,
+  drift: false, decoy: false, fire: false, autopilot: false,
+};
+const RULES = {
+  mode: HelmMode.Direct, realisticJets: false, stopTurning: true, manualRoll: false, fine: true, engineBurn: 1, jetBurn: 0.1,
+};
+const ORDERS = {
+  berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free,
+};
+
+export class Phone {
+  readonly client: ReturnType<typeof RoomClient.join>;
+  controls = { ...STILL };
+  /** Milliseconds between packets. */
+  readonly gaps: number[] = [];
+  closed: number | null = null;
+  private socket!: WebSocket;
+  private last = 0;
+  private heard = 0;
+  private readonly clock: ReturnType<typeof setInterval>;
+
+  constructor(readonly name: string, setup = DUEL, key = `secret of ${name} ${Math.random()}`) {
+    this.client = RoomClient.join(key, name, setup);
+    this.clock = setInterval(() => this.frame(), 16);
+  }
+
+  /** Joins a room, or comes back after a broken connection. */
+  join(url: string): Promise<this> {
+    return new Promise((done, fail) => {
+      const s = new WebSocket(url);
+      this.socket = s;
+      this.closed = null;
+      s.binaryType = "arraybuffer";
+      s.onopen = () => {
+        this.client.connected();
+        this.last = performance.now();
+        done(this);
+      };
+      s.onmessage = ({ data }) => {
+        if (s !== this.socket) return;
+        const now = performance.now();
+        if (this.heard) this.gaps.push(now - this.heard);
+        this.heard = now;
+        this.client.receive(data as ArrayBuffer);
+      };
+      s.onclose = (e) => { if (s === this.socket) this.closed = e.code; };
+      s.onerror = () => fail(new Error(`no connection to ${url}`));
+    });
+  }
+
+  private frame(): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    const now = performance.now();
+    this.client.advance((now - this.last) / 1000, this.controls, RULES, ORDERS);
+    this.last = now;
+    for (const bytes of this.client.letters()) this.socket.send(bytes);
+  }
+
+  /** Waits until something is so. */
+  async until<T>(what: string, look: (p: this) => T, seconds = 10): Promise<NonNullable<T>> {
+    const end = performance.now() + seconds * 1000;
+    for (;;) {
+      const x = look(this);
+      if (x) return x as NonNullable<T>;
+      if (performance.now() > end) throw new Error(`${this.name}: not ${what} after ${seconds} s`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+
+  /** The connection breaks. */
+  drop(): void {
+    this.socket.close();
+  }
+
+  leave(): void {
+    clearInterval(this.clock);
+    this.socket?.close();
+  }
+}

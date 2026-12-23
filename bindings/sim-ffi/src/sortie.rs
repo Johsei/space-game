@@ -443,25 +443,30 @@ impl Sortie {
     /// The orbit of the ship as `points` + 1 places.
     #[must_use]
     pub fn orbit(&self, points: u32) -> SortieOrbit {
-        let o = self.state.orbit(0, points);
-        SortieOrbit {
-            low_m: o.low.0,
-            high_m: o.high.map(|x| x.0),
-            period_s: o.period.map(|x| x.0),
-            to_low_s: o.to_low.0,
-            to_high_s: o.to_high.map(|x| x.0),
-            low_at: o.low_at.into(),
-            high_at: o.high_at.map(Into::into),
-            points: o.points.into_iter().map(Into::into).collect(),
-            // An escaping ship past its lowest point does not come back.
-            burns: o.low.0 < core::BURN_HEIGHT.0 && (o.high.is_some() || o.to_low.0 > 0.0),
-        }
+        orbit(&self.state, 0, points)
     }
 
     /// Everything there is to show.
     #[must_use]
     pub fn view(&self) -> SortieView {
         view(&self.state, 0, self.events.clone())
+    }
+}
+
+/// The orbit of ship `i`.
+pub(crate) fn orbit(s: &State, i: usize, points: u32) -> SortieOrbit {
+    let o = s.orbit(i, points);
+    SortieOrbit {
+        low_m: o.low.0,
+        high_m: o.high.map(|x| x.0),
+        period_s: o.period.map(|x| x.0),
+        to_low_s: o.to_low.0,
+        to_high_s: o.to_high.map(|x| x.0),
+        low_at: o.low_at.into(),
+        high_at: o.high_at.map(Into::into),
+        points: o.points.into_iter().map(Into::into).collect(),
+        // An escaping ship past its lowest point does not come back.
+        burns: o.low.0 < core::BURN_HEIGHT.0 && (o.high.is_some() || o.to_low.0 > 0.0),
     }
 }
 

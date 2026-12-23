@@ -35,6 +35,7 @@ uniffi::setup_scaffolding!("sim");
 mod chart;
 mod combat;
 mod game;
+mod net;
 mod pilot;
 mod scene;
 mod sortie;

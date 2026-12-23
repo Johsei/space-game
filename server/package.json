@@ -4,17 +4,25 @@
   "private": true,
   "description": "Thin shell around the rooms: connections, clock, storage (E-041)",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
+    "sync-core": "node ../app/scripts/sync-core.mjs",
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
-    "measure": "node measure.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "measure": "node --import tsx measure.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4",
     "@types/node": "22",
+    "tsx": "^4.23.15",
     "typescript": "5",
     "wrangler": "4.177.0"
+  },
+  "dependencies": {
+    "@ubjs/core": "0.31.0-8",
+    "@ubjs/wasm": "0.31.0-8"
   }
 }

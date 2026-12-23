@@ -1,61 +1,101 @@
 import { DurableObject } from "cloudflare:workers";
+import { ROOM, RoomHost } from "./core";
 
-/** Milliseconds between two packets to the players. */
-const TICK = 50;
-/** Most players in one room. */
-const SEATS = 8;
 /** Longest message taken from a player, bytes. */
-const LONGEST = 1024;
+const LONGEST = 4096;
 /** A connection that has said nothing for this long is closed, ms: an open room costs quota. */
 const SILENCE = 30_000;
+/** Missed ticks are made up for, but not more than this many at once. */
+const MOST_TICKS = 5;
+
+interface Line {
+  id: number;
+  heard: number;
+}
 
 /**
- * One room: holds the connections and keeps time. For now it only counts ticks and echoes
- * messages, to measure the real network. The world in it follows with AP-27.
+ * One room: holds the connections and keeps time. The world in it, its rules and all messages are
+ * Rust (`net/`, E-043).
  *
  * Plain `accept()` instead of the hibernation API: with a running clock the object cannot
- * hibernate anyway. Without players the clock stops and the object goes to sleep.
+ * hibernate anyway. Without players the clock stops and the object goes to sleep; the room is
+ * then forgotten and starts afresh with the next player.
  */
 export class Room extends DurableObject {
-  private heard = new Map<WebSocket, number>();
+  private readonly lines = new Map<WebSocket, Line>();
+  private host = RoomHost.open(crypto.getRandomValues(new Uint32Array(1))[0]);
   private clock: ReturnType<typeof setInterval> | null = null;
-  private tick = 0;
+  private next = 0;
+  private count = 0;
 
   override fetch(): Response {
-    if (this.heard.size >= SEATS) return new Response("Room is full", { status: 503 });
+    // Somebody whose connection broke may be back before the old one is noticed.
+    if (this.lines.size >= 2 * ROOM.seats) return new Response("Room is full", { status: 503 });
     const { 0: theirs, 1: ours } = new WebSocketPair();
+    // Since 2026 Cloudflare hands out blobs unless told otherwise.
+    ours.binaryType = "arraybuffer";
     ours.accept();
-    this.heard.set(ours, Date.now());
+    const line = { id: ++this.count, heard: Date.now() };
+    this.lines.set(ours, line);
     ours.addEventListener("message", ({ data }) => {
-      const length = typeof data === "string" ? data.length : (data as ArrayBuffer).byteLength;
-      if (length > LONGEST) return this.leave(ours, 1009, "message too long");
-      this.heard.set(ours, Date.now());
-      ours.send(data);
+      if (typeof data === "string" || !this.lines.has(ours)) return this.leave(ours, 1003, "bytes only");
+      const bytes = data as ArrayBuffer;
+      if (bytes.byteLength > LONGEST) return this.leave(ours, 1009, "message too long");
+      line.heard = Date.now();
+      const sense = this.host.receive(line.id, bytes);
+      this.post();
+      if (!sense) this.leave(ours, 1008, "not understood");
     });
     ours.addEventListener("close", () => this.leave(ours));
     ours.addEventListener("error", () => this.leave(ours));
-    this.clock ??= setInterval(() => this.turn(), TICK);
+    if (!this.clock) {
+      this.next = Date.now();
+      this.clock = setInterval(() => this.turn(), ROOM.tickMs);
+    }
     return new Response(null, { status: 101, webSocket: theirs });
   }
 
   private turn(): void {
-    const packet = new Uint8Array(4);
-    new DataView(packet.buffer).setUint32(0, this.tick++);
     const now = Date.now();
-    for (const [socket, last] of this.heard) {
-      if (now - last > SILENCE) this.leave(socket, 1001, "silent");
-      else socket.send(packet);
+    if (now - this.next > MOST_TICKS * ROOM.tickMs) this.next = now;
+    // Timers are uneven; the world is not.
+    while (this.next <= now) {
+      this.next += ROOM.tickMs;
+      this.host.tick();
+      this.post();
+    }
+    for (const [socket, line] of this.lines) if (now - line.heard > SILENCE) this.leave(socket, 1001, "silent");
+  }
+
+  /** Sends what the host has written. */
+  private post(): void {
+    const letters = this.host.letters();
+    if (!letters.length) return;
+    const sockets = new Map([...this.lines].map(([socket, line]) => [line.id, socket]));
+    for (const { line, bytes, last } of letters) {
+      const socket = sockets.get(line);
+      if (!socket) continue;
+      try {
+        socket.send(bytes);
+      } catch {
+        this.leave(socket);
+        continue;
+      }
+      if (last) this.leave(socket, 1000, "refused");
     }
   }
 
   private leave(socket: WebSocket, code = 1000, why = ""): void {
-    if (!this.heard.delete(socket)) return;
+    const line = this.lines.get(socket);
+    if (!line) return;
+    this.lines.delete(socket);
+    this.host.hangUp(line.id);
     try {
       socket.close(code, why);
     } catch {
       // Closed already.
     }
-    if (this.heard.size === 0) {
+    if (this.lines.size === 0) {
       clearInterval(this.clock);
       this.clock = null;
     }

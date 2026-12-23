@@ -1,7 +1,8 @@
 // Copies the WASM package of the core (bindings/sim-ffi/js/generated, built with
 // `npm run build` there) into the app: the TypeScript bindings to src/core/generated/, the
-// module to public/sim_ffi.wasm (served as a static file next to the web export).
-// Both targets are generated and not checked in.
+// module to public/sim_ffi.wasm (served as a static file next to the web export). The server gets
+// the same package into src/generated/, so that both sides speak the same version (E-043).
+// All targets are generated and not checked in.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -23,3 +24,8 @@ for (const f of readdirSync(from)) {
 }
 copyFileSync(`${from}sim_ffi.wasm`, `${pub}sim_ffi.wasm`);
 console.log(`Core synced: ${readdirSync(ts).join(", ")} and public/sim_ffi.wasm`);
+
+const server = fileURLToPath(new URL("../../server/src/generated/", import.meta.url));
+rmSync(server, { recursive: true, force: true });
+mkdirSync(server, { recursive: true });
+for (const f of readdirSync(from)) copyFileSync(`${from}${f}`, `${server}${f}`);

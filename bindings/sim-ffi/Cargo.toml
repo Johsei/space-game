@@ -17,6 +17,7 @@ crate-type = ["lib", "cdylib"]
 # and is pre-1.0 (E-010).
 [dependencies]
 sim-core = { path = "../../core" }
+sim-net = { path = "../../net" }
 uniffi = { version = "=0.31.2", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

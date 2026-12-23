@@ -13,7 +13,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 ## AP-27 Zwei Handys `[ ]`
 
 - `[x]` Hülle auf Cloudflare: Räume, Takt, Test in der echten Laufzeit, Veröffentlichung und Rauchtest in der CI (`server/README.md`).
-- `[ ]` Der Raum aus AP-26 im Durable Object, Kern als WASM.
+- `[x]` Der Raum aus AP-26 im Durable Object, Kern als WASM. Getestet mit zwei echten Clients in der Laufzeit von Cloudflare, nach jeder Veröffentlichung auch über das echte Netz.
 - `[ ]` App: Beitritt per Link, fremde Schiffe im Bild, Wiederverbinden, Hinweis bei verschiedenen Fassungen.
 
 **Abnahme:** 🧑 Zwei Handys fliegen und kämpfen im selben Raum.
