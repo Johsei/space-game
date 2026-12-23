@@ -24,9 +24,10 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 | `content/events/` | Ereignisse als Dateien (Schema in der README dort) |
 | `lab/`, `apps/simplan/` | Zeitraffer-Labor mit Ereignis-Linter, Kommandozeile des Reiseplaners |
 | `tools/`, `tools/dev/` | Daten und Bilder erzeugen (Python); Werkzeuge für die Entwicklung |
-| `client/`, `server/` | Platzhalter (Godot, Backend) |
+| `server/` | Hülle für den Mehrspieler auf Cloudflare (E-041) |
+| `client/` | Platzhalter (Godot) |
 
-**Regeln pro Bereich** stehen in `.claude/rules/` (`core.md`, `app.md`, `docs.md`). Sie laden von selbst, wenn du dort eine Datei mit Read oder Edit öffnest. Arbeitest du mit `sed`, `grep` oder Skripten, lies die passende Datei vorher selbst.
+**Regeln pro Bereich** stehen in `.claude/rules/` (`core.md`, `app.md`, `server.md`, `docs.md`). Sie laden von selbst, wenn du dort eine Datei mit Read oder Edit öffnest. Arbeitest du mit `sed`, `grep` oder Skripten, lies die passende Datei vorher selbst.
 
 **Erst Gliederung, dann Ausschnitt.** Große Dateien nicht ganz lesen:
 
@@ -45,7 +46,7 @@ tools/dev/pr-wait.sh 28     # wartet auf Merge und Veröffentlichung (im Hinterg
 cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots
 ```
 
-Frische Umgebung: `npm ci` in `bindings/sim-ffi/js` und in `app/`, dann `tools/dev/wasm.sh` (braucht Node ≥ 22.18, der erste Lauf dauert etwa eine Minute länger). Golden-Daten von JPL liegen in `tests/golden/` (`tools/fetch_horizons.py`).
+Frische Umgebung: `npm ci` in `bindings/sim-ffi/js`, `app/` und `server/`, dann `tools/dev/wasm.sh` (braucht Node ≥ 22.18, der erste Lauf dauert etwa eine Minute länger). Golden-Daten von JPL liegen in `tests/golden/` (`tools/fetch_horizons.py`).
 
 **Definition of Done für jede Änderung:**
 1. `tools/dev/check.sh` ist grün, keine neuen Warnungen.

@@ -32,3 +32,4 @@
 | 23.12.2026 | Bedienung im Flug | PR #27 gemergt. Jojo: Hologramm fehlt oft, Anzeigen und Tasten brauchen zu viel Platz, Joysticks stören die Kamera, Karte zu weit weg. Alles umgebaut, dazu vier Arten Gas zu geben (AP-23, E-038). |
 | 23.12.2026 | Feinsteuerung, Gas, Repo | PR #28 gemergt. Jojo: Hologramm ist jetzt immer da. Schiff kreiselte beim Anflug, Drehen schob es weg, Düsengas sah simpel aus. Alles behoben (AP-24, E-039), dazu Regeln und Werkzeuge für KI-Agenten (E-040). |
 | 23.12.2026 | Docs aufgeteilt | PR #29 gemergt. Jojo stimmt zu, die großen Docs in „aktuell“ und „Archiv“ zu teilen. Jede Entscheidung hat jetzt eine eigene Datei, davor ein Register mit einer Zeile je Entscheidung. Nächster Auftrag: Multiplayer-Test, zuerst Optionen und Empfehlung. |
+| 23.12.2026 | Mehrspieler: Weg und Server | Optionen verglichen, Option A auf Cloudflare beschlossen (E-041), Konto von Jojo angelegt, Server mit Räumen und Takt über die CI veröffentlicht |

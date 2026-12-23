@@ -171,6 +171,49 @@ jobs:
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
 
+  # AP-27: the server of the multiplayer (E-041). Tests the shell in Cloudflare's own runtime,
+  # then publishes it (secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) like the app:
+  # pull request into main -> spacegame-preview, main -> spacegame.
+  server:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: server-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: server
+    env:
+      DEPLOY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      # Empty: the top level of wrangler.jsonc, production.
+      CLOUDFLARE_ENV: ${{ github.event_name == 'pull_request' && 'preview' || '' }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install (pinned in package-lock.json)
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests (in the runtime of Cloudflare)
+        env:
+          CLOUDFLARE_ENV: ""
+        run: npm test
+      - name: Deploy (Cloudflare)
+        if: env.DEPLOY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env="$CLOUDFLARE_ENV"
+      # The first deployment of a name needs a moment until its address answers.
+      - name: Smoke test (two connections in one room)
+        if: env.DEPLOY == 'true'
+        run: |
+          host="spacegame${CLOUDFLARE_ENV:+-$CLOUDFLARE_ENV}.lichtminuten-gamy.workers.dev"
+          curl -sSf --retry 20 --retry-delay 5 --retry-all-errors "https://$host/health"
+          npm run -s measure -- "wss://$host" 5 | tee -a "$GITHUB_STEP_SUMMARY"
+
   tools:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -184,10 +227,10 @@ jobs:
 
   # E-022: pull requests of the agents (branches claude/...) merge themselves once every
   # check above is green: core on macOS and Windows, WASM and Node test, app tests and
-  # preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
+  # preview deployment, server tests and preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
   # that is the way to hold a change back for a look first.
   automerge:
-    needs: [core, wasm, app]
+    needs: [core, wasm, app, server]
     if: >-
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'claude/') &&
