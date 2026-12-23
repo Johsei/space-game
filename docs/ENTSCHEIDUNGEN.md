@@ -6,6 +6,17 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-037 · 23.12.2026 · Hochwacht neu gebaut
+
+**Status:** Richtung beschlossen (Jojo am 23.12.2026: Mischung aus nüchterner Technik und eleganter Zukunft). Das Aussehen ist ein Vorschlag, bis Jojo es gesehen hat.
+**Entscheidung:** Jedes Teil hat einen Grund, von vorn nach hinten:
+- **Hangar mit Andockhals:** Schiffe docken an der Achse an, dort dreht sich nichts. Kleine Fähren landen im Hangar.
+- **Kommandodeck:** die breite Scheibe dahinter, mit Rundumsicht auf den Anflug.
+- **Wohnring:** 170 m Radius, 0,17 rad/s. Das gibt 0,52 g am Boden, langsam genug, dass niemandem schwindlig wird. Außen eine Schutzschicht gegen Staub, innen Gärten unter Glas.
+- **Tanks** in der Mitte, damit sich der Schwerpunkt beim Leeren kaum verschiebt.
+- **Reaktor** 170 m hinter den Menschen, mit Schattenschild. Abstand ist der billigste Strahlenschutz. Deshalb gibt es keine Solarflügel, aber vier große Radiatoren für die Abwärme.
+**Umriss für Kollisionen** steht im Kern und folgt dem Modell. Der Hangar gilt als geschlossen.
+
 ## E-036 · 23.12.2026 · Ein Flug um die Erde: Umlaufbahn, Andocken und Gefecht zusammen
 
 **Status:** beschlossen (Jojo am 23.12.2026: „ja passt! Leg los!“). Zahlen sind Startwerte.
