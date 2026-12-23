@@ -73,6 +73,9 @@ describe("one flight", () => {
     s.setWarp(100);
     s.advance(0.02);
     assert.equal(s.warp, 1);
+    // Away from the Earth; straight ahead is the station.
+    s.order({ pointing: SortiePointing.Out });
+    wait(s, 15);
     s.setInput("keys", { ...IDLE, boost: true });
     wait(s, 90, () => s.now.canWarp);
     s.setInput("keys", IDLE);

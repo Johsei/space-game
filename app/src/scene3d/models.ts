@@ -98,7 +98,7 @@ export function buildShip(materials: THREE.ShaderMaterial[]): THREE.Group {
 export function buildStation(key: PlaceKey, materials: THREE.ShaderMaterial[]): THREE.Group {
   const { group, add } = builder(materials);
   const shape = {
-    hochwacht: { ring: 90, tube: 9, hub: 14, length: 90, panels: 2, color: "#cfd4db" },
+    hochwacht: { ring: 170, tube: 11, hub: 24, length: 280, panels: 2, color: "#cfd4db" },
     ankerring: { ring: 210, tube: 13, hub: 18, length: 60, panels: 0, color: "#b7a68c" },
     waage: { ring: 0, tube: 0, hub: 22, length: 160, panels: 4, color: "#c3c8cf" },
     selene: { ring: 65, tube: 10, hub: 16, length: 70, panels: 2, color: "#d8d2c6" },

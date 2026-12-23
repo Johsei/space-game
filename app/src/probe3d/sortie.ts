@@ -12,7 +12,7 @@ import { metres, PORT_NAME } from "@/flight/words";
 
 import { CombatRenderer, type CombatOptions } from "./combat";
 import { type Look, STRAIGHT, watchFingers } from "./look";
-import { buildDepot, buildStation, type Station } from "./models";
+import { buildDepot, buildStation, HOCHWACHT_DRUMS, RING_M, type Station } from "./models";
 import { drawOrbit } from "./orbit-map";
 import type { Scope } from "./scope";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
@@ -31,7 +31,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 /** Beyond this a station is a dot of light. */
 const SEEN = 60_000;
 const PORT_AT: Record<SortiePort, THREE.Vector3> = {
-  [SortiePort.Hochwacht]: new THREE.Vector3(-42.6, 0, 0),
+  [SortiePort.Hochwacht]: new THREE.Vector3(-114.6, 0, 0),
   [SortiePort.Depot]: new THREE.Vector3(36.6, 0, 0),
 };
 const PLASMA = new THREE.Color(1, 0.42, 0.2);
@@ -90,7 +90,7 @@ export class SortieRenderer extends CombatRenderer {
     b.add(depot);
     this.scene.add(a, b);
     // One floodlight at each station shines on whoever comes to dock, the third is the headlight.
-    this.addLamp(new THREE.Vector3(-38, 7, 9), new THREE.Vector3(-90, 0, 0));
+    this.addLamp(new THREE.Vector3(-109, 7, 9), new THREE.Vector3(-162, 0, 0));
     this.addLamp(new THREE.Vector3(31, 6, 7), new THREE.Vector3(80, 0, 0));
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     a.add(this.lamps[0], this.lamps[0].target);
@@ -179,6 +179,7 @@ export class SortieRenderer extends CombatRenderer {
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     this.station.spin.rotation.y = now.ringRad;
+    this.station.traffic(around.seconds);
     const lamp = this.lamps[2];
     lamp.position.set(24, 3.6, 0).applyQuaternion(q);
     lamp.target.position.set(90, 0, 0).applyQuaternion(q);
@@ -273,7 +274,29 @@ export class SortieRenderer extends CombatRenderer {
       this.camera.position.multiplyScalar(zoom).applyQuaternion(turned);
       this.camera.quaternion.premultiply(turned);
     }
+    if (this.cam === "chase") this.keepOut();
     this.camera.updateMatrixWorld();
+  }
+
+  /** Brings the camera closer to the ship when it would be inside Hochwacht. */
+  private keepOut(): void {
+    const centre = vec(this.opt.session.around.hochwacht);
+    if (centre.length() > 700) return;
+    const back = this.stationTurn().invert();
+    const eye = this.camera.position;
+    const inside = (part: number) => {
+      const p = eye.clone().multiplyScalar(part).sub(centre).applyQuaternion(back);
+      const along = -p.x;
+      const flat = Math.hypot(p.y, p.z);
+      return (Math.abs(along) < 19 && Math.abs(flat - RING_M) < 12)
+        || HOCHWACHT_DRUMS.some(([from, to, r]) => along > from && along < to && flat < r);
+    };
+    for (let i = 6; i <= 20; i++) {
+      if (inside(i / 20)) {
+        eye.multiplyScalar((i - 1) / 20);
+        return;
+      }
+    }
   }
 
   protected override marked(id: number): boolean {
@@ -308,7 +331,7 @@ export class SortieRenderer extends CombatRenderer {
       if (port === SortiePort.Hochwacht) {
         const side = Y.clone().cross(axis).normalize();
         const other = axis.clone().cross(side);
-        const big = Math.max(0.09, map(c.clone().add(new THREE.Vector3(0, 90, 0))).distanceTo(at));
+        const big = Math.max(0.09, map(c.clone().add(new THREE.Vector3(0, RING_M, 0))).distanceTo(at));
         let before: THREE.Vector3 | undefined;
         for (let k = 0; k <= 12; k++) {
           const a = (k / 12) * 2 * Math.PI + now.ringRad;

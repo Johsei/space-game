@@ -1,15 +1,16 @@
 // Ship and stations of flight mode and graphics probe, built from parts at real size in metres. The outline
 // follows the simple models of the map (scene3d/models.ts): ship 60 m long, thrust axis y, nose
-// up; the station's ring has a radius of 90 m. A proposal for the look, not a decided design.
+// up; the station's ring has a radius of 170 m. A proposal for the look, not a decided design.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three/webgpu";
 
 import { Kit } from "./kit";
-import { foil, lettering, plating, random, solarCells, type Surface } from "./textures";
+import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
 type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
-  | "nozzle" | "window" | "lamp" | "red" | "green";
+  | "nozzle" | "window" | "lamp" | "red" | "green"
+  | "shell" | "bay" | "panel" | "garden";
 
 export type Materials = Record<Mat, THREE.MeshStandardMaterial>;
 
@@ -19,6 +20,8 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   const foilMaps = foil(3, size / 2);
   const cells = solarCells(size / 2);
   for (const t of Object.values(cells)) t.repeat.set(4, 4); // one tile of cells is 2 m
+  const calm = plates(21, size);
+  for (const t of Object.values(calm)) t.repeat.set(0.25, 0.25); // one tile of plates is 32 m
   const painted = (s: Surface, color: string, normal = 1) =>
     new THREE.MeshStandardMaterial({
       color, map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(normal, normal),
@@ -33,6 +36,12 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   const radiator = painted(hull, "#3b3d40", 0.6);
   radiator.emissive.set("#ff4a1c");
   radiator.emissiveIntensity = 0.007;
+  // Hangar walls: lit by many lamps that are not worth a light source each.
+  const bay = painted(hull, "#aeb6c0", 0.8);
+  bay.emissive.set("#ffe9cc");
+  bay.emissiveMap = hull.map;
+  bay.emissiveIntensity = 0.42;
+  bay.side = THREE.DoubleSide;
   const materials: Materials = {
     hull: painted(hull, "#e9eaec"),
     dark: painted(hull, "#565b63"),
@@ -49,13 +58,17 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
     lamp: glow("#e8f1ff", 14),
     red: glow("#ff2a1a", 10),
     green: glow("#20ff60", 8),
+    shell: painted(calm, "#c4c9d0", 0.5),
+    bay,
+    panel: glow("#dcebff", 3.2),
+    garden: glow("#8fc98a", 0.2, "#0d1f16"),
   };
   // Thin panels: with the default (back faces cast) light would leak through them.
   for (const m of Object.values(materials)) m.shadowSide = THREE.FrontSide;
   return {
     materials,
     dispose: () => {
-      for (const s of [hull, foilMaps, cells]) for (const t of Object.values(s)) t.dispose();
+      for (const s of [hull, calm, foilMaps, cells]) for (const t of Object.values(s)) t.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },
   };
@@ -237,100 +250,254 @@ export interface Station {
   group: THREE.Group;
   /** The part that turns for artificial gravity. */
   spin: THREE.Group;
+  /** Small craft at work around the station; `time` in s. */
+  traffic: (time: number) => void;
 }
 
-/** Hochwacht: turning ring with spokes, fixed hub with solar wings; docking port at +y. */
-export function buildStation(m: Materials): Station {
-  const ring = new Kit<Mat>();
-  const R = 90;
-  const rnd = random(4);
-  const segments = 24;
-  // Ring along y as axis: pressure modules with joints between them
-  for (let i = 0; i < segments; i++) {
-    const a = (i * 2 * Math.PI) / segments;
-    ring.within([R * Math.sin(a), 0, R * Math.cos(a)], [0, a, 0], () => {
-      const length = (2 * Math.PI * R) / segments;
-      const mat: Mat = i % 6 === 0 ? "orange" : i % 3 === 1 ? "sand" : "hull";
-      ring.tube(mat, 6.4, 6.4, length - 2.6, [0, 0, 0], [0, 0, Math.PI / 2], 28);
-      for (const s of [-1, 1]) {
-        ring.lathe("dark", [[6.4, 0], [5.4, 1], [5.2, 1.4]], [s * (length / 2 - 1.3), 0, 0], [0, 0, (-s * Math.PI) / 2], 28);
-        ring.torus("steel", 6.5, 0.18, [s * (length / 2 - 2), 0, 0], [0, Math.PI / 2, 0], 6, 28);
-      }
-      ring.torus("dark", 5.5, 0.4, [length / 2, 0, 0.2], [0, Math.PI / 2, 0], 6, 24);
-      // Windows look sideways, towards both faces of the ring; the floor is outside.
-      for (const face of [-1, 1]) {
-        for (const z of [-2.4, 0.2, 2.8]) {
-          for (let w = 0; w < 9; w++) {
-            if (rnd() < 0.42) continue;
-            const y = face * Math.sqrt(6.4 * 6.4 - z * z);
-            ring.box("window", 1.1, 0.12, 0.75, [(w - 4) * 2.1, y, z], [(face * z) / 6.4, 0, 0]);
-          }
-        }
-        for (let b = 0; b < 5; b++) {
-          ring.box(rnd() < 0.3 ? "gold" : "dark", 0.8 + 2.4 * rnd(), 0.6 + rnd(), 0.8 + 1.4 * rnd(),
-            [(rnd() - 0.5) * (length - 5), face * 4.6, 4.7 * (rnd() < 0.5 ? 1 : -1)], [0.7 * face, 0, 0], 0.08);
-        }
-      }
-      ring.box("steel", length - 4, 0.5, 0.7, [0, 0, -6.6]);
-      ring.box("foil", length - 3.4, 7.5, 0.5, [0, 0, 6.7], [0, 0, 0], 0.1);
-    });
-  }
-  for (let i = 0; i < 6; i++) {
-    ring.within([0, 0, 0], [0, (i * Math.PI) / 3, 0], () => {
-      ring.within([0, 0, 0], [Math.PI / 2, 0, 0], () => {
-        if (i % 2) ring.truss("steel", 13, 84, 1.8, 0.16);
-        else {
-          ring.tube("hull", 2.4, 2.4, 71, [0, 48.5, 0], [0, 0, 0], 24);
-          for (let j = 0; j < 7; j++) ring.torus("dark", 2.5, 0.2, [0, 18 + j * 10, 0], [Math.PI / 2, 0, 0], 6, 24);
-        }
-        ring.tube("dark", 3.6, 3, 3, [0, 82.6, 0], [0, 0, 0], 20);
-      });
-    });
-  }
-  ring.lathe("hull", [[11, -9], [14, -8], [14.4, -3], [14.4, 3], [14, 8], [11, 9]]);
-  ring.torus("orange", 14.5, 0.35, [0, 0, 0], [Math.PI / 2, 0, 0], 8);
-  clutter(ring, 31, 14.4, -7, 7, 40);
+/** Radius of Hochwacht's ring, m (sim::pilot, `RING_RADIUS`). */
+export const RING_M = 170;
 
-  const hub = new Kit<Mat>();
-  hub.lathe("hull", [[10, 9.4], [11, 10], [11, 24], [9.4, 27], [6, 28.5], [6, 38]]);
-  hub.lathe("steel", [[6, 38], [5, 39.6], [3.2, 40.2], [3.2, 42.4], [2.7, 42.6], [2.2, 42.6], [1.6, 41.4], [0, 41.4]]);
-  hub.torus("orange", 6.05, 0.28, [0, 36.4, 0], [Math.PI / 2, 0, 0], 8);
-  hub.torus("dark", 3.2, 0.24, [0, 42.3, 0], [Math.PI / 2, 0, 0], 8);
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6;
-    hub.box(i % 3 ? "lamp" : "green", 0.3, 0.16, 0.3, [4.4 * Math.sin(a), 40.1, 4.4 * Math.cos(a)]);
-    hub.within([0, 0, 0], [0, a, 0], () => {
-      if (i % 2) hub.box("window", 1.4, 0.9, 0.12, [0, 25.6, 10.35], [-0.5, 0, 0]);
-      hub.box("window", 0.8, 0.8, 0.12, [0, 21, 11]);
+/** What the camera must not get into: drums about the axis, from, to and radius in m, and the
+ *  ring's section. Only for the picture; contacts are the core's (sim::pilot, `solids`). */
+export const HOCHWACHT_DRUMS: readonly (readonly [number, number, number])[] =
+  [[48, 93, 34], [26, 48, 53], [-66, 26, 31], [-194, -66, 23]];
+
+/** Shuttle, 9 m long, nose along y. */
+function shuttle(k: Kit<Mat>, at: [number, number, number], stripe: Mat): void {
+  k.within(at, [0, 0, 0], () => {
+    k.lathe("hull", [[1.1, -4], [1.9, -3.4], [1.9, 2], [1.5, 3.8], [0.7, 4.9], [0, 5.1]], [0, 0, 0], [0, 0, 0], 20);
+    k.lathe("nozzle", [[0.5, -4], [0.6, -4.4], [1, -5.2]], [0, 0, 0], [0, 0, 0], 16);
+    k.torus(stripe, 1.92, 0.08, [0, 0.8, 0], [Math.PI / 2, 0, 0], 6, 24);
+    k.box("window", 1.3, 0.5, 0.1, [0, 3.1, 1.6], [-0.35, 0, 0]);
+    for (const s of [-1, 1]) {
+      k.lathe("dark", [[0, -3], [0.7, -2.6], [0.7, 0.6], [0, 1.2]], [s * 2.3, 0, 0], [0, 0, 0], 12);
+      k.box(s < 0 ? "red" : "green", 0.2, 0.2, 0.2, [s * 3.05, 0, 0]);
+    }
+  });
+}
+
+/** Hochwacht, 310 m long: hangar with docking neck at +y, command deck, turning ring where
+ *  people live, tanks, and far behind them the reactor with its radiators. */
+export function buildStation(m: Materials): Station {
+  const spin = buildRing().build(m);
+  const k = new Kit<Mat>();
+  const flat: [number, number, number] = [Math.PI / 2, 0, 0];
+  const around = (n: number, build: (i: number) => void) => {
+    for (let i = 0; i < n; i++) k.within([0, 0, 0], [0, (i * 2 * Math.PI) / n, 0], () => build(i));
+  };
+
+  // Docking neck
+  k.tube("shell", 6, 6, 60, [0, 80, 0]);
+  k.lathe("steel", [[6, 110], [5, 111.6], [3.2, 112.2], [3.2, 114.4], [2.7, 114.6], [2.2, 114.6], [1.6, 113.4], [0, 113.4]]);
+  k.torus("orange", 6.05, 0.28, [0, 108.4, 0], flat, 8);
+  k.torus("dark", 3.2, 0.24, [0, 114.3, 0], flat, 8);
+  around(12, (i) => {
+    k.box(i % 3 ? "lamp" : "green", 0.3, 0.16, 0.3, [0, 112.1, 4.4]);
+    for (const y of [96, 100, 104]) k.box("window", 1.1, 0.7, 0.12, [0, y, 6]);
+  });
+
+  // Hangar, open towards whoever arrives
+  k.lathe("shell", [[31, 48], [31, 88], [30.7, 89.3], [29.6, 90], [28.4, 89.3], [28, 88]], [0, 0, 0], [0, 0, 0], 96);
+  k.lathe("bay", [[28, 50], [28, 88.2]], [0, 0, 0], [0, 0, 0], 96);
+  k.lathe("bay", [[28, 50], [6, 50.01]], [0, 0, 0], [0, 0, 0], 96);
+  k.torus("orange", 31.05, 0.3, [0, 85.5, 0], flat, 8, 96);
+  k.torus("dark", 31.05, 0.24, [0, 52, 0], flat, 8, 96);
+  around(16, (i) => {
+    k.box("panel", 0.7, 31, 0.3, [0, 69, 27.8]);
+    k.box("steel", 0.5, 36, 0.7, [2.6, 69, 27.7]);
+    k.box("lamp", 0.5, 0.3, 0.5, [0, 90, 29.6]);
+    // Galleries above the hangar floor
+    k.box("dark", 5.2, 0.3, 2.6, [5.4, 60, 26.6]);
+    if (i % 4 !== 2) k.box("window", 4, 1.6, 0.2, [5.4, 62, 27.8]);
+    // Crew quarters in the outer wall
+    if (i % 4) for (const y of [58, 63]) k.box("window", 5.6, 0.9, 0.2, [0, y, 31]);
+  });
+  around(5, (i) => {
+    k.torus("orange", 4.4, 0.14, [0, 50.2, 17.5], flat, 6, 40);
+    if (i !== 2) shuttle(k, [0, 56, 17.5], i % 2 ? "orange" : "blue");
+    k.box("lamp", 0.3, 0.2, 0.3, [4, 50.3, 13]);
+  });
+
+  // Command deck: the wide saucer under the hangar
+  k.lathe("shell", [[17, 22], [22, 25.6], [32, 27.8], [44, 29.4], [48.6, 31.4], [50, 34], [48.6, 36.6], [44, 38.4], [35, 41.4], [31.4, 44.6], [31, 48.2]],
+    [0, 0, 0], [0, 0, 0], 128);
+  k.torus("dark", 49.75, 0.5, [0, 34, 0], flat, 8, 128);
+  around(48, (i) => {
+    if (i % 8) {
+      k.box("window", 4.6, 1, 0.3, [0, 32.1, 48.9], [0.42, 0, 0]);
+      if (i % 3) k.box("window", 4.6, 1, 0.3, [0, 35.9, 48.9], [-0.42, 0, 0]);
+    }
+    if (i % 4 === 0) k.box("panel", 0.5, 0.2, 5, [0, 39.6, 40.5], [0.32, 0, 0]);
+  });
+  // Dome of the search radar in front, antenna dish at the back
+  k.within([0, 0, 0], [0, 0.4, 0], () => {
+    k.lathe("shell", [[5.4, 0], [4.6, 1.8], [2.6, 3], [0, 3.4]], [0, 38.6, 41], [0, 0, 0], 32);
+    k.torus("dark", 5.5, 0.3, [0, 38.6, 41], flat, 8, 40);
+    for (const x of [-3, 0, 3]) k.rod("steel", [x, 30, -43], [x, 18 - Math.abs(x), -47], 0.14);
+    k.lathe("shell", [[0, 0], [3, 0.5], [4.6, 1.8]], [0, 18, -43], [-2.4, 0, 0], 32);
+  });
+
+  // Fixed hub on both sides of the turning collar
+  k.lathe("dark", [[17, -14], [17, 22]], [0, 0, 0], [0, 0, 0], 64);
+  k.lathe("shell", [[17, 11.4], [21.4, 11.8], [22, 13], [22, 18], [17, 22.4]], [0, 0, 0], [0, 0, 0], 96);
+  k.lathe("shell", [[12, -16.4], [21, -15.6], [22, -14.6], [22, -12.6], [17, -11.4]], [0, 0, 0], [0, 0, 0], 96);
+  around(24, (i) => { if (i % 6) k.box("window", 3.4, 0.9, 0.2, [0, 15.5, 22]); });
+
+  // Tanks: six in a ring around the spine
+  around(6, (i) => {
+    const cap = Array.from({ length: 21 }, (_, j) => {
+      const t = (j / 20) * Math.PI - Math.PI / 2;
+      return [9 * Math.cos(t), 9 * Math.sin(t) + (j > 10 ? 13 : -13)] as const;
     });
+    k.lathe(i % 3 ? "shell" : "foil", cap, [0, -39.5, 18]);
+    for (const y of [-52.5, -26.5]) {
+      k.torus("dark", 9.05, 0.18, [0, y, 18], flat, 8, 48);
+      k.rod("steel", [0, y, 3], [0, y, 9.4], 0.5, 10);
+    }
+    k.rod("steel", [2.2, -62, 6], [2.2, -17, 6], 0.35, 8);
+  });
+  k.lathe("shell", [[4, -68], [9, -66.6], [9.6, -65], [6, -62]]);
+
+  // Spine: keeps the reactor away from the people
+  k.tube("dark", 2.6, 2.6, 140, [0, -84, 0], [0, 0, 0], 24);
+  k.truss("steel", -150, -64, 5, 0.22);
+  for (const y of [-84, -107, -130]) {
+    k.lathe("shell", [[7.4, -3], [8.6, -2.2], [8.6, 2.2], [7.4, 3]], [0, y, 0], [0, 0, 0], 48);
+    around(4, () => k.box("lamp", 0.4, 0.2, 0.4, [0, y, 8.7]));
   }
-  clutter(hub, 33, 11, 11, 23, 46);
-  clutter(hub, 34, 6, 29.5, 35.5, 26);
-  hub.lathe("hull", [[7, -60], [8.6, -58], [8.6, -30], [11, -26], [11, -10], [10, -9.4]]);
-  hub.lathe("dark", [[0, -62], [5, -62], [7, -60]]);
-  clutter(hub, 35, 8.6, -56, -31, 46);
-  // Solar wings on a cross beam
-  for (const y of [-40, -53]) {
-    for (const side of [-1, 1]) {
-      hub.within([0, y, 0], [0, 0, (-side * Math.PI) / 2], () => {
-        hub.truss("steel", 8, 78, 0.9, 0.09);
-        for (let p = 0; p < 8; p++) {
-          for (const s of [-1, 1]) {
-            hub.box("solar", 0.12, 7.6, 11.5, [0, 18 + p * 8, s * 7.4]);
-            hub.box("gold", 0.2, 7.8, 0.3, [0, 18 + p * 8, s * 7.4]);
-            hub.rod("steel", [0, 14.1 + p * 8, s * 1], [0, 14.1 + p * 8, s * 13.3], 0.07);
-          }
-        }
-        for (const s of [-1, 1]) hub.rod("steel", [0, 14, s * 13.3], [0, 78, s * 13.3], 0.09);
-      });
+
+  // Radiators: the reactor's waste heat has nowhere else to go
+  around(4, () => {
+    for (const y of [-71.4, -107, -142.6]) k.rod("steel", [0, y, 7], [0, y, 112], 0.45, 10);
+    for (let p = 0; p < 7; p++) {
+      for (const y of [-89.2, -124.8]) {
+        k.box("radiator", 0.3, 34, 13.4, [0, y, 19 + p * 14.4], [0, 0, 0], 0.1);
+        for (const e of [-1, 1]) k.box("steel", 0.5, 34, 0.24, [0, y, 19 + p * 14.4 + e * 6.8]);
+      }
+    }
+    k.box("red", 0.6, 0.6, 0.6, [0, -71.4, 112.2]);
+    k.box("red", 0.6, 0.6, 0.6, [0, -142.6, 112.2]);
+  });
+
+  // Reactor behind its shield
+  k.lathe("dark", [[5, -154], [19, -153], [20, -151.6], [19, -150.4], [6, -148]], [0, 0, 0], [0, 0, 0], 72);
+  k.lathe("shell", [[0, -190], [5, -189.4], [11, -186], [14, -180], [14, -168], [11, -161], [6, -156], [5, -153]], [0, 0, 0], [0, 0, 0], 72);
+  k.torus("orange", 14.1, 0.35, [0, -168, 0], flat, 8, 72);
+  k.torus("steel", 16.6, 0.9, [0, -174, 0], flat, 12, 72);
+  around(6, () => {
+    k.rod("steel", [0, -153, 16], [0, -174, 16.6], 0.4, 8);
+    k.rod("steel", [0, -174, 14], [0, -174, 16.6], 0.5, 8);
+    k.box("dark", 3, 7, 1.4, [0, -180, 14], [0, 0, 0], 0.3);
+  });
+  k.box("red", 0.7, 0.7, 0.7, [0, -190.4, 0]);
+
+  clutter(k, 33, 22, 13, 17, 20);
+  clutter(k, 34, 6, 92, 107, 26);
+  clutter(k, 35, 14, -182, -166, 24);
+
+  const group = k.build(m);
+  const label = decal("HOCHWACHT", "#2a3442", 31.08, 5);
+  label.position.y = 69;
+  group.add(label, spin);
+  const traffic = buildTraffic(m);
+  group.add(traffic.group);
+  return { group, spin, traffic: traffic.move };
+}
+
+/** The ring where people live. Its floor is outside; half of Earth's weight at 1.6 turns a minute. */
+function buildRing(): Kit<Mat> {
+  const k = new Kit<Mat>();
+  const R = RING_M;
+  const flat: [number, number, number] = [Math.PI / 2, 0, 0];
+  // Rounded section, 30 m wide and 16 m high
+  const section: [number, number][] = [[R + 8, 0]];
+  for (const [y, z, from] of [[8.5, 1.5, 0], [8.5, -1.5, 1], [-8.5, -1.5, 2], [-8.5, 1.5, 3]] as const) {
+    for (let j = 0; j <= 7; j++) {
+      const a = ((from + j / 7) * Math.PI) / 2;
+      section.push([R + z + 6.5 * Math.cos(a), y + 6.5 * Math.sin(a)]);
     }
   }
-  const spin = ring.build(m);
-  const group = hub.build(m);
-  const label = decal("HOCHWACHT", "#2a3442", 11.06, 2);
-  label.position.y = 17.2;
-  group.add(label, spin);
-  return { group, spin };
+  section.push([R + 8, 0]);
+  k.lathe("shell", section, [0, 0, 0], [0, 0, 0], 192);
+  // Shield against dust under the floor, and a stripe on each face
+  k.lathe("dark", [[R + 8, -9], [R + 8.7, -8], [R + 8.7, 8], [R + 8, 9]], [0, 0, 0], [0, 0, 0], 192);
+  for (const y of [-15, 15]) k.torus("orange", R + 4.4, 0.22, [0, y - Math.sign(y) * 0.75, 0], flat, 6, 192);
+  const rnd = random(4);
+  const segments = 48;
+  const length = (2 * Math.PI * R) / segments;
+  for (let i = 0; i < segments; i++) {
+    const a = (i * 2 * Math.PI) / segments;
+    k.within([R * Math.sin(a), 0, R * Math.cos(a)], [0, a, 0], () => {
+      // Two decks of windows on both faces
+      for (const face of [-1, 1]) {
+        for (const z of [-0.9, 1.5]) {
+          for (let w = 0; w < 5; w++) {
+            if (rnd() < 0.3) continue;
+            k.box("window", 3.4, 0.16, 1.05, [(w - 2) * 4.1, face * 15, z]);
+          }
+        }
+      }
+      // Glass roof over the gardens; between them the spokes come in
+      if (i % 12 > 1 && i % 12 < 11) {
+        k.box("garden", length - 1.2, 0.3, 11, [0, 0, -8.35], flat);
+        for (const y of [-5.6, 0, 5.6]) k.box("steel", length + 0.4, 0.5, 0.5, [0, y, -8.45]);
+        k.box("steel", 0.6, 11.6, 0.6, [length / 2, 0, -8.3]);
+        for (const x of [-0.25, 0, 0.25]) k.box("steel", 0.25, 11.2, 0.3, [x * length, 0, -8.5]);
+      }
+      k.box("dark", 0.5, 30.2, 0.4, [length / 2, 0, 5.4]);
+      if (i % 6 === 0) {
+        for (const face of [-1, 1]) k.box("lamp", 0.5, 0.3, 0.5, [length / 2, face * 15.1, 4]);
+      }
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    k.within([0, 0, 0], [0, (i * Math.PI) / 2, 0], () => {
+      k.within([0, 0, 0], flat, () => {
+        k.lathe("shell", [[7.6, 20], [6, 27], [4.6, 40], [4.2, 91], [4.6, 142], [6, 155], [8, 163]], [0, 0, 0], [0, 0, 0], 40);
+        for (const y of [44, 91, 138]) k.torus("dark", 4.5, 0.3, [0, y, 0], flat, 8, 40);
+        // Lift shaft with windows
+        for (let j = 0; j < 9; j++) {
+          for (const s of [-1, 1]) k.box("window", 0.9, 5, 0.2, [0, 49 + j * 10.5, s * 4.25]);
+        }
+      });
+    });
+  }
+  k.lathe("shell", [[17, -11], [21.6, -10.4], [22.6, -9], [22.6, 9], [21.6, 10.4], [17, 11]], [0, 0, 0], [0, 0, 0], 96);
+  k.torus("orange", 22.65, 0.3, [0, 0, 0], flat, 8, 96);
+  return k;
+}
+
+/** Shuttles and work pods on fixed rounds, well away from the approach to the port. */
+function buildTraffic(m: Materials): { group: THREE.Group; move: (time: number) => void } {
+  const group = new THREE.Group();
+  // Centre, two half axes in m, period in s
+  const rounds = [
+    { c: [0, -30, 0], a: [235, 0, 40], b: [0, 60, 215], period: 260 },
+    { c: [0, 30, 0], a: [120, 20, 0], b: [0, -30, 105], period: 190 },
+    { c: [40, -60, 0], a: [30, 70, 60], b: [70, 0, -90], period: 230 },
+    { c: [0, -215, 0], a: [150, 0, 0], b: [0, 25, 130], period: 300 },
+    { c: [0, -36, 0], a: [48, 14, 0], b: [0, 6, 50], period: 140 },
+  ].map((r, i) => {
+    const k = new Kit<Mat>();
+    shuttle(k, [0, 0, 0], i % 2 ? "orange" : "blue");
+    k.box("lamp", 0.7, 0.3, 0.7, [0, -5.3, 0]);
+    const craft = k.build(m, false);
+    group.add(craft);
+    return { craft, period: r.period, c: new THREE.Vector3(...r.c), a: new THREE.Vector3(...r.a), b: new THREE.Vector3(...r.b) };
+  });
+  const nose = new THREE.Vector3(0, 1, 0);
+  const way = new THREE.Vector3();
+  return {
+    group,
+    move: (time) => {
+      rounds.forEach((r, i) => {
+        const t = (time / r.period) * 2 * Math.PI + i * 1.9;
+        r.craft.position.copy(r.c).addScaledVector(r.a, Math.cos(t)).addScaledVector(r.b, Math.sin(t));
+        way.copy(r.a).multiplyScalar(-Math.sin(t)).addScaledVector(r.b, Math.cos(t)).normalize();
+        r.craft.quaternion.setFromUnitVectors(nose, way);
+      });
+    },
+  };
 }
 
 /** The freight depot ("Kontor"): tanks and containers along a spine, docking port at +y. Its

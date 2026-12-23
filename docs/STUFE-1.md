@@ -399,6 +399,10 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Prüfung:** Tests im Kern für 1, 6 und 20 m/s auf den Ring zu (berührt nicht), Vollschub aus 1.400 m (warnt, zerschellt), Lenkraketen treffen in mindestens 8 von 10 Fällen
 - **Abnahme:** 🧑 Ablegen, Gegner abwehren und am Kontor andocken in einem Flug, ohne nachzulesen.
 
-## AP-22 Neue Station `[ ]` (E-035)
+## AP-22 Neue Station `[x]` bis auf 🧑 (E-037)
 
-- Größer, durchdacht, futuristisch: ruhige helle Hülle, Wohnring, Hangar, Radiatoren, Verkehr
+- Hochwacht ist jetzt 305 m lang, der Wohnring misst 340 m. Offener, beleuchteter Hangar mit Andockhals und fünf Landeplätzen, Kommandodeck, Wohnring mit Gärten unter Glas, sechs Tanks, Reaktor am Ende eines langen Gitters, vier Radiatoren. Fünf kleine Fähren fliegen feste Runden
+- **Kern:** Umrisse für Kollisionen passen zum Modell (`sim::pilot`, `solids`), neu ist der flache Zylinder. Halbe Erdschwere auf dem Ringboden bei 1,6 Umdrehungen je Minute
+- **Bild:** neue ruhige Hülle aus großen Platten (`plates`), Kamera bleibt außerhalb der Station
+- **Grenzen:** Die Fähren sind nur Bild, man stößt nicht mit ihnen zusammen. In den Hangar kann man nicht hineinfliegen. Kontor ist unverändert
+- **Abnahme:** 🧑 Sieht die Station so aus, wie du sie dir gewünscht hast, und läuft es daneben flüssig?

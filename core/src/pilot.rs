@@ -44,8 +44,10 @@ pub const DEPOT_DISTANCE: Meters = Meters(3_000.0);
 pub const SHIP_PORT: Meters = Meters(28.2);
 /// From here on the ship measures its distance to every part of a station.
 pub const SENSOR_RANGE: Meters = Meters(1_500.0);
-/// Turning rate of Hochwacht's ring, rad/s.
-pub const RING_RATE: f64 = 0.12;
+/// Radius of Hochwacht's habitat ring.
+pub const RING_RADIUS: Meters = Meters(170.0);
+/// Turning rate of the ring, rad/s: half of Earth's weight on its floor, 1.6 turns a minute.
+pub const RING_RATE: f64 = 0.17;
 
 /// Time to allow for turning round before braking, s: half a turn takes 6.5 s, the rest is for
 /// the pilot.
@@ -211,7 +213,7 @@ impl Station {
     #[must_use]
     pub const fn port_distance(self) -> Meters {
         match self {
-            Self::Hochwacht => Meters(42.6),
+            Self::Hochwacht => Meters(114.6),
             Self::Depot => Meters(36.6),
         }
     }
@@ -690,7 +692,9 @@ enum Solid {
     /// All points within `radius` of the segment.
     Capsule { a: Vec3, b: Vec3, radius: f64 },
     /// Ring about the y axis.
-    Ring { radius: f64, tube: f64 },
+    Ring { radius: f64, tube: f64, y: f64 },
+    /// Upright cylinder about the y axis with flat ends.
+    Drum { from: f64, to: f64, radius: f64 },
     /// Box with half its size.
     Slab { centre: Vec3, half: Vec3 },
 }
@@ -704,12 +708,14 @@ impl Solid {
                 let t = ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
                 (a + d * t, radius)
             }
-            Self::Ring { radius, tube } => {
+            Self::Ring { radius, tube, y } => {
                 let flat = (p.x * p.x + p.z * p.z).sqrt().max(1e-9);
-                (
-                    Vec3::new(p.x * radius / flat, 0.0, p.z * radius / flat),
-                    tube,
-                )
+                (Vec3::new(p.x * radius / flat, y, p.z * radius / flat), tube)
+            }
+            Self::Drum { from, to, radius } => {
+                let flat = (p.x * p.x + p.z * p.z).sqrt();
+                let k = if flat > radius { radius / flat } else { 1.0 };
+                (Vec3::new(p.x * k, p.y.clamp(from, to), p.z * k), 0.0)
             }
             Self::Slab { centre, half } => (
                 Vec3::new(
@@ -732,34 +738,58 @@ fn solids(station: Station, steps: u32) -> Vec<Solid> {
     };
     match station {
         Station::Hochwacht => {
+            let port = station.port_distance().0;
+            let drum = |from: f64, to: f64, radius: f64| Solid::Drum { from, to, radius };
             let mut all = vec![
-                along(30.0, 42.5, 1.6),
-                along(14.0, 40.0, 6.0),
-                along(-28.0, 27.0, 14.0),
-                along(-62.0, -10.0, 8.6),
+                // Docking neck, out of the open hangar
+                along(port - 12.6, port - 0.1, 1.6),
+                along(port - 28.6, port - 2.6, 6.0),
+                drum(48.0, 90.0, 31.0),
+                // Command deck
+                drum(22.0, 48.0, 30.0),
+                drum(28.0, 40.0, 50.0),
+                // Hub, spine with tanks, reactor
+                drum(-14.0, 22.0, 23.0),
+                drum(-64.0, -14.0, 28.0),
+                drum(-192.0, -64.0, 10.0),
+                drum(-190.0, -150.0, 20.0),
+                // The habitat's section is a rounded oblong.
                 Solid::Ring {
-                    radius: 90.0,
+                    radius: RING_RADIUS.0,
                     tube: 8.0,
+                    y: 7.0,
+                },
+                Solid::Ring {
+                    radius: RING_RADIUS.0,
+                    tube: 8.0,
+                    y: 0.0,
+                },
+                Solid::Ring {
+                    radius: RING_RADIUS.0,
+                    tube: 8.0,
+                    y: -7.0,
                 },
             ];
-            // Solar wings
-            for y in [-40.0, -53.0] {
-                for side in [-1.0, 1.0] {
-                    all.push(Solid::Slab {
-                        centre: Vec3::new(side * 46.0, y, 0.0),
-                        half: Vec3::new(32.0, 0.3, 13.3),
-                    });
-                }
+            // Radiators
+            for side in [-1.0, 1.0] {
+                all.push(Solid::Slab {
+                    centre: Vec3::new(side * 62.0, -107.0, 0.0),
+                    half: Vec3::new(50.0, 37.0, 0.6),
+                });
+                all.push(Solid::Slab {
+                    centre: Vec3::new(0.0, -107.0, side * 62.0),
+                    half: Vec3::new(0.6, 37.0, 50.0),
+                });
             }
             // Spokes, turning with the ring
             let turned = ring_angle(steps).0;
-            for i in 0..6 {
-                let a = turned + f64::from(i) * PI / 3.0;
+            for i in 0..4 {
+                let a = turned + f64::from(i) * PI / 2.0;
                 let d = Vec3::new(libm::sin(a), 0.0, libm::cos(a));
                 all.push(Solid::Capsule {
-                    a: d * 13.0,
-                    b: d * 84.0,
-                    radius: 2.6,
+                    a: d * 20.0,
+                    b: d * (RING_RADIUS.0 - 6.0),
+                    radius: 6.2,
                 });
             }
             all
@@ -831,7 +861,7 @@ pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
 /// Pushes the ship out of anything it touches; too fast, and it is wrecked.
 pub(crate) fn collide(s: &mut State) {
     for station in [Station::Hochwacht, Station::Depot] {
-        if (s.r - station.centre()).norm() > 160.0 {
+        if (s.r - station.centre()).norm() > 280.0 {
             continue;
         }
         for solid in solids(station, s.steps) {

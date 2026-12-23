@@ -255,6 +255,44 @@ export function solarCells(n: number): Surface {
   return pack(n, height, tint, rough, metal, occ);
 }
 
+/** Clean painted hull: big plates in slightly different tones with fine seams, for large calm
+ *  surfaces. One tile holds rows of long plates, each row shifted. */
+export function plates(seed: number, n: number): Surface {
+  const maps = Array.from({ length: 4 }, () => new Float32Array(n * n)) as [Float32Array, Float32Array, Float32Array, Float32Array];
+  const [height, tint, rough, metal] = maps;
+  const occ = new Float32Array(n * n).fill(1);
+  const rnd = random(seed);
+  const rows = 6;
+  const layout = Array.from({ length: rows }, () => {
+    const cuts = [0];
+    while (cuts.at(-1)! < 0.72) cuts.push(cuts.at(-1)! + 0.14 + 0.2 * rnd());
+    cuts.push(1);
+    return { shift: rnd(), cuts, tones: cuts.map(() => (rnd() < 0.12 ? 0.82 : 0.9) + 0.1 * rnd()) };
+  });
+  const soil = noise(rnd, 9);
+  const line = 1.2 / n;
+  for (let y = 0; y < n; y++) {
+    const v = y / n;
+    const row = Math.floor(v * rows);
+    const { shift, cuts, tones } = layout[row];
+    const dv = Math.min(v * rows - row, row + 1 - v * rows) / rows;
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const u = (x / n + shift) % 1;
+      let k = 0;
+      while (u >= cuts[k + 1]) k++;
+      const edge = Math.min(dv, u - cuts[k], cuts[k + 1] - u);
+      const seam = edge < line;
+      const dirt = soil(x / n, v);
+      height[i] = seam ? 0 : 0.6;
+      tint[i] = seam ? 0.5 : tones[k] * (0.94 + 0.06 * dirt);
+      rough[i] = seam ? 0.8 : 0.36 + 0.16 * dirt + (1 - tones[k]) * 0.3;
+      metal[i] = 0.1;
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
 /** White or coloured lettering on a transparent ground. */
 export function lettering(text: string, color: string): THREE.CanvasTexture {
   const c = document.createElement("canvas");

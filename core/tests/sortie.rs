@@ -260,18 +260,20 @@ fn towards_the_ring(gap: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
     let turn = s.station_attitude();
     let (r, v) = s.station(Station::Hochwacht);
-    s.fight.ship.r = r + turn.apply(Vec3::new(-gap, 90.0, 0.0));
+    s.fight.ship.r = r + turn.apply(Vec3::new(-gap, pilot::RING_RADIUS.0, 0.0));
     s.fight.ship.v = v + turn.apply(Vec3::new(speed, 0.0, 0.0));
     s
 }
 
 #[test]
 fn slow_the_ship_keeps_itself_off_the_wall() {
-    for speed in [1.0, 6.0, 20.0] {
-        let mut s = towards_the_ring(400.0, speed);
+    for speed in [1.0_f64, 6.0, 20.0] {
+        // Slow drift from far off would miss: the tide carries the ship outwards.
+        let gap = (100.0 * speed).min(400.0);
+        let mut s = towards_the_ring(gap, speed);
         let mut warned = false;
         let mut least = f64::INFINITY;
-        for _ in 0..(400.0 / speed / STEP.0) as u32 + 1_800 {
+        for _ in 0..(gap / speed / STEP.0) as u32 + 1_800 {
             s.step(&Controls::default(), &lever(), &ORDERS);
             warned |= s.warning == Warning::Avoiding;
             least = least.min(pilot::clearance(&s.local()).unwrap().0.0);
@@ -425,4 +427,27 @@ fn pictures_are_taken_from_a_place_that_moves_along() {
         "{way}"
     );
     assert!((s.origin - before).norm() > 22_000.0);
+}
+
+#[test]
+fn the_ring_gives_half_a_g() {
+    // ω²r on the floor, 7.5 m outside the middle of the section
+    let floor = pilot::RING_RADIUS.0 + 7.5;
+    let g = pilot::RING_RATE * pilot::RING_RATE * floor / 9.80665;
+    assert!((0.5..0.55).contains(&g), "{g}");
+}
+
+#[test]
+fn the_open_hangar_is_as_solid_as_it_looks() {
+    // Beside the neck, straight at the hangar's rim: the ship stops before it.
+    let mut s = State::new(1, Start::Approach);
+    let turn = s.station_attitude();
+    let (r, v) = s.station(Station::Hochwacht);
+    s.fight.ship.r = r + turn.apply(Vec3::new(-260.0, 24.0, 0.0));
+    s.fight.ship.v = v + turn.apply(Vec3::new(5.0, 0.0, 0.0));
+    run(&mut s, &Controls::default(), &ORDERS, 60.0);
+    assert!(s.phase == Phase::Free && s.bump.0 == 0.0);
+    // The drum ends 90 m from the centre; nose cone 28 m ahead of the ship's middle.
+    let x = s.local().r.x;
+    assert!((-130.0..-118.0).contains(&x), "{x}");
 }
