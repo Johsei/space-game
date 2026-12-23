@@ -92,6 +92,8 @@ pub struct HelmRules {
     pub stop_turning: bool,
     /// The player rolls; otherwise the horizon stays level.
     pub manual_roll: bool,
+    /// Close to a station the sticks ask for speeds.
+    pub fine: bool,
     /// Consumption of the main engine, 1 is real.
     pub engine_burn: f64,
     /// Consumption of the thrusters, 1 is real.
@@ -114,6 +116,7 @@ impl From<HelmRules> for Rules {
             },
             stop_turning: r.stop_turning,
             manual_roll: r.manual_roll,
+            fine: r.fine,
             engine_burn: r.engine_burn.max(0.0),
             jet_burn: r.jet_burn.max(0.0),
         }

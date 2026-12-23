@@ -6,6 +6,25 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-040 · 23.12.2026 · Wissen für KI-Agenten: wenig vorab, viel auf Abruf
+
+**Status:** beschlossen (Auftrag von Jojo am 23.12.2026: sinnvolle Ansätze direkt nutzen, große Eingriffe vorher besprechen).
+**Kontext:** Bei jeder Frage wurden dieselben Dateien neu gelesen, und Hilfsskripte gingen mit jeder Sitzung verloren.
+**Entscheidung:**
+- **`CLAUDE.md` bleibt kurz** (Regeln, Wegweiser, Befehle). Die Doku von Claude Code empfiehlt unter 200 Zeilen, weil längere Dateien schlechter befolgt werden ([Quelle](https://code.claude.com/docs/en/memory)).
+- **Regeln pro Bereich** in `.claude/rules/` laden erst, wenn dort gearbeitet wird. Hinein kommt nur, was man am Code nicht sieht.
+- **Keine erzeugte Übersicht im Repo.** Eine Studie der ETH Zürich findet, dass Repo-Übersichten Agenten nicht helfen und die Kosten um über 20 % steigen, während klare Anweisungen befolgt werden ([Studie](https://www.sri.inf.ethz.ch/publications/gloaguen2026agentsmd), gelesen nur in Auszügen). Stattdessen zeigt `tools/dev/outline.py` die Gliederung frisch aus dem Code, mit rund einem Fünftel des Umfangs.
+- **Wiederkehrende Handgriffe sind Skripte** in `tools/dev/`: alles prüfen, WASM bauen, Bilder vom Flug, auf Veröffentlichung warten.
+**Verworfen:** Sprachserver-Plugins (laufen laut Doku nicht in Cloud-Sitzungen), Index-Server für den Code (zusätzliche Abhängigkeit, Nutzen nicht belegt).
+
+## E-039 · 23.12.2026 · Feinsteuerung an Stationen und gerechnetes Gas
+
+**Status:** beschlossen (Rückmeldung von Jojo am 23.12.2026), Zahlen sind Startwerte.
+**Entscheidung:**
+- **An Stationen steuern die Sticks das Tempo statt den Schub** (näher als 400 m, langsamer als 20 m/s, Haupttriebwerk aus), in allen vier Arten Gas zu geben. Mit dem Hebel gilt weiter Newton. In den Einstellungen abschaltbar.
+- **Was der Computer an Tempo vorgibt, passt immer in den Abstand** zur Station: höchstens Abstand ÷ 10 pro Sekunde und nie mehr, als 60 % der Düsen noch bremsen. Im Gefecht gilt das nicht.
+- **Gas wird gerechnet statt aus Teilchen gestapelt.** Begründung, Vergleich und Regeln für kommende Effekte: `docs/GRAFIK-EFFEKTE.md`.
+
 ## E-038 · 23.12.2026 · Flug am Handy: weniger Rahmen, vier Arten Gas zu geben
 
 **Status:** beschlossen, was den Umbau angeht (Rückmeldung von Jojo am 23.12.2026). Welche Art zu fliegen Standard wird, entscheidet Jojo nach dem Ausprobieren. Bis dahin bleibt es „Frei“.

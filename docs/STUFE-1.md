@@ -417,3 +417,15 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Karte:** näher beim Öffnen, Tasten + und −, zwei Finger oder Mausrad. Nah heran folgt sie dem Schiff
 - **Prüfung:** Tests im Kern für die zwei neuen Arten (Bremsweg und Endtempo von Hand gerechnet), Berührungen im Browser nachgestellt
 - **Abnahme:** 🧑 Welche Art, Gas zu geben, fühlt sich am Handy am besten an? Ist das Hologramm immer da?
+
+## AP-24 Ruhig an der Station, echtes Gas, besseres Repo `[x]` bis auf 🧑 (Rückmeldung von Jojo am 23.12.2026, E-039, E-040)
+
+- **Kreiseln am Kontor, Ursache:** Der Assistent flog immer mit 130 m/s der Nase nach. Mit erschöpfter Crew bleiben den Düsen 14 m/s², das reicht bei 148 m/s nur für einen Kreis von 1,6 km. Das Schiff kreiste also um die Station
+- **Anflugbremse:** Assistent und Tempomat werden vor einer Station langsamer, höchstens ein Zehntel des Abstands pro Sekunde. Sie erschöpfen die Crew nicht mehr von allein
+- **Drehen schob das Schiff weg, Ursache:** Schon die erste Berührung brach das Ablegen ab und ließ das Schiff treiben (Frei: 8 m), beim Assistenten gab sie sogar Schub (409 m)
+- **Feinsteuerung** näher als 400 m und langsamer als 20 m/s: Die Sticks stellen das Tempo (bis 12 m/s), Loslassen heißt stehen bleiben, die Nase dreht halb so schnell. Abschaltbar
+- **Ablegen** dauert unter 12 s statt über 20. Drehen bricht es nicht mehr ab
+- **Gas aus den Düsen** neu gerechnet (`app/src/probe3d/plumes.ts`), Recherche und Regeln für Gas und Explosionen in `docs/GRAFIK-EFFEKTE.md`
+- **Repo:** kurze `CLAUDE.md`, Regeln pro Bereich, Werkzeuge in `tools/dev/`
+- **Prüfung:** `core/tests/near.rs` stellt den Fall vom Handy nach
+- **Abnahme:** 🧑 Lässt es sich jetzt ruhig ablegen und andocken? Gefällt das Gas, und bleibt das Bild flüssig?

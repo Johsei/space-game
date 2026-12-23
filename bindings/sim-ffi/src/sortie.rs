@@ -201,6 +201,10 @@ pub struct SortieView {
     pub warning: SortieWarning,
     /// The docking computer flies.
     pub berthing: bool,
+    /// Close to a station: the sticks ask for speeds and let go means stop.
+    pub fine: bool,
+    /// Backing out of the port by itself; turning has to wait.
+    pub leaving: bool,
     /// It could.
     pub can_berth: bool,
     /// The ship's own pilot has something to do.
@@ -432,6 +436,8 @@ impl Sortie {
                 core::Warning::Collision => SortieWarning::Collision,
             },
             berthing: s.berthing,
+            fine: s.fine,
+            leaving: s.leaving.is_some(),
             can_berth: s.can_berth(),
             can_autopilot: s.can_autopilot(),
             can_warp: s.can_warp(),

@@ -23,13 +23,15 @@ export interface HelmControlsProps {
   onThrottle: (x: number) => void;
   /** Under the lever: acceleration, or the speed asked for. */
   note: string;
+  /** Close to a station: the left stick asks for speeds. */
+  fine?: boolean;
   /** Only what has changed. */
   onInput: (part: Partial<CombatInput>) => void;
   /** Further buttons in the middle. */
   children?: React.ReactNode;
 }
 
-export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, onInput, children }: HelmControlsProps) {
+export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, fine, onInput, children }: HelmControlsProps) {
   const lever = setup.control !== "assist";
   const swipe = lever && setup.stick === "swipe";
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -44,7 +46,7 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
     clearTimeout(timer.current);
     timer.current = setTimeout(() => onInput({ right: 0, up: 0 }), SWIPE_MS);
   };
-  const words = !lever ? { up: "Vollschub", down: "Bremsen", side: "‹            ›" }
+  const words = !lever && fine ? { up: "vor", down: "zurück", side: "‹            ›" } : !lever ? { up: "Vollschub", down: "Bremsen", side: "‹            ›" }
     : setup.stick === "height" ? { up: "hoch", down: "runter", side: "‹            ›" }
       : swipe ? { side: "Wischen" } : { up: "vor", down: "zurück", side: "‹            ›" };
   const pair: [string, string, Partial<CombatInput>, Partial<CombatInput>, keyof CombatInput] | undefined =

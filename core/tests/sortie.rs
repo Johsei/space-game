@@ -22,6 +22,8 @@ const ORDERS: Orders = Orders {
 fn lever() -> Rules {
     Rules {
         steering: Steering::Direct,
+        // Newton alone; flying close to a station is tested in near.rs.
+        fine: false,
         ..Rules::default()
     }
 }

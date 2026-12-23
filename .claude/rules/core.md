@@ -1,0 +1,27 @@
+---
+paths:
+  - "core/**"
+  - "lab/**"
+  - "apps/**"
+  - "bindings/**"
+  - "content/**"
+---
+
+# Konventionen im Kern
+
+- **Einheiten:** SI überall. An öffentlichen Schnittstellen Newtypes aus `sim::units` (`Meters`, `Seconds`, …), innen `f64` über `.0`. Umrechnung nur an den Rändern über benannte Helfer (`Meters::from_km`). Konstanten in `core/src/constants.rs`.
+- **Zeit:** Intern nur `Et` (TDB-Sekunden seit J2000). UTC nur an den Rändern über `sim::time`. Neue Schaltsekunden in `LEAP_TABLE`.
+- **Bezugsrahmen:** Sonnensystem heliozentrisch, äquatorial, ICRF/J2000. Lokale Rahmen ausdrücklich benennen. Flug um die Erde: Mitte der Erde, x-y ist die Bahnebene der Station.
+- **Präzision:** Niemals `f32`.
+- **Zufall:** Nur geseedete, übergebene Generatoren.
+- **Determinismus:** Winkel-, Exponential- und Logarithmusfunktionen aus `libm`, nie aus `std` (auch in Tests, `clippy.toml` prüft das). `sqrt`, `floor`, `abs` aus `std` sind erlaubt. `mul_add` nur bewusst. Iterationen mit fester Obergrenze. Ändert sich ein Rechenweg bewusst, den Fingerabdruck in `core/tests/determinism.rs` neu setzen und den Grund im Commit nennen; unbeabsichtigt ist es ein Fehler.
+- **Fehler:** Unmögliche Anfragen liefern `Err` mit Begründung, keine Panik. `unwrap`/`expect` nur in Tests oder mit Begründung.
+- **Ereignisse oder Spielregeln geändert?** `RULES_VERSION` in `core/src/game/mod.rs` erhöhen, zusammen mit dem Fingerabdruck.
+- **Tests:** Integrationstests in `core/tests/`. Erwartete Werte unabhängig herleiten (Formel im Kommentar), nie vom Code abschreiben. Erste Prüfung: `cargo test -p sim-core --test <name>`.
+- **Schnittstelle:** `bindings/sim-ffi` übersetzt nur Typen. Keine `u64`-Rückgaben (E-016).
+
+## Wege durch mehrere Schichten
+
+- **Neue Flugoption:** `helm::Rules` → `HelmRules` in `bindings/sim-ffi/src/combat.rs` → `tools/dev/wasm.sh` → `HelmSetup`, `DEFAULT_SETUP`, `rulesOf`, `MENU` in `app/src/flight/setup.ts` → Vorgabe in `app/src/combat/session.ts`.
+- **Neuer Anzeigewert im Flug:** `sortie::State` → `SortieView` in `bindings/sim-ffi/src/sortie.rs` → `tools/dev/wasm.sh` → `app/src/app/flug.tsx`, Text in `app/src/flight/words.ts`.
+- **Wer steuert gerade?** `sortie::State::step` wählt: Ablegen, Andockhilfe und Autopilot (`dock_step`, Physik aus `pilot`) oder freier Flug (`free_step`, Physik aus `helm`). Fernab der Station gilt nur `helm`.

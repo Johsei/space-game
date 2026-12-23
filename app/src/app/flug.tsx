@@ -233,14 +233,14 @@ export default function FlightScreen() {
 
       {flying && !map && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, fight.engineMPerS2)} onInput={thumbs} />
+          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} onInput={thumbs} />
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {flying ? (
           <HudCorner mirrored={mirrored}>
             <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold}
-              notes={map ? [] : [`Höhe ${metres(now.heightM)}`, `gegen ${station ? "Station" : "Umlaufbahn"}`]} />
+              notes={map ? [] : [`Höhe ${metres(now.heightM)}`, now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`]} />
             <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
               <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
               {map && <TouchButton label="✕ Karte" testID="flight-map-close" height={40} active onTap={toggleMap} />}
