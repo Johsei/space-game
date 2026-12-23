@@ -47,7 +47,7 @@ tools/dev/pr-wait.sh 28     # wartet auf Merge und Veröffentlichung (im Hinterg
 cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots
 ```
 
-Frische Umgebung: `npm ci` in `bindings/sim-ffi/js`, `app/` und `server/`, dann `tools/dev/wasm.sh` (braucht Node ≥ 22.18, der erste Lauf dauert etwa eine Minute länger). Golden-Daten von JPL liegen in `tests/golden/` (`tools/fetch_horizons.py`).
+Frische Umgebung: `npm ci` in `bindings/sim-ffi/js`, `app/` und `server/`, dann `tools/dev/wasm.sh` (versorgt App und Server, braucht Node ≥ 22.18, der erste Lauf dauert etwa eine Minute länger). Golden-Daten von JPL liegen in `tests/golden/` (`tools/fetch_horizons.py`).
 
 **Definition of Done für jede Änderung:**
 1. `tools/dev/check.sh` ist grün, keine neuen Warnungen.

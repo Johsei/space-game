@@ -221,6 +221,7 @@ name = "sim-ffi"
 version = "0.1.0"
 dependencies = [
  "sim-core",
+ "sim-net",
  "uniffi",
  "uniffi-runtime-wasm",
  "uniffi_core",

@@ -1,35 +1,32 @@
-// Measures a server: npm run measure -- wss://spacegame.lichtminuten-gamy.workers.dev [seconds]
-// Two connections in a room of their own, 20 messages a second each, like two phones.
+// Measures a server with two players in a room of their own:
+// npm run measure -- wss://spacegame.lichtminuten-gamy.workers.dev [seconds]
+// Behind a proxy set NODE_USE_ENV_PROXY=1. Ends with an error if they do not see each other.
+import { Phone, roomScene, STILL } from "./phone";
+
 const [url = "ws://localhost:8787", seconds = "20"] = process.argv.slice(2);
 const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const code = Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
-
-const join = () => new Promise<WebSocket>((done, fail) => {
-  const s = new WebSocket(`${url}/room/${code}`);
-  s.binaryType = "arraybuffer";
-  s.onopen = () => done(s);
-  s.onerror = () => fail(new Error(`no connection to ${url}`));
-});
 const spread = (all: number[]) => {
   const v = all.toSorted((a, b) => a - b);
-  return ["min", v[0], "median", v[Math.floor(v.length / 2)], "99 %", v[Math.floor(v.length * 0.99)], "max", v.at(-1)]
-    .map((x) => (typeof x === "number" ? `${x.toFixed(1)} ms` : x)).join(" ");
+  const at = (share: number) => `${v[Math.floor((v.length - 1) * share)].toFixed(1)} ms`;
+  return `median ${at(0.5)}, 99 % ${at(0.99)}, most ${at(1)}`;
 };
 
+const phones = [new Phone("Ada"), new Phone("Ben")];
 const start = performance.now();
-const players = [await join(), await join()];
-console.log(`room ${code}, connected in ${(performance.now() - start).toFixed(0)} ms`);
-const echo: number[] = [];
-const ticks: number[] = [];
-players[0].onmessage = ({ data }) => {
-  if (typeof data === "string") echo.push(performance.now() - Number(data));
-  else ticks.push(performance.now());
-};
-const talk = setInterval(() => players.forEach((p) => p.send(String(performance.now()))), 50);
-setTimeout(() => {
-  clearInterval(talk);
-  players.forEach((p) => p.close());
-  if (!echo.length || ticks.length < 2) throw new Error("connected, but nothing came back");
-  console.log(`there and back:  ${spread(echo)}`);
-  console.log(`between packets: ${spread(ticks.slice(1).map((t, i) => t - ticks[i]))} (${ticks.length} packets)`);
-}, Number(seconds) * 1000);
+for (const p of phones) await p.join(`${url}/room/${code}`);
+for (const p of phones) {
+  const refused = () => p.client.room().refused;
+  await p.until("in the room with the other", () => refused() !== undefined || p.client.view()?.ships.length === 1, 20);
+  if (refused() !== undefined) throw new Error(`refused: ${refused()}; the versions differ? here ${roomScene().version}`);
+}
+console.log(`room ${code}, both see each other after ${(performance.now() - start).toFixed(0)} ms`);
+phones.forEach((p) => (p.gaps.length = 0));
+const ahead: number[] = [];
+const watch = setInterval(() => ahead.push(phones[0].client.room().aheadS * 1000), 100);
+phones[0].controls = { ...STILL, throttle: 0.5, yaw: 0.4 };
+await new Promise((r) => setTimeout(r, Number(seconds) * 1000));
+clearInterval(watch);
+console.log(`packets:       ${spread(phones[0].gaps)} apart (${phones[0].gaps.length})`);
+console.log(`own ship ahead: ${spread(ahead)}`);
+phones.forEach((p) => p.leave());

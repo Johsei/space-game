@@ -1,4 +1,5 @@
 // The way in. No game rules here: they live in the Rust core (E-041).
+import { ROOM } from "./core";
 import { Room } from "./room";
 
 export { Room };
@@ -13,7 +14,7 @@ export const CODE = /^[A-HJ-NP-Z2-9]{4,8}$/;
 export default {
   fetch(request: Request, env: Env): Response | Promise<Response> {
     const [, what, code] = new URL(request.url).pathname.split("/");
-    if (what === "health") return Response.json({ ok: true });
+    if (what === "health") return Response.json({ ok: true, version: ROOM.version }, { headers: { "Access-Control-Allow-Origin": "*" } });
     if (what === "room" && CODE.test(code ?? "")) {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket expected", { status: 426 });
       // The hint counts only for the first call to a room: the players are in Europe.

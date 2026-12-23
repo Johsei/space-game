@@ -171,10 +171,11 @@ jobs:
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
 
-  # AP-27: the server of the multiplayer (E-041). Tests the shell in Cloudflare's own runtime,
+  # AP-27: the server of the multiplayer (E-041) with the WASM package of the wasm job. Tests the rooms in Cloudflare's own runtime,
   # then publishes it (secrets CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID) like the app:
   # pull request into main -> spacegame-preview, main -> spacegame.
   server:
+    needs: wasm
     runs-on: ubuntu-latest
     concurrency:
       group: server-${{ github.event_name }}-${{ github.ref }}
@@ -192,8 +193,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sim-wasm
+          path: bindings/sim-ffi/js/generated
       - name: Install (pinned in package-lock.json)
         run: npm ci
+      - name: Core into the server
+        run: npm run sync-core
       - name: Typecheck
         run: npm run typecheck
       - name: Tests (in the runtime of Cloudflare)
@@ -207,7 +214,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --env="$CLOUDFLARE_ENV"
       # The first deployment of a name needs a moment until its address answers.
-      - name: Smoke test (two connections in one room)
+      - name: Smoke test (two players see each other in one room)
         if: env.DEPLOY == 'true'
         run: |
           host="spacegame${CLOUDFLARE_ENV:+-$CLOUDFLARE_ENV}.lichtminuten-gamy.workers.dev"
