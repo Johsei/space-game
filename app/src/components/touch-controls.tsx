@@ -21,6 +21,8 @@ export interface ThumbZoneProps {
   onMove: (x: number, y: number) => void;
   /** No stick: only the direction of a swipe counts (length 1). */
   onSwipe?: (x: number, y: number) => void;
+  /** A short touch without moving; CSS pixels in the window. */
+  onTap?: (x: number, y: number) => void;
 }
 
 export interface ThrottleLeverProps {

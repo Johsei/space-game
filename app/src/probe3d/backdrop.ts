@@ -23,10 +23,29 @@ const REGION = [-14, 24, 40, 57] as const;
 /** Height of the tallest clouds in km. */
 const CLOUD_TOP = 7;
 const CLOUD_STEPS = 7;
+/** Turning rate of the Earth against the stars, rad/s. */
+const EARTH_TURN = 7.292e-5;
 /** Mean motion on a circular orbit at 400 km, rad/s (one turn in about 92.5 minutes). */
 const TURN_RATE = 0.00113;
 
+/** A place round the Earth in axes that stay fixed against the stars. */
+export interface Place {
+  /** Away from the Earth's centre, length 1. */
+  up: THREE.Vector3;
+  /** Height above the ground, km. */
+  height: number;
+  /** Seconds since the start: the Earth turns below. */
+  seconds: number;
+}
+
 export class Backdrop {
+  /** Where the camera is. Unset: 400 km up, y away from the Earth, everything turns with the orbit. */
+  place?: Place;
+  /** Size of a kilometre in the picture; less than 1 far out, or the Earth would not fit. */
+  scale = 1;
+  /** Centre of the Earth from the camera, km. */
+  private readonly down = uniform(new THREE.Vector3(0, -ORBIT_R, 0));
+  private readonly size = uniform(1);
   readonly group = new THREE.Group();
   readonly sun = uniform(new THREE.Vector3(0, 1, 0));
   private readonly pole = uniform(new THREE.Vector3(0, 1, 0));
@@ -72,7 +91,7 @@ export class Backdrop {
     this.trash.push(grain);
 
     const sun = this.sun;
-    const centre = vec3(0, -ORBIT_R, 0).add(cameraPosition);
+    const centre = this.down.mul(this.size).add(cameraPosition);
 
     /** Cloud cover 0..1; the map gives the weather, noise the structure below 10 km. */
     const clouds = Fn(([at]: [THREE.Node<"vec2">]) => {
@@ -80,7 +99,9 @@ export class Backdrop {
       if (!detail) return smoothstep(0.12, 0.9, base);
       const a = texture(grain, at.mul(vec2(60, 30))).r;
       const b = texture(grain, at.mul(vec2(233, 117))).g;
-      const ragged = a.sub(0.5).mul(0.75).add(b.sub(0.5).mul(0.5));
+      // Towards the poles the map is stretched and the grain would become rays.
+      const pole = smoothstep(0.1, 0.55, at.y.sub(0.5).mul(Math.PI).cos());
+      const ragged = a.sub(0.5).mul(0.75).add(b.sub(0.5).mul(0.5)).mul(pole);
       const coarse = smoothstep(0.16, 0.85, base.add(ragged.mul(smoothstep(0.03, 0.3, base))));
       const q = inRegion(at);
       const real = texture(region!.clouds, q).r;
@@ -190,8 +211,9 @@ export class Backdrop {
     const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending });
     airMat.colorNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition));
-      const c = vec3(0, -ORBIT_R, 0);
-      const nearest = ray.mul(dot(c, ray)).sub(c).toVar();
+      const c = this.down;
+      // Looking up from inside the air, its thickest part is where the eye is.
+      const nearest = ray.mul(max(dot(c, ray), 0)).sub(c).toVar();
       const h = max(length(nearest).sub(EARTH_R), 0).toVar();
       const s = dot(normalize(nearest), sun).toVar();
       const lit = smoothstep(-0.2, 0.18, s);
@@ -245,15 +267,31 @@ export class Backdrop {
     this.starLight.value = stars;
   }
 
+  set starlight(x: number) {
+    this.starLight.value = x;
+  }
+
   update(t: number, camera: THREE.Camera): void {
-    this.turn.setFromAxisAngle(new THREE.Vector3(0, 0, 1), TURN_RATE * t);
-    this.earth.quaternion.copy(this.start).premultiply(this.turn);
+    const { place } = this;
+    if (place) {
+      this.turn.identity();
+      this.earth.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), EARTH_TURN * place.seconds).premultiply(this.start);
+      const far = EARTH_R + place.height;
+      this.down.value.copy(place.up).multiplyScalar(-far);
+      this.scale = Math.min(1, 13_000 / (far + EARTH_R + 130));
+    } else {
+      this.turn.setFromAxisAngle(new THREE.Vector3(0, 0, 1), TURN_RATE * t);
+      this.earth.quaternion.copy(this.start).premultiply(this.turn);
+    }
+    this.size.value = this.scale;
     this.sun.value.copy(this.sunAtStart).applyQuaternion(this.turn);
     this.stars?.quaternion.copy(this.turn);
     this.pole.value.set(0, 1, 0).applyQuaternion(this.earth.quaternion);
     this.group.position.copy(camera.position);
-    this.earth.position.y = -ORBIT_R;
-    this.group.children[1].position.y = -ORBIT_R;
+    for (const ball of [this.earth, this.group.children[1]]) {
+      ball.position.copy(this.down.value).multiplyScalar(this.scale);
+      ball.scale.setScalar(this.scale);
+    }
     this.disc.position.copy(this.sun.value).multiplyScalar(8000);
     this.disc.quaternion.copy(camera.quaternion);
   }

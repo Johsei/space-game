@@ -191,6 +191,8 @@ pub struct SortieView {
     pub station_attitude: Quaternion,
     /// Angle of Hochwacht's ring, rad.
     pub ring_rad: f64,
+    /// The automatic reference is the station here, not the orbit.
+    pub near_station: bool,
     /// Height above the round Earth, m.
     pub height_m: f64,
     /// Heat flow as a share of what the hull bears.
@@ -421,6 +423,7 @@ impl Sortie {
                 w: turn.w,
             },
             ring_rad: pilot::ring_angle(s.ring_steps()).0,
+            near_station: s.by_station(core::Reference::Auto),
             height_m: s.height().0,
             heat: s.heat,
             warning: match s.warning {

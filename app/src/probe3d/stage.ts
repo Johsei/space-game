@@ -75,11 +75,15 @@ export const LIGHTS: Record<LightKey, Light> = {
   },
 };
 
-/** Height of the Sun above the Earth's rim in degrees; the rim is 20 degrees below the
- *  horizontal at 400 km. */
-export function sunHeight(sun: THREE.Vector3): number {
-  return (Math.asin(THREE.MathUtils.clamp(sun.y, -1, 1)) * 180) / Math.PI + 19.8;
+/** How far the Earth's rim lies below the horizontal, degrees; 20 at 400 km. */
+export const rimBelow = (heightKm: number): number => (Math.acos(6371 / (6371 + Math.max(0, heightKm))) * 180) / Math.PI;
+
+/** Height of the Sun above the Earth's rim in degrees. */
+export function sunHeight(sun: THREE.Vector3, up = UP, heightKm = 400): number {
+  return (Math.asin(THREE.MathUtils.clamp(sun.dot(up), -1, 1)) * 180) / Math.PI + rimBelow(heightKm);
 }
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** Renderer, effects, the loop and frame statistics, without a scene of its own. */
 export abstract class View {
@@ -280,6 +284,8 @@ export abstract class Stage extends View {
   protected readonly lamps: THREE.SpotLight[] = [];
   private environment?: THREE.RenderTarget;
   private shadowHalf = 0;
+  /** Away from the Earth and height in km, for all light. */
+  protected readonly sky = { up: new THREE.Vector3(0, 1, 0), height: 400 };
 
   constructor(host: HTMLElement, protected override readonly opt: StageOptions) {
     super(host, opt);
@@ -364,19 +370,25 @@ export abstract class Stage extends View {
   }
 
   protected light(l: Light): void {
-    const dir = l.sun.clone().normalize();
+    this.backdrop.aim(...l.below, l.sun, l.stars);
+    this.shades(l);
+    this.buildEnvironment(l, l.sun.clone().normalize());
+  }
+
+  /** Everything about a light that costs nothing to change. */
+  protected shades(l: Light): void {
+    this.earthshine.position.copy(this.sky.up);
+    this.backdrop.starlight = l.stars;
     this.earthshine.groundColor.set(l.earth);
     this.earthshine.intensity = l.earthPower;
     for (const lamp of this.lamps) lamp.intensity = l.lamps;
     this.materials.window.emissiveIntensity = l.windows;
     this.gl.toneMappingExposure = l.exposure;
-    this.backdrop.aim(...l.below, dir, l.stars);
-    this.buildEnvironment(l, dir);
   }
 
   /** Sunlight as it comes through or past the air at the rim: gone below it, red just above. */
   private shine(): void {
-    const height = sunHeight(this.backdrop.sun.value);
+    const height = sunHeight(this.backdrop.sun.value, this.sky.up, this.sky.height);
     const up = THREE.MathUtils.smoothstep(height, -0.4, 0.8);
     this.sun.visible = up > 0;
     this.sun.intensity = SUN_LIGHT * up;
@@ -384,14 +396,18 @@ export abstract class Stage extends View {
   }
 
   /** What metal reflects: dark space, the lit Earth below, the glare of the Sun. */
-  private buildEnvironment(l: Light, dir: THREE.Vector3): void {
+  protected buildEnvironment(l: Light, dir: THREE.Vector3): void {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
     const c = new THREE.Color(l.earth);
+    const { up, height } = this.sky;
+    // The rim of the Earth in the sphere of all directions
+    const edge = -Math.sin(THREE.MathUtils.degToRad(rimBelow(height)));
     mat.colorNode = Fn(() => {
       const d = normalize(positionWorld);
-      const down = smoothstep(-0.28, -0.42, d.y);
-      const rim = smoothstep(-0.44, -0.35, d.y).mul(down);
-      const sunny = exp(dot(d, vec3(dir.x, dir.y, dir.z)).sub(1).mul(260)).mul(sunHeight(dir) > 0 ? SUN_LIGHT * 3 : 0);
+      const y = dot(d, vec3(up.x, up.y, up.z));
+      const down = smoothstep(edge + 0.06, edge - 0.08, y);
+      const rim = smoothstep(edge - 0.1, edge - 0.01, y).mul(down);
+      const sunny = exp(dot(d, vec3(dir.x, dir.y, dir.z)).sub(1).mul(260)).mul(sunHeight(dir, up, height) > 0 ? SUN_LIGHT * 3 : 0);
       const mottle = d.x.mul(17).sin().mul(d.z.mul(13).add(d.x.mul(5)).sin()).mul(0.35).add(0.9);
       return vec3(c.r, c.g, c.b).mul(l.earthPower).mul(down.mul(mottle).add(rim)).add(vec3(1, 0.95, 0.88).mul(sunny)).add(0.004);
     })();

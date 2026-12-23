@@ -2,7 +2,7 @@
 // one finger at a time; flying needs two thumbs at once.
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
 
-import { soften } from "@/flight/keys";
+import { soften } from "@/combat/keys";
 import { colors } from "@/theme";
 
 import type { ThrottleLeverProps, ThumbPadProps, ThumbZoneProps, TouchButtonProps } from "./touch-controls";
@@ -76,10 +76,11 @@ const REACH = 58;
 
 /** A whole area for one thumb. The stick appears where the thumb lands and follows it when it
  *  goes too far, so nobody has to look for it. */
-export function ThumbZone({ label, words, testID, shift = 0, lift = 0, onMove, onSwipe }: ThumbZoneProps) {
+export function ThumbZone({ label, words, testID, shift = 0, lift = 0, onMove, onSwipe, onTap }: ThumbZoneProps) {
   const finger = useRef<number>(undefined);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number }>();
   const middle = useRef({ x: 0, y: 0 });
+  const began = useRef({ x: 0, y: 0, at: 0 });
   const move = useRef(onMove);
   move.current = onMove;
   useEffect(() => () => move.current(0, 0), []);
@@ -110,6 +111,8 @@ export function ThumbZone({ label, words, testID, shift = 0, lift = 0, onMove, o
     finger.current = undefined;
     setStick(undefined);
     if (!onSwipe) move.current(0, 0);
+    const b = began.current;
+    if (e.type === "pointerup" && e.timeStamp - b.at < 250 && Math.hypot(e.clientX - b.x, e.clientY - b.y) < 9) onTap?.(b.x, b.y);
   };
   const word = (text: string | undefined, style: CSSProperties) => text && (
     <span style={{ position: "absolute", fontSize: 12, fontWeight: 600, color: colors.text, textShadow: "0 0 5px #000", ...style }}>
@@ -139,6 +142,7 @@ export function ThumbZone({ label, words, testID, shift = 0, lift = 0, onMove, o
         e.currentTarget.setPointerCapture(e.pointerId);
         const box = e.currentTarget.getBoundingClientRect();
         middle.current = { x: e.clientX - box.left, y: e.clientY - box.top };
+        began.current = { x: e.clientX, y: e.clientY, at: e.timeStamp };
         follow(e);
       }}
       onPointerMove={(e) => {

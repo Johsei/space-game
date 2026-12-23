@@ -21,12 +21,13 @@ const STEPS = [5000, 10_000, 500, 1500];
 export const stepFor = (taps: number): number => STEPS[taps % STEPS.length];
 
 /** Rotation from a map frame (x ahead, y up, z right) into the fight's frame. `orbit`: ahead
- *  along the orbit, up away from the Earth. `ecliptic`: up is the ecliptic's north and ahead is
+ *  along the orbit, up away from the Earth, as given by `local`. `ecliptic`: up is the ecliptic's north and ahead is
  *  the orbit's direction as far as it lies in the ecliptic. */
-export function axesFor(kind: "ship" | "orbit" | "ecliptic", attitude: Quaternion, north: Vector3): Quaternion {
+export function axesFor(kind: "ship" | "orbit" | "ecliptic", attitude: Quaternion, north: Vector3,
+  local = new Quaternion()): Quaternion {
   if (kind === "ship") return attitude.clone();
-  if (kind === "orbit") return new Quaternion();
-  const ahead = new Vector3(1, 0, 0);
+  if (kind === "orbit") return local.clone();
+  const ahead = new Vector3(1, 0, 0).applyQuaternion(local);
   ahead.addScaledVector(north, -ahead.dot(north)).normalize();
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(ahead, north, ahead.clone().cross(north)));
 }

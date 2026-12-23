@@ -4,7 +4,7 @@ import {
   Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView, type HelmRules,
 } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { blend, turn } from "@/flight/session";
+import { blend, turn } from "@/flight/blend";
 
 /** What one source of input asks for; sticks from -1 to 1. */
 export type CombatInput = Omit<CombatControls, "autopilot">;
@@ -46,9 +46,17 @@ export interface Moment {
   events: CombatEvent[];
 }
 
+/** What the picture of a fight needs. */
+export interface FightSource {
+  readonly scene: CombatScene;
+  readonly view: CombatView;
+  readonly running: boolean;
+  advance(dt: number): Moment;
+}
+
 export type Handle = ReturnType<typeof Combat.start>;
 
-export class CombatSession {
+export class CombatSession implements FightSource {
   readonly scene: CombatScene = combatScene();
   view: CombatView;
   autopilot = false;

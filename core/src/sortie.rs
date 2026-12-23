@@ -374,16 +374,21 @@ impl State {
     #[must_use]
     pub fn reference(&self, by: Reference) -> Vec3 {
         let r = self.fight.ship.r;
-        let station = match by {
-            Reference::Auto => self.station_distance().0 < STATION_REFERENCE,
-            Reference::Orbit => false,
-            Reference::Station => true,
-        };
-        if station {
+        if self.by_station(by) {
             return station_rate().cross(r);
         }
         // Above the poles of the plane no direction is better than another.
         unit(station_rate().cross(r), Vec3::ZERO) * (GM_EARTH / r.norm()).sqrt()
+    }
+
+    /// Whether `by` means the station here and now.
+    #[must_use]
+    pub fn by_station(&self, by: Reference) -> bool {
+        match by {
+            Reference::Auto => self.station_distance().0 < STATION_REFERENCE,
+            Reference::Orbit => false,
+            Reference::Station => true,
+        }
     }
 
     fn around(&self, by: Reference, drag: Vec3) -> Around {

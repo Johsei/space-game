@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
-import type { CombatSession } from "@/combat/session";
+import type { FightSource } from "@/combat/session";
 
 import { Glows, Streaks } from "./effects";
 import { HOLO, holoMaterial, holoRing } from "./holo";
@@ -18,7 +18,7 @@ import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./s
 import { random } from "./textures";
 
 export interface CombatOptions extends StageOptions {
-  session: CombatSession;
+  session: FightSource;
   light: LightKey;
   /** Canvas over the picture for marks and warnings. */
   overlay: HTMLCanvasElement;
@@ -32,6 +32,7 @@ const FLAME = new THREE.Color(1, 0.62, 0.3);
 const HOT = new THREE.Color(1, 0.85, 0.6);
 const ICE = new THREE.Color(0.62, 0.8, 1);
 const RED = new THREE.Color(1, 0.25, 0.12);
+const OWN = new THREE.Color(0.45, 1, 0.75);
 const GOLD = new THREE.Color(1, 0.78, 0.3);
 const DUST = new THREE.Color(0.55, 0.62, 0.75);
 const TRAIL = 46;
@@ -59,9 +60,12 @@ interface Spark {
 
 export class CombatRenderer extends Stage {
   private puffs?: Puffs;
-  private readonly glows = new Glows(1500);
-  private readonly streaks = new Streaks(1100);
+  protected readonly glows = new Glows(1500);
+  protected readonly streaks = new Streaks(1100);
   private readonly dust = new Streaks(DUST_COUNT);
+  protected set dustOn(on: boolean) {
+    this.dust.mesh.visible = on;
+  }
   private readonly dustAt: THREE.Vector3[] = [];
   private readonly sparks: Spark[] = [];
   private readonly trails = new Map<number, THREE.Vector3[]>();
@@ -71,19 +75,23 @@ export class CombatRenderer extends Stage {
   private readonly rnd = random(4711);
   private trailClock = 0;
   private gunClock = 0;
-  private shake = 0;
+  protected shake = 0;
   private pain = 0;
   private blast = 0;
   private readonly flash = new THREE.PointLight("#ffb070", 0, 900, 1.4);
-  private readonly dir = new THREE.Vector3(1, 0, 0);
-  private readonly up = new THREE.Vector3(0, 1, 0);
+  protected readonly dir = new THREE.Vector3(1, 0, 0);
+  protected readonly up = new THREE.Vector3(0, 1, 0);
   private lag = new THREE.Vector3();
   private fov = 60;
   private placed = false;
-  private readonly scope = new Scope();
+  /** Ahead along the orbit, up away from the Earth. */
+  protected readonly orbitAxes = new THREE.Quaternion();
+  /** Draw the circle where the nose points. */
+  protected sighted = true;
+  protected readonly scope = new Scope();
   private readonly guns = new THREE.Group();
   private spot?: ScopeSpot;
-  private readonly ink: CanvasRenderingContext2D;
+  protected readonly ink: CanvasRenderingContext2D;
 
   constructor(host: HTMLElement, protected override readonly opt: CombatOptions) {
     super(host, opt);
@@ -123,7 +131,7 @@ export class CombatRenderer extends Stage {
     if (!s.on) return;
     const range = stepFor(this.spot?.zoom ?? 0);
     const reach = (m: number) => squeeze(m, range, Math.min(350, range * 0.07));
-    const axes = axesFor(this.spot?.axes ?? "ship", q, vec(view.eclipticNorth));
+    const axes = axesFor(this.spot?.axes ?? "ship", q, vec(view.eclipticNorth), this.orbitAxes);
     const back = axes.clone().invert();
     const own = back.clone().multiply(q);
     s.setShip(toMap(X.clone().applyQuaternion(own)), toMap(new THREE.Vector3(0, 1, 0).applyQuaternion(own)));
@@ -155,8 +163,17 @@ export class CombatRenderer extends Stage {
       s.arrow(at, toMap(vec(d.nose).applyQuaternion(back)), 0.15, ICE, 1.6);
     }
     for (const d of view.decoys) s.dot(map(rel(d)), 0.03 + 0.012 * Math.sin(this.time * 40 + d.id), HOT, 1.6);
+    for (const m of view.own) {
+      const at = map(rel(m));
+      s.arrow(at, toMap(vec(m.velocity).sub(vec(view.velocity)).applyQuaternion(back)), 0.08, OWN, 1.6);
+    }
+    this.moreScope(s, map, (v) => toMap(v.clone().applyQuaternion(back)), range);
     s.end();
   }
+
+  /** Further things on the hologram map. `map` places a point given from the ship, `turn` only turns. */
+  protected moreScope(_s: Scope, _map: (p: THREE.Vector3) => THREE.Vector3, _turn: (v: THREE.Vector3) => THREE.Vector3,
+    _range: number): void {}
 
   setLight(key: LightKey): void {
     if (this.started) this.light(LIGHTS[key]);
@@ -199,6 +216,8 @@ export class CombatRenderer extends Stage {
       this.glows.dot(p, 26 * beat, HOT, 7, this.camera);
       if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
     }
+    this.drawOwn(view, rel);
+    this.more(live, q);
     this.defend(view, here, q, live);
     this.drawSparks(here, v, live);
     this.glows.end();
@@ -228,7 +247,7 @@ export class CombatRenderer extends Stage {
   }
 
   /** Puts far things inside the camera's range without changing how they look. */
-  private place(g: THREE.Object3D, p: THREE.Vector3): void {
+  protected place(g: THREE.Object3D, p: THREE.Vector3): void {
     const d = p.length();
     const k = d > FAR ? FAR / d : 1;
     g.position.copy(p).multiplyScalar(k);
@@ -272,6 +291,24 @@ export class CombatRenderer extends Stage {
     this.sweep(view);
   }
 
+  /** Further light for this picture: `glows` and `streaks` are being filled. */
+  protected more(_live: number, _q: THREE.Quaternion): void {}
+
+  /** The ship's own guided missiles. */
+  private drawOwn(view: CombatView, rel: (b: CombatBody) => THREE.Vector3): void {
+    for (const m of view.own) {
+      const p = rel(m);
+      this.place(this.model(m.id, this.missileModel), p);
+      const way = vec(m.velocity).sub(vec(view.velocity));
+      const course = way.clone().normalize();
+      this.models.get(m.id)!.quaternion.setFromUnitVectors(X, course);
+      const tail = p.clone().addScaledVector(course, -6);
+      this.glows.dot(tail, Math.max(12, p.length() * 0.018), OWN, m.burning ? 7 : 2, this.camera);
+      if (m.burning) this.streaks.line(tail, course.multiplyScalar(-70 - p.length() * 0.03), 1.2 + p.length() * 0.002, OWN, 2.5);
+    }
+    this.sweep(view);
+  }
+
   private drawDrones(view: CombatView, rel: (b: CombatBody) => THREE.Vector3): void {
     for (const d of view.drones) {
       const p = rel(d);
@@ -286,7 +323,7 @@ export class CombatRenderer extends Stage {
 
   /** Takes away what is gone. */
   private sweep(view: CombatView): void {
-    const there = new Set([...view.missiles, ...view.drones].map((b) => b.id));
+    const there = new Set([...view.missiles, ...view.drones, ...view.own].map((b) => b.id));
     for (const [id, g] of this.models) {
       if (there.has(id)) continue;
       this.scene.remove(g);
@@ -323,7 +360,7 @@ export class CombatRenderer extends Stage {
   }
 
   /** In a vacuum a blast is a flash and a shell of gas and splinters flying straight on. */
-  private explode(at: THREE.Vector3, v: THREE.Vector3, size: number): void {
+  protected explode(at: THREE.Vector3, v: THREE.Vector3, size: number): void {
     this.spark(at, v, 0, 0.35, 34 * size, HOT, 9, 60 * size);
     this.spark(at, v, 0, 1.1, 20 * size, FLAME, 2.4, 55 * size);
     for (let i = 0; i < 46 * size; i++) this.spark(at, v, 70 * size, 1.5, 1.6 + this.rnd() * 1.8, i % 3 ? FLAME : HOT, 6);
@@ -363,6 +400,11 @@ export class CombatRenderer extends Stage {
     if (this.opt.session.view.hull <= 0 && e.what !== CombatHappening.Dodged) this.explode(vec(this.opt.session.view.position), v, 3);
   }
 
+  protected clearSparks(): void {
+    this.sparks.length = 0;
+    this.trails.clear();
+  }
+
   private drawSparks(here: THREE.Vector3, v: THREE.Vector3, live: number): void {
     // The last blast burns out even though the clock stands.
     const dt = live || (this.opt.session.running ? 0 : 1 / 60);
@@ -400,7 +442,7 @@ export class CombatRenderer extends Stage {
 
   // --- camera and marks ------------------------------------------------------------------
 
-  private moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
+  protected moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
     const level = vec(view.up);
     // Turns the camera a little late, so that the ship swings in the picture.
     const k = this.placed ? 1 - Math.exp(-dt * 6.5) : 1;
@@ -430,18 +472,26 @@ export class CombatRenderer extends Stage {
     this.camera.updateMatrixWorld();
   }
 
-  private mark(p: THREE.Vector3): HudMark {
+  protected mark(p: THREE.Vector3): HudMark {
     const behind = p.clone().applyMatrix4(this.camera.matrixWorldInverse).z >= 0;
     const s = p.clone().project(this.camera);
     return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight);
   }
+
+  /** Whether the player has marked this drone. */
+  protected marked(_id: number): boolean {
+    return false;
+  }
+
+  protected moreMarks(_data: HudData): void {}
 
   /** Where the ship is going, and where it comes from, against the orbit. */
   private course(way: THREE.Vector3): HudData["course"] {
     return { ahead: this.mark(way.clone().multiplyScalar(2500)), back: this.mark(way.multiplyScalar(-2500)) };
   }
 
-  private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
+  /** Fits the canvas for marks to the picture; answers its size in CSS pixels. */
+  protected readyInk(): [number, number] {
     const { overlay } = this.opt;
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -451,6 +501,11 @@ export class CombatRenderer extends Stage {
       overlay.height = Math.round(h * ratio);
     }
     this.ink.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return [w, h];
+  }
+
+  private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
+    const [w, h] = this.readyInk();
     const on = this.opt.session.running;
     const data: HudData = {
       missiles: on ? view.missiles.map((m) => {
@@ -459,13 +514,14 @@ export class CombatRenderer extends Stage {
       }) : [],
       drones: on ? view.drones.map((d) => {
         const p = rel(d);
-        return { mark: this.mark(p), distance: p.length(), armour: d.armour };
+        return { mark: this.mark(p), distance: p.length(), armour: d.armour, marked: this.marked(d.id) };
       }) : [],
       course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
-      sight: on ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
+      sight: on && this.sighted ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
       aim: on && view.aim ? { mark: this.mark(vec(view.aim).multiplyScalar(2500)), ready: view.aimReady } : undefined,
       pain: this.pain,
     };
+    this.moreMarks(data);
     drawHud(this.ink, w, h, data);
   }
 

@@ -12,7 +12,9 @@ export interface HudMark {
 
 export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
-  drones: { mark: HudMark; distance: number; armour: number }[];
+  drones: { mark: HudMark; distance: number; armour: number; marked?: boolean }[];
+  /** Named places, such as the port to dock at. */
+  places?: { mark: HudMark; text: string }[];
   sight?: HudMark;
   /** Direction of the motion and its opposite. */
   course?: { ahead: HudMark; back: HudMark };
@@ -73,8 +75,21 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       c.globalAlpha = 1;
     }
   }
+  for (const { mark, text } of d.places ?? []) {
+    c.strokeStyle = c.fillStyle = "#ffd76a";
+    if (!mark.inside) {
+      arrow(c, mark, 9);
+      c.fillText(text, Math.min(w - 60, Math.max(60, mark.x - Math.cos(mark.angle) * 30)), mark.y - Math.sin(mark.angle) * 24 + 4);
+      continue;
+    }
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.arc(mark.x, mark.y, 12, 0, 2 * Math.PI);
+    c.stroke();
+    c.fillText(text, mark.x, mark.y + 28);
+  }
   for (const t of d.drones) {
-    c.strokeStyle = c.fillStyle = AMBER;
+    c.strokeStyle = c.fillStyle = t.marked ? RED : AMBER;
     if (!t.mark.inside) {
       arrow(c, t.mark, 9);
       continue;
@@ -89,6 +104,11 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       c.lineTo(x + a * (s - 7), y + b * s);
     }
     c.stroke();
+    if (t.marked) {
+      c.beginPath();
+      c.arc(x, y, 22, 0, 2 * Math.PI);
+      c.stroke();
+    }
     c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
     c.fillText(range(t.distance), x, y + s + 20);
   }

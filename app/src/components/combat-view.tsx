@@ -23,7 +23,7 @@ export interface CombatViewProps {
 export function CombatView(_props: CombatViewProps) {
   return (
     <View style={styles.box}>
-      <Text style={styles.text}>Die Gefechtsprobe gibt es nur im Browser.</Text>
+      <Text style={styles.text}>Das Gefecht gibt es nur im Browser.</Text>
     </View>
   );
 }
