@@ -11,6 +11,10 @@ export interface ScopeSpot {
   x: number;
   y: number;
   size: number;
+  /** Counts up with every tap: the next step of the scale. */
+  zoom?: number;
+  /** What the map is aligned to; unset = the ship. */
+  axes?: "ship" | "orbit" | "ecliptic";
 }
 
 /** Many small shapes of light of one kind. */
@@ -59,6 +63,7 @@ export class Scope {
   private readonly rods = new Shapes(new THREE.CylinderGeometry(1, 1, 1, 5), 160);
   private readonly discs = new Shapes(new THREE.RingGeometry(0.55, 1, 20).rotateX(-Math.PI / 2), 60);
   private readonly label = new HoloLabel(0.2);
+  private readonly own = holoShip(0.17);
   private readonly shade: THREE.Mesh;
   private spot?: ScopeSpot;
   private grown = 0;
@@ -68,13 +73,14 @@ export class Scope {
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(1.12, 48), new THREE.MeshBasicMaterial({
       color: "#020814", transparent: true, opacity: 0.8, depthTest: false, depthWrite: false,
     }));
-    this.table.add(holoFloor(1), holoRing(1, 0.014, holoMaterial(HOLO.line, 1.2).mat), holoShip(0.17),
+    this.table.add(holoFloor(1), holoRing(1, 0.014, holoMaterial(HOLO.line, 1.2).mat), this.own,
       this.balls.mesh, this.cones.mesh, this.rods.mesh, this.discs.mesh);
     this.table.rotation.x = 0.88;
     this.table.position.y = -0.1;
     this.label.sprite.position.set(-0.72, -0.92, 0.1);
     this.group.add(this.shade, this.table, this.label.sprite);
     this.group.visible = false;
+    this.group.matrixAutoUpdate = false;
     this.settle();
   }
 
@@ -98,6 +104,12 @@ export class Scope {
     this.spot = spot;
   }
 
+  /** Attitude of the ship on a map that does not turn with it; both in the map's frame. */
+  setShip(nose: THREE.Vector3, up: THREE.Vector3): void {
+    const right = nose.clone().cross(up);
+    this.own.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, nose.clone().negate()));
+  }
+
   get on(): boolean {
     return this.spot !== undefined;
   }
@@ -109,12 +121,14 @@ export class Scope {
     if (!this.spot || !this.group.visible) return;
     const away = 4;
     const unit = (2 * away * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height;
-    this.group.position.set((this.spot.x - width / 2) * unit, (height / 2 - this.spot.y) * unit, -away)
-      .applyMatrix4(camera.matrixWorld);
-    this.group.quaternion.setFromRotationMatrix(camera.matrixWorld);
+    const x = (this.spot.x - width / 2) * unit;
+    const y = (height / 2 - this.spot.y) * unit;
     // Unfolds like a projector being switched on.
     const s = (this.spot.size / 2.24) * unit;
-    this.group.scale.set(s * Math.min(1, this.grown * 1.4), s * this.grown, s);
+    // Off the middle of the picture perspective would pull the table askew: this shear undoes it.
+    this.group.matrix.set(1, 0, -x / away, x, 0, 1, -y / away, y, 0, 0, 1, -away, 0, 0, 0, 1)
+      .scale(new THREE.Vector3(s * Math.min(1, this.grown * 1.4), s * this.grown, s)).premultiply(camera.matrixWorld);
+    this.group.matrixWorldNeedsUpdate = true;
   }
 
   begin(text: string): void {

@@ -3,11 +3,12 @@ import { equal, ok } from "node:assert/strict";
 import { before, test } from "node:test";
 
 import { markFor } from "../src/combat/hud";
-import { combatKeys, combatPad } from "../src/combat/keys";
+import { combatKeys, combatPad, leverKeys } from "../src/combat/keys";
 import { CombatSession, combineInputs, IDLE, isIdle, thrustThumb } from "../src/combat/session";
 import { headline } from "../src/combat/words";
 import { initCore } from "../src/core";
 import { CombatHappening, CombatOutcome } from "../src/core/combat";
+import { DEFAULT_SETUP, MENU, rulesOf } from "../src/flight/setup";
 
 before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
 
@@ -76,4 +77,38 @@ test("a tap on the decoy between two pictures counts, once", () => {
   s.advance(0.05);
   s.advance(0.05);
   equal(s.view.decoysLeft, s.scene.decoys - 1);
+});
+
+test("with the lever keys and triggers move the engine", () => {
+  const held = new Set(["KeyW", "ShiftLeft", "KeyQ", "KeyT", "KeyX"]);
+  const k = combatKeys(held, true);
+  ok(k.boost && !k.drift && k.roll === -1 && k.forward === 1 && k.halt);
+  equal(leverKeys(held), 1);
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0 }));
+  buttons[7] = { value: 0.5 };
+  const p = combatPad({ axes: [0, 0, 0, 0], buttons } as unknown as Parameters<typeof combatPad>[0], true);
+  ok(p.throttle === 0.5 && !p.boost);
+});
+
+test("the lever keeps its thrust and the ship its speed", () => {
+  const s = new CombatSession(3, false);
+  s.rules = rulesOf(DEFAULT_SETUP);
+  s.start(false);
+  equal(s.view.speedMPerS, 0);
+  s.setInput("touch", { ...IDLE, throttle: 0.5 });
+  for (let i = 0; i < 40; i++) s.advance(0.05);
+  // Half of 50 m/s² for two seconds, within a step
+  ok(Math.abs(s.view.speedMPerS - 50) < 1, String(s.view.speedMPerS));
+  s.setInput("touch", IDLE);
+  const before = s.view.speedMPerS;
+  s.advance(0.5);
+  ok(Math.abs(s.view.speedMPerS - before) < 0.5);
+  s.paused = true;
+  const at = s.view.timeS;
+  s.advance(1);
+  equal(s.view.timeS, at, "the open menu stops the clock");
+});
+
+test("every default is a choice in the menu", () => {
+  for (const c of MENU.flatMap((m) => m.choices)) ok(c.options.some(([v]) => v === DEFAULT_SETUP[c.key]), c.key);
 });

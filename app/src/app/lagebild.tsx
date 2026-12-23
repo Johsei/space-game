@@ -100,7 +100,7 @@ export default function TacticsScreen() {
   if (fight) {
     const over = !fight.running && fight.view.timeS > 0;
     return (
-      <Fight session={fight} quality={quality} light="day" shipName={shipName} scope={loadSettings().scope ?? "small"}
+      <Fight session={fight} quality={quality} light="day" shipName={shipName}
         visible={visible} ready={ready} onBack={back} audio={audio} onReady={() => {
           setReady(true);
           if (fight.view.timeS === 0) fight.start(false);

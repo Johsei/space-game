@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
+use sim::helm::{self, Jets, Rules, Steering};
 
 use crate::pilot::{Quaternion, Vector};
 
@@ -14,10 +15,18 @@ pub struct CombatControls {
     pub yaw: f64,
     /// Turn the nose up.
     pub pitch: f64,
+    /// Roll to the right.
+    pub roll: f64,
     /// Side engines to the right.
     pub right: f64,
     /// Side engines up.
     pub up: f64,
+    /// Small thrusters ahead.
+    pub forward: f64,
+    /// Lever of the main engine, 0 to 1.
+    pub throttle: f64,
+    /// Stop turning and moving.
+    pub halt: bool,
     /// Full thrust.
     pub boost: bool,
     /// Slow down.
@@ -37,6 +46,10 @@ impl From<CombatControls> for Controls {
         Self {
             yaw: c.yaw,
             pitch: c.pitch,
+            roll: c.roll,
+            forward: c.forward,
+            throttle: c.throttle,
+            halt: c.halt,
             right: c.right,
             up: c.up,
             boost: c.boost,
@@ -44,6 +57,44 @@ impl From<CombatControls> for Controls {
             drift: c.drift,
             decoy: c.decoy,
             fire: c.fire,
+        }
+    }
+}
+
+/// How the ship is flown.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct HelmRules {
+    /// The ship follows its nose; otherwise the lever sets the engine.
+    pub assist: bool,
+    /// Thrusters as strong as a ship of this size could have.
+    pub realistic_jets: bool,
+    /// Turning ends when the stick is let go.
+    pub stop_turning: bool,
+    /// The player rolls; otherwise the horizon stays level.
+    pub manual_roll: bool,
+    /// Consumption of the main engine, 1 is real.
+    pub engine_burn: f64,
+    /// Consumption of the thrusters, 1 is real.
+    pub jet_burn: f64,
+}
+
+impl From<HelmRules> for Rules {
+    fn from(r: HelmRules) -> Self {
+        Self {
+            steering: if r.assist {
+                Steering::Assist
+            } else {
+                Steering::Direct
+            },
+            jets: if r.realistic_jets {
+                Jets::Realistic
+            } else {
+                Jets::Agile
+            },
+            stop_turning: r.stop_turning,
+            manual_roll: r.manual_roll,
+            engine_burn: r.engine_burn.max(0.0),
+            jet_burn: r.jet_burn.max(0.0),
         }
     }
 }
@@ -133,6 +184,8 @@ pub struct CombatView {
     pub rate: Vector,
     /// Thrust in body axes, m/s².
     pub thrust: Vector,
+    /// Share of the main engine in it, m/s².
+    pub engine_m_per_s2: f64,
     /// Hull left, 1 to 0.
     pub hull: f64,
     /// Heat of the point defence, 0 to 1.
@@ -147,6 +200,14 @@ pub struct CombatView {
     pub decoys_left: u32,
     /// Velocity change spent, m/s.
     pub spent_m_per_s: f64,
+    /// Fuel left, kg.
+    pub fuel_kg: f64,
+    /// Fuel left, share of a full tank.
+    pub fuel: f64,
+    /// Speed against the orbit the ship started on, m/s.
+    pub speed_m_per_s: f64,
+    /// Way from the plane of the ecliptic to its north, in the frame of the fight.
+    pub ecliptic_north: Vector,
     /// Missiles.
     pub missiles: Vec<CombatBody>,
     /// Drones.
@@ -219,20 +280,28 @@ impl Combat {
 
 #[uniffi::export]
 impl Combat {
-    /// A new fight; the seed decides from where the attacks come.
+    /// A new fight; the seed decides from where the attacks come. Under way, or standing
+    /// still against the orbit.
     #[uniffi::constructor]
     #[must_use]
-    pub fn start(seed: u32) -> Arc<Self> {
-        Arc::new(Self {
-            state: State::new(seed),
-            events: Vec::new(),
+    pub fn start(seed: u32, moving: bool) -> Arc<Self> {
+        Self::of(if moving {
+            State::new(seed)
+        } else {
+            State::at_rest(seed)
         })
     }
 
     /// The fight `steps` steps later, with the same input all the while.
     #[must_use]
-    pub fn advance(&self, controls: CombatControls, steps: u32) -> Arc<Self> {
+    pub fn advance(&self, controls: CombatControls, rules: HelmRules, steps: u32) -> Arc<Self> {
         let mut state = self.state.clone();
+        let rules = Rules::from(rules);
+        state.rules = if controls.autopilot {
+            rules.for_autopilot()
+        } else {
+            rules
+        };
         let mut events = Vec::new();
         for _ in 0..steps {
             let c = if controls.autopilot {
@@ -281,9 +350,14 @@ impl Combat {
                 z: ship.attitude.v.z,
                 w: ship.attitude.w,
             },
-            up: core::level(ship.attitude).0.into(),
+            up: if s.rules.manual_roll {
+                ship.attitude.apply(sim::Vec3::new(0.0, 1.0, 0.0)).into()
+            } else {
+                core::level(ship.attitude).0.into()
+            },
             rate: ship.rate.into(),
             thrust: ship.thrust.into(),
+            engine_m_per_s2: ship.engine,
             hull: ship.hull,
             heat: ship.heat,
             overheated: ship.overheated,
@@ -291,6 +365,10 @@ impl Combat {
             exhausted: ship.exhausted,
             decoys_left: ship.decoys,
             spent_m_per_s: ship.spent.0,
+            fuel_kg: ship.fuel.0,
+            fuel: ship.fuel.0 / helm::TANK.0,
+            speed_m_per_s: ship.v.norm(),
+            ecliptic_north: core::ecliptic_north().into(),
             missiles: s
                 .missiles
                 .iter()

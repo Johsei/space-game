@@ -14,14 +14,15 @@
 //!
 //! **Everything is Newtonian**: no drag, no top speed. What makes the ship handle like an
 //! aircraft is the flight assist: it keeps burning until the ship moves where the nose points.
-//! Drifting switches it off. All numbers are provisional starting values, chosen for the feel.
+//! Drifting switches it off. The other way to fly, with a lever, is in [`crate::helm`]. All numbers are provisional starting values, chosen for the feel.
 //!
 //! The same seed and the same controls give the same fight everywhere.
 
-use crate::constants::{G0, PI};
+use crate::constants::PI;
+use crate::helm::{self, Rules};
 use crate::pilot::{Attitude, STEP};
 use crate::rng::Rng;
-use crate::units::{MetersPerSecond, Seconds};
+use crate::units::{Kilograms, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
 
 /// How long the ship has to hold out.
@@ -98,10 +99,18 @@ pub struct Controls {
     pub yaw: f64,
     /// Turn the nose up.
     pub pitch: f64,
+    /// Roll to the right; counts with [`Rules::manual_roll`].
+    pub roll: f64,
     /// Side engines to the right.
     pub right: f64,
     /// Side engines up.
     pub up: f64,
+    /// Small thrusters ahead; counts with [`helm::Steering::Direct`].
+    pub forward: f64,
+    /// Lever of the main engine, 0 to 1; counts with [`helm::Steering::Direct`].
+    pub throttle: f64,
+    /// Stop turning and moving; counts with [`helm::Steering::Direct`].
+    pub halt: bool,
     /// Full thrust.
     pub boost: bool,
     /// Slow down.
@@ -137,10 +146,14 @@ pub struct Ship {
     pub exhausted: bool,
     /// Decoys left.
     pub decoys: u32,
+    /// Share of the main engine in `thrust`, m/s².
+    pub engine: f64,
     /// Thrust in body axes, m/s².
     pub thrust: Vec3,
     /// Velocity change spent, m/s.
     pub spent: MetersPerSecond,
+    /// Fuel left, reaction mass for both engines.
+    pub fuel: Kilograms,
 }
 
 /// What a missile follows.
@@ -300,6 +313,8 @@ pub struct State {
     pub tally: Tally,
     /// How long to hold out.
     pub duration: Seconds,
+    /// How the ship is flown.
+    pub rules: Rules,
     waves: Vec<(f64, u32, u32)>,
     /// How much more agile and sturdy than usual the missiles are.
     heavy: f64,
@@ -353,6 +368,16 @@ fn at_most(v: Vec3, most: f64) -> Vec3 {
     if n > most { v * (most / n) } else { v }
 }
 
+/// The way from the plane of the ecliptic to its north in the frame of the fight (x along the
+/// orbit, y away from the Earth, so the orbit's own north is −z). The fight takes place where
+/// Hochwacht's orbit crosses the equator going north: the angle between the two planes is
+/// inclination minus obliquity.
+#[must_use]
+pub fn ecliptic_north() -> Vec3 {
+    let tilt = crate::region::HOCHWACHT_INCLINATION.0 - crate::constants::OBLIQUITY_J2000;
+    Vec3::new(libm::sin(tilt), 0.0, -libm::cos(tilt))
+}
+
 /// Up and right as the player sees them for this attitude: level where that has a meaning, and
 /// never the other way round, so that a loop goes on over the top.
 #[must_use]
@@ -386,7 +411,9 @@ impl State {
                 exhausted: false,
                 decoys: DECOYS,
                 thrust: Vec3::ZERO,
+                engine: 0.0,
                 spent: MetersPerSecond::ZERO,
+                fuel: helm::TANK,
             },
             missiles: Vec::new(),
             drones: Vec::new(),
@@ -396,6 +423,7 @@ impl State {
             happenings: Vec::new(),
             tally: Tally::default(),
             duration: DURATION,
+            rules: Rules::default(),
             waves: WAVES.to_vec(),
             heavy: 1.0,
             wave: 0,
@@ -422,6 +450,14 @@ impl State {
         s
     }
 
+    /// As [`State::new`], but standing still: for flying with the lever.
+    #[must_use]
+    pub fn at_rest(seed: u32) -> Self {
+        let mut s = Self::new(seed);
+        s.ship.v = Vec3::ZERO;
+        s
+    }
+
     /// Time since the start.
     #[must_use]
     pub fn time(&self) -> Seconds {
@@ -435,7 +471,7 @@ impl State {
             return;
         }
         self.steps += 1;
-        self.fly(c);
+        helm::fly(&mut self.ship, c, &self.rules, Vec3::ZERO);
         self.raise_waves();
         self.drop_decoy(c.decoy);
         self.fly_missiles();
@@ -458,88 +494,6 @@ impl State {
 
     fn note(&mut self, h: Happening, at: Vec3) {
         self.happenings.push((h, at));
-    }
-
-    fn fly(&mut self, c: &Controls) {
-        let dt = STEP.0;
-        let s = &mut self.ship;
-        let stick = |x: f64| x.clamp(-1.0, 1.0);
-        let (yaw, pitch) = (stick(c.yaw), stick(c.pitch));
-
-        // Turning: about the level axes, whatever the bank; the ship leans into the turn.
-        let (up, right) = level(s.attitude);
-        let back = s.attitude.inverse();
-        let mut wanted = back.apply(up * (-yaw * TURN_RATE) + right * (pitch * TURN_RATE));
-        let own_up = s.attitude.apply(Vec3::new(0.0, 1.0, 0.0));
-        let bank = libm::atan2(own_up.dot(right), own_up.dot(up));
-        wanted.x = ((0.75 * yaw - bank) * 3.0).clamp(-1.6, 1.6);
-        let most = TURN_ACCELERATION * dt;
-        let follow = |w: f64, r: f64| r + (w - r).clamp(-most, most);
-        s.rate = Vec3::new(
-            follow(wanted.x, s.rate.x),
-            follow(wanted.y, s.rate.y),
-            follow(wanted.z, s.rate.z),
-        );
-        let speed = s.rate.norm();
-        if speed > 1e-12 {
-            s.attitude = s
-                .attitude
-                .times(Attitude::about(s.rate / speed, speed * dt));
-            let n = (s.attitude.w * s.attitude.w + s.attitude.v.dot(s.attitude.v)).sqrt();
-            s.attitude.w /= n;
-            s.attitude.v = s.attitude.v / n;
-        }
-
-        // Thrust. The player's up and right count, not the leaning ship's.
-        let (up, right) = level(s.attitude);
-        let nose = s.attitude.nose();
-        let boost = c.boost && !s.exhausted;
-        let side = if s.exhausted { SIDE_WEAK } else { SIDE };
-        let mut thrust = Vec3::ZERO;
-        let along = s.v.dot(nose);
-        if c.drift {
-            if boost {
-                thrust = nose * BOOST;
-            }
-        } else {
-            let goal = if boost {
-                SPRINT
-            } else if c.brake {
-                CREEP
-            } else {
-                CRUISE
-            };
-            let engine = if boost { BOOST } else { MAIN };
-            thrust = nose * ((goal - along) / 0.4).clamp(-SIDE, engine);
-        }
-        for (axis, x) in [(up, stick(c.up)), (right, stick(c.right))] {
-            let a = if x.abs() > 0.05 {
-                x * side
-            } else if c.drift {
-                0.0
-            } else {
-                (-s.v.dot(axis) / 0.4).clamp(-side, side)
-            };
-            thrust = thrust + axis * a;
-        }
-        s.v = s.v + thrust * dt;
-        s.r = s.r + s.v * dt;
-        s.spent = MetersPerSecond(s.spent.0 + thrust.norm() * dt);
-        s.thrust = s.attitude.inverse().apply(thrust);
-
-        // The crew bears three g for as long as a fight lasts; what is above adds up.
-        let g = thrust.norm() / G0;
-        s.strain = if g > 3.7 {
-            s.strain + (g - 3.0) * 0.055 * dt
-        } else {
-            s.strain - 0.09 * dt
-        }
-        .clamp(0.0, 1.0);
-        if s.strain >= 1.0 {
-            s.exhausted = true;
-        } else if s.strain < 0.5 {
-            s.exhausted = false;
-        }
     }
 
     fn raise_waves(&mut self) {

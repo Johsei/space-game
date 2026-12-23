@@ -42,7 +42,7 @@ export function CombatView(props: CombatViewProps) {
     };
   }, []);
   useEffect(() => renderer.current?.setLight(props.light), [props.light]);
-  useEffect(() => renderer.current?.setScope(props.scope), [props.scope?.x, props.scope?.y, props.scope?.size]);
+  useEffect(() => renderer.current?.setScope(props.scope), [props.scope?.x, props.scope?.y, props.scope?.size, props.scope?.zoom, props.scope?.axes]);
 
   return (
     <div style={{ ...FILL, overflow: "hidden" }}>
