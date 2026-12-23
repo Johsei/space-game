@@ -1,14 +1,21 @@
-//! A trial of fighting by hand (AP-15, E-030): two minutes against guided missiles and attack
-//! drones, close up.
+//! Fighting close up: any number of ships, their guided missiles and decoys, and drones that
+//! nobody flies (AP-15, E-030; several ships since AP-25, E-042).
 //!
-//! **What it is for.** It answers how flying in a fight should feel. It has nothing to do with
-//! the game's log yet; the fight over thousands of kilometres that leads up to it is still to
-//! come (Konzept 5.8). Five g is far above what the crew bears on voyages
-//! ([`crate::game`]); here it lasts seconds, lying down in acceleration couches.
+//! **Who is who.** Ships, missiles, drones and decoys share one series of numbers. Ships belong
+//! to a team; everything a ship sends carries its number and team. Team 0 are the attackers
+//! without a ship. Who is of another team is an enemy.
 //!
-//! **Frame.** A frame falling along with the ships in low orbit. y points away from the Earth,
-//! x and z are level. Over two minutes and a few kilometres the differences in gravity stay
-//! below 0.5 m/s², a hundredth of what the engines do, and are left out.
+//! **Frame.** Any frame that does not turn: every rule looks only at differences between things
+//! at the same moment, so it does not matter how fast all of them move together. Where a thing
+//! was at the start of the step is kept in `was`; guidance looks there, contact along the way
+//! since. Gravity comes from outside, see [`Field`].
+//!
+//! **Mirror.** A phone that plays along knows the last state its server has sent and lets it run
+//! on until now. In a [`State::mirror`] everything flies on, but nothing is decided: no hits, no
+//! new attacks, no dice.
+//!
+//! **What it is for.** Five g is far above what the crew bears on voyages ([`crate::game`]);
+//! here it lasts seconds, lying down in acceleration couches.
 //!
 //! **Body axes** as in [`crate::pilot`]: x nose, y up, z right.
 //!
@@ -45,6 +52,8 @@ pub const CRUISE: f64 = 130.0;
 pub const SPRINT: f64 = 330.0;
 /// See [`CRUISE`].
 pub const CREEP: f64 = 25.0;
+/// Guided missiles on board after a visit to a station.
+pub const TUBES: u32 = 6;
 /// Decoys on board.
 pub const DECOYS: u32 = 5;
 /// Reach of the point defence, m.
@@ -89,6 +98,30 @@ const INTERCEPT_GAP: f64 = 0.8;
 /// Missiles with the reach of [`crate::tactics`] are bigger: more agile and harder to stop.
 const INTERCEPT_HEAVY: f64 = 2.0;
 
+/// Reach of the launchers against ships, m.
+pub const LAUNCH_RANGE: f64 = 12_000.0;
+/// Within this distance the point defence also fires at drones and ships, m.
+pub const CLOSE_RANGE: f64 = 800.0;
+/// Missiles between ships come one or two at a time, not in waves: they last longer.
+const SHIP_MISSILE_AGILE: f64 = 2.0;
+const SHIP_MISSILE_TOUGH: f64 = 1.7;
+/// How much longer than a missile a ship lasts in the fire of a point defence.
+const SHIP_ARMOUR: f64 = 40.0;
+/// Two ships may touch this fast without harm, m/s; above, every metre per second costs
+/// [`RAM_DAMAGE`] of both hulls.
+const RAM_FREE: f64 = 3.0;
+const RAM_DAMAGE: f64 = 0.012;
+
+/// Gravity at a place, m/s².
+pub type Field = fn(Vec3) -> Vec3;
+
+/// No gravity: a frame that falls along. Over two minutes and a few kilometres the differences
+/// stay below 0.5 m/s², a hundredth of what the engines do.
+#[must_use]
+pub fn weightless(_: Vec3) -> Vec3 {
+    Vec3::ZERO
+}
+
 /// The attack: seconds after the start, missiles, drones.
 const WAVES: [(f64, u32, u32); 7] = [
     (3.0, 2, 0),
@@ -131,7 +164,7 @@ pub struct Controls {
     pub fire: bool,
 }
 
-/// The player's ship.
+/// The hull of a ship and everything in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ship {
     /// Position, m.
@@ -167,12 +200,53 @@ pub struct Ship {
 /// What a missile follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lock {
-    /// The ship.
-    Ship,
+    /// A ship.
+    Ship(u32),
+    /// A drone.
+    Drone(u32),
     /// A decoy.
     Decoy(u32),
     /// Nothing any more.
     Lost,
+}
+
+/// Two makes of guided missiles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Against ships: heavy, can be dodged, led astray and shot down.
+    Seeker,
+    /// Against drones: small and agile.
+    Hunter,
+}
+
+/// What a make can do.
+struct Make {
+    burn: f64,
+    pull: f64,
+    fuel: f64,
+    life: f64,
+    fuse: f64,
+}
+
+impl Kind {
+    const fn make(self) -> Make {
+        match self {
+            Self::Seeker => Make {
+                burn: MISSILE_BURN,
+                pull: MISSILE_PULL,
+                fuel: MISSILE_FUEL,
+                life: MISSILE_LIFE,
+                fuse: MISSILE_FUSE,
+            },
+            Self::Hunter => Make {
+                burn: SHOT_BURN,
+                pull: SHOT_PULL,
+                fuel: SHOT_FUEL,
+                life: SHOT_LIFE,
+                fuse: SHOT_FUSE,
+            },
+        }
+    }
 }
 
 /// A guided missile.
@@ -180,6 +254,12 @@ pub enum Lock {
 pub struct Missile {
     /// Number, unique in the fight.
     pub id: u32,
+    /// The ship that sent it, 0 for none.
+    pub by: u32,
+    /// Its team.
+    pub team: u32,
+    /// Its make.
+    pub kind: Kind,
     /// Position, m.
     pub r: Vec3,
     /// Velocity, m/s.
@@ -188,6 +268,12 @@ pub struct Missile {
     pub age: f64,
     /// Until it is shot down, 1 to 0.
     pub armour: f64,
+    /// How much more agile than usual it is.
+    pub agile: f64,
+    /// How much longer than usual it lasts in the fire of a point defence.
+    pub tough: f64,
+    /// The ship or drone it was sent after.
+    pub after: u32,
     /// What it follows.
     pub lock: Lock,
     /// Sideways acceleration now, m/s².
@@ -198,7 +284,7 @@ impl Missile {
     /// Whether its engine burns.
     #[must_use]
     pub fn burning(&self) -> bool {
-        self.age < MISSILE_FUEL && self.lock != Lock::Lost
+        self.age < self.kind.make().fuel && self.lock != Lock::Lost
     }
 }
 
@@ -207,6 +293,8 @@ impl Missile {
 pub struct Drone {
     /// Number, unique in the fight.
     pub id: u32,
+    /// The ship it attacks.
+    pub after: u32,
     /// Position, m.
     pub r: Vec3,
     /// Velocity, m/s.
@@ -221,19 +309,22 @@ pub struct Drone {
     pub aside: Vec3,
     /// Counts down through burst and pause, s.
     pub gun: f64,
+    pub(crate) was: (Vec3, Vec3),
 }
 
 /// A round in flight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Round {
+    /// The ship that fired it, 0 for a drone.
+    pub by: u32,
+    /// Its team.
+    pub team: u32,
     /// Position, m.
     pub r: Vec3,
     /// Velocity, m/s.
     pub v: Vec3,
     /// Seconds until it is out of the fight.
     pub left: f64,
-    /// Fired by the player's ship.
-    pub own: bool,
 }
 
 /// A burning decoy.
@@ -241,35 +332,15 @@ pub struct Round {
 pub struct Decoy {
     /// Number, unique in the fight.
     pub id: u32,
+    /// The ship that dropped it.
+    pub by: u32,
     /// Position, m.
     pub r: Vec3,
     /// Velocity, m/s.
     pub v: Vec3,
     /// Seconds left.
     pub left: f64,
-}
-
-/// A guided missile of the player's ship.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shot {
-    /// Number, unique in the fight.
-    pub id: u32,
-    /// Position, m.
-    pub r: Vec3,
-    /// Velocity, m/s.
-    pub v: Vec3,
-    /// Age, s.
-    pub age: f64,
-    /// Number of the drone it follows.
-    pub target: u32,
-}
-
-impl Shot {
-    /// Whether its engine burns.
-    #[must_use]
-    pub fn burning(&self) -> bool {
-        self.age < SHOT_FUEL
-    }
+    pub(crate) was: (Vec3, Vec3),
 }
 
 /// Something worth showing that happened in a step.
@@ -293,6 +364,23 @@ pub enum Happening {
     Dodged,
     /// A round struck a drone.
     Struck,
+    /// A ship was lost.
+    ShipDown,
+    /// Two ships ran into each other.
+    Rammed,
+}
+
+/// Something that happened, where, and to whom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Event {
+    /// What.
+    pub what: Happening,
+    /// Where.
+    pub at: Vec3,
+    /// The ship it happened to, 0 for none.
+    pub to: u32,
+    /// The ship that did it, 0 for none.
+    pub by: u32,
 }
 
 /// How it stands.
@@ -317,6 +405,91 @@ pub struct Tally {
     pub missiles_hit: u32,
     /// Drones destroyed.
     pub drones_down: u32,
+    /// Ships of other teams destroyed.
+    pub ships_down: u32,
+}
+
+/// A ship in the fight with all that belongs to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Craft {
+    /// Number, unique in the fight.
+    pub id: u32,
+    /// Who fights together.
+    pub team: u32,
+    /// The ship itself.
+    pub ship: Ship,
+    /// How it stands for this ship.
+    pub outcome: Outcome,
+    /// How the ship is flown.
+    pub rules: Rules,
+    /// What the ship flies through and is measured against.
+    pub around: Around,
+    /// The point defence may fire.
+    pub defence: bool,
+    /// Number of what the point defence fires at.
+    pub defending: Option<u32>,
+    /// There is a bow gun.
+    pub bow_gun: bool,
+    /// Guided missiles left.
+    pub tubes: u32,
+    /// Counts so far.
+    pub tally: Tally,
+    /// Under the protection of a station: does not attack and is not attacked.
+    pub shelter: bool,
+    /// The ship that last harmed it.
+    pub struck_by: u32,
+    pub(crate) was: (Vec3, Vec3),
+    gun: f64,
+    pub(crate) decoy_held: bool,
+    /// Seconds spent loading the next missile and the next decoy.
+    pub(crate) loading: (f64, f64),
+}
+
+impl Craft {
+    /// Whether it still takes part.
+    #[must_use]
+    pub fn alive(&self) -> bool {
+        self.outcome == Outcome::Fighting
+    }
+
+    /// As good as new, standing still in the origin. Number, team and tally stay.
+    pub(crate) fn renew(&mut self) {
+        let mut fresh = State::empty(0);
+        fresh.enter(self.team);
+        *self = Self {
+            id: self.id,
+            tally: self.tally,
+            tubes: TUBES,
+            ..fresh.crafts[0]
+        };
+    }
+
+    /// A station fills up everything and mends the hull.
+    pub(crate) fn supply(&mut self) {
+        let ship = &mut self.ship;
+        ship.fuel = helm::TANK;
+        ship.hull = 1.0;
+        ship.heat = 0.0;
+        ship.overheated = false;
+        ship.strain = 0.0;
+        ship.exhausted = false;
+        ship.decoys = DECOYS;
+        self.tubes = TUBES;
+    }
+
+    fn hull(&self) -> [(Vec3, Vec3); 4] {
+        let nose = self.ship.attitude.nose();
+        HULL.map(|x| (self.was.0 + nose * x, self.ship.r + nose * x))
+    }
+}
+
+/// An attack to come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Wave {
+    pub(crate) at: f64,
+    pub(crate) missiles: u32,
+    pub(crate) drones: u32,
+    pub(crate) after: u32,
 }
 
 /// Complete state of the fight.
@@ -324,10 +497,8 @@ pub struct Tally {
 pub struct State {
     /// Steps of [`STEP`] since the start.
     pub steps: u32,
-    /// How it stands.
-    pub outcome: Outcome,
-    /// The player's ship.
-    pub ship: Ship,
+    /// The ships.
+    pub crafts: Vec<Craft>,
     /// Missiles under way.
     pub missiles: Vec<Missile>,
     /// Drones.
@@ -336,34 +507,19 @@ pub struct State {
     pub rounds: Vec<Round>,
     /// Decoys still burning.
     pub decoys: Vec<Decoy>,
-    /// What the point defence fires at.
-    pub defending: Option<Vec3>,
-    /// What happened in the last step and where.
-    pub happenings: Vec<(Happening, Vec3)>,
-    /// Counts so far.
-    pub tally: Tally,
+    /// What happened in the last step.
+    pub happenings: Vec<Event>,
     /// How long to hold out.
     pub duration: Seconds,
-    /// How the ship is flown.
-    pub rules: Rules,
-    /// Gravity, reference and horizon. Gravity acts on everything here alike: over the few
-    /// kilometres of a fight it hardly differs.
-    pub around: Around,
-    /// The point defence may fire.
-    pub defence: bool,
-    /// There is a bow gun.
-    pub bow_gun: bool,
-    /// The ship's own guided missiles under way.
-    pub own: Vec<Shot>,
-    /// Guided missiles left.
-    pub tubes: u32,
-    waves: Vec<(f64, u32, u32)>,
-    /// How much more agile and sturdy than usual the missiles are.
+    /// Everything flies on, nothing is decided.
+    pub mirror: bool,
+    /// How long the magazine takes to load the next guided missile, and the next decoy.
+    /// Infinite: only a station fills up.
+    pub reload: Seconds,
+    pub(crate) waves: Vec<Wave>,
+    /// How much more agile and sturdy than usual the missiles of the waves are.
     heavy: f64,
-    wave: usize,
-    next_id: u32,
-    gun: f64,
-    decoy_held: bool,
+    pub(crate) next_id: u32,
     rng: Rng,
 }
 
@@ -434,16 +590,87 @@ pub fn level(attitude: Attitude, sky: Vec3) -> (Vec3, Vec3) {
     (up, nose.cross(up))
 }
 
+/// Moves something under an acceleration that stays the same during the step.
+fn drift(r: &mut Vec3, v: &mut Vec3, a: Vec3) {
+    let before = *v;
+    *v = *v + a * STEP.0;
+    *r = *r + (before + *v) * (STEP.0 / 2.0);
+}
+
 impl State {
-    /// A new fight. `seed` decides from where the attacks come.
+    /// A fight without anybody in it.
     #[must_use]
-    pub fn new(seed: u32) -> Self {
+    pub fn empty(seed: u32) -> Self {
         Self {
             steps: 0,
-            outcome: Outcome::Fighting,
+            crafts: Vec::new(),
+            missiles: Vec::new(),
+            drones: Vec::new(),
+            rounds: Vec::new(),
+            decoys: Vec::new(),
+            happenings: Vec::new(),
+            duration: Seconds(f64::INFINITY),
+            mirror: false,
+            reload: Seconds(f64::INFINITY),
+            waves: Vec::new(),
+            heavy: 1.0,
+            next_id: 1,
+            rng: Rng::new(u64::from(seed), &[0xF164]),
+        }
+    }
+
+    /// One ship against waves of missiles and drones. `seed` decides from where they come.
+    #[must_use]
+    pub fn new(seed: u32) -> Self {
+        let mut s = Self::empty(seed);
+        s.duration = DURATION;
+        let id = s.enter(1);
+        let craft = &mut s.crafts[0];
+        craft.ship.v = Vec3::new(CRUISE, 0.0, 0.0);
+        craft.bow_gun = true;
+        s.attack(id, &WAVES);
+        s
+    }
+
+    /// The last minute of a fight over long distances ([`crate::tactics`]): `missiles` have come
+    /// through and the ship starts with what is left of its `hull`.
+    #[must_use]
+    pub fn intercept(seed: u32, missiles: u32, hull: f64) -> Self {
+        let mut s = Self::new(seed);
+        s.crafts[0].ship.hull = hull.clamp(0.0, 1.0);
+        // Each from its own side and a little after the one before: one turn does not shake off
+        // all of them.
+        s.waves = (0..missiles)
+            .map(|i| Wave {
+                at: 2.0 + INTERCEPT_GAP * f64::from(i),
+                missiles: 1,
+                drones: 0,
+                after: 1,
+            })
+            .collect();
+        s.heavy = INTERCEPT_HEAVY;
+        s.duration = Seconds(28.0 + INTERCEPT_GAP * f64::from(missiles));
+        s
+    }
+
+    /// As [`State::new`], but standing still: for flying with the lever.
+    #[must_use]
+    pub fn at_rest(seed: u32) -> Self {
+        let mut s = Self::new(seed);
+        s.crafts[0].ship.v = Vec3::ZERO;
+        s
+    }
+
+    /// Adds a ship of a team, standing still in the origin, without guided missiles; answers its
+    /// number.
+    pub fn enter(&mut self, team: u32) -> u32 {
+        let id = self.id();
+        self.crafts.push(Craft {
+            id,
+            team,
             ship: Ship {
                 r: Vec3::ZERO,
-                v: Vec3::new(CRUISE, 0.0, 0.0),
+                v: Vec3::ZERO,
                 attitude: Attitude::facing(Vec3::new(1.0, 0.0, 0.0)),
                 rate: Vec3::ZERO,
                 hull: 1.0,
@@ -457,52 +684,34 @@ impl State {
                 spent: MetersPerSecond::ZERO,
                 fuel: helm::TANK,
             },
-            missiles: Vec::new(),
-            drones: Vec::new(),
-            rounds: Vec::new(),
-            decoys: Vec::new(),
-            defending: None,
-            happenings: Vec::new(),
-            tally: Tally::default(),
-            duration: DURATION,
+            outcome: Outcome::Fighting,
             rules: Rules::default(),
             around: Around::default(),
             defence: true,
-            bow_gun: true,
-            own: Vec::new(),
+            defending: None,
+            bow_gun: false,
             tubes: 0,
-            waves: WAVES.to_vec(),
-            heavy: 1.0,
-            wave: 0,
-            next_id: 1,
+            tally: Tally::default(),
+            shelter: false,
+            struck_by: 0,
+            was: (Vec3::ZERO, Vec3::ZERO),
             gun: 0.0,
             decoy_held: false,
-            rng: Rng::new(u64::from(seed), &[0xF164]),
-        }
+            loading: (0.0, 0.0),
+        });
+        id
     }
 
-    /// The last minute of a fight over long distances ([`crate::tactics`]): `missiles` have come
-    /// through and the ship starts with what is left of its `hull`.
-    #[must_use]
-    pub fn intercept(seed: u32, missiles: u32, hull: f64) -> Self {
-        let mut s = Self::new(seed);
-        s.ship.hull = hull.clamp(0.0, 1.0);
-        // Each from its own side and a little after the one before: one turn does not shake off
-        // all of them.
-        s.waves = (0..missiles)
-            .map(|i| (2.0 + INTERCEPT_GAP * f64::from(i), 1, 0))
-            .collect();
-        s.heavy = INTERCEPT_HEAVY;
-        s.duration = Seconds(28.0 + INTERCEPT_GAP * f64::from(missiles));
-        s
+    /// Takes a ship out of the fight.
+    pub fn leave(&mut self, id: u32) {
+        self.crafts.retain(|c| c.id != id);
+        self.waves.retain(|w| w.after != id);
     }
 
-    /// As [`State::new`], but standing still: for flying with the lever.
+    /// Place of a ship in [`State::crafts`].
     #[must_use]
-    pub fn at_rest(seed: u32) -> Self {
-        let mut s = Self::new(seed);
-        s.ship.v = Vec3::ZERO;
-        s
+    pub fn index(&self, id: u32) -> Option<usize> {
+        self.crafts.iter().position(|c| c.id == id)
     }
 
     /// Time since the start.
@@ -511,62 +720,76 @@ impl State {
         Seconds(f64::from(self.steps) * STEP.0)
     }
 
-    /// One step of [`STEP`].
-    pub fn step(&mut self, c: &Controls) {
+    /// One step of [`STEP`] without gravity, for a fight on its own. One input for every ship.
+    pub fn step(&mut self, inputs: &[Controls]) {
         self.happenings.clear();
-        if self.outcome != Outcome::Fighting {
+        if !self.crafts.iter().any(Craft::alive) {
             return;
         }
-        helm::fly(&mut self.ship, c, &self.rules, &self.around);
-        self.others(c);
-        if self.outcome == Outcome::Fighting && self.time().0 >= self.duration.0 {
-            self.outcome = Outcome::Survived;
+        for (craft, c) in self.crafts.iter_mut().zip(inputs) {
+            craft.was = (craft.ship.r, craft.ship.v);
+            if craft.alive() {
+                helm::fly(&mut craft.ship, c, &craft.rules, &craft.around);
+            }
+        }
+        self.others(inputs, weightless);
+        if self.time().0 >= self.duration.0 {
+            for craft in self.crafts.iter_mut().filter(|c| c.alive()) {
+                craft.outcome = Outcome::Survived;
+            }
         }
     }
 
     /// Changes to another frame: `r` and `v` are added to every position and velocity.
-    ///
-    /// Within a step the ship moves before everything else, so a step may only be made in a
-    /// frame in which nothing is much faster than a missile.
     pub(crate) fn shift(&mut self, r: Vec3, v: Vec3) {
-        let ship = &mut self.ship;
-        (ship.r, ship.v) = (ship.r + r, ship.v + v);
-        for b in &mut self.missiles {
-            (b.r, b.v) = (b.r + r, b.v + v);
+        let go = |(a, b): (&mut Vec3, &mut Vec3)| {
+            *a = *a + r;
+            *b = *b + v;
+        };
+        for c in &mut self.crafts {
+            go((&mut c.ship.r, &mut c.ship.v));
+            go((&mut c.was.0, &mut c.was.1));
+            c.around.reference = c.around.reference + v;
         }
-        for b in &mut self.drones {
-            (b.r, b.v) = (b.r + r, b.v + v);
-        }
-        for b in &mut self.rounds {
-            (b.r, b.v) = (b.r + r, b.v + v);
-        }
-        for b in &mut self.decoys {
-            (b.r, b.v) = (b.r + r, b.v + v);
-        }
-        for b in &mut self.own {
-            (b.r, b.v) = (b.r + r, b.v + v);
-        }
-        self.defending = self.defending.map(|p| p + r);
+        self.missiles
+            .iter_mut()
+            .for_each(|b| go((&mut b.r, &mut b.v)));
+        self.drones
+            .iter_mut()
+            .for_each(|b| go((&mut b.r, &mut b.v)));
+        self.rounds
+            .iter_mut()
+            .for_each(|b| go((&mut b.r, &mut b.v)));
+        self.decoys
+            .iter_mut()
+            .for_each(|b| go((&mut b.r, &mut b.v)));
         for h in &mut self.happenings {
-            h.1 = h.1 + r;
+            h.at = h.at + r;
         }
-        self.around.reference = self.around.reference + v;
     }
 
-    /// Everything but the ship's own motion, for one step.
-    pub(crate) fn others(&mut self, c: &Controls) {
+    /// Everything but the ships' own motion, for one step. The ships have moved already and
+    /// know where they were.
+    pub(crate) fn others(&mut self, inputs: &[Controls], field: Field) {
         self.steps += 1;
+        self.load();
         self.raise_waves();
-        self.drop_decoy(c.decoy);
-        self.fly_missiles();
-        self.fly_drones();
-        self.fly_own();
-        self.defend();
-        self.fire(c);
-        self.fly_rounds();
-        if self.ship.hull <= 0.0 {
-            self.ship.hull = 0.0;
-            self.outcome = Outcome::Lost;
+        self.drop_decoys(inputs, field);
+        let fired = self.fly_drones(field);
+        self.fly_missiles(field);
+        self.fly_rounds(field);
+        self.rounds.extend(fired);
+        if self.mirror {
+            return;
+        }
+        for i in 0..self.crafts.len() {
+            self.defend(i);
+            self.fire(i, inputs.get(i).is_some_and(|c| c.fire));
+        }
+        for i in 0..self.crafts.len() {
+            if self.crafts[i].ship.hull <= 0.0 {
+                self.fall(i);
+            }
         }
     }
 
@@ -575,255 +798,430 @@ impl State {
         self.next_id - 1
     }
 
-    fn note(&mut self, h: Happening, at: Vec3) {
-        self.happenings.push((h, at));
+    fn note(&mut self, what: Happening, at: Vec3, to: u32, by: u32) {
+        self.happenings.push(Event { what, at, to, by });
+    }
+
+    /// The tally of a ship, if it is still there.
+    fn count(&mut self, id: u32, add: impl FnOnce(&mut Tally)) {
+        if let Some(c) = self.crafts.iter_mut().find(|c| c.id == id) {
+            add(&mut c.tally);
+        }
+    }
+
+    fn hurt(&mut self, i: usize, damage: f64, by: u32) {
+        let c = &mut self.crafts[i];
+        c.ship.hull -= damage;
+        if by != 0 {
+            c.struck_by = by;
+        }
+    }
+
+    /// A ship is lost. Whoever harmed it last gets it counted.
+    pub(crate) fn fall(&mut self, i: usize) {
+        let c = &mut self.crafts[i];
+        if c.outcome == Outcome::Lost {
+            return;
+        }
+        c.ship.hull = 0.0;
+        c.ship.thrust = Vec3::ZERO;
+        c.ship.engine = 0.0;
+        c.defending = None;
+        c.outcome = Outcome::Lost;
+        let (at, id, by) = (c.ship.r, c.id, c.struck_by);
+        self.note(Happening::ShipDown, at, id, by);
+        self.count(by, |t| t.ships_down += 1);
+    }
+
+    /// The magazines load what is missing.
+    fn load(&mut self) {
+        let takes = self.reload.0;
+        for c in self.crafts.iter_mut().filter(|c| c.alive()) {
+            for (have, most, spent) in [
+                (&mut c.tubes, TUBES, &mut c.loading.0),
+                (&mut c.ship.decoys, DECOYS, &mut c.loading.1),
+            ] {
+                if *have >= most {
+                    *spent = 0.0;
+                    continue;
+                }
+                *spent += STEP.0;
+                if *spent >= takes {
+                    *spent -= takes;
+                    *have += 1;
+                }
+            }
+        }
     }
 
     fn raise_waves(&mut self) {
-        while let Some(&(at, missiles, drones)) = self.waves.get(self.wave) {
-            if self.time().0 < at {
-                return;
-            }
-            self.wave += 1;
+        let now = self.time().0;
+        while !self.mirror && self.waves.first().is_some_and(|w| w.at <= now) {
+            let wave = self.waves.remove(0);
+            let Some(craft) = self
+                .crafts
+                .iter()
+                .find(|c| c.id == wave.after && c.alive())
+                .copied()
+            else {
+                continue;
+            };
+            let (r0, v0) = craft.was;
             // All of a wave from about the same direction, more or less level.
-            let sky = self.around.up;
+            let sky = craft.around.up;
             let ahead = Vec3::new(1.0, 0.0, 0.0);
             let ahead = unit(ahead - sky * ahead.dot(sky));
             let side = ahead.cross(sky);
             let from = self.rng.range(0.0, 2.0 * PI);
-            for (n, distance) in [(missiles, 5_200.0), (drones, 3_000.0)] {
+            for (n, distance, manned) in [
+                (wave.missiles, 5_200.0, false),
+                (wave.drones, 3_000.0, true),
+            ] {
                 for i in 0..n {
                     let a = from + (f64::from(i) - f64::from(n - 1) / 2.0) * 0.16;
                     let h = self.rng.range(-0.3, 0.3);
                     let dir = unit(ahead * libm::cos(a) + sky * h + side * libm::sin(a));
-                    let distance = distance + 260.0 * f64::from(i);
-                    let r = self.ship.r + dir * distance;
+                    let r = r0 + dir * (distance + 260.0 * f64::from(i));
                     let id = self.id();
-                    if distance > 4_500.0 {
-                        self.missiles.push(Missile {
-                            id,
-                            r,
-                            v: self.ship.v - dir * 140.0,
-                            age: 0.0,
-                            armour: 1.0,
-                            lock: Lock::Ship,
-                            pull: Vec3::ZERO,
-                        });
-                    } else {
+                    if manned {
+                        let v = v0 - dir * 120.0;
                         let gun = self.rng.range(0.0, 1.5);
                         self.drones.push(Drone {
                             id,
+                            after: craft.id,
                             r,
-                            v: self.ship.v - dir * 120.0,
+                            v,
                             nose: -dir,
                             armour: 1.0,
                             away: 0.0,
                             aside: Vec3::ZERO,
                             gun,
+                            was: (r, v),
+                        });
+                    } else {
+                        self.missiles.push(Missile {
+                            id,
+                            by: 0,
+                            team: 0,
+                            kind: Kind::Seeker,
+                            r,
+                            v: v0 - dir * 140.0,
+                            age: 0.0,
+                            armour: 1.0,
+                            agile: self.heavy,
+                            tough: self.heavy,
+                            after: craft.id,
+                            lock: Lock::Ship(craft.id),
+                            pull: Vec3::ZERO,
                         });
                     }
                 }
                 if n > 0 {
-                    let what = if distance > 4_500.0 {
-                        Happening::MissilesLaunched
-                    } else {
+                    let what = if manned {
                         Happening::DronesComing
+                    } else {
+                        Happening::MissilesLaunched
                     };
-                    let at =
-                        self.ship.r + (ahead * libm::cos(from) + side * libm::sin(from)) * distance;
-                    self.note(what, at);
+                    let at = r0 + (ahead * libm::cos(from) + side * libm::sin(from)) * distance;
+                    self.note(what, at, craft.id, 0);
                 }
             }
         }
     }
 
-    fn drop_decoy(&mut self, pressed: bool) {
-        let anew = pressed && !self.decoy_held;
-        self.decoy_held = pressed;
-        if anew && self.ship.decoys > 0 {
-            self.ship.decoys -= 1;
+    fn drop_decoys(&mut self, inputs: &[Controls], field: Field) {
+        for (i, c) in inputs.iter().enumerate().take(self.crafts.len()) {
+            let craft = &mut self.crafts[i];
+            let anew = c.decoy && !craft.decoy_held;
+            craft.decoy_held = c.decoy;
+            if !anew || !craft.alive() || craft.ship.decoys == 0 {
+                continue;
+            }
+            craft.ship.decoys -= 1;
+            if self.mirror {
+                continue;
+            }
+            let craft = *craft;
+            let (r, v) = craft.was;
             let id = self.id();
-            let down = level(self.ship.attitude, self.around.up).0 * -30.0;
+            let down = level(craft.ship.attitude, craft.around.up).0 * -30.0;
+            let still = craft.around.reference;
+            let (r, v) = (
+                r - craft.ship.attitude.nose() * 30.0,
+                still + (v - still) * 0.9 + down,
+            );
             self.decoys.push(Decoy {
                 id,
-                r: self.ship.r - self.ship.attitude.nose() * 30.0,
-                v: self.around.reference + (self.ship.v - self.around.reference) * 0.9 + down,
+                by: craft.id,
+                r,
+                v,
                 left: 7.0,
+                was: (r, v),
             });
-            for i in 0..self.missiles.len() {
-                let m = self.missiles[i];
-                let near = (m.r - self.ship.r).norm() < 3_000.0;
-                if m.lock == Lock::Ship && near && self.rng.next_f64() < 0.65 {
-                    self.missiles[i].lock = Lock::Decoy(id);
+            for m in &mut self.missiles {
+                let near = (m.r - craft.was.0).norm() < 3_000.0;
+                if m.lock == Lock::Ship(craft.id) && near && self.rng.next_f64() < 0.65 {
+                    m.lock = Lock::Decoy(id);
                 }
             }
         }
         for d in &mut self.decoys {
-            d.v = d.v + self.around.pull * STEP.0;
-            d.r = d.r + d.v * STEP.0;
+            d.was = (d.r, d.v);
+            let fall = field(d.r);
+            drift(&mut d.r, &mut d.v, fall);
             d.left -= STEP.0;
         }
         self.decoys.retain(|d| d.left > 0.0);
     }
 
-    fn fly_missiles(&mut self) {
-        let dt = STEP.0;
+    /// Where the target of a missile was at the start of the step, and its velocity then.
+    fn followed(&self, lock: Lock) -> Option<(Vec3, Vec3)> {
+        match lock {
+            Lock::Ship(id) => self
+                .crafts
+                .iter()
+                .find(|c| c.id == id && c.alive() && !c.shelter)
+                .map(|c| c.was),
+            Lock::Drone(id) => self.drones.iter().find(|d| d.id == id).map(|d| d.was),
+            Lock::Decoy(id) => self.decoys.iter().find(|d| d.id == id).map(|d| d.was),
+            Lock::Lost => None,
+        }
+    }
+
+    fn fly_missiles(&mut self, field: Field) {
         let mut all = std::mem::take(&mut self.missiles);
-        let ship = self.ship;
-        let hull = HULL.map(|x| ship.r + ship.attitude.nose() * x);
-        all.retain_mut(|m| {
-            m.age += dt;
-            let goal = match m.lock {
-                Lock::Ship => Some((ship.r, ship.v)),
-                Lock::Decoy(id) => self.decoys.iter().find(|d| d.id == id).map(|d| (d.r, d.v)),
-                Lock::Lost => None,
-            };
-            if goal.is_none() {
-                m.lock = Lock::Lost;
-            }
-            let before = m.r;
-            let mut push = Vec3::ZERO;
-            if let Some((r, v)) = goal {
-                let to = r - m.r;
-                let rel = v - m.v;
-                // Proportional navigation, N = 4: turn as fast as the bearing drifts.
-                let drift = to.cross(rel) / to.dot(to).max(1.0);
-                let ask = at_most(rel.cross(drift) * 4.0, MISSILE_PULL * self.heavy);
-                m.pull = m.pull + (ask - m.pull) * (dt * self.heavy / MISSILE_LAG);
-                push = m.pull;
-                if m.age < MISSILE_FUEL {
-                    push = push + unit(to) * MISSILE_BURN;
-                }
-                if to.dot(rel) > 0.0 && to.norm() < 600.0 {
-                    if m.lock == Lock::Ship {
-                        self.tally.missiles_dodged += 1;
-                        self.happenings.push((Happening::Dodged, m.r));
-                    }
-                    m.lock = Lock::Lost;
-                }
-            } else {
-                m.pull = Vec3::ZERO;
-            }
-            m.v = m.v + (push + self.around.pull) * dt;
-            m.r = m.r + m.v * dt;
-            if let Lock::Decoy(_) = m.lock
-                && let Some((r, _)) = goal
-                && sweeps(before - r, m.r - r, 25.0)
-            {
-                self.tally.missiles_dodged += 1;
-                self.happenings.push((Happening::Decoyed, m.r));
-                return false;
-            }
-            // Missiles do not hit by chance once they have lost the ship's track.
-            if m.lock == Lock::Ship
-                && hull
-                    .iter()
-                    .any(|&h| sweeps(before - (h - ship.v * dt), m.r - h, MISSILE_FUSE))
-            {
-                self.tally.missiles_hit += 1;
-                self.ship.hull -= MISSILE_DAMAGE;
-                self.happenings.push((Happening::MissileHit, m.r));
-                return false;
-            }
-            m.age < MISSILE_LIFE && (m.lock != Lock::Lost || (m.r - ship.r).norm() < 4_000.0)
-        });
+        all.retain_mut(|m| self.fly_missile(m, field));
         self.missiles = all;
     }
 
-    /// Nobody attacks until [`State::attack`].
-    pub(crate) fn quiet(&mut self) {
-        self.waves.clear();
-        self.wave = 0;
+    /// Moves a missile; answers whether it is still there.
+    fn fly_missile(&mut self, m: &mut Missile, field: Field) -> bool {
+        let make = m.kind.make();
+        m.age += STEP.0;
+        let before = m.r;
+        let mut goal = self.followed(m.lock);
+        if goal.is_none() && m.kind == Kind::Hunter {
+            // Without a target it follows the next best one.
+            let far = |d: &&Drone| (d.was.0 - before).norm();
+            let next = self.drones.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+            let Some(d) = next else {
+                return false;
+            };
+            m.lock = Lock::Drone(d.id);
+            m.after = d.id;
+            goal = Some(d.was);
+        }
+        let Some((r, v)) = goal else {
+            m.lock = Lock::Lost;
+            m.pull = Vec3::ZERO;
+            let fall = field(m.r);
+            drift(&mut m.r, &mut m.v, fall);
+            let gone = self
+                .index(m.after)
+                .is_none_or(|i| (self.crafts[i].ship.r - m.r).norm() > 4_000.0);
+            return m.age < make.life && !gone;
+        };
+        let to = r - m.r;
+        let rel = v - m.v;
+        // Proportional navigation, N = 4: turn as fast as the bearing drifts.
+        let bearing = to.cross(rel) / to.dot(to).max(1.0);
+        let ask = at_most(rel.cross(bearing) * 4.0, make.pull * m.agile);
+        m.pull = match m.kind {
+            Kind::Seeker => m.pull + (ask - m.pull) * (STEP.0 * m.agile / MISSILE_LAG),
+            Kind::Hunter => ask,
+        };
+        let mut push = m.pull;
+        if m.age < make.fuel {
+            push = push + unit(to) * make.burn;
+        }
+        drift(&mut m.r, &mut m.v, push + field(before));
+        if self.met(m, before, make.fuse) {
+            return false;
+        }
+        if m.kind == Kind::Seeker && to.dot(rel) > 0.0 && to.norm() < 600.0 && !self.mirror {
+            if let Lock::Ship(id) = m.lock {
+                self.count(id, |t| t.missiles_dodged += 1);
+                self.note(Happening::Dodged, m.r, id, m.by);
+            }
+            m.lock = Lock::Lost;
+        }
+        m.age < make.life
     }
 
-    /// Sets a new attack: seconds from now, missiles, drones.
-    pub(crate) fn attack(&mut self, waves: &[(f64, u32, u32)]) {
+    /// Whether a missile has reached what it follows, and what comes of it. Missiles do not hit
+    /// by chance what they do not follow.
+    fn met(&mut self, m: &Missile, before: Vec3, fuse: f64) -> bool {
+        match m.lock {
+            Lock::Ship(id) => {
+                let Some(i) = self.index(id) else {
+                    return false;
+                };
+                let hull = self.crafts[i].hull();
+                if !hull.iter().any(|&(a, b)| sweeps(before - a, m.r - b, fuse)) {
+                    return false;
+                }
+                if !self.mirror {
+                    self.count(id, |t| t.missiles_hit += 1);
+                    self.hurt(i, MISSILE_DAMAGE, m.by);
+                    self.note(Happening::MissileHit, m.r, id, m.by);
+                }
+            }
+            Lock::Drone(id) => {
+                let Some(i) = self.drones.iter().position(|d| d.id == id) else {
+                    return false;
+                };
+                let d = self.drones[i];
+                if !sweeps(before - d.was.0, m.r - d.r, fuse) {
+                    return false;
+                }
+                if !self.mirror {
+                    self.drones[i].armour = 0.0;
+                    self.bury(i, m.by);
+                }
+            }
+            Lock::Decoy(id) => {
+                let Some(d) = self.decoys.iter().find(|d| d.id == id) else {
+                    return false;
+                };
+                if !sweeps(before - d.was.0, m.r - d.r, 25.0) {
+                    return false;
+                }
+                let by = d.by;
+                if !self.mirror {
+                    self.count(by, |t| t.missiles_dodged += 1);
+                    self.note(Happening::Decoyed, m.r, by, m.by);
+                }
+            }
+            Lock::Lost => return false,
+        }
+        true
+    }
+
+    /// Sets a new attack on a ship: seconds from now, missiles, drones.
+    pub(crate) fn attack(&mut self, after: u32, waves: &[(f64, u32, u32)]) {
         let now = self.time().0;
-        self.waves.drain(..self.wave);
-        self.wave = 0;
         self.waves
-            .extend(waves.iter().map(|&(t, m, d)| (now + t, m, d)));
-        self.waves.sort_by(|a, b| a.0.total_cmp(&b.0));
+            .extend(waves.iter().map(|&(t, missiles, drones)| Wave {
+                at: now + t,
+                missiles,
+                drones,
+                after,
+            }));
+        self.waves.sort_by(|a, b| a.at.total_cmp(&b.at));
     }
 
-    /// Whether anything hostile is here or on its way.
+    /// Whether missiles or drones are after a ship or will be.
     #[must_use]
-    pub fn threatened(&self) -> bool {
-        self.wave < self.waves.len() || !self.missiles.is_empty() || !self.drones.is_empty()
+    pub fn threatened(&self, i: usize) -> bool {
+        let id = self.crafts[i].id;
+        self.waves.iter().any(|w| w.after == id)
+            || self.missiles.iter().any(|m| m.after == id)
+            || self.drones.iter().any(|d| d.after == id)
     }
 
-    /// Whether a guided missile can be sent after this drone now.
+    /// Whether ship `i` may be fought by ship `by`.
     #[must_use]
-    pub fn can_launch(&self, target: u32) -> bool {
-        let s = &self.ship;
-        self.tubes > 0
-            && self.drones.iter().any(|d| {
-                let to = d.r - s.r;
-                d.id == target && to.dot(s.attitude.nose()) > libm::cos(LAUNCH_ANGLE) * to.norm()
-            })
+    pub fn foe(&self, by: usize, i: usize) -> bool {
+        let (a, b) = (&self.crafts[by], &self.crafts[i]);
+        a.team != b.team && b.alive() && !b.shelter
     }
 
-    /// Sends a guided missile after a drone. Nothing happens if [`State::can_launch`] says no.
-    pub(crate) fn launch(&mut self, target: u32) {
-        if !self.can_launch(target) {
+    /// Whether ship `i` can send a guided missile after this drone or ship now.
+    #[must_use]
+    pub fn can_launch(&self, i: usize, target: u32) -> bool {
+        let c = &self.crafts[i];
+        let ahead = |to: Vec3| to.dot(c.ship.attitude.nose()) > libm::cos(LAUNCH_ANGLE) * to.norm();
+        let ship = |j: usize| {
+            let to = self.crafts[j].ship.r - c.ship.r;
+            self.foe(i, j) && to.norm() < LAUNCH_RANGE && ahead(to)
+        };
+        c.tubes > 0
+            && c.alive()
+            && !c.shelter
+            && (self
+                .drones
+                .iter()
+                .any(|d| d.id == target && ahead(d.r - c.ship.r))
+                || self.index(target).is_some_and(ship))
+    }
+
+    /// Everything ship `i` can send a guided missile after now.
+    #[must_use]
+    pub fn targets(&self, i: usize) -> Vec<u32> {
+        let drones = self.drones.iter().map(|d| d.id);
+        drones
+            .chain(self.crafts.iter().map(|c| c.id))
+            .filter(|&id| self.can_launch(i, id))
+            .collect()
+    }
+
+    /// Sends a guided missile after a drone or ship. Nothing happens if [`State::can_launch`]
+    /// says no.
+    pub(crate) fn launch(&mut self, i: usize, target: u32) {
+        if !self.can_launch(i, target) {
             return;
         }
-        self.tubes -= 1;
-        let s = self.ship;
+        self.crafts[i].tubes -= 1;
+        if self.mirror {
+            return;
+        }
+        let c = self.crafts[i];
+        let s = c.ship;
         let id = self.id();
         // Out of alternate sides of the bow, clear of the hull before the engine is at work.
         let side = if id.is_multiple_of(2) { 1.0 } else { -1.0 };
         let out = s.attitude.apply(Vec3::new(0.0, 0.0, side));
-        self.own.push(Shot {
+        let manned = self.index(target).is_some();
+        self.missiles.push(Missile {
             id,
+            by: c.id,
+            team: c.team,
+            kind: if manned { Kind::Seeker } else { Kind::Hunter },
             r: s.r + s.attitude.nose() * 12.0 + out * 10.0,
             v: s.v + out * 18.0 + s.attitude.nose() * 40.0,
             age: 0.0,
-            target,
+            armour: 1.0,
+            agile: SHIP_MISSILE_AGILE,
+            tough: SHIP_MISSILE_TOUGH,
+            after: target,
+            lock: if manned {
+                Lock::Ship(target)
+            } else {
+                Lock::Drone(target)
+            },
+            pull: Vec3::ZERO,
         });
+        if manned {
+            self.note(Happening::MissilesLaunched, s.r, target, c.id);
+        }
     }
 
-    fn fly_own(&mut self) {
+    /// Moves the drones; answers the rounds they have fired.
+    fn fly_drones(&mut self, field: Field) -> Vec<Round> {
         let dt = STEP.0;
-        let mut all = std::mem::take(&mut self.own);
-        all.retain_mut(|m| {
-            m.age += dt;
-            let Some(i) = self.drones.iter().position(|d| d.id == m.target) else {
-                // Without a target it follows the next best one.
-                let next = self.drones.iter().min_by(|a, b| {
-                    let far = |d: &Drone| (d.r - m.r).norm();
-                    far(a).total_cmp(&far(b))
-                });
-                m.v = m.v + self.around.pull * dt;
-                m.r = m.r + m.v * dt;
-                return next.map(|d| m.target = d.id).is_some() && m.age < SHOT_LIFE;
-            };
-            let d = self.drones[i];
-            let before = m.r;
-            let (to, rel) = (d.r - m.r, d.v - m.v);
-            let drift = to.cross(rel) / to.dot(to).max(1.0);
-            let mut push = at_most(rel.cross(drift) * 4.0, SHOT_PULL);
-            if m.burning() {
-                push = push + unit(to) * SHOT_BURN;
-            }
-            m.v = m.v + (push + self.around.pull) * dt;
-            m.r = m.r + m.v * dt;
-            if sweeps(before - (d.r - d.v * dt), m.r - d.r, SHOT_FUSE) {
-                self.drones[i].armour = 0.0;
-                self.bury(i);
-                return false;
-            }
-            m.age < SHOT_LIFE
-        });
-        self.own = all;
-    }
-
-    fn fly_drones(&mut self) {
-        let dt = STEP.0;
-        let ship = self.ship;
+        let mut fired = Vec::new();
         let mut all = std::mem::take(&mut self.drones);
         for d in &mut all {
-            let to = ship.r - d.r;
+            d.was = (d.r, d.v);
+            let pull = field(d.r);
+            let far = |c: &&Craft| (c.was.0 - d.r).norm();
+            let prey = |c: &&Craft| c.alive() && !c.shelter;
+            let ship = self
+                .crafts
+                .iter()
+                .filter(prey)
+                .find(|c| c.id == d.after)
+                .or_else(|| {
+                    let all = self.crafts.iter().filter(prey);
+                    all.min_by(|a, b| far(a).total_cmp(&far(b)))
+                });
+            let Some(ship) = ship.filter(|_| !self.mirror) else {
+                drift(&mut d.r, &mut d.v, pull);
+                continue;
+            };
+            d.after = ship.id;
+            let (r, v) = ship.was;
+            let to = r - d.r;
             let distance = to.norm();
             let dir = to / distance.max(1.0);
             if d.away <= 0.0 && distance < 420.0 {
@@ -839,13 +1237,13 @@ impl State {
             } else {
                 (dir, 95.0)
             };
-            let wanted = ship.v + course * pace;
-            d.v = d.v + (at_most((wanted - d.v) * 1.2, DRONE_PULL) + self.around.pull) * dt;
-            d.r = d.r + d.v * dt;
+            let wanted = v + course * pace;
+            let push = at_most((wanted - d.v) * 1.2, DRONE_PULL);
+            drift(&mut d.r, &mut d.v, push + pull);
             let aim = if d.away > 0.0 {
                 course
             } else {
-                lead(to, ship.v - d.v, DRONE_ROUND_SPEED).map_or(dir, |(p, _)| unit(p))
+                lead(to, v - d.was.1, DRONE_ROUND_SPEED).map_or(dir, |(p, _)| unit(p))
             };
             d.nose = unit(d.nose + (aim - d.nose) * (2.2 * dt));
             // Bursts of 1.2 s with pauses.
@@ -858,96 +1256,124 @@ impl State {
             if burst && beat && d.nose.dot(aim) > 0.995 {
                 let mut spread = || self.rng.range(-0.008, 0.008);
                 let off = Vec3::new(spread(), spread(), spread());
-                self.rounds.push(Round {
+                fired.push(Round {
+                    by: 0,
+                    team: 0,
                     r: d.r + d.nose * 15.0,
                     v: d.v + unit(d.nose + off) * DRONE_ROUND_SPEED,
                     left: 2.6,
-                    own: false,
                 });
             }
         }
         // Outrun: they give up.
-        all.retain(|d| (d.r - ship.r).norm() < DRONE_REACH);
+        all.retain(|d| {
+            self.crafts
+                .iter()
+                .any(|c| (d.r - c.ship.r).norm() < DRONE_REACH)
+        });
         self.drones = all;
+        fired
     }
 
-    /// The point defence picks its targets itself: the nearest threat it can see.
-    fn defend(&mut self) {
+    /// The point defence of ship `i` picks its targets itself: the nearest threat it can see,
+    /// missiles before drones before ships.
+    fn defend(&mut self, i: usize) {
         let dt = STEP.0;
-        let ship = self.ship;
+        let craft = self.crafts[i];
+        if !craft.alive() {
+            return;
+        }
+        let ship = craft.ship;
         let astern = -ship.attitude.nose();
         let blind = libm::cos(BLIND_ANGLE);
-        let seen = |r: Vec3| {
-            let to = r - ship.r;
-            let d = to.norm();
-            (d < DEFENCE_RANGE && to.dot(astern) < blind * d).then_some(d)
+        // Nearest of those it sees within `reach`.
+        let nearest = |all: &mut dyn Iterator<Item = (usize, Vec3)>, reach: f64| {
+            all.map(|(k, r)| (r - ship.r, k))
+                .filter(|(to, _)| {
+                    let d = to.norm();
+                    d < reach && to.dot(astern) < blind * d
+                })
+                .map(|(to, k)| (to.norm(), k))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
         };
-        let nearest = |a: Option<(f64, usize)>, b: Option<(f64, usize)>| match (a, b) {
-            (Some(x), Some(y)) => Some(if y.0 < x.0 { y } else { x }),
-            (x, y) => x.or(y),
-        };
-        self.defending = None;
-        let missile = self
-            .missiles
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.lock == Lock::Ship)
-            .map(|(i, m)| seen(m.r).map(|d| (d, i)))
-            .fold(None, nearest);
-        let drone = self
-            .drones
-            .iter()
-            .enumerate()
-            .map(|(i, m)| seen(m.r).map(|d| (d, i)))
-            .fold(None, nearest);
-        if self.defence && !self.ship.overheated {
-            // Missiles first.
+        let team = |id: u32| self.index(id).map(|k| self.crafts[k].team);
+        let missile = nearest(
+            &mut self
+                .missiles
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| {
+                    m.team != craft.team
+                        && matches!(m.lock, Lock::Ship(id) if team(id) == Some(craft.team))
+                })
+                .map(|(k, m)| (k, m.r)),
+            DEFENCE_RANGE,
+        );
+        let drone = nearest(
+            &mut self.drones.iter().enumerate().map(|(k, d)| (k, d.r)),
+            CLOSE_RANGE,
+        );
+        let foe = nearest(
+            &mut (0..self.crafts.len())
+                .filter(|&k| !craft.shelter && self.foe(i, k))
+                .map(|k| (k, self.crafts[k].ship.r)),
+            CLOSE_RANGE,
+        );
+        let mut defending = None;
+        if craft.defence && !ship.overheated {
             let harm = |d: f64| (0.25 + 1.5 * (1.0 - d / DEFENCE_RANGE)) * dt;
-            if let Some((d, i)) = missile {
-                let m = &mut self.missiles[i];
-                m.armour -= harm(d) / self.heavy;
-                self.defending = Some(m.r);
+            if let Some((d, k)) = missile {
+                let m = &mut self.missiles[k];
+                m.armour -= harm(d) / m.tough;
+                defending = Some(m.id);
                 if m.armour <= 0.0 {
-                    let at = m.r;
-                    self.missiles.remove(i);
-                    self.tally.missiles_down += 1;
-                    self.note(Happening::MissileDown, at);
+                    let m = self.missiles.remove(k);
+                    self.count(craft.id, |t| t.missiles_down += 1);
+                    self.note(Happening::MissileDown, m.r, craft.id, m.by);
                 }
-            } else if let Some((d, i)) = drone.filter(|&(d, _)| d < 800.0) {
-                self.drones[i].armour -= harm(d) / DRONE_ARMOUR;
-                self.defending = Some(self.drones[i].r);
-                self.bury(i);
+            } else if let Some((d, k)) = drone {
+                self.drones[k].armour -= harm(d) / DRONE_ARMOUR;
+                defending = Some(self.drones[k].id);
+                self.bury(k, craft.id);
+            } else if let Some((d, k)) = foe {
+                defending = Some(self.crafts[k].id);
+                self.hurt(k, harm(d) / SHIP_ARMOUR, craft.id);
             }
         }
-        let s = &mut self.ship;
-        s.heat = (s.heat
-            + if self.defending.is_some() {
-                0.21 * dt
-            } else {
-                -0.12 * dt
-            })
-        .clamp(0.0, 1.0);
-        if s.heat >= 1.0 {
-            s.overheated = true;
-        } else if s.heat < 0.45 {
-            s.overheated = false;
+        let c = &mut self.crafts[i];
+        c.defending = defending;
+        let warming = if defending.is_some() { 0.21 } else { -0.12 };
+        c.ship.heat = (c.ship.heat + warming * dt).clamp(0.0, 1.0);
+        if c.ship.heat >= 1.0 {
+            c.ship.overheated = true;
+        } else if c.ship.heat < 0.45 {
+            c.ship.overheated = false;
         }
     }
 
-    fn bury(&mut self, i: usize) {
-        if self.drones[i].armour <= 0.0 {
-            let at = self.drones[i].r;
-            self.drones.remove(i);
-            self.tally.drones_down += 1;
-            self.note(Happening::DroneDown, at);
-        }
-    }
-
-    /// Where the bow gun would have to point for the best target in reach: the one nearest to
-    /// the nose. Direction, and whether the gun can swing there.
+    /// Where the target of a ship's point defence is.
     #[must_use]
-    pub fn aim(&self) -> Option<(Vec3, bool)> {
-        let s = &self.ship;
+    pub fn defended(&self, i: usize) -> Option<Vec3> {
+        let id = self.crafts[i].defending?;
+        let missile = self.missiles.iter().find(|m| m.id == id).map(|m| m.r);
+        let drone = || self.drones.iter().find(|d| d.id == id).map(|d| d.r);
+        let ship = || self.index(id).map(|k| self.crafts[k].ship.r);
+        missile.or_else(drone).or_else(ship)
+    }
+
+    fn bury(&mut self, i: usize, by: u32) {
+        if self.drones[i].armour <= 0.0 {
+            let d = self.drones.remove(i);
+            self.count(by, |t| t.drones_down += 1);
+            self.note(Happening::DroneDown, d.r, 0, by);
+        }
+    }
+
+    /// Where the bow gun of ship `i` would have to point for the best target in reach: the one
+    /// nearest to the nose. Direction, and whether the gun can swing there.
+    #[must_use]
+    pub fn aim(&self, i: usize) -> Option<(Vec3, bool)> {
+        let s = &self.crafts[i].ship;
         let nose = s.attitude.nose();
         self.drones
             .iter()
@@ -961,61 +1387,109 @@ impl State {
             })
     }
 
-    fn fire(&mut self, c: &Controls) {
-        if !self.bow_gun {
+    fn fire(&mut self, i: usize, pressed: bool) {
+        if !self.crafts[i].bow_gun || !self.crafts[i].alive() {
             return;
         }
-        self.gun = (self.gun - STEP.0).max(0.0);
-        let aim = self.aim().filter(|a| a.1);
-        if self.gun > 0.0 || (aim.is_none() && !c.fire) {
+        let gun = (self.crafts[i].gun - STEP.0).max(0.0);
+        let aim = self.aim(i).filter(|a| a.1);
+        let fires = gun <= 0.0 && (aim.is_some() || pressed);
+        self.crafts[i].gun = if fires { 0.09 } else { gun };
+        if !fires {
             return;
         }
-        self.gun = 0.09;
-        let s = self.ship;
-        let nose = s.attitude.nose();
+        let c = self.crafts[i];
+        let nose = c.ship.attitude.nose();
         let dir = aim.map_or(nose, |a| a.0);
         let mut spread = || self.rng.range(-0.003, 0.003);
         let off = Vec3::new(spread(), spread(), spread());
         self.rounds.push(Round {
-            r: s.r + nose * 31.0,
-            v: s.v + unit(dir + off) * GUN_SPEED,
+            by: c.id,
+            team: c.team,
+            r: c.ship.r + nose * 31.0,
+            v: c.ship.v + unit(dir + off) * GUN_SPEED,
             left: GUN_RANGE / GUN_SPEED,
-            own: true,
         });
     }
 
-    fn fly_rounds(&mut self) {
-        let dt = STEP.0;
-        let ship = self.ship;
-        let hull = HULL.map(|x| ship.r + ship.attitude.nose() * x);
+    fn fly_rounds(&mut self, field: Field) {
         let mut all = std::mem::take(&mut self.rounds);
         all.retain_mut(|p| {
             let before = p.r;
-            p.v = p.v + self.around.pull * dt;
-            p.r = p.r + p.v * dt;
-            p.left -= dt;
-            if p.own {
-                let hit = self
-                    .drones
-                    .iter()
-                    .position(|d| sweeps(before - (d.r - d.v * dt), p.r - d.r, DRONE_RADIUS));
-                if let Some(i) = hit {
-                    self.drones[i].armour -= 1.0 / DRONE_ARMOUR;
-                    self.happenings.push((Happening::Struck, p.r));
-                    self.bury(i);
-                    return false;
-                }
-            } else if hull
+            let fall = field(p.r);
+            drift(&mut p.r, &mut p.v, fall);
+            p.left -= STEP.0;
+            let ship = self.crafts.iter().position(|c| {
+                c.team != p.team
+                    && c.alive()
+                    && !c.shelter
+                    && c.hull()
+                        .iter()
+                        .any(|&(a, b)| sweeps(before - a, p.r - b, HULL_RADIUS))
+            });
+            let drone = self
+                .drones
                 .iter()
-                .any(|&h| sweeps(before - (h - ship.v * dt), p.r - h, HULL_RADIUS))
-            {
-                self.ship.hull -= DRONE_DAMAGE;
-                self.happenings.push((Happening::RoundHit, p.r));
+                .position(|d| p.team != 0 && sweeps(before - d.was.0, p.r - d.r, DRONE_RADIUS));
+            if self.mirror {
+                return ship.is_none() && drone.is_none() && p.left > 0.0;
+            }
+            if let Some(i) = ship {
+                self.hurt(i, DRONE_DAMAGE, p.by);
+                self.note(Happening::RoundHit, p.r, self.crafts[i].id, p.by);
+                return false;
+            }
+            if let Some(i) = drone {
+                self.drones[i].armour -= 1.0 / DRONE_ARMOUR;
+                self.note(Happening::Struck, p.r, 0, p.by);
+                self.bury(i, p.by);
                 return false;
             }
             p.left > 0.0
         });
         self.rounds = all;
+    }
+
+    /// Ships that touch push each other away; fast, it costs both of them. Equal masses, a
+    /// third of the speed is left, and nobody starts to turn.
+    pub(crate) fn ram(&mut self, solid: impl Fn(usize) -> bool) {
+        for i in 0..self.crafts.len() {
+            for j in 0..i {
+                let (a, b) = (&self.crafts[i], &self.crafts[j]);
+                let apart = a.ship.r - b.ship.r;
+                if !(a.alive() && b.alive() && solid(i) && solid(j)) || apart.norm() > 120.0 {
+                    continue;
+                }
+                let closest = a
+                    .hull()
+                    .iter()
+                    .flat_map(|x| b.hull().map(|y| x.1 - y.1))
+                    .min_by(|x, y| x.norm().total_cmp(&y.norm()));
+                let Some(gap) = closest.filter(|g| g.norm() < 2.0 * HULL_RADIUS) else {
+                    continue;
+                };
+                let out = unit(gap);
+                let speed = -(a.ship.v - b.ship.v).dot(out);
+                let room = (2.0 * HULL_RADIUS - gap.norm()) / 2.0;
+                let (ia, ib) = (a.id, b.id);
+                let at = b.ship.r + apart / 2.0;
+                self.crafts[i].ship.r = self.crafts[i].ship.r + out * room;
+                self.crafts[j].ship.r = self.crafts[j].ship.r - out * room;
+                if speed <= 0.0 {
+                    continue;
+                }
+                let kick = out * (speed * (1.0 + 1.0 / 3.0) / 2.0);
+                self.crafts[i].ship.v = self.crafts[i].ship.v + kick;
+                self.crafts[j].ship.v = self.crafts[j].ship.v - kick;
+                if !self.mirror && speed > RAM_FREE {
+                    let harm = (speed - RAM_FREE) * RAM_DAMAGE;
+                    self.hurt(i, harm, ib);
+                    self.hurt(j, harm, ia);
+                    self.note(Happening::Rammed, at, ia, ib);
+                    self.note(Happening::Rammed, at, ib, ia);
+                }
+            }
+        }
     }
 }
 
@@ -1024,50 +1498,4 @@ impl State {
 pub fn time_to_go(to: Vec3, rel: Vec3) -> Option<f64> {
     let closing = -to.dot(rel) / to.norm().max(1.0);
     (closing > 1.0).then(|| to.norm() / closing)
-}
-
-/// A pilot who can do it: for the tests, and to show the player how. Turns across the path of
-/// the nearest missile and burns; drops decoys against several; hunts drones in between.
-#[must_use]
-pub fn instinct(s: &State) -> Controls {
-    let ship = &s.ship;
-    let (up, right) = level(ship.attitude, s.around.up);
-    let nose = ship.attitude.nose();
-    let mut c = Controls::default();
-    let mut threats: Vec<(f64, Vec3)> = s
-        .missiles
-        .iter()
-        .filter(|m| m.lock == Lock::Ship)
-        .filter_map(|m| time_to_go(m.r - ship.r, m.v - ship.v).map(|t| (t, m.r - ship.r)))
-        .collect();
-    threats.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let turn_to = |c: &mut Controls, dir: Vec3| {
-        let ahead = dir.dot(nose);
-        let gain = 2.5;
-        let (y, p) = (dir.dot(right), dir.dot(up));
-        // Behind: turn round the short way.
-        let y = if ahead < 0.0 { y.signum() } else { y * gain };
-        c.yaw = y.clamp(-1.0, 1.0);
-        c.pitch = (p * gain).clamp(-1.0, 1.0);
-    };
-    if let Some(&(t, to)) = threats.first()
-        && t < 6.0
-    {
-        let dir = to / to.norm();
-        // The way across that is nearest to where the nose points already.
-        let across = unit(nose - dir * nose.dot(dir) + up * 0.05);
-        turn_to(&mut c, across);
-        c.boost = t < 3.5;
-        if t < 2.0 {
-            c.up = 1.0;
-        }
-        c.decoy = t < 3.2 && (threats.len() > 2 || ship.overheated) && s.steps.is_multiple_of(90);
-    } else if let Some((dir, _)) = s.aim() {
-        turn_to(&mut c, dir);
-    } else if let Some(d) = s.drones.first() {
-        turn_to(&mut c, unit(d.r - ship.r));
-    } else {
-        c.pitch = (-nose.dot(s.around.up)).clamp(-1.0, 1.0);
-    }
-    c
 }

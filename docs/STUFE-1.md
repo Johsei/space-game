@@ -6,16 +6,9 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-25, AP-26, AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-26, AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
-
-## AP-25 Welt mit n Schiffen `[ ]`
-
-- `combat::State` und `sortie::State` kennen heute genau ein Schiff. Umbau auf eine Welt, in der Schiffe, Lenkwaffen, Geschosse und Köder Nummer, Besitzer und Ziel haben.
-- Der Einzelflug läuft auf derselben Welt mit einem Schiff, keine zweite Spiellogik.
-
-**Abnahme:** Der Einzelflug verhält sich wie bisher (bestehende Tests, Bots), zwei Bots in zwei Schiffen tragen ein Gefecht aus.
 
 ## AP-26 Netzlogik `[ ]`
 

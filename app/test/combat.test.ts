@@ -47,10 +47,10 @@ test("marks outside the picture become arrows that point the right way", () => {
 });
 
 test("the most important happening makes the headline", () => {
-  const at = { x: 0, y: 0, z: 0 };
-  const line = headline([{ what: CombatHappening.Dodged, at }, { what: CombatHappening.MissileHit, at }]);
+  const at = { at: { x: 0, y: 0, z: 0 }, to: 1, by: 0 };
+  const line = headline([{ what: CombatHappening.Dodged, ...at }, { what: CombatHappening.MissileHit, ...at }]);
   ok(line?.bad && line.text === "Treffer!");
-  equal(headline([{ what: CombatHappening.Struck, at }]), undefined);
+  equal(headline([{ what: CombatHappening.Struck, ...at }]), undefined);
 });
 
 test("the core's pilot holds out; a finger on the stick takes over", () => {

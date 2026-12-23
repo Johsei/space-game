@@ -155,6 +155,10 @@ pub enum CombatHappening {
     Dodged,
     /// A round struck a drone.
     Struck,
+    /// A ship was lost.
+    ShipDown,
+    /// Two ships ran into each other.
+    Rammed,
 }
 
 /// A happening and its place.
@@ -164,6 +168,10 @@ pub struct CombatEvent {
     pub what: CombatHappening,
     /// Where.
     pub at: Vector,
+    /// The ship it happened to, 0 for none.
+    pub to: u32,
+    /// The ship that did it, 0 for none.
+    pub by: u32,
 }
 
 /// Something that flies.
@@ -177,13 +185,13 @@ pub struct CombatBody {
     pub velocity: Vector,
     /// Where it points.
     pub nose: Vector,
-    /// Missile: still follows the ship. Round: the player's own.
+    /// Missile: still follows this ship. Round: from the player's side.
     pub flag: bool,
     /// Missile: its engine burns.
     pub burning: bool,
     /// Armour left, 1 to 0.
     pub armour: f64,
-    /// Missiles that come closer: seconds until they are here.
+    /// Missiles after this ship that come closer: seconds until they are here.
     pub time_to_go_s: Option<f64>,
 }
 
@@ -234,7 +242,7 @@ pub struct CombatView {
     pub speed_m_per_s: f64,
     /// Way from the plane of the ecliptic to its north, in the frame of the fight.
     pub ecliptic_north: Vector,
-    /// Missiles.
+    /// Missiles of the other side.
     pub missiles: Vec<CombatBody>,
     /// Drones.
     pub drones: Vec<CombatBody>,
@@ -242,7 +250,7 @@ pub struct CombatView {
     pub rounds: Vec<CombatBody>,
     /// Burning decoys.
     pub decoys: Vec<CombatBody>,
-    /// The ship's own guided missiles.
+    /// Guided missiles of the player's side.
     pub own: Vec<CombatBody>,
     /// Guided missiles left.
     pub tubes_left: u32,
@@ -262,6 +270,8 @@ pub struct CombatView {
     pub missiles_hit: u32,
     /// Drones destroyed.
     pub drones_down: u32,
+    /// Ships destroyed.
+    pub ships_down: u32,
 }
 
 /// Fixed numbers of the fight.
@@ -327,7 +337,7 @@ impl Combat {
     pub fn advance(&self, controls: CombatControls, rules: HelmRules, steps: u32) -> Arc<Self> {
         let mut state = self.state.clone();
         let rules = Rules::from(rules);
-        state.rules = if controls.autopilot {
+        state.crafts[0].rules = if controls.autopilot {
             rules.for_autopilot()
         } else {
             rules
@@ -335,11 +345,11 @@ impl Combat {
         let mut events = Vec::new();
         for _ in 0..steps {
             let c = if controls.autopilot {
-                core::instinct(&state)
+                sim::bots::instinct(&state, 0)
             } else {
                 controls.into()
             };
-            state.step(&c);
+            state.step(&[c]);
             events.extend(events_of(&state));
         }
         Arc::new(Self { state, events })
@@ -348,14 +358,15 @@ impl Combat {
     /// Everything there is to show.
     #[must_use]
     pub fn view(&self) -> CombatView {
-        view(&self.state, self.events.clone())
+        view(&self.state, 0, self.events.clone())
     }
 }
 
-/// Everything there is to show of a fight.
-pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
-    let ship = &s.ship;
-    let aim = s.aim().filter(|_| s.bow_gun);
+/// Everything there is to show of a fight for ship `i`.
+pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView {
+    let craft = &s.crafts[i];
+    let ship = &craft.ship;
+    let aim = s.aim(i).filter(|_| craft.bow_gun);
     let plain = |id, r: sim::Vec3, v: sim::Vec3| CombatBody {
         id,
         position: r.into(),
@@ -369,7 +380,7 @@ pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
     CombatView {
         time_s: s.time().0,
         duration_s: s.duration.0,
-        outcome: match s.outcome {
+        outcome: match craft.outcome {
             Outcome::Fighting => CombatOutcome::Fighting,
             Outcome::Survived => CombatOutcome::Survived,
             Outcome::Lost => CombatOutcome::Lost,
@@ -382,10 +393,10 @@ pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
             z: ship.attitude.v.z,
             w: ship.attitude.w,
         },
-        up: if s.rules.manual_roll {
+        up: if craft.rules.manual_roll {
             ship.attitude.apply(sim::Vec3::new(0.0, 1.0, 0.0)).into()
         } else {
-            core::level(ship.attitude, s.around.up).0.into()
+            core::level(ship.attitude, craft.around.up).0.into()
         },
         rate: ship.rate.into(),
         thrust: ship.thrust.into(),
@@ -399,17 +410,19 @@ pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
         spent_m_per_s: ship.spent.0,
         fuel_kg: ship.fuel.0,
         fuel: ship.fuel.0 / helm::TANK.0,
-        speed_m_per_s: (ship.v - s.around.reference).norm(),
-        reference: s.around.reference.into(),
+        speed_m_per_s: (ship.v - craft.around.reference).norm(),
+        reference: craft.around.reference.into(),
         ecliptic_north: core::ecliptic_north().into(),
         missiles: s
             .missiles
             .iter()
+            .filter(|m| m.team != craft.team)
             .map(|m| CombatBody {
-                flag: m.lock == Lock::Ship,
+                flag: m.lock == Lock::Ship(craft.id),
                 burning: m.burning(),
                 armour: m.armour,
-                time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v),
+                time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v)
+                    .filter(|_| m.after == craft.id),
                 ..plain(m.id, m.r, m.v)
             })
             .collect(),
@@ -426,36 +439,40 @@ pub(crate) fn view(s: &State, events: Vec<CombatEvent>) -> CombatView {
             .rounds
             .iter()
             .map(|r| CombatBody {
-                flag: r.own,
+                flag: r.team == craft.team,
                 ..plain(0, r.r, r.v)
             })
             .collect(),
         decoys: s.decoys.iter().map(|d| plain(d.id, d.r, d.v)).collect(),
         own: s
-            .own
+            .missiles
             .iter()
+            .filter(|m| m.team == craft.team)
             .map(|m| CombatBody {
                 burning: m.burning(),
                 ..plain(m.id, m.r, m.v)
             })
             .collect(),
-        tubes_left: s.tubes,
-        defending: s.defending.map(Into::into),
+        tubes_left: craft.tubes,
+        defending: s.defended(i).map(Into::into),
         aim: aim.map(|a| a.0.into()),
         aim_ready: aim.is_some_and(|a| a.1),
         events,
-        missiles_down: s.tally.missiles_down,
-        missiles_dodged: s.tally.missiles_dodged,
-        missiles_hit: s.tally.missiles_hit,
-        drones_down: s.tally.drones_down,
+        missiles_down: craft.tally.missiles_down,
+        missiles_dodged: craft.tally.missiles_dodged,
+        missiles_hit: craft.tally.missiles_hit,
+        drones_down: craft.tally.drones_down,
+        ships_down: craft.tally.ships_down,
     }
 }
 
 /// What happened in the last step.
 pub(crate) fn events_of(s: &State) -> impl Iterator<Item = CombatEvent> + '_ {
-    s.happenings.iter().map(|&(h, at)| CombatEvent {
-        what: happening(h),
-        at: at.into(),
+    s.happenings.iter().map(|e| CombatEvent {
+        what: happening(e.what),
+        at: e.at.into(),
+        to: e.to,
+        by: e.by,
     })
 }
 
@@ -470,5 +487,7 @@ fn happening(h: Happening) -> CombatHappening {
         Happening::Decoyed => CombatHappening::Decoyed,
         Happening::Dodged => CombatHappening::Dodged,
         Happening::Struck => CombatHappening::Struck,
+        Happening::ShipDown => CombatHappening::ShipDown,
+        Happening::Rammed => CombatHappening::Rammed,
     }
 }

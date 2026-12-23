@@ -1,5 +1,6 @@
 //! One flight for everything near the Earth (E-035): from the station into any orbit, down into
-//! the air, back to a port, and into a fight.
+//! the air, back to a port, and into a fight. Any number of ships fly in the same [`State`]; the
+//! flight alone is the one with a single ship (E-042).
 //!
 //! **Frame.** Origin in the centre of the Earth, axes fixed against the stars. At the start x
 //! points along the flight of Hochwacht, y away from the Earth, z = x × y. The station runs on
@@ -11,9 +12,12 @@
 //!
 //! **Simplifications**, all on purpose: no Moon, no flattening of the Earth, the air does not
 //! turn with the ground, drag does not depend on the attitude and the crew does not feel it,
-//! turning rates are not converted between the two frames (0.065 degrees per second).
+//! turning rates are not converted between the two frames (0.065 degrees per second), missiles and
+//! rounds fly through stations.
 
-use crate::combat::{self, Controls, Outcome};
+use crate::bots;
+pub use crate::combat::TUBES;
+use crate::combat::{self, Controls};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Jets, Near, Rules};
 use crate::pilot::{self, Attitude, STEP, Station};
@@ -21,8 +25,13 @@ use crate::region::HOCHWACHT_ALTITUDE;
 use crate::units::{Kilograms, Meters, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
 
-/// Guided missiles on board after a visit to a station.
-pub const TUBES: u32 = 6;
+/// Where the harbours are respected ([`State::harbours`]) nobody fights closer than this to a
+/// station.
+pub const HARBOUR: Meters = Meters(2_500.0);
+/// Where ships meet to fight: ahead of Hochwacht on its orbit, clear of the harbour.
+pub const MEETING: Meters = Meters(10_000.0);
+/// How far from there each of them starts.
+const APART: f64 = 2_500.0;
 /// Above this there is no air worth calculating.
 pub const AIR_TOP: Meters = Meters(200e3);
 /// Below this height time runs at its own pace: here the ship starts to heat up.
@@ -84,6 +93,8 @@ pub enum Start {
     Approach,
     /// Fifteen kilometres ahead of the station, with an attack on its way.
     Raid,
+    /// Round the [`MEETING`] place, nose towards it. The number spreads several ships around.
+    Meeting(u32),
 }
 
 /// Why the ship was lost.
@@ -189,17 +200,14 @@ pub struct Orders {
     pub pointing: Pointing,
 }
 
-/// The whole flight at one moment.
+/// The flight of one ship: where it is and what its computer does. The ship itself and its
+/// weapons are the [`combat::Craft`] at the same place in the list.
 #[derive(Clone, Debug, PartialEq)]
-pub struct State {
-    /// Time since the start; runs faster than the fight's in the time-lapse.
-    pub time: Seconds,
+pub struct Flight {
     /// Where the ship is in its flight.
     pub phase: Phase,
     /// The port to dock at.
     pub goal: Station,
-    /// The ship and everything hostile.
-    pub fight: combat::State,
     /// The docking computer has the thrusters.
     pub berthing: bool,
     /// The sticks ask for speeds, see [`helm::fine`].
@@ -215,6 +223,59 @@ pub struct State {
     pub origin: Vec3,
     /// Backing out of the port it has just left.
     pub leaving: Option<Station>,
+}
+
+impl Flight {
+    fn new(phase: Phase) -> Self {
+        Self {
+            phase,
+            goal: Station::Depot,
+            berthing: false,
+            fine: false,
+            heat: 0.0,
+            warning: Warning::None,
+            bump: MetersPerSecond::ZERO,
+            origin: Vec3::ZERO,
+            leaving: None,
+        }
+    }
+}
+
+/// What a player gives for one step.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Input {
+    /// Sticks and lever.
+    pub controls: Controls,
+    /// How the ship is flown.
+    pub rules: Rules,
+    /// What is switched on.
+    pub orders: Orders,
+}
+
+/// How a ship has moved in a step, and what is left to do once all have.
+enum Moved {
+    /// By thrust and gravity; `true`: stations are near enough to touch.
+    Free(bool),
+    /// By the docking computer, which knows where it is.
+    Berthed(pilot::State),
+    /// Not on its own.
+    Held,
+}
+
+/// Everything near the Earth at one moment: any number of ships, one time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct State {
+    /// Time since the start; runs faster than the fight's in the time-lapse.
+    pub time: Seconds,
+    /// The ships, and everything that is shot around.
+    pub fight: combat::State,
+    /// How each ship flies, in the order of [`combat::State::crafts`].
+    pub flights: Vec<Flight>,
+    /// Close to a station nobody attacks and nobody is attacked, see [`HARBOUR`].
+    pub harbours: bool,
+    /// In a [`combat::State::mirror`]: the number of the one ship whose input is known. All
+    /// others go on turning and pushing as they did.
+    pub own: u32,
 }
 
 /// Radius of the station's orbit.
@@ -233,7 +294,9 @@ pub fn air_density(height: Meters) -> f64 {
     })
 }
 
-fn gravity(r: Vec3) -> Vec3 {
+/// Gravity of a round Earth in its middle.
+#[must_use]
+pub fn gravity(r: Vec3) -> Vec3 {
     let d = r.norm();
     r * (-GM_EARTH / (d * d * d))
 }
@@ -259,47 +322,76 @@ fn unit(v: Vec3, else_: Vec3) -> Vec3 {
 }
 
 impl State {
-    /// A new flight; the seed decides from where attacks come.
+    /// A flight without anybody; the seed decides from where attacks come.
+    #[must_use]
+    pub fn empty(seed: u32) -> Self {
+        Self {
+            time: Seconds(0.0),
+            fight: combat::State::empty(seed),
+            flights: Vec::new(),
+            harbours: false,
+            own: 0,
+        }
+    }
+
+    /// A flight of one ship.
     #[must_use]
     pub fn new(seed: u32, start: Start) -> Self {
-        let mut fight = combat::State::at_rest(seed);
-        fight.duration = Seconds(f64::INFINITY);
-        fight.bow_gun = false;
-        fight.tubes = TUBES;
-        fight.quiet();
-        let mut s = Self {
-            time: Seconds(0.0),
-            phase: Phase::Free,
-            goal: Station::Depot,
-            fight,
-            berthing: false,
-            fine: false,
-            heat: 0.0,
-            warning: Warning::None,
-            bump: MetersPerSecond::ZERO,
-            origin: Vec3::ZERO,
-            leaving: None,
-        };
+        let mut s = Self::empty(seed);
+        s.enter(1, start);
+        s
+    }
+
+    /// Adds a ship of a team; answers its number.
+    pub fn enter(&mut self, team: u32, start: Start) -> u32 {
+        let id = self.fight.enter(team);
+        self.flights.push(Flight::new(Phase::Free));
+        self.begin(self.flights.len() - 1, start);
+        id
+    }
+
+    /// Puts ship `i` at a start, as good as new.
+    pub fn begin(&mut self, i: usize, start: Start) {
+        self.flights[i] = Flight::new(Phase::Free);
+        let craft = &mut self.fight.crafts[i];
+        craft.renew();
         let mut p = pilot::State::docked(Station::Hochwacht);
+        p.status = pilot::Status::Free;
         match start {
-            Start::Docked => s.phase = Phase::Docked(Station::Hochwacht),
+            Start::Docked => self.flights[i].phase = Phase::Docked(Station::Hochwacht),
             Start::Approach => {
                 let port = Station::Hochwacht;
-                p.status = pilot::Status::Free;
                 p.r = port.port() + port.axis() * 450.0 + Vec3::new(0.0, 40.0, 25.0);
-                s.goal = port;
+                self.flights[i].goal = port;
             }
             Start::Raid => {
-                p.status = pilot::Status::Free;
                 p.r = Vec3::new(15_000.0, 0.0, 0.0);
                 p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
-                s.call(Attack::Raid);
+                self.call(i, Attack::Raid);
+            }
+            Start::Meeting(n) => {
+                // The golden angle spreads any number evenly.
+                let a = f64::from(n) * 2.399_963_229_728_653;
+                let way = Vec3::new(libm::cos(a), libm::sin(a), 0.0);
+                p.r = way * APART + Vec3::new(MEETING.0, 0.0, 0.0);
+                p.attitude = Attitude::facing(-way);
             }
         }
-        s.take(&p);
-        s.fight.around = s.around(Reference::Auto, Vec3::ZERO);
-        s.origin = s.fight.ship.r;
-        s
+        self.take(i, &p, self.time);
+        let ship = &self.fight.crafts[i].ship;
+        let at = (ship.r, ship.v);
+        self.fight.crafts[i].was = at;
+        self.fight.crafts[i].around = self.around(i, Reference::Auto, Vec3::ZERO);
+        self.flights[i].origin = at.0;
+        self.shelter(i);
+    }
+
+    /// Takes a ship out.
+    pub fn leave(&mut self, id: u32) {
+        if let Some(i) = self.fight.index(id) {
+            self.fight.leave(id);
+            self.flights.remove(i);
+        }
     }
 
     /// Position of a station's centre and its velocity.
@@ -308,6 +400,12 @@ impl State {
         let turn = station_turn(self.time);
         let arm = station.centre() + Vec3::new(0.0, orbit_radius().0, 0.0);
         (turn.apply(arm), turn.apply(station_rate().cross(arm)))
+    }
+
+    /// The [`MEETING`] place now.
+    #[must_use]
+    pub fn meeting(&self) -> Vec3 {
+        station_turn(self.time).apply(Vec3::new(MEETING.0, orbit_radius().0, 0.0))
     }
 
     /// Turn from the station frame to this one.
@@ -325,20 +423,20 @@ impl State {
         n
     }
 
-    /// The ship as the station sees it.
+    /// Ship `i` as the station sees it.
     #[must_use]
-    pub fn local(&self) -> pilot::State {
+    pub fn local(&self, i: usize) -> pilot::State {
         let back = station_turn(self.time).inverse();
-        let ship = &self.fight.ship;
+        let ship = &self.fight.crafts[i].ship;
         let arm = back.apply(ship.r);
         pilot::State {
             steps: self.ring_steps(),
-            status: match self.phase {
+            status: match self.flights[i].phase {
                 Phase::Docked(at) => pilot::Status::Docked(at),
                 Phase::Free => pilot::Status::Free,
                 Phase::Lost(_) => pilot::Status::Wrecked,
             },
-            target: self.goal,
+            target: self.flights[i].goal,
             r: arm - Vec3::new(0.0, orbit_radius().0, 0.0),
             v: back.apply(ship.v) - station_rate().cross(arm),
             attitude: back.times(ship.attitude),
@@ -350,36 +448,36 @@ impl State {
         }
     }
 
-    /// Puts the ship where the station sees it.
-    fn take(&mut self, p: &pilot::State) {
-        let turn = station_turn(self.time);
+    /// Puts ship `i` where the station sees it at `time`.
+    fn take(&mut self, i: usize, p: &pilot::State, time: Seconds) {
+        let turn = station_turn(time);
         let arm = p.r + Vec3::new(0.0, orbit_radius().0, 0.0);
-        let ship = &mut self.fight.ship;
+        let ship = &mut self.fight.crafts[i].ship;
         ship.r = turn.apply(arm);
         ship.v = turn.apply(p.v + station_rate().cross(arm));
         ship.attitude = turn.times(p.attitude);
         ship.rate = p.rate;
     }
 
-    /// Height above the round Earth.
+    /// Height of ship `i` above the round Earth.
     #[must_use]
-    pub fn height(&self) -> Meters {
-        Meters(self.fight.ship.r.norm() - R_EARTH)
+    pub fn height(&self, i: usize) -> Meters {
+        Meters(self.fight.crafts[i].ship.r.norm() - R_EARTH)
     }
 
-    /// Distance of the ship from the nearer station.
+    /// Distance of ship `i` from the nearer station.
     #[must_use]
-    pub fn station_distance(&self) -> Meters {
-        let r = self.fight.ship.r;
+    pub fn station_distance(&self, i: usize) -> Meters {
+        let r = self.fight.crafts[i].ship.r;
         let far = |s| (self.station(s).0 - r).norm();
         Meters(far(Station::Hochwacht).min(far(Station::Depot)))
     }
 
-    /// Velocity that counts as standing still.
+    /// Velocity that counts as standing still for ship `i`.
     #[must_use]
-    pub fn reference(&self, by: Reference) -> Vec3 {
-        let r = self.fight.ship.r;
-        if self.by_station(by) {
+    pub fn reference(&self, i: usize, by: Reference) -> Vec3 {
+        let r = self.fight.crafts[i].ship.r;
+        if self.by_station(i, by) {
             return station_rate().cross(r);
         }
         // Above the poles of the plane no direction is better than another.
@@ -388,21 +486,21 @@ impl State {
 
     /// Whether `by` means the station here and now.
     #[must_use]
-    pub fn by_station(&self, by: Reference) -> bool {
+    pub fn by_station(&self, i: usize, by: Reference) -> bool {
         match by {
-            Reference::Auto => self.station_distance().0 < STATION_REFERENCE,
+            Reference::Auto => self.station_distance(i).0 < STATION_REFERENCE,
             Reference::Orbit => false,
             Reference::Station => true,
         }
     }
 
-    fn around(&self, by: Reference, drag: Vec3) -> Around {
-        let ship = &self.fight.ship;
+    fn around(&self, i: usize, by: Reference, drag: Vec3) -> Around {
+        let ship = &self.fight.crafts[i].ship;
         // Gravity in the middle of the step's way.
         let r = ship.r + ship.v * (STEP.0 / 2.0);
         Around {
             pull: gravity(r) + drag,
-            reference: self.reference(by),
+            reference: self.reference(i, by),
             up: unit(ship.r, Vec3::new(0.0, 1.0, 0.0)),
             guard: None,
             near: None,
@@ -410,68 +508,86 @@ impl State {
     }
 
     /// Drag and heat; both are nothing above [`AIR_TOP`].
-    fn air(&mut self) -> Vec3 {
-        let rho = air_density(self.height());
-        let ship = &mut self.fight.ship;
+    fn air(&mut self, i: usize) -> Vec3 {
+        let rho = air_density(self.height(i));
+        let ship = &mut self.fight.crafts[i].ship;
         let v = ship.v.norm();
-        self.heat = SUTTON_GRAVES * (rho / NOSE_RADIUS).sqrt() * v * v * v / HEAT_LIMIT;
-        if self.heat > 1.0 {
-            ship.hull -= (self.heat - 1.0) * BURN_RATE * STEP.0;
+        let heat = SUTTON_GRAVES * (rho / NOSE_RADIUS).sqrt() * v * v * v / HEAT_LIMIT;
+        self.flights[i].heat = heat;
+        if heat > 1.0 {
+            ship.hull -= (heat - 1.0) * BURN_RATE * STEP.0;
         }
         ship.v * (-0.5 * rho * v * DRAG_AREA / helm::mass(ship.fuel).0)
     }
 
-    /// Whether the docking computer can take over: near the port, slow, nobody attacks.
+    /// Whether another ship than `i` is in this port.
     #[must_use]
-    pub fn can_berth(&self) -> bool {
-        let p = self.local();
-        self.phase == Phase::Free
-            && !self.fight.threatened()
-            && (p.port() - self.goal.port()).norm() < BERTH_RANGE.0
-            && p.v.norm() < BERTH_SPEED.0
+    pub fn occupied(&self, i: usize, port: Station) -> bool {
+        self.flights
+            .iter()
+            .enumerate()
+            .any(|(k, f)| k != i && f.phase == Phase::Docked(port))
+    }
+
+    /// Whether the docking computer can take over: near a free port, slow, nobody attacks.
+    #[must_use]
+    pub fn can_berth(&self, i: usize) -> bool {
+        self.port_within(i, BERTH_RANGE, BERTH_SPEED) && !self.fight.threatened(i)
+    }
+
+    /// Whether ship `i` flies slower than `speed` within `range` of its goal, and that is free.
+    fn port_within(&self, i: usize, range: Meters, speed: MetersPerSecond) -> bool {
+        let p = self.local(i);
+        let goal = self.flights[i].goal;
+        self.flights[i].phase == Phase::Free
+            && (p.port() - goal.port()).norm() < range.0
+            && p.v.norm() < speed.0
+            && !self.occupied(i, goal)
     }
 
     /// Whether the ship's own pilot has something to do: a fight or a port in reach.
     #[must_use]
-    pub fn can_autopilot(&self) -> bool {
-        let p = self.local();
-        self.phase == Phase::Free
-            && (self.fight.threatened()
-                || ((p.port() - self.goal.port()).norm() < AUTODOCK_RANGE.0 && p.v.norm() < 80.0))
+    pub fn can_autopilot(&self, i: usize) -> bool {
+        self.flights[i].phase == Phase::Free
+            && (self.fight.threatened(i)
+                || self.port_within(i, AUTODOCK_RANGE, MetersPerSecond(80.0)))
     }
 
-    /// Whether time may run faster: nothing near, nobody attacks, no air.
+    /// Whether time may run faster: alone, nothing near, nobody attacks, no air.
     #[must_use]
     pub fn can_warp(&self) -> bool {
-        self.phase == Phase::Free
-            && !self.fight.threatened()
-            && self.height().0 > WARP_FLOOR.0
-            && self.station_distance().0 > WARP_ROOM.0
+        self.flights.len() == 1
+            && self.flights[0].phase == Phase::Free
+            && !self.fight.threatened(0)
+            && self.height(0).0 > WARP_FLOOR.0
+            && self.station_distance(0).0 > WARP_ROOM.0
     }
 
     /// Opens the latches; the ship backs out by itself until the player takes over.
-    pub fn undock(&mut self) {
-        let Phase::Docked(at) = self.phase else {
+    pub fn undock(&mut self, i: usize) {
+        let Phase::Docked(at) = self.flights[i].phase else {
             return;
         };
-        let p = self.local().undock();
-        self.phase = Phase::Free;
-        self.goal = at.other();
-        self.leaving = Some(at);
-        self.take(&p);
+        let p = self.local(i).undock();
+        let f = &mut self.flights[i];
+        f.phase = Phase::Free;
+        f.goal = at.other();
+        f.leaving = Some(at);
+        self.take(i, &p, self.time);
     }
 
-    /// Calls attackers, unless the ship is docked or lost.
-    pub fn call(&mut self, attack: Attack) {
-        if self.phase == Phase::Free {
-            self.fight.attack(attack.waves());
+    /// Calls attackers on ship `i`, unless it is docked or lost.
+    pub fn call(&mut self, i: usize, attack: Attack) {
+        if self.flights[i].phase == Phase::Free {
+            let id = self.fight.crafts[i].id;
+            self.fight.attack(id, attack.waves());
         }
     }
 
-    /// Sends a guided missile after a drone, see [`combat::State::can_launch`].
-    pub fn launch(&mut self, target: u32) {
-        if self.phase == Phase::Free {
-            self.fight.launch(target);
+    /// Sends a guided missile after a drone or ship, see [`combat::State::can_launch`].
+    pub fn launch(&mut self, i: usize, target: u32) {
+        if self.flights[i].phase == Phase::Free {
+            self.fight.launch(i, target);
         }
     }
 
@@ -484,86 +600,165 @@ impl State {
                 .any(|x| x.abs() > 0.05)
     }
 
-    /// One step of [`STEP`].
-    pub fn step(&mut self, c: &Controls, rules: &Rules, orders: &Orders) {
+    /// One step of [`STEP`] for everybody. One input for every ship, in their order; a ship
+    /// without one is left alone.
+    pub fn step(&mut self, inputs: &[Input]) {
         self.fight.happenings.clear();
-        self.warning = Warning::None;
-        self.berthing = false;
-        self.fine = false;
-        if !matches!(self.phase, Phase::Lost(_)) {
-            self.origin = self.origin + self.fight.around.reference * STEP.0;
+        // What the ship's own pilots do they decide before anybody has moved.
+        let inputs: Vec<Input> = (0..self.flights.len())
+            .map(|i| self.decide(i, inputs.get(i).copied().unwrap_or_default()))
+            .collect();
+        let controls: Vec<Controls> = inputs.iter().map(|x| x.controls).collect();
+        let moved: Vec<Moved> = (0..inputs.len())
+            .map(|i| self.travel(i, &inputs[i]))
+            .collect();
+        self.fight.others(&controls, gravity);
+        self.time.0 += STEP.0;
+        for (i, moved) in moved.iter().enumerate() {
+            self.arrive(i, moved, &inputs[i]);
         }
-        match self.phase {
-            Phase::Lost(_) => return,
+        let free: Vec<bool> = self
+            .flights
+            .iter()
+            .map(|f| f.phase == Phase::Free)
+            .collect();
+        self.fight.ram(|i| free[i]);
+        for i in 0..self.flights.len() {
+            self.finish(i);
+            self.shelter(i);
+        }
+    }
+
+    /// Puts the ship's own pilot in the player's place where the player wants it.
+    fn decide(&mut self, i: usize, mut x: Input) -> Input {
+        if self.flights[i].phase != Phase::Free
+            || !x.orders.autopilot
+            || !self.fight.threatened(i)
+            || (x.orders.berth && self.can_berth(i))
+        {
+            return x;
+        }
+        x.rules = x.rules.for_autopilot();
+        x.controls = bots::instinct(&self.fight, i);
+        x.orders.pointing = Pointing::Free;
+        // One guided missile for every drone.
+        let me = self.fight.crafts[i].id;
+        let next = self.fight.drones.iter().map(|d| d.id).find(|&id| {
+            let sent = |m: &combat::Missile| m.by == me && m.after == id;
+            !self.fight.missiles.iter().any(sent) && self.fight.can_launch(i, id)
+        });
+        if let Some(id) = next {
+            self.fight.launch(i, id);
+        }
+        x
+    }
+
+    /// Moves ship `i` for one step.
+    fn travel(&mut self, i: usize, x: &Input) -> Moved {
+        let craft = &mut self.fight.crafts[i];
+        craft.was = (craft.ship.r, craft.ship.v);
+        let reference = craft.around.reference;
+        let f = &mut self.flights[i];
+        f.warning = Warning::None;
+        f.berthing = false;
+        f.fine = false;
+        f.origin = f.origin + reference * STEP.0;
+        match f.phase {
             Phase::Docked(at) => {
-                self.time.0 += STEP.0;
+                f.heat = 0.0;
                 let mut p = pilot::State::docked(at);
                 p.steps = self.ring_steps();
-                self.take(&p);
-                self.fight.around = self.around(orders.reference, Vec3::ZERO);
-                self.heat = 0.0;
-                self.fight.ship.thrust = Vec3::ZERO;
-                self.fight.ship.engine = 0.0;
-                return;
+                self.take(i, &p, self.time + STEP);
+                let craft = &mut self.fight.crafts[i];
+                craft.ship.thrust = Vec3::ZERO;
+                craft.ship.engine = 0.0;
+                return Moved::Held;
+            }
+            Phase::Lost(Cause::Crash | Cause::Ground) => {
+                // The wreck stays where it hit.
+                let mut p = self.local(i);
+                p.rate = Vec3::ZERO;
+                self.take(i, &p, self.time + STEP);
+                return Moved::Held;
+            }
+            Phase::Lost(_) => {
+                self.glide(i);
+                return Moved::Held;
             }
             Phase::Free => {}
         }
-        self.fight.defence = orders.defence;
-        self.fight.rules = *rules;
+        if self.fight.mirror && self.fight.crafts[i].id != self.own {
+            self.glide(i);
+            return Moved::Held;
+        }
+        let threatened = self.fight.threatened(i);
+        let craft = &mut self.fight.crafts[i];
+        craft.defence = x.orders.defence;
+        craft.rules = x.rules;
         // Turning alone does not stop the ship from backing out, and has to wait until its bow is
         // through the door.
         let push = Controls {
             yaw: 0.0,
             pitch: 0.0,
             roll: 0.0,
-            ..*c
+            ..x.controls
         };
         if Self::touched(&push) {
-            self.leaving = None;
+            self.flights[i].leaving = None;
         }
-        let threatened = self.fight.threatened();
-        if self.leaving.is_some() && !threatened {
-            let p = self.local();
-            let out = (p.port() - self.goal.other().port()).norm() > BACK_OUT;
-            // The fine control backs the ship out quickly and holds it there.
-            self.fight.rules.steering = helm::Steering::Direct;
-            self.fight.rules.fine = true;
-            let back = Controls {
-                forward: if out { 0.0 } else { -1.0 },
-                ..Controls::default()
-            };
-            self.free_step(&back, orders);
-            if out && p.v.norm() < 0.05 {
-                self.leaving = None;
-            }
-        } else if orders.berth && self.can_berth() {
-            self.dock_step(c, orders.autopilot, rules);
-        } else if orders.autopilot && !threatened && self.can_autopilot() {
-            self.dock_step(c, true, rules);
-        } else if orders.autopilot && threatened {
-            self.fight.rules = rules.for_autopilot();
-            let c = combat::instinct(&self.fight);
-            // One guided missile for every drone.
-            let next = self.fight.drones.iter().map(|d| d.id).find(|&id| {
-                self.fight.own.iter().all(|m| m.target != id) && self.fight.can_launch(id)
-            });
-            if let Some(id) = next {
-                self.fight.launch(id);
-            }
-            self.free_step(&c, orders);
+        if self.flights[i].leaving.is_some() && !threatened {
+            self.back_out(i, &x.orders)
+        } else if x.orders.berth && self.can_berth(i) {
+            self.dock_step(i, x, x.orders.autopilot)
+        } else if x.orders.autopilot && !threatened && self.can_autopilot(i) {
+            self.dock_step(i, x, true)
         } else {
-            self.free_step(c, orders);
+            self.free_step(i, &x.controls, &x.orders)
         }
-        self.finish();
+    }
+
+    /// Goes on turning and pushing as before, under gravity.
+    fn glide(&mut self, i: usize) {
+        let ship = &mut self.fight.crafts[i].ship;
+        let push = ship.attitude.apply(ship.thrust);
+        let rate = ship.rate.norm();
+        if rate > 1e-12 {
+            ship.attitude = ship
+                .attitude
+                .times(Attitude::about(ship.rate / rate, rate * STEP.0));
+        }
+        let before = ship.v;
+        ship.v = ship.v + (push + gravity(ship.r + ship.v * (STEP.0 / 2.0))) * STEP.0;
+        ship.r = ship.r + (before + ship.v) * (STEP.0 / 2.0);
+    }
+
+    /// The way out of the port it has just left.
+    fn back_out(&mut self, i: usize, orders: &Orders) -> Moved {
+        let p = self.local(i);
+        let out = (p.port() - self.flights[i].goal.other().port()).norm() > BACK_OUT;
+        // The fine control backs the ship out quickly and holds it there.
+        let rules = &mut self.fight.crafts[i].rules;
+        rules.steering = helm::Steering::Direct;
+        rules.fine = true;
+        let back = Controls {
+            forward: if out { 0.0 } else { -1.0 },
+            ..Controls::default()
+        };
+        let moved = self.free_step(i, &back, orders);
+        if out && p.v.norm() < 0.05 {
+            self.flights[i].leaving = None;
+        }
+        moved
     }
 
     /// The docking computer has the thrusters: the stick asks for a speed, the nose lines up.
-    fn dock_step(&mut self, c: &Controls, alone: bool, rules: &Rules) {
-        self.berthing = true;
-        let mut p = self.local();
-        let was = p.spent;
+    fn dock_step(&mut self, i: usize, x: &Input, alone: bool) -> Moved {
+        self.flights[i].berthing = true;
+        let before = self.local(i);
+        let was = before.spent;
+        let c = &x.controls;
         let docking = if alone {
-            pilot::autopilot(&p)
+            pilot::autopilot(&before)
         } else {
             pilot::Controls {
                 push: Vec3::new(c.forward, c.up, c.right),
@@ -573,18 +768,9 @@ impl State {
                 pointing: pilot::Pointing::Dock,
             }
         };
-        p = pilot::step(&p, &docking);
-        self.time.0 += STEP.0;
-        // Things in flight go on their way; what the ship does comes from the station frame.
-        let (r, v) = (self.fight.ship.r, self.fight.ship.v);
-        self.fight.shift(-r, -v);
-        self.fight.others(&Controls {
-            decoy: c.decoy,
-            ..Controls::default()
-        });
-        self.fight.shift(r + v * STEP.0, v);
-        self.take(&p);
-        let ship = &mut self.fight.ship;
+        let p = pilot::step(&before, &docking);
+        self.take(i, &p, self.time + STEP);
+        let ship = &mut self.fight.crafts[i].ship;
         let engine = if p.burning {
             pilot::MAIN_ACCELERATION.0
         } else {
@@ -594,68 +780,95 @@ impl State {
         ship.thrust = p.push * pilot::THRUSTER_ACCELERATION.0 + Vec3::new(engine, 0.0, 0.0);
         let m = helm::mass(ship.fuel).0;
         let jets = (p.spent.0 - was.0 - engine * STEP.0).max(0.0);
-        let burnt = rules.jet_burn * m * jets / helm::THRUSTER_EXHAUST.0
-            + rules.engine_burn * m * engine * STEP.0 / crate::game::crew::EXHAUST_VELOCITY.0;
+        let burnt = x.rules.jet_burn * m * jets / helm::THRUSTER_EXHAUST.0
+            + x.rules.engine_burn * m * engine * STEP.0 / crate::game::crew::EXHAUST_VELOCITY.0;
         ship.fuel = Kilograms((ship.fuel.0 - burnt).max(0.0));
         ship.spent = p.spent;
         ship.strain = (ship.strain - 0.09 * STEP.0).max(0.0);
-        self.fight.around = self.around(Reference::Station, Vec3::ZERO);
-        self.heat = 0.0;
-        self.settle(&p);
+        self.flights[i].heat = 0.0;
+        Moved::Berthed(p)
     }
 
     /// Lever and thrusters under gravity.
-    fn free_step(&mut self, c: &Controls, orders: &Orders) {
-        let drag = self.air();
-        let c = &self.hold(c, orders);
-        let mut around = self.around(orders.reference, drag);
-        let near = self.station_distance().0 < pilot::SENSOR_RANGE.0;
+    fn free_step(&mut self, i: usize, c: &Controls, orders: &Orders) -> Moved {
+        let drag = self.air(i);
+        let c = &self.hold(i, c, orders);
+        let mut around = self.around(i, orders.reference, drag);
+        let near = self.station_distance(i).0 < pilot::SENSOR_RANGE.0;
         let room = if near {
-            pilot::clearance(&self.local())
+            pilot::clearance(&self.local(i))
         } else {
             None
         };
         if let Some((gap, out)) = room {
-            around.guard = self.watch(c, gap, out);
+            around.guard = self.watch(i, c, gap, out);
         }
-        if !self.fight.threatened() && self.by_station(orders.reference) {
-            around.near = Some(self.next_to(room));
+        if !self.fight.threatened(i) && self.by_station(i, orders.reference) {
+            around.near = Some(self.next_to(i, room));
         }
-        self.fine = helm::fine(&self.fight.ship, c, &self.fight.rules, &around);
-        self.fight.around = around;
-        let (r, v) = (self.fight.ship.r, self.fight.ship.v);
-        self.fight.shift(-r, -v);
-        let (rules, around) = (self.fight.rules, self.fight.around);
-        helm::fly(&mut self.fight.ship, c, &rules, &around);
-        self.fight.others(c);
-        self.fight.shift(r + v * STEP.0, v);
-        self.time.0 += STEP.0;
-        // Speed and what it is measured against belong to the same moment.
-        self.fight.around.reference = self.reference(orders.reference);
-        if near {
-            let mut p = self.local();
-            if !pilot::latch(&mut p) {
-                pilot::collide(&mut p);
+        let craft = &mut self.fight.crafts[i];
+        self.flights[i].fine = helm::fine(&craft.ship, c, &craft.rules, &around);
+        craft.around = around;
+        // From here on everything counts from where the ship was, so that a speed of 7.7 km/s
+        // costs no digits.
+        let (r, v) = craft.was;
+        craft.ship.r = Vec3::ZERO;
+        craft.ship.v = Vec3::ZERO;
+        let mut falling = around;
+        falling.reference = around.reference - v;
+        helm::fly(&mut craft.ship, c, &craft.rules, &falling);
+        craft.ship.r = r + v * STEP.0 + craft.ship.r;
+        craft.ship.v = v + craft.ship.v;
+        Moved::Free(near)
+    }
+
+    /// What follows once everybody has moved and the clock has gone on: contact and ports.
+    fn arrive(&mut self, i: usize, moved: &Moved, x: &Input) {
+        match moved {
+            Moved::Held => {
+                let up = self.around(i, x.orders.reference, Vec3::ZERO);
+                self.fight.crafts[i].around = up;
             }
-            if p.status != pilot::Status::Free || p.bump.0 > 0.0 {
-                self.take(&p);
-                self.settle(&p);
+            Moved::Berthed(p) => {
+                self.fight.crafts[i].around = self.around(i, Reference::Station, Vec3::ZERO);
+                let taken = matches!(p.status, pilot::Status::Docked(at) if self.occupied(i, at));
+                if !taken {
+                    self.settle(i, p);
+                }
+            }
+            Moved::Free(near) => {
+                // Speed and what it is measured against belong to the same moment.
+                self.fight.crafts[i].around.reference = self.reference(i, x.orders.reference);
+                if !near || self.flights[i].phase != Phase::Free {
+                    return;
+                }
+                let mut p = self.local(i);
+                let latched = pilot::latch(&mut p)
+                    && matches!(p.status, pilot::Status::Docked(at) if !self.occupied(i, at));
+                if !latched {
+                    p = self.local(i);
+                    pilot::collide(&mut p);
+                }
+                if p.status != pilot::Status::Free || p.bump.0 > 0.0 {
+                    self.take(i, &p, self.time);
+                    self.settle(i, &p);
+                }
             }
         }
     }
 
     /// Direction of a [`Pointing`], if it has one now.
-    fn direction(&self, orders: &Orders) -> Option<Vec3> {
-        let ship = &self.fight.ship;
+    fn direction(&self, i: usize, orders: &Orders) -> Option<Vec3> {
+        let ship = &self.fight.crafts[i].ship;
         let way = match orders.pointing {
             Pointing::Free => return None,
             Pointing::Ahead => ship.v,
             Pointing::Back => -ship.v,
             Pointing::Out => ship.r,
             Pointing::In => -ship.r,
-            Pointing::Against => self.reference(orders.reference) - ship.v,
+            Pointing::Against => self.reference(i, orders.reference) - ship.v,
             Pointing::Goal => {
-                let port = self.goal.port() + Vec3::new(0.0, orbit_radius().0, 0.0);
+                let port = self.flights[i].goal.port() + Vec3::new(0.0, orbit_radius().0, 0.0);
                 station_turn(self.time).apply(port) - ship.r
             }
         };
@@ -665,18 +878,19 @@ impl State {
     }
 
     /// Adds what the sticks need to do so that the nose goes where `orders` wants it.
-    fn hold(&mut self, c: &Controls, orders: &Orders) -> Controls {
+    fn hold(&mut self, i: usize, c: &Controls, orders: &Orders) -> Controls {
         let mut out = *c;
         if c.yaw.abs() > 0.02 || c.pitch.abs() > 0.02 || c.halt {
             return out;
         }
-        let Some(way) = self.direction(orders) else {
+        let Some(way) = self.direction(i, orders) else {
             return out;
         };
-        let rules = &mut self.fight.rules;
+        let craft = &mut self.fight.crafts[i];
+        let rules = &mut craft.rules;
         rules.stop_turning = true;
         let (most, pace) = helm::turning(rules);
-        let ship = &self.fight.ship;
+        let ship = &craft.ship;
         let nose = ship.attitude.nose();
         let axis = nose.cross(way);
         let angle = libm::atan2(axis.norm(), nose.dot(way));
@@ -689,7 +903,7 @@ impl State {
                 ship.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
             )
         } else {
-            combat::level(ship.attitude, self.fight.around.up)
+            combat::level(ship.attitude, craft.around.up)
         };
         // As fast as the thrusters can still stop in time, with a margin.
         let rate = (2.0 * 0.5 * most * angle).sqrt().min(pace).min(2.0 * angle);
@@ -700,14 +914,14 @@ impl State {
     }
 
     /// The nearer station for the helm: its walls if the sensors see them, else its middle.
-    fn next_to(&self, room: Option<(Meters, Vec3)>) -> Near {
+    fn next_to(&self, i: usize, room: Option<(Meters, Vec3)>) -> Near {
         if let Some((gap, out)) = room {
             return Near {
                 gap,
                 out: station_turn(self.time).apply(out),
             };
         }
-        let r = self.fight.ship.r;
+        let r = self.fight.crafts[i].ship.r;
         let [a, b] = [Station::Hochwacht, Station::Depot].map(|s| r - self.station(s).0);
         let way = if a.norm() < b.norm() { a } else { b };
         Near {
@@ -718,16 +932,22 @@ impl State {
 
     /// Looks for walls in the way. Slow, the thrusters hold the ship off; fast, only a warning
     /// is left. The last metres to a port are free.
-    fn watch(&mut self, c: &Controls, Meters(gap): Meters, out: Vec3) -> Option<(Vec3, f64)> {
-        let p = self.local();
+    fn watch(
+        &mut self,
+        i: usize,
+        c: &Controls,
+        Meters(gap): Meters,
+        out: Vec3,
+    ) -> Option<(Vec3, f64)> {
+        let p = self.local(i);
         let u = -p.v.dot(out);
-        let strong = match self.fight.rules.jets {
+        let strong = match self.fight.crafts[i].rules.jets {
             Jets::Agile => combat::SIDE_WEAK,
             Jets::Realistic => helm::REAL_SIDE,
         };
         if u > GUARD_SPEED.0 {
             if gap / u < 12.0 {
-                self.warning = Warning::Collision;
+                self.flights[i].warning = Warning::Collision;
             }
             return None;
         }
@@ -745,7 +965,7 @@ impl State {
         }
         // A ship at rest in the shadow of a wall is not worth a warning unless it is pushed there.
         if u > 0.1 || Self::touched(c) {
-            self.warning = Warning::Avoiding;
+            self.flights[i].warning = Warning::Avoiding;
         }
         let push = (u.max(0.0) / 0.3 + (3.0 - gap).clamp(0.0, 1.0) * 0.5).min(strong);
         let turn = station_turn(self.time);
@@ -753,63 +973,67 @@ impl State {
     }
 
     /// Takes over what the station frame says about contact and latches.
-    fn settle(&mut self, p: &pilot::State) {
-        self.bump = MetersPerSecond(self.bump.0.max(p.bump.0));
+    fn settle(&mut self, i: usize, p: &pilot::State) {
+        let f = &mut self.flights[i];
+        f.bump = MetersPerSecond(f.bump.0.max(p.bump.0));
         match p.status {
             pilot::Status::Free => {}
             pilot::Status::Docked(at) => {
-                self.phase = Phase::Docked(at);
-                self.goal = at.other();
-                self.leaving = None;
-                self.supply();
+                f.phase = Phase::Docked(at);
+                f.goal = at.other();
+                f.leaving = None;
+                self.fight.crafts[i].supply();
             }
-            pilot::Status::Wrecked => self.lose(Cause::Crash),
+            pilot::Status::Wrecked => self.lose(i, Cause::Crash),
         }
     }
 
-    /// The station fills up everything and mends the hull.
-    fn supply(&mut self) {
-        let ship = &mut self.fight.ship;
-        ship.fuel = helm::TANK;
-        ship.hull = 1.0;
-        ship.heat = 0.0;
-        ship.overheated = false;
-        ship.strain = 0.0;
-        ship.exhausted = false;
-        ship.decoys = combat::DECOYS;
-        self.fight.tubes = TUBES;
+    fn lose(&mut self, i: usize, cause: Cause) {
+        self.flights[i].phase = Phase::Lost(cause);
+        self.fight.fall(i);
     }
 
-    fn lose(&mut self, cause: Cause) {
-        self.fight.ship.hull = 0.0;
-        self.fight.outcome = Outcome::Lost;
-        self.phase = Phase::Lost(cause);
-    }
-
-    fn finish(&mut self) {
-        if let Phase::Lost(_) = self.phase {
+    fn finish(&mut self, i: usize) {
+        if let Phase::Lost(_) = self.flights[i].phase {
             return;
         }
-        if self.height().0 <= 0.0 {
-            self.lose(Cause::Ground);
-        } else if self.fight.ship.hull <= 0.0 {
-            self.lose(if self.heat > 1.0 {
-                Cause::BurntUp
-            } else {
-                Cause::Shot
-            });
+        if self.height(i).0 <= 0.0 {
+            self.lose(i, Cause::Ground);
+        } else if self.fight.crafts[i].ship.hull <= 0.0 {
+            self.lose(
+                i,
+                if self.flights[i].heat > 1.0 {
+                    Cause::BurntUp
+                } else {
+                    Cause::Shot
+                },
+            );
         }
     }
 
-    /// Lets `time` pass with all engines off. Stops early where time-lapse is not allowed;
-    /// answers how much has passed.
+    /// Whether ship `i` is under the protection of a station.
+    fn shelter(&mut self, i: usize) {
+        self.fight.crafts[i].shelter = match self.flights[i].phase {
+            Phase::Docked(_) => true,
+            _ => self.harbours && self.station_distance(i).0 < HARBOUR.0,
+        };
+    }
+
+    /// Lets `time` pass with all engines off, for a ship on its own. Stops early where
+    /// time-lapse is not allowed; answers how much has passed.
     pub fn coast(&mut self, time: Seconds) -> Seconds {
-        let mut done = 0.0;
-        let off = self.fight.ship.r - self.origin;
         self.fight.happenings.clear();
+        if !self.can_warp() {
+            return Seconds(0.0);
+        }
+        let mut done = 0.0;
+        let off = self.fight.crafts[0].ship.r - self.flights[0].origin;
+        // What the ship has shot or dropped is soon out of sight.
+        self.fight.missiles.clear();
+        self.fight.decoys.clear();
         while done < time.0 && self.can_warp() {
             let dt = COAST_STEP.0.min(time.0 - done);
-            let ship = &mut self.fight.ship;
+            let ship = &mut self.fight.crafts[0].ship;
             (ship.r, ship.v) = kepler_step(ship.r, ship.v, dt);
             ship.rate = Vec3::ZERO;
             ship.thrust = Vec3::ZERO;
@@ -818,25 +1042,28 @@ impl State {
             self.time.0 += dt;
             done += dt;
         }
-        self.origin = self.fight.ship.r - off;
-        self.heat = 0.0;
-        self.warning = Warning::None;
-        self.fight.around = self.around(Reference::Auto, Vec3::ZERO);
+        let f = &mut self.flights[0];
+        f.origin = self.fight.crafts[0].ship.r - off;
+        f.heat = 0.0;
+        f.warning = Warning::None;
+        self.fight.crafts[0].around = self.around(0, Reference::Auto, Vec3::ZERO);
         Seconds(done)
     }
 
-    /// The fight as seen from [`State::origin`]: speeds are those against the reference.
+    /// The fight as seen from the [`Flight::origin`] of ship `i`: speeds are those against its
+    /// reference.
     #[must_use]
-    pub fn seen(&self) -> combat::State {
+    pub fn seen(&self, i: usize) -> combat::State {
         let mut f = self.fight.clone();
-        f.shift(-self.origin, -f.around.reference);
+        f.shift(-self.flights[i].origin, -f.crafts[i].around.reference);
         f
     }
 
-    /// The orbit the ship is on, engines off and without air.
+    /// The orbit ship `i` is on, engines off and without air.
     #[must_use]
-    pub fn orbit(&self, points: u32) -> Orbit {
-        Orbit::of(self.fight.ship.r, self.fight.ship.v, points)
+    pub fn orbit(&self, i: usize, points: u32) -> Orbit {
+        let ship = &self.fight.crafts[i].ship;
+        Orbit::of(ship.r, ship.v, points)
     }
 }
 

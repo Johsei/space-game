@@ -3,6 +3,8 @@ import { type CombatEvent, CombatHappening, CombatOutcome, type CombatView } fro
 
 const LINES: [CombatHappening, string, boolean][] = [
   [CombatHappening.MissileHit, "Treffer!", true],
+  [CombatHappening.Rammed, "Zusammenstoß!", true],
+  [CombatHappening.ShipDown, "Schiff abgeschossen", false],
   [CombatHappening.MissilesLaunched, "Lenkwaffen im Anflug", true],
   [CombatHappening.DronesComing, "Kampfdrohnen", true],
   [CombatHappening.DroneDown, "Drohne zerstört", false],

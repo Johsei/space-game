@@ -226,7 +226,7 @@ fn what_comes_through_is_fought_out_close_by() {
     }
     assert!(found);
     let fight = s.close_fight().unwrap();
-    assert_eq!(fight.outcome, combat::Outcome::Fighting);
+    assert_eq!(fight.crafts[0].outcome, combat::Outcome::Fighting);
     // Time stands still until it is settled.
     let t = s.time;
     s.advance(50);

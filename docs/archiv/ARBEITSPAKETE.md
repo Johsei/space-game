@@ -360,3 +360,12 @@
 - **Repo:** kurze `CLAUDE.md`, Regeln pro Bereich, Werkzeuge in `tools/dev/`
 - **Prüfung:** `core/tests/near.rs` stellt den Fall vom Handy nach
 - **Abnahme:** 🧑 Lässt es sich jetzt ruhig ablegen und andocken? Gefällt das Gas, und bleibt das Bild flüssig?
+
+## AP-25 Welt mit n Schiffen `[x]` (23.12.2026, E-042)
+
+- `combat::State` und `sortie::State` kennen eine Liste von Schiffen. Lenkwaffen, Geschosse und Köder haben Nummer, Besitzer und Seite
+- Der Einzelflug läuft auf derselben Welt mit einem Schiff. Vergleich mit der alten Fassung: freier Flug auf den Mikrometer gleich, 400 Gefechte im Rahmen des Zufalls gleich
+- **Computergegner** in drei Stärken (`core/src/bots.rs`). Gemessen über 60 Duelle: Mittel gegen Leicht 50:9, Schwer gegen Mittel 31:4 (Rest offen nach fünf Minuten)
+- **Erkenntnis:** Einzelne Lenkwaffen kamen nie durch die Nahabwehr, und vor dem Hafen endete jeder Kampf unentschieden. Deshalb sind Lenkwaffen gegen Schiffe wendiger und zäher, und der Treffpunkt liegt 10 km vor der Station
+- **Prüfung:** `core/tests/many.rs`: Impuls beim Rammen, gleiche Welt bei 7,7 km/s, Hafen, belegter Port, Nachladen, Abschuss zählt für den Richtigen, Computergegner nach Stärke
+- **Abnahme:** erfüllt
