@@ -369,3 +369,11 @@
 - **Erkenntnis:** Einzelne Lenkwaffen kamen nie durch die Nahabwehr, und vor dem Hafen endete jeder Kampf unentschieden. Deshalb sind Lenkwaffen gegen Schiffe wendiger und zäher, und der Treffpunkt liegt 10 km vor der Station
 - **Prüfung:** `core/tests/many.rs`: Impuls beim Rammen, gleiche Welt bei 7,7 km/s, Hafen, belegter Port, Nachladen, Abschuss zählt für den Richtigen, Computergegner nach Stärke
 - **Abnahme:** erfüllt
+
+## AP-26 Netzlogik `[x]` (23.12.2026, E-043)
+
+- Neues Crate `net/`: Nachrichten, Raum (`host`), Vorhersage und Korrektur (`client`). Kein Netz, kein I/O
+- Raumregeln im Kern (`core/src/arena.rs`): jeder gegen jeden, zusammen gegen Wellen, Neustart, Computergegner
+- **Prüfung** (`net/tests/net.rs`) mit bis zu 150 ms Verzögerung, unruhiger Leitung und Aussetzern: eigenes Schiff bitgleich, kein Ruck, fremdes Schiff im Mittel 0,4 m daneben, Gefecht über die Leitung endet bei allen gleich, Abbruch und Rückkehr, falsche Fassung, voller Raum, 20.000 kaputte Nachrichten
+- **Erkenntnis:** Ein Bild zwischen zwei Rechenschritten muss den Rest des Schritts mitzeigen, sonst zittert alles um bis zu 5 m. Eine Korrektur, die nur abklingt, ruckt; sie muss auch das Tempo stetig halten
+- **Abnahme:** erfüllt

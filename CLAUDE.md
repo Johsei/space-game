@@ -19,6 +19,7 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 | Pfad | Inhalt |
 |---|---|
 | `core/` | Sim-Kern (Rust, Crate `sim-core`, Bibliothek `sim`), Tests in `core/tests/` |
+| `net/` | Netzlogik für den Mehrspieler: Nachrichten, Raum, Vorhersage; reines Rust ohne Netz (E-043) |
 | `bindings/sim-ffi/` | Anbindung mit UniFFI, `js/` baut daraus das WASM-Paket |
 | `app/` | Companion-App (Expo, Web). Flug um die Erde: Seite `src/app/flug.tsx`, Logik `src/flight`, Bild `src/probe3d` |
 | `content/events/` | Ereignisse als Dateien (Schema in der README dort) |

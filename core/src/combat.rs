@@ -309,7 +309,8 @@ pub struct Drone {
     pub aside: Vec3,
     /// Counts down through burst and pause, s.
     pub gun: f64,
-    pub(crate) was: (Vec3, Vec3),
+    /// Place and velocity at the start of the step.
+    pub was: (Vec3, Vec3),
 }
 
 /// A round in flight.
@@ -340,7 +341,8 @@ pub struct Decoy {
     pub v: Vec3,
     /// Seconds left.
     pub left: f64,
-    pub(crate) was: (Vec3, Vec3),
+    /// Place and velocity at the start of the step.
+    pub was: (Vec3, Vec3),
 }
 
 /// Something worth showing that happened in a step.
@@ -438,11 +440,14 @@ pub struct Craft {
     pub shelter: bool,
     /// The ship that last harmed it.
     pub struck_by: u32,
-    pub(crate) was: (Vec3, Vec3),
-    gun: f64,
-    pub(crate) decoy_held: bool,
+    /// Place and velocity at the start of the step.
+    pub was: (Vec3, Vec3),
+    /// Seconds until the bow gun is loaded.
+    pub gun: f64,
+    /// The key for a decoy is still down.
+    pub decoy_held: bool,
     /// Seconds spent loading the next missile and the next decoy.
-    pub(crate) loading: (f64, f64),
+    pub loading: (f64, f64),
 }
 
 impl Craft {
@@ -1108,6 +1113,27 @@ impl State {
                 after,
             }));
         self.waves.sort_by(|a, b| a.at.total_cmp(&b.at));
+    }
+
+    /// Whether an attack is still to come.
+    #[must_use]
+    pub fn expected(&self) -> bool {
+        !self.waves.is_empty()
+    }
+
+    /// Calls off all attacks to come.
+    pub fn call_off(&mut self) {
+        self.waves.clear();
+    }
+
+    /// Makes a [`State::mirror`] know that an attack on this ship is still to come.
+    pub fn expect(&mut self, after: u32) {
+        self.waves.push(Wave {
+            at: f64::INFINITY,
+            missiles: 0,
+            drones: 0,
+            after,
+        });
     }
 
     /// Whether missiles or drones are after a ship or will be.
