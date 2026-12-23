@@ -12,29 +12,30 @@ import { verdict } from "@/combat/words";
 import { Fight } from "@/components/fight";
 import { TouchButton } from "@/components/touch-controls";
 import { CombatOutcome } from "@/core/combat";
+import { loadSetup } from "@/flight/setup";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
-import { loadSave, loadSettings, storeSettings } from "@/save";
+import { loadSave, loadSettings } from "@/save";
 import { colors, space } from "@/theme";
 
 const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
 
-/** How the hologram map is shown. */
-const SCOPES: ["off" | "small" | "large", string][] = [["off", "Aus"], ["small", "Klein"], ["large", "Groß"]];
 
 /** Any number will do as a seed; the core turns it into the course of the attack. */
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+/** With the lever the flight starts at rest, with the assistant at its cruising speed. */
+const newFight = () => new CombatSession(newSeed(), loadSetup().control === "assist");
 
 export default function CombatScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
-  const [session, setSession] = useState(() => new CombatSession(newSeed()));
+  const [session, setSession] = useState(() => newFight());
   const [quality] = useState<QualityKey>(
     () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [light, setLight] = useState<LightKey>("day");
   const [ready, setReady] = useState(false);
-  const [scope, setScope] = useState(() => loadSettings().scope ?? "small");
   const [round, setRound] = useState(0);
   const [, redraw] = useState(0);
   const audio = useRef<CombatSound>(undefined);
@@ -59,8 +60,9 @@ export default function CombatScreen() {
 
   const begin = (autopilot: boolean) => {
     let s = session;
-    if (s.view.timeS > 0) {
-      s = new CombatSession(newSeed());
+    // Also anew when the controls were changed in between: the start depends on them.
+    if (s.view.timeS > 0 || (s.view.speedMPerS > 0) !== (loadSetup().control === "assist")) {
+      s = newFight();
       s.onChange = () => redraw((n) => n + 1);
       setSession(s);
       setReady(false);
@@ -79,7 +81,7 @@ export default function CombatScreen() {
   const over = view.outcome !== CombatOutcome.Fighting && !session.running;
 
   return (
-    <Fight key={round} session={session} quality={quality} light={light} shipName={shipName} scope={scope} visible={visible}
+    <Fight key={round} session={session} quality={quality} light={light} shipName={shipName} visible={visible}
       ready={ready} onReady={() => setReady(true)} onBack={() => router.navigate("/schiff")} audio={audio}>
       {ready && !session.running && (
         <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.l }]} pointerEvents="box-none">
@@ -93,7 +95,8 @@ export default function CombatScreen() {
               <>
                 <Text style={styles.title}>Gefechtsprobe</Text>
                 <Text style={styles.body}>
-                  Zwei Minuten durchhalten. Rechts lenken, das Schiff fliegt der Nase nach. Links ausweichen und Schub geben.
+                  Zwei Minuten durchhalten. Links der Schubhebel und die kleinen Düsen, rechts lenken. Das Schiff behält sein
+                  Tempo, bis du gegensteuerst; „Halt“ bremst es ab. Mit ⚙ änderst du Steuerung, Verbrauch und Hologramm.
                 </Text>
                 <Text style={styles.body}>
                   Lenkwaffen kommen quer kaum hinterher: Flieg im letzten Moment quer zu ihnen, mit Vollschub. Die Abwehrkanone
@@ -104,15 +107,6 @@ export default function CombatScreen() {
                     <TouchButton key={k} label={name} testID={`light-${k}`} height={38} active={light === k} onTap={() => setLight(k)} />
                   ))}
                 </View>
-                <View style={styles.row}>
-                  <Text style={styles.body}>Holo</Text>
-                  {SCOPES.map(([k, name]) => (
-                    <TouchButton key={k} label={name} testID={`scope-${k}`} height={38} active={scope === k} onTap={() => {
-                      setScope(k);
-                      storeSettings({ ...loadSettings(), scope: k });
-                    }} />
-                  ))}
-                </View>
               </>
             )}
             <View style={styles.row}>
@@ -121,8 +115,8 @@ export default function CombatScreen() {
             </View>
             {width > 900 && (
               <Text style={styles.small}>
-                Tastatur: Pfeile lenken, W Vollschub, S bremsen, A/D/R/F ausweichen, Leertaste Köder, Umschalt Drift, E feuern.
-                Ein Gamepad geht auch.
+                Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Halt, Leertaste
+                Köder. Ein Gamepad geht auch.
               </Text>
             )}
           </View>

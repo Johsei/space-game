@@ -14,6 +14,8 @@ export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
   drones: { mark: HudMark; distance: number; armour: number }[];
   sight?: HudMark;
+  /** Direction of the motion and its opposite. */
+  course?: { ahead: HudMark; back: HudMark };
   aim?: { mark: HudMark; ready: boolean };
   /** 0..1, red rim after a hit. */
   pain: number;
@@ -52,6 +54,8 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     }
     c.stroke();
   }
+  if (d.course?.ahead.inside) courseMark(c, d.course.ahead, false);
+  if (d.course?.back.inside) courseMark(c, d.course.back, true);
   if (d.aim?.mark.inside) {
     const { x, y } = d.aim.mark;
     c.strokeStyle = c.fillStyle = d.aim.ready ? "#7dffb0" : BLUE;
@@ -112,6 +116,28 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     if (m.timeS !== undefined) c.fillText(seconds(m.timeS), x, y - 17);
   }
   c.shadowBlur = 0;
+}
+
+/** Circle with three ticks: that is where the ship goes. With a cross: that is where it comes
+ *  from; the main engine pointed there brakes. */
+function courseMark(c: CanvasRenderingContext2D, { x, y }: HudMark, back: boolean): void {
+  c.strokeStyle = back ? "#ffcf8a" : "#8dffc0";
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.arc(x, y, 9, 0, 2 * Math.PI);
+  const ticks = back ? [[-1, -0.6], [1, -0.6], [0, 1]] : [[-1, 0], [1, 0], [0, -1]];
+  for (const [dx, dy] of ticks) {
+    const n = Math.hypot(dx, dy);
+    c.moveTo(x + (dx / n) * 9, y + (dy / n) * 9);
+    c.lineTo(x + (dx / n) * 17, y + (dy / n) * 17);
+  }
+  if (back) {
+    c.moveTo(x - 6, y - 6);
+    c.lineTo(x + 6, y + 6);
+    c.moveTo(x + 6, y - 6);
+    c.lineTo(x - 6, y + 6);
+  }
+  c.stroke();
 }
 
 const seconds = (s: number) => (s < 10 ? s.toFixed(1).replace(".", ",") : Math.round(s).toString());

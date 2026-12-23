@@ -15,7 +15,22 @@ export interface ThumbZoneProps {
   /** Words around the stick, shown until it is used: up, down, sides. */
   words?: { up?: string; down?: string; side?: string };
   testID: string;
+  /** Where the resting stick is drawn, px right of the middle and above the usual height. */
+  shift?: number;
+  lift?: number;
   onMove: (x: number, y: number) => void;
+  /** No stick: only the direction of a swipe counts (length 1). */
+  onSwipe?: (x: number, y: number) => void;
+}
+
+export interface ThrottleLeverProps {
+  height: number;
+  /** 0 (off) to 1. */
+  value: number;
+  /** Under the percentage. */
+  note: string;
+  testID: string;
+  onChange: (value: number) => void;
 }
 
 export interface TouchButtonProps {
@@ -38,6 +53,10 @@ export function ThumbPad(_: ThumbPadProps) {
 }
 
 export function TouchButton(_: TouchButtonProps) {
+  return null;
+}
+
+export function ThrottleLever(_: ThrottleLeverProps) {
   return null;
 }
 

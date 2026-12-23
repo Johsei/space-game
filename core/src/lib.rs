@@ -21,6 +21,7 @@ pub mod determinism;
 pub mod ephemeris;
 pub mod flight;
 pub mod game;
+pub mod helm;
 pub mod moon;
 pub mod pilot;
 pub mod planner;

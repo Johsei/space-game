@@ -13,7 +13,7 @@ import { HOLO, holoMaterial, holoRing } from "./holo";
 import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
 import { Scope, type ScopeSpot } from "./scope";
-import { rangeText, squeeze, toMap } from "./scope-scale";
+import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
 
@@ -35,10 +35,12 @@ const RED = new THREE.Color(1, 0.25, 0.12);
 const GOLD = new THREE.Color(1, 0.78, 0.3);
 const DUST = new THREE.Color(0.55, 0.62, 0.75);
 const TRAIL = 46;
-/** Reach of the hologram map, m. */
-const RANGE = 5000;
+/** The parts of the hologram map that stay are built for this reach, m. */
+const BUILT = 5000;
 const SCOPE_RED = new THREE.Color(HOLO.warn);
 const SCOPE_BLUE = new THREE.Color(HOLO.line);
+/** The turn from (ahead, up, right) to the map's (right, up, towards the viewer). */
+const MAP_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const DUST_BOX = 420;
 const DUST_COUNT = 260;
 /** Things further away than this are drawn closer and smaller: they keep their place in the picture. */
@@ -79,6 +81,8 @@ export class CombatRenderer extends Stage {
   private fov = 60;
   private placed = false;
   private readonly scope = new Scope();
+  private readonly guns = new THREE.Group();
+  private spot?: ScopeSpot;
   private readonly ink: CanvasRenderingContext2D;
 
   constructor(host: HTMLElement, protected override readonly opt: CombatOptions) {
@@ -99,15 +103,17 @@ export class CombatRenderer extends Stage {
     this.scene.add(this.scope.group);
     // Reach of the point defence and the cone behind the ship in which it is blind
     const { defenceRangeM, blindAngleRad } = this.opt.session.scene;
-    const reach = squeeze(defenceRangeM, RANGE);
+    const reach = squeeze(defenceRangeM, BUILT);
     const blind = new THREE.Mesh(new THREE.ConeGeometry(reach * Math.tan(blindAngleRad), reach, 28, 1, true)
       .translate(0, -reach / 2, 0).rotateX(-Math.PI / 2), holoMaterial(HOLO.warn, 0.13).mat);
-    this.scope.addPart(holoRing(reach, 0.007, holoMaterial(HOLO.line, 0.8).mat), blind);
+    this.guns.add(holoRing(reach, 0.007, holoMaterial(HOLO.line, 0.8).mat), blind);
+    this.scope.addPart(this.guns);
     this.light(LIGHTS[this.opt.light]);
   }
 
   /** Where the hologram map stands; undefined switches it off. */
   setScope(spot: ScopeSpot | undefined): void {
+    this.spot = spot;
     this.scope.setSpot(spot);
   }
 
@@ -115,12 +121,24 @@ export class CombatRenderer extends Stage {
     const s = this.scope;
     s.place(this.camera, this.host.clientWidth, this.host.clientHeight, this.opt.session.running, dt);
     if (!s.on) return;
-    const back = q.clone().invert();
+    const range = stepFor(this.spot?.zoom ?? 0);
+    const reach = (m: number) => squeeze(m, range, Math.min(350, range * 0.07));
+    const axes = axesFor(this.spot?.axes ?? "ship", q, vec(view.eclipticNorth));
+    const back = axes.clone().invert();
+    const own = back.clone().multiply(q);
+    s.setShip(toMap(X.clone().applyQuaternion(own)), toMap(new THREE.Vector3(0, 1, 0).applyQuaternion(own)));
+    // The guns' reach turns with the ship. Too big for the map: only the blind cone would be left of it.
+    const guns = this.opt.session.scene.defenceRangeM;
+    this.guns.visible = guns < range;
+    this.guns.scale.setScalar(reach(guns) / squeeze(guns, BUILT));
+    this.guns.quaternion.copy(MAP_TURN).multiply(own).multiply(MAP_TURN.clone().invert());
     const map = (p: THREE.Vector3) => {
       const m = toMap(p.clone().applyQuaternion(back));
-      return m.setLength(squeeze(m.length(), RANGE));
+      return m.setLength(reach(m.length()));
     };
-    s.begin(rangeText(RANGE));
+    s.begin(rangeText(range));
+    const way = map(vec(view.velocity).multiplyScalar(5));
+    if (view.speedMPerS > 2) s.rod(new THREE.Vector3(), way, 0.012, SCOPE_BLUE, 1.6);
     for (const m of view.missiles) {
       const p = rel(m);
       const at = map(p);
@@ -156,8 +174,8 @@ export class CombatRenderer extends Stage {
     this.ship.visible = !lost;
     this.ship.quaternion.copy(q).multiply(MODEL_TURN);
     const thrust = vec(view.thrust);
-    this.thrustGoal = Math.max(0, thrust.x) / 50;
-    this.puffs?.update(new THREE.Vector3(Math.min(0, thrust.x), thrust.y, thrust.z).divideScalar(25), vec(view.rate),
+    this.thrustGoal = view.engineMPerS2 / 50;
+    this.puffs?.update(new THREE.Vector3(thrust.x - view.engineMPerS2, thrust.y, thrust.z).divideScalar(25), vec(view.rate),
       this.opt.session.running, dt);
 
     for (const e of now.events) this.happen(e, vec(view.velocity));
@@ -418,6 +436,11 @@ export class CombatRenderer extends Stage {
     return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight);
   }
 
+  /** Where the ship is going, and where it comes from, against the orbit. */
+  private course(way: THREE.Vector3): HudData["course"] {
+    return { ahead: this.mark(way.clone().multiplyScalar(2500)), back: this.mark(way.multiplyScalar(-2500)) };
+  }
+
   private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
     const { overlay } = this.opt;
     const w = this.host.clientWidth;
@@ -438,6 +461,7 @@ export class CombatRenderer extends Stage {
         const p = rel(d);
         return { mark: this.mark(p), distance: p.length(), armour: d.armour };
       }) : [],
+      course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
       sight: on ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
       aim: on && view.aim ? { mark: this.mark(vec(view.aim).multiplyScalar(2500)), ready: view.aimReady } : undefined,
       pain: this.pain,

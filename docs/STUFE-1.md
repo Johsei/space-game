@@ -372,3 +372,24 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Erkenntnis:** Schon einfache Sensorregeln reichen für das Katz-und-Maus-Spiel. Köder abwerfen und dunkel werden ist deutlich besser als Weglaufen.
 - **Grenzen:** eine Ebene, keine Schwerkraft, kein Bezug zum Spielstand, nur im Browser.
 - **Abnahme:** 🧑 Du willst nach dem ersten Gefecht ein zweites.
+
+## AP-19 Steuerung und Hologramm zum Einstellen `[x]` bis auf 🧑 🆕 (Wunsch von Jojo am 23.12.2026, E-035)
+
+- `[x]` Kern `sim::helm`: Schubhebel, sechs Richtungen für die Düsen, Rollen, Drehen ohne Hilfe, Halt, Treibstoff. Geprüft gegen Newton und die Raketengleichung (`core/tests/helm.rs`)
+- `[x]` Einstellungsmenü im Flug, das Gefecht hält solange an (`components/helm-menu.tsx`, `flight/setup.ts`)
+- `[x]` Schubhebel, drei Arten für den linken Daumen, Rolltasten (`components/helm-controls.tsx`)
+- `[x]` Hologramm in der Ecke, drei Ausrichtungen, vier Maßstäbe
+- **Grenzen:** Noch ohne Schwerkraft (AP-20). Der Flugmodus zum Andocken hat noch seine eigene Steuerung (AP-21).
+- **Abnahme:** 🧑 Du hast eine Einstellung gefunden, bei der du nicht mehr über die Steuerung nachdenkst.
+
+## AP-20 Echte Umlaufbahn `[ ]` (E-035)
+
+- Schwerkraft der Erde, Atmosphäre mit Verglühen, Bahnansicht mit höchstem und tiefstem Punkt und Vorschau, Zeitraffer, Bezug der Tempoanzeige wählbar
+
+## AP-21 Ein gemeinsamer Flug `[ ]` (E-035)
+
+- Start an der Station, andocken oder Gegner rufen, Gefechtsmodus mit Abwehrkanonen und Lenkraketen, Kollisionsschutz, Schnellstarts. Ersetzt Flugmodus und Gefechtsprobe
+
+## AP-22 Neue Station `[ ]` (E-035)
+
+- Größer, durchdacht, futuristisch: ruhige helle Hülle, Wohnring, Hangar, Radiatoren, Verkehr

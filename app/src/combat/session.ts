@@ -1,7 +1,7 @@
 // One fight: hands the player's input to the core in whole steps and gives the picture a moment
 // between the last two. No physics here.
 import {
-  Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView,
+  Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView, type HelmRules,
 } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { blend, turn } from "@/flight/session";
@@ -10,11 +10,12 @@ import { blend, turn } from "@/flight/session";
 export type CombatInput = Omit<CombatControls, "autopilot">;
 
 export const IDLE: CombatInput = {
-  yaw: 0, pitch: 0, right: 0, up: 0, boost: false, brake: false, drift: false, decoy: false, fire: false,
+  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0,
+  halt: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
 };
 
-const STICKS = ["yaw", "pitch", "right", "up"] as const;
-const SWITCHES = ["boost", "brake", "drift", "decoy", "fire"] as const;
+const STICKS = ["yaw", "pitch", "roll", "right", "up", "forward", "throttle"] as const;
+const SWITCHES = ["halt", "boost", "brake", "drift", "decoy", "fire"] as const;
 
 /** Adds up several sources, each stick at most 1. */
 export function combineInputs(all: readonly CombatInput[]): CombatInput {
@@ -28,7 +29,7 @@ export function combineInputs(all: readonly CombatInput[]): CombatInput {
 
 export const isIdle = (i: CombatInput) => STICKS.every((k) => i[k] === 0) && SWITCHES.every((k) => !i[k]);
 
-/** The left thumb does three things: sideways dodges, up is full thrust, down brakes. */
+/** With the assistant the left thumb does three things: sideways dodges, up is full thrust, down brakes. */
 export function thrustThumb(x: number, y: number): Pick<CombatInput, "right" | "boost" | "brake"> {
   // Far up or down wins over a little sideways, so that thrust alone does not drift off.
   const right = Math.abs(x) > 0.25 ? x : 0;
@@ -53,6 +54,11 @@ export class CombatSession {
   autopilot = false;
   /** The clock stands until the player starts. */
   running = false;
+  /** The menu is open: the clock waits. */
+  paused = false;
+  rules: HelmRules = {
+    assist: true, realisticJets: false, stopTurning: true, manualRoll: false, engineBurn: 0, jetBurn: 0,
+  };
   /** Called when the screen has to show something else. */
   onChange: () => void = () => {};
   private fight: Handle;
@@ -62,9 +68,10 @@ export class CombatSession {
   private decoyAsked = false;
   private readonly sources = new Map<string, CombatInput>();
 
-  /** A seed for the trial, or a fight that is under way already. */
-  constructor(from: number | Handle) {
-    this.fight = typeof from === "number" ? Combat.start(from) : from;
+  /** A seed for the trial, or a fight that is under way already. `moving`: at the assistant's
+   *  cruising speed from the start, otherwise at rest against the orbit. */
+  constructor(from: number | Handle, moving = true) {
+    this.fight = typeof from === "number" ? Combat.start(from, moving) : from;
     this.view = this.before = this.fight.view();
   }
 
@@ -92,7 +99,7 @@ export class CombatSession {
   advance(dt: number): Moment {
     const step = this.scene.stepS;
     const events: CombatEvent[] = [];
-    if (this.running) {
+    if (this.running && !this.paused) {
       this.rest += dt;
       const steps = Math.floor(this.rest / step);
       this.rest -= steps * step;
@@ -119,7 +126,7 @@ export class CombatSession {
   }
 
   private move(controls: CombatControls, steps: number, events: CombatEvent[]): void {
-    const next = this.fight.advance(controls, steps);
+    const next = this.fight.advance(controls, this.rules, steps);
     (this.fight as { uniffiDestroy?: () => void }).uniffiDestroy?.();
     this.fight = next;
     this.before = this.view;

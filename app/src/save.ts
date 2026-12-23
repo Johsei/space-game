@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 
 import { type Repaired, repairSave, type SaveGame } from "./core/game";
+import type { HelmSetup } from "./flight/setup";
 
 const KEY = "spacegame.save.v3";
 /** Before AP-05 and AP-04: same log, other rules. `repairSave` takes it over. */
@@ -110,6 +111,8 @@ export interface Settings {
   graphics?: "low" | "medium" | "high";
   /** Hologram map in flight and fight; unset = small. */
   scope?: "off" | "small" | "large";
+  /** How the ship is flown and what the screen shows; missing parts have their defaults. */
+  helm?: Partial<HelmSetup>;
 }
 
 export function loadSettings(): Settings {

@@ -1,0 +1,60 @@
+// The gear menu over a flight: every choice as a row of buttons, stored at once.
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { TouchButton } from "@/components/touch-controls";
+import { type HelmSetup, MENU } from "@/flight/setup";
+import { colors, space } from "@/theme";
+
+export function HelmMenu({ setup, onChange, onClose, bottom }: {
+  setup: HelmSetup;
+  onChange: (s: HelmSetup) => void;
+  onClose: () => void;
+  bottom: number;
+}) {
+  return (
+    <View style={[styles.box, { paddingBottom: bottom + space.m }]} pointerEvents="box-none">
+      <View style={styles.card} testID="helm-menu">
+        <View style={styles.head}>
+          <Text style={styles.title}>Einstellungen</Text>
+          <TouchButton label="Weiter" testID="helm-menu-close" active onTap={onClose} />
+        </View>
+        <ScrollView contentContainerStyle={styles.list}>
+          {MENU.map((part) => (
+            <View key={part.title} style={styles.part}>
+              <Text style={styles.heading}>{part.title}</Text>
+              {part.choices.map((c) => (
+                <View key={c.key} style={styles.choice}>
+                  <Text style={styles.name}>{c.name}</Text>
+                  <View style={styles.row}>
+                    {c.options.map(([value, name]) => (
+                      <TouchButton key={name} label={name} testID={`helm-${c.key}-${value}`} height={40} active={setup[c.key] === value}
+                        onTap={() => onChange({ ...setup, [c.key]: value })} />
+                    ))}
+                  </View>
+                  {c.hint && <Text style={styles.hint}>{c.hint}</Text>}
+                </View>
+              ))}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { position: "absolute", left: 0, right: 0, bottom: 0, top: 0, justifyContent: "flex-end", alignItems: "center", paddingHorizontal: space.m },
+  card: {
+    width: "100%", maxWidth: 520, maxHeight: "82%", borderRadius: 16, backgroundColor: "rgba(12, 18, 38, 0.93)",
+    borderWidth: 1, borderColor: colors.cardBorder,
+  },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: space.m },
+  title: { color: colors.text, fontSize: 19, fontWeight: "700" },
+  list: { gap: space.l, paddingHorizontal: space.m, paddingBottom: space.l },
+  part: { gap: space.m },
+  heading: { color: colors.accent, fontSize: 15, fontWeight: "700" },
+  choice: { gap: 6 },
+  name: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
+  hint: { color: colors.muted, fontSize: 12, lineHeight: 16 },
+});
