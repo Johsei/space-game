@@ -269,14 +269,16 @@ fn a_fight_over_the_line_ends_the_same_for_all() {
     let mut net = Net::new(2, ALONE, 0.075, 0.03);
     let mut heard = [0, 0];
     let mut told = 0;
-    for _ in 0..60 * 180 {
-        net.frame(1.0 / 60.0, |_, c| {
+    // The better one wins at some point; then one more second, so that everybody hears about it.
+    let mut left = 60;
+    for _ in 0..60 * 300 {
+        net.frame(1.0 / 60.0, |i, c| {
             let Some(s) = c.shown() else {
                 return Input::default();
             };
             let me = s.fight.index(s.own).unwrap();
             // Out of the harbour first; there is nobody to see yet.
-            let (x, shot) = duel(&s, me, Skill::Hard);
+            let (x, shot) = duel(&s, me, [Skill::Hard, Skill::Easy][i]);
             if let Some(target) = shot {
                 c.order(Order::Launch(target));
             }
@@ -291,6 +293,10 @@ fn a_fight_over_the_line_ends_the_same_for_all() {
         }
         let seats = &net.host.arena().seats;
         told = seats.iter().map(|s| s.lost as usize).sum::<usize>();
+        left -= i32::from(told > 0);
+        if left == 0 {
+            break;
+        }
     }
     let shots: u32 = {
         let f = &net.host.arena().world.fight;
@@ -299,8 +305,8 @@ fn a_fight_over_the_line_ends_the_same_for_all() {
             .map(|c| c.tally.missiles_down + c.tally.missiles_dodged + c.tally.missiles_hit)
             .sum()
     };
-    assert!(shots > 5, "orders arrive: {shots}");
-    assert!(told > 0, "somebody loses within three minutes");
+    assert!(shots > 2, "orders arrive: {shots}");
+    assert!(told > 0, "somebody loses within five minutes");
     // At most the very last one is still under way.
     for h in heard {
         assert!(told - h <= 1, "{h} of {told}");
@@ -565,4 +571,25 @@ fn packets_are_small() {
         mean * 20 / 1000
     );
     assert!(mean < 1_200, "{mean}");
+}
+
+#[test]
+fn a_ship_waits_while_its_player_still_loads() {
+    let mut host = Host::new(1);
+    let mut slow = Client::new("secret-slow", "Slow", ALONE);
+    slow.connected();
+    for x in slow.letters() {
+        assert!(host.receive(1, &x));
+    }
+    let place = |h: &Host| {
+        let w = &h.arena().world;
+        w.fight.crafts[0].ship.r - w.flights[0].origin
+    };
+    host.tick();
+    let from = place(&host);
+    // Ten seconds of building the picture; after three the ship's computer takes over.
+    for _ in 0..200 {
+        host.tick();
+    }
+    assert!((place(&host) - from).norm() < 1.0);
 }

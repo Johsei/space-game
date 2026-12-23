@@ -252,7 +252,8 @@ impl Arena {
                 Pilot::Computer => {
                     let mut x = self.let_go(i);
                     x.controls.halt = true;
-                    x.orders.autopilot = true;
+                    // Where nobody can harm it the ship waits; outside it fights or goes there.
+                    x.orders.autopilot = !self.world.fight.crafts[i].shelter;
                     x.orders.defence = true;
                     fair(x)
                 }

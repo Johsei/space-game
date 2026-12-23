@@ -10,9 +10,22 @@ export interface HudMark {
   angle: number;
 }
 
+export interface ShipMark {
+  mark: HudMark;
+  name: string;
+  distance: number;
+  /** 0 to 1. */
+  hull: number;
+  friend: boolean;
+  marked: boolean;
+  /** Under the protection of a station: nobody can hit it. */
+  sheltered: boolean;
+}
+
 export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
   drones: { mark: HudMark; distance: number; armour: number; marked?: boolean }[];
+  ships?: ShipMark[];
   /** Named places, such as the port to dock at. */
   places?: { mark: HudMark; text: string }[];
   sight?: HudMark;
@@ -26,6 +39,7 @@ export interface HudData {
 const RED = "#ff5a4d";
 const AMBER = "#ffb35c";
 const BLUE = "#a9c8ff";
+const GREEN = "#7dffb0";
 
 export function hudColor(timeS: number | undefined): string {
   return timeS !== undefined && timeS < 4 ? RED : AMBER;
@@ -112,6 +126,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
     c.fillText(range(t.distance), x, y + s + 20);
   }
+  for (const s of d.ships ?? []) shipMark(c, s);
   for (const m of d.missiles) {
     if (!m.onUs) continue;
     const color = hudColor(m.timeS);
@@ -136,6 +151,36 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     if (m.timeS !== undefined) c.fillText(seconds(m.timeS), x, y - 17);
   }
   c.shadowBlur = 0;
+}
+
+/** Corners, name, distance and hull; pale while it is sheltered. */
+function shipMark(c: CanvasRenderingContext2D, s: ShipMark): void {
+  const { x, y, inside } = s.mark;
+  c.strokeStyle = c.fillStyle = s.friend ? GREEN : s.marked ? RED : AMBER;
+  c.globalAlpha = s.sheltered && !s.friend ? 0.75 : 1;
+  if (!inside) {
+    arrow(c, s.mark, s.friend ? 7 : 11);
+    c.globalAlpha = 1;
+    return;
+  }
+  const r = 19;
+  c.lineWidth = 2;
+  c.beginPath();
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    c.moveTo(x + a * r, y + b * (r - 8));
+    c.lineTo(x + a * r, y + b * r);
+    c.lineTo(x + a * (r - 8), y + b * r);
+  }
+  c.stroke();
+  if (s.marked) {
+    c.beginPath();
+    c.arc(x, y, 27, 0, 2 * Math.PI);
+    c.stroke();
+  }
+  c.fillText(s.name, x, y - r - 7);
+  if (s.hull < 0.995) c.fillRect(x - r, y + r + 4, 2 * r * s.hull, 3);
+  c.fillText(range(s.distance), x, y + r + 20);
+  c.globalAlpha = 1;
 }
 
 /** Circle with three ticks: that is where the ship goes. With a cross: that is where it comes

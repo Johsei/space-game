@@ -1,0 +1,378 @@
+// Everything on the screen while flying (AP-20, AP-21, AP-27): picture, gauges, controls, menus.
+// The practice flight and the rooms share it; what differs comes in through the props. The core
+// decides everything; this shows it and passes on thumbs, keys and gamepad.
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { headline } from "@/combat/words";
+import { type Arc, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
+import { DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
+import { HelmControls } from "@/components/helm-controls";
+import { HelmMenu } from "@/components/helm-menu";
+import { SortieView } from "@/components/sortie-view";
+import { ThrottleLever, TouchButton } from "@/components/touch-controls";
+import type { CombatEvent } from "@/core/combat";
+import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, SortieReference } from "@/core/sortie";
+import type { Flight } from "@/flight/flight";
+import { WARPS } from "@/flight/sortie";
+import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
+import type { FlightSound } from "@/flight/use-sound";
+import { alarm, dockHint, metres, pace, POINTINGS, PORT_NAME } from "@/flight/words";
+import type { QualityKey } from "@/probe3d/quality";
+import type { CameraKey, SortieRenderer } from "@/probe3d/sortie";
+import type { LightKey } from "@/probe3d/stage";
+import { colors, space } from "@/theme";
+
+const REFERENCE = { auto: SortieReference.Auto, orbit: SortieReference.Orbit, station: SortieReference.Station };
+
+export interface Banner {
+  text: string;
+  bad: boolean;
+}
+
+/** A menu that opens over the picture. */
+export interface Panel {
+  title: string;
+  body: (close: () => void) => ReactNode;
+}
+
+export interface FlightDeckProps {
+  session: Flight;
+  /** The player has the controls; before that only the card shows. */
+  begun: boolean;
+  /** The screen is in front. */
+  visible: boolean;
+  quality: QualityKey;
+  light: LightKey;
+  shipName: string;
+  sound: FlightSound;
+  /** At the bottom instead of the controls, while the ship does not fly. */
+  card: ReactNode;
+  leave: { label: string; go: () => void };
+  /** Further entries of the menu; `open` opens a panel. */
+  items: (open: (panel: string | undefined) => void) => MenuItem[];
+  panels: Record<string, Panel>;
+  /** Further lines under the speed. */
+  notes?: string[];
+  /** Something is wrong or worth knowing for as long as it lasts. */
+  status?: Banner;
+  /** Words for what has happened, before the usual ones. */
+  tell?: (events: readonly CombatEvent[]) => Banner | undefined;
+  onFrame?: () => void;
+}
+
+export function FlightDeck({
+  session, begun, visible, quality, light, shipName, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
+}: FlightDeckProps) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const wide = width > height;
+  const [ready, setReady] = useState(false);
+  const [, redraw] = useState(0);
+  const [zoom, setZoom] = useState(0);
+  const [map, setMap] = useState(false);
+  const [camera, setCamera] = useState<CameraKey>("chase");
+  const [looked, setLooked] = useState(false);
+  const [panel, setPanel] = useState<string>();
+  const [fold, setFold] = useState(false);
+  const [orbit, setOrbit] = useState<SortieOrbit>();
+  const [banner, setBanner] = useState<Banner>();
+  const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
+  const renderer = useRef<SortieRenderer>(undefined);
+  const clock = useRef({ shown: 0, banner: 0, orbit: 0 });
+
+  // A new picture has to be built after hiding the screen or changing the quality.
+  useEffect(() => () => {
+    setReady(false);
+    renderer.current = undefined;
+  }, [visible, quality]);
+
+  useEffect(() => {
+    setBanner(undefined);
+    setOrbit(undefined);
+  }, [session]);
+
+  const helm = useHelm(session, visible, (code) => {
+    if (code === "KeyM") toggleMap();
+    else if (code === "KeyC") setCamera(camera === "chase" ? "nose" : "chase");
+    else if (code === "KeyB") session.order({ berth: !session.orders.berth });
+    else if (code === "KeyP") session.order({ autopilot: !session.orders.autopilot });
+    else return false;
+    return true;
+  });
+  const { setup, menu, lever, throttle, setLever, thumbs } = helm;
+  session.orders.reference = REFERENCE[setup.reference];
+
+  const now = session.now;
+  const { fight, phase } = now;
+  const free = phase === SortiePhase.Free;
+
+  // Docked or lost: nothing keeps burning, and the ship is what there is to see.
+  useEffect(() => {
+    if (free) return;
+    setLever(0);
+    setMap(false);
+    setFold(false);
+    setPanel(undefined);
+  }, [free]);
+
+  const toggleMap = () => {
+    setPanel(undefined);
+    if (map) session.setWarp(1);
+    setMap(!map);
+  };
+
+  const frame = (events: readonly CombatEvent[]) => {
+    const t = performance.now();
+    helm.poll(t);
+    sound.update(session, events);
+    const text = tell?.(events) ?? headline(events);
+    if (text) {
+      setBanner(text);
+      clock.current.banner = t + 1800;
+    } else if (clock.current.banner && t > clock.current.banner) {
+      setBanner(undefined);
+      clock.current.banner = 0;
+    }
+    onFrame?.();
+    if (!session.running) return;
+    if (t - clock.current.orbit > (map ? 150 : 500)) {
+      clock.current.orbit = t;
+      setOrbit(session.orbit(1));
+    }
+    if (t - clock.current.shown > 90) {
+      clock.current.shown = t;
+      redraw((n) => n + 1);
+    }
+  };
+
+  const spot = map ? undefined : scopeSpot(setup, width, height, insets, zoom);
+  const station = session.orders.reference === SortieReference.Station
+    || (session.orders.reference === SortieReference.Auto && now.nearStation);
+  const flying = ready && begun && free && !menu;
+  const warning = begun && free ? status ?? alarm(now, orbit) : undefined;
+  const { approach } = now;
+  const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
+  const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
+  const alarmTop = map ? (wide ? insets.top + 12 : height * 0.61)
+    : insets.top + (wide ? 12 : Math.max(150, spot && setup.holoPlace !== "bottom" ? 16 + spot.size : 0));
+  const arcs: Arc[] = [
+    { key: "hull", name: "Hülle", value: fight.hull, alert: fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined },
+    { key: "tank", name: "Tank", value: fight.fuel, alert: fight.fuel <= 0 ? "Tank leer" : fight.fuel < 0.2 ? `Tank ${Math.round(fight.fuel * 100)} %` : undefined },
+    { key: "crew", name: "Crew", value: 1 - fight.strain, alert: fight.exhausted ? "Crew: Pause" : undefined },
+    ...(session.armed ? [{
+      key: "guns" as const, name: session.guns ? "PDC" : "PDC aus", value: session.guns ? 1 - fight.heat : 0, alert: fight.overheated ? "PDC heiß" : undefined,
+    }] : []),
+  ];
+  const openPanel = (p: string | undefined) => {
+    setFold(false);
+    setPanel(p);
+  };
+  const toggleFold = () => {
+    setPanel(undefined);
+    setFold(!fold);
+  };
+  const items: MenuItem[] = [
+    { label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap },
+    ...(map ? [] : [{
+      label: session.orders.autopilot ? "Autopilot an" : "Computer", testID: "flight-computer",
+      active: session.orders.autopilot || session.orders.pointing !== SortiePointing.Free, onTap: () => openPanel("computer"),
+    }, ...more(openPanel)]),
+    ...(session.armed ? [{
+      label: session.guns ? "PDC aktiv" : "PDC aus", testID: "flight-pdc", active: session.guns, stay: true, onTap: () => {
+        session.guns = !session.guns;
+        redraw((n) => n + 1);
+      },
+    }] : []),
+    { label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
+    { label: sound.on ? "Ton an" : "Ton aus", testID: "flight-sound", active: sound.on, stay: true, onTap: sound.toggle },
+    { label: leave.label, testID: "flight-back", onTap: leave.go },
+  ];
+  /** Menus stand below dial and hologram, or beside the dial. */
+  const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, spot && setup.holoPlace !== "bottom" ? 14 + spot.size : 0);
+  const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
+    : { top: besideTop, left: 12, right: 12 };
+  const row = insets.bottom + (wide ? 78 : 250);
+
+  const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
+    : now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
+  const mapHint = setup.control === "free" ? "Voraus schieben hebt die andere Seite der Bahn, Zurück senkt sie."
+    : "Bahnen ändern geht mit „Gas geben: Frei“ (☰). Sonst lenkt der Computer dagegen.";
+
+  const computer: Panel = {
+    title: "Bordcomputer",
+    body: (close) => (
+      <>
+        <Row title="Ziel">
+          {[SortiePort.Hochwacht, SortiePort.Depot].map((p) => (
+            <TouchButton key={p} label={PORT_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
+          ))}
+        </Row>
+        <Row title="Nase">
+          {POINTINGS.map(([p, name]) => (
+            <TouchButton key={name} label={name} testID={`point-${p}`} height={40} active={session.orders.pointing === p}
+              onTap={() => session.order({ pointing: p })} />
+          ))}
+        </Row>
+        <Row title="Blick">
+          {([["chase", "Von außen"], ["nose", "Am Bug"]] as const).map(([k, name]) => (
+            <TouchButton key={k} label={name} testID={`camera-${k}`} height={40} active={camera === k} onTap={() => setCamera(k)} />
+          ))}
+        </Row>
+        <TouchButton label={session.orders.autopilot ? "Autopilot aus" : "Autopilot"} testID="flight-autopilot" height={44}
+          active={session.orders.autopilot} disabled={!now.canAutopilot}
+          onTap={() => {
+            setLever(0);
+            session.order({ autopilot: !session.orders.autopilot });
+            close();
+          }} />
+        <Text style={styles.small}>
+          {now.canAutopilot ? "Er fliegt das Gefecht oder dockt am Ziel an. Ein Finger auf die Steuerung übernimmt."
+            : "Der Autopilot kann kämpfen und aus acht Kilometern andocken. Hier hat er nichts zu tun."}
+        </Text>
+      </>
+    ),
+  };
+  const shown = panel === "computer" ? computer : panel === undefined ? undefined : panels[panel];
+
+  return (
+    <View style={styles.root}>
+      {visible && (
+        <SortieView key={quality} session={session} quality={quality} light={light} shipName={shipName} camera={camera} map={map}
+          scope={spot} onLook={setLooked} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })}
+          onReady={(r) => {
+            renderer.current = r;
+            setReady(true);
+          }} />
+      )}
+      {!ready && !problem?.fatal && (
+        <View style={styles.loading} pointerEvents="none">
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.body}>Baut die Szene …</Text>
+        </View>
+      )}
+
+      {flying && !map && (
+        <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
+          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} onInput={thumbs} />
+      )}
+
+      <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
+        {flying ? (
+          <HudCorner mirrored={mirrored}>
+            <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold}
+              notes={map ? [] : [
+                ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
+                now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
+              ]} />
+            <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
+              <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
+              {map && <TouchButton label="✕ Karte" testID="flight-map-close" height={40} active onTap={toggleMap} />}
+              {looked && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
+            </View>
+          </HudCorner>
+        ) : !menu && <TouchButton label="‹" testID="flight-back" width={42} onTap={leave.go} />}
+        {flying && map && orbit && <OrbitTable orbit={orbit} />}
+        {problem && <Text style={styles.problem}>{problem.text}</Text>}
+      </View>
+
+      {flying && map && (
+        <View style={[styles.zoom, { top: insets.top + space.s, right: insets.right + 10 }]}>
+          <TouchButton label="+" testID="map-nearer" width={46} height={46} onTap={() => renderer.current?.zoomMap(0.62)} />
+          <TouchButton label="−" testID="map-farther" width={46} height={46} onTap={() => renderer.current?.zoomMap(1.6)} />
+        </View>
+      )}
+
+      {begun && !menu && (free || banner) && (
+        <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="none">
+          {warning && <Text style={[styles.banner, warning.bad ? styles.bad : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
+          {banner && <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>}
+        </View>
+      )}
+
+      {spot && flying && (
+        <View style={{ position: "absolute", left: spot.x - spot.size / 2, top: spot.y - spot.size / 2, width: spot.size, height: spot.size }}
+          testID="scope-zoom" accessibilityRole="button" accessibilityLabel="Maßstab des Hologramms ändern"
+          onPointerDown={() => setZoom(zoom + 1)} />
+      )}
+
+      {flying && !map && (
+        <View style={[styles.actions, { bottom: row }, wide && styles.middle]} pointerEvents="box-none">
+          {docking && <Text style={styles.hint}>{dockHint(now)}</Text>}
+          <View style={[styles.between, { alignItems: "flex-end" }]} pointerEvents="box-none">
+            {docking ? <DockGauge session={session} /> : <View />}
+            <View style={[styles.row, { flexWrap: "wrap", justifyContent: "flex-end" }]} pointerEvents="box-none">
+              {now.canBerth && !now.threatened && (
+                <TouchButton label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth}
+                  onTap={() => {
+                    setLever(0);
+                    session.order({ berth: !session.orders.berth });
+                  }} />
+              )}
+              {session.armed && (
+                <>
+                  <TouchButton label={`Köder ${fight.decoysLeft}`} testID="combat-decoy" height={46} disabled={fight.decoysLeft === 0}
+                    onHold={(d) => thumbs({ decoy: d })} />
+                  <TouchButton label={`Rakete ${fight.tubesLeft}`} testID="flight-fire" height={46} lit={session.marked.size > 0}
+                    disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
+                </>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {flying && map && (
+        <View style={[styles.mapBar, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
+          {lever ? (
+            <ThrottleLever height={wide ? 150 : 200} value={throttle} note={leverNote(setup, throttle, fight.engineMPerS2)}
+              testID="helm-throttle" onChange={setLever} />
+          ) : <TouchButton label="Schub" testID="map-boost" height={64} onHold={(d) => thumbs({ boost: d })} />}
+          <View style={styles.mapSide} pointerEvents="box-none">
+            <Row title="Nase">
+              {POINTINGS.slice(0, 5).map(([p, name]) => (
+                <TouchButton key={name} label={name} testID={`point-${p}`} height={40} active={session.orders.pointing === p}
+                  onTap={() => session.order({ pointing: p })} />
+              ))}
+            </Row>
+            {session.alone && (
+              <Row title="Zeit">
+                {WARPS.map((x) => (
+                  <TouchButton key={x} label={`× ${x.toLocaleString("de-DE")}`} testID={`warp-${x}`} height={40} active={session.warp === x}
+                    disabled={x > 1 && !now.canWarp} onTap={() => {
+                      if (x > 1) setLever(0);
+                      session.setWarp(x);
+                    }} />
+                ))}
+              </Row>
+            )}
+            <Text style={styles.small}>{(session.alone ? noWarp : undefined) ?? mapHint}</Text>
+          </View>
+        </View>
+      )}
+
+      {flying && shown && !map && (
+        <View style={[styles.panel, beside]} testID={`panel-${panel}`}>
+          <View style={styles.between}>
+            <Text style={styles.title}>{shown.title}</Text>
+            <TouchButton label="✕" testID="panel-close" width={42} height={36} onTap={() => setPanel(undefined)} />
+          </View>
+          {shown.body(() => setPanel(undefined))}
+        </View>
+      )}
+
+      {flying && fold && (
+        <FlightMenu arcs={arcs} items={items} setup={setup} onSetup={helm.change} onClose={() => setFold(false)} style={beside}
+          maxHeight={height - besideTop - insets.bottom - 12} />
+      )}
+
+      {ready && !menu && (!begun || !free) && (
+        <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.l }]} pointerEvents="box-none">
+          <View style={styles.card} testID="flight-card">{card}</View>
+        </View>
+      )}
+      {menu && <HelmMenu setup={setup} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
+    </View>
+  );
+}

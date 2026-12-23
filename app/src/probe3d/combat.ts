@@ -207,7 +207,8 @@ export class CombatRenderer extends Stage {
     }
     this.drawOwn(view, rel);
     this.more(live, q);
-    this.defend(view, here, q, live);
+    this.gunClock = (this.gunClock + live * 2000) % 44;
+    if (view.defending) this.defend(new THREE.Vector3(), q, vec(view.defending).sub(here), live);
     this.drawSparks(here, v, live);
     this.glows.end();
     this.streaks.end();
@@ -320,15 +321,14 @@ export class CombatRenderer extends Stage {
     }
   }
 
-  /** The point defence's tracers: a stream from the turret to the target. */
-  private defend(view: CombatView, here: THREE.Vector3, q: THREE.Quaternion, live: number): void {
-    if (!view.defending || !live) return;
-    const target = vec(view.defending).sub(here);
-    const turret = new THREE.Vector3(6, target.clone().applyQuaternion(q.clone().invert()).y > 0 ? 6 : -6, 0).applyQuaternion(q);
+  /** The tracers of the point defence of a ship at `at`: a stream from the turret to the target. */
+  protected defend(at: THREE.Vector3, q: THREE.Quaternion, target: THREE.Vector3, live: number): void {
+    if (!live) return;
+    const above = target.clone().sub(at).applyQuaternion(q.clone().invert()).y > 0;
+    const turret = new THREE.Vector3(6, above ? 6 : -6, 0).applyQuaternion(q).add(at);
     const way = target.clone().sub(turret);
     const d = way.length();
     way.divideScalar(d);
-    this.gunClock = (this.gunClock + live * 2000) % 44;
     for (let s = this.gunClock; s < d; s += 44) {
       const off = new THREE.Vector3(this.rnd() - 0.5, this.rnd() - 0.5, this.rnd() - 0.5).multiplyScalar(s * 0.008);
       this.streaks.line(turret.clone().addScaledVector(way, s).add(off), way.clone().multiplyScalar(16), 0.3 + s * 0.0006, GOLD, 6);
@@ -378,6 +378,9 @@ export class CombatRenderer extends Stage {
       case CombatHappening.Decoyed:
         this.explode(at, v.multiplyScalar(0.8), 1);
         break;
+      case CombatHappening.ShipDown:
+        this.explode(at, v, 3);
+        break;
       case CombatHappening.DroneDown:
         this.explode(at, v, 1.8);
         break;
@@ -386,7 +389,6 @@ export class CombatRenderer extends Stage {
         break;
       default:
     }
-    if (this.opt.session.view.hull <= 0 && e.what !== CombatHappening.Dodged) this.explode(vec(this.opt.session.view.position), v, 3);
   }
 
   protected clearSparks(): void {

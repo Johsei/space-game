@@ -14,17 +14,9 @@
 //
 // Example: node tools/dev/flight.mjs fight run:5 'hold:{"up":1}' 'look:{"yaw":1}' wait:700 shot
 // The container has no GPU: a picture takes half a second, so never run two of these at once.
-import fs from "node:fs";
-import http from "node:http";
-import { createRequire } from "node:module";
 import path from "node:path";
 
-const here = path.resolve(import.meta.dirname, "../..");
-const root = path.join(here, "app/dist");
-const out = path.join(here, "target/shots");
-const { chromium } = createRequire("/")("playwright");
-if (!fs.existsSync(root)) throw new Error("app/dist is missing: cd app && npx expo export -p web");
-fs.mkdirSync(out, { recursive: true });
+import { grab, launch, phone, serve, shots } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -35,24 +27,13 @@ const [width, height] = option("size", "390x700").split("x").map(Number);
 const name = option("name", "flight");
 const setup = option("setup");
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".jpg": "image/jpeg" };
-const server = http.createServer((q, r) => {
-  let p = path.join(root, decodeURIComponent(q.url.split("?")[0]));
-  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = fs.existsSync(`${p}.html`) ? `${p}.html` : path.join(root, "index.html");
-  r.setHeader("content-type", TYPES[path.extname(p)] ?? "application/octet-stream");
-  r.end(fs.readFileSync(p));
-}).listen(0);
-await new Promise((done) => server.once("listening", done));
-const origin = `http://localhost:${server.address().port}`;
-
-const browser = await chromium.launch({ args: [
-  "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan",
-  "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
-] });
-const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin" });
-const page = await context.newPage();
-page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
-page.on("console", (m) => m.type() === "error" && console.log("CONSOLE", m.text().slice(0, 500)));
+const { origin, close } = await serve();
+const browser = await launch();
+let failed = false;
+const page = await phone(browser, { width, height, onError: (t) => {
+  failed = true;
+  console.log("PAGE ERROR", t);
+} });
 
 const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flight-start-fight" };
 const pictures = [];
@@ -70,20 +51,7 @@ try {
     if (STARTS[what]) {
       await page.getByTestId(STARTS[what]).click();
       await page.waitForTimeout(700);
-      // Session and renderer live in hooks of the screen: walk up from a button to find them.
-      await page.evaluate(() => {
-        const el = document.querySelector("[data-testid=flight-menu]");
-        let f = el[Object.keys(el).find((k) => k.startsWith("__reactFiber"))];
-        for (; f; f = f.return) {
-          for (const g of [f, f.alternate]) {
-            for (let m = g?.memoizedState; m && typeof m === "object"; m = m.next) {
-              const v = m.memoizedState;
-              if (v?.current?.zoomMap) window.R = v.current;
-              if (v?.advance && v.scene && v.running) window.S = v;
-            }
-          }
-        }
-      });
+      await grab(page);
     } else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {
@@ -97,13 +65,14 @@ try {
     } else if (what === "wait") await page.waitForTimeout(Number(arg));
     else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));
     else if (what === "shot") {
-      const file = path.join(out, `${name}-${arg || pictures.length}.png`);
+      const file = path.join(shots, `${name}-${arg || pictures.length}.png`);
       await page.screenshot({ path: file });
       pictures.push(file);
     } else throw new Error(`unknown step: ${step}`);
   }
 } finally {
   await browser.close();
-  server.close();
+  close();
   console.log(pictures.join("\n"));
+  if (failed) process.exitCode = 1;
 }

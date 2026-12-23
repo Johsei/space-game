@@ -377,3 +377,14 @@
 - **Prüfung** (`net/tests/net.rs`) mit bis zu 150 ms Verzögerung, unruhiger Leitung und Aussetzern: eigenes Schiff bitgleich, kein Ruck, fremdes Schiff im Mittel 0,4 m daneben, Gefecht über die Leitung endet bei allen gleich, Abbruch und Rückkehr, falsche Fassung, voller Raum, 20.000 kaputte Nachrichten
 - **Erkenntnis:** Ein Bild zwischen zwei Rechenschritten muss den Rest des Schritts mitzeigen, sonst zittert alles um bis zu 5 m. Eine Korrektur, die nur abklingt, ruckt; sie muss auch das Tempo stetig halten
 - **Abnahme:** erfüllt
+
+## AP-27 Zwei Handys `[x]` bis auf 🧑 (23.12.2026, E-041, E-043, E-044)
+
+- Server: Der Raum aus AP-26 läuft als WASM im Durable Object, App und Server bekommen dasselbe Paket
+- App: Seite `raum.tsx` („Zusammen fliegen“): Raum öffnen mit Regeln und Computergegnern, beitreten mit Link, QR-Code oder Code, Tabelle, Neustart durch den ersten Spieler
+- Übungsflug und Raum teilen sich Bild, Anzeigen und Steuerung (`flight/flight.ts`, `components/flight-deck.tsx`)
+- Fremde Schiffe mit Modell, Flammen, Blinklichtern, Leuchtspuren, Namen und Zeichen im Hologramm (`probe3d/fleet.ts`)
+- Bricht die Verbindung ab, verbindet sich die App von selbst wieder, das Schiff wartet zwei Minuten
+- **Prüfung:** sieben Tests in der Laufzeit von Cloudflare, die App-Sitzung gegen den Raum des Kerns, zwei echte Browser in einem Raum (`tools/dev/room.mjs`, läuft in der CI), nach jeder Veröffentlichung zwei Spieler über das echte Netz
+- **Erkenntnis:** Erst der Test mit zwei Browsern zeigte, dass Schiffe beim Laden von selbst losflogen: Eine leere Eingabe heißt im Kern „mit Reisetempo weiter“
+- **Abnahme:** 🧑 Zwei Handys fliegen und kämpfen im selben Raum

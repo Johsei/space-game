@@ -2,7 +2,7 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import type { CombatEvent } from "@/core/combat";
-import type { SortieSession } from "@/flight/sortie";
+import type { Flight } from "@/flight/flight";
 import type { QualityKey } from "@/probe3d/quality";
 import type { ScopeSpot } from "@/probe3d/scope";
 import type { CameraKey, SortieRenderer } from "@/probe3d/sortie";
@@ -10,7 +10,7 @@ import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
 
 export interface SortieViewProps {
-  session: SortieSession;
+  session: Flight;
   quality: QualityKey;
   light: LightKey;
   shipName: string;

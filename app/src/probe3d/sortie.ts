@@ -7,10 +7,11 @@ import type { HudData } from "@/combat/hud";
 import type { CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import { type SortieOrbit, SortiePhase, SortiePort } from "@/core/sortie";
-import type { SortieSession } from "@/flight/sortie";
+import type { Flight } from "@/flight/flight";
 import { metres, PORT_NAME } from "@/flight/words";
 
 import { CombatRenderer, type CombatOptions } from "./combat";
+import { Fleet, FOE, FRIEND } from "./fleet";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildDepot, buildStation, HOCHWACHT_DRUMS, RING_M, type Station } from "./models";
 import { drawOrbit } from "./orbit-map";
@@ -20,7 +21,7 @@ import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
 export type CameraKey = "chase" | "nose";
 
 export interface SortieOptions extends CombatOptions {
-  session: SortieSession;
+  session: Flight;
   /** The player has moved the camera, or it is back. */
   onLook: (moved: boolean) => void;
 }
@@ -62,6 +63,7 @@ export function mixLight(height: number): Light {
 }
 
 export class SortieRenderer extends CombatRenderer {
+  private fleet!: Fleet;
   private station!: Station;
   /** Holds Hochwacht in the station frame's axes; the other one the depot. */
   private readonly near = { [SortiePort.Hochwacht]: new THREE.Group(), [SortiePort.Depot]: new THREE.Group() };
@@ -99,13 +101,15 @@ export class SortieRenderer extends CombatRenderer {
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     a.add(this.lamps[0], this.lamps[0].target);
     b.add(this.lamps[1], this.lamps[1].target);
+    this.fleet = new Fleet(this.scene, this.materials);
+    this.gases.push(...this.fleet.gases);
     super.build();
     this.litAt = this.time;
     this.litUp.copy(this.sky.up);
   }
 
   /** Another flight in the same scene. */
-  setSession(session: SortieSession, light: LightKey): void {
+  setSession(session: Flight, light: LightKey): void {
     this.opt.session = session;
     this.opt.light = light;
     this.phase = session.now.phase;
@@ -151,12 +155,13 @@ export class SortieRenderer extends CombatRenderer {
     this.opt.onLook(true);
   }
 
-  /** Marks the drone nearest to a tap; CSS pixels in the picture. Whether there was one. */
+  /** Marks the drone or enemy ship nearest to a tap; CSS pixels in the picture. Whether there was one. */
   tap(x: number, y: number): boolean {
     const { session } = this.opt;
     if (this.map || !session.armed) return false;
     let best: { id: number; far: number } | undefined;
-    for (const d of session.view.drones) {
+    const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
+    for (const d of [...session.view.drones, ...ships]) {
       const m = this.mark(vec(d.position).sub(vec(session.view.position)));
       const far = Math.hypot(m.x - x, m.y - y);
       if (m.inside && far < 48 && (!best || far < best.far)) best = { id: d.id, far };
@@ -199,6 +204,13 @@ export class SortieRenderer extends CombatRenderer {
     if (now.phase !== this.phase) {
       this.phase = now.phase;
       if (LOST.includes(now.phase)) this.explode(vec(session.view.position), vec(session.view.velocity), 3);
+    }
+    const here = vec(session.view.position);
+    const rel = (p: Vector) => vec(p).sub(here);
+    this.fleet.draw(now.ships, rel, (g, p) => this.place(g, p), this.glows, this.camera, this.time, live);
+    for (const s of now.ships) {
+      if (s.phase !== SortiePhase.Free || !s.defending) continue;
+      this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live);
     }
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
   }
@@ -317,6 +329,14 @@ export class SortieRenderer extends CombatRenderer {
     const { session } = this.opt;
     if (!session.running) return;
     const { now, around } = session;
+    const here = vec(session.view.position);
+    data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free).map((s) => {
+      const p = vec(s.position).sub(here);
+      return {
+        mark: this.mark(p), name: session.nameOf(s.id), distance: p.length(), hull: s.hull, friend: s.friend,
+        marked: this.marked(s.id), sheltered: s.sheltered,
+      };
+    });
     const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.hochwacht));
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.
@@ -350,6 +370,15 @@ export class SortieRenderer extends CombatRenderer {
           before = p;
         }
       } else s.dot(at, 0.05, color, 1.2);
+    }
+    const here = vec(this.opt.session.view.position);
+    for (const x of now.ships) {
+      if (x.phase !== SortiePhase.Free) continue;
+      const nose = turn(X.clone().applyQuaternion(new THREE.Quaternion(x.attitude.x, x.attitude.y, x.attitude.z, x.attitude.w)));
+      const at = map(vec(x.position).sub(here));
+      const color = x.friend ? FRIEND : FOE;
+      s.stalk(at, color);
+      s.arrow(at, nose, 0.17, color, 1.8);
     }
     // Towards the Earth, so that nobody loses the ground.
     const down = turn(this.sky.up.clone().negate());

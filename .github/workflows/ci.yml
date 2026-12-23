@@ -137,6 +137,9 @@ jobs:
       - name: Tests (core binding, formatting)
         run: npm test
       - name: Export web
+        env:
+          # Previews of the app talk to the preview of the server.
+          EXPO_PUBLIC_SERVER: ${{ github.event_name == 'pull_request' && 'wss://spacegame-preview.lichtminuten-gamy.workers.dev' || 'wss://spacegame.lichtminuten-gamy.workers.dev' }}
         run: npx expo export -p web
       - name: Deploy (EAS Hosting)
         id: deploy
@@ -236,8 +239,38 @@ jobs:
   # check above is green: core on macOS and Windows, WASM and Node test, app tests and
   # preview deployment, server tests and preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
   # that is the way to hold a change back for a look first.
+  # The app as players see it, in a real browser: a flight alone, and two phones in one room with
+  # the server on the same machine. No graphics chip: the pictures come slowly, the rules do not.
+  browser:
+    needs: wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sim-wasm
+          path: bindings/sim-ffi/js/generated
+      - name: Install (pinned in the package-lock.json files)
+        run: (cd app && npm ci) & (cd server && npm ci) & wait
+      - name: Browser
+        run: npm install --prefix tools/dev --no-save --no-package-lock playwright@1.63.0 && npx --prefix tools/dev playwright install --with-deps chromium-headless-shell
+      - name: App with the core
+        run: cd app && npm run sync-core && npx expo export -p web
+      - name: A flight alone
+        run: node tools/dev/flight.mjs undock run:3 wait:1000 shot:undock && node tools/dev/flight.mjs fight run:6 wait:1000 shot:fight
+      - name: Two phones in one room
+        run: node tools/dev/room.mjs --shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: target/shots/
+
   automerge:
-    needs: [core, wasm, app, server]
+    needs: [core, wasm, app, server, browser]
     if: >-
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'claude/') &&

@@ -6,17 +6,9 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
-
-## AP-27 Zwei Handys `[ ]`
-
-- `[x]` Hülle auf Cloudflare: Räume, Takt, Test in der echten Laufzeit, Veröffentlichung und Rauchtest in der CI (`server/README.md`).
-- `[x]` Der Raum aus AP-26 im Durable Object, Kern als WASM. Getestet mit zwei echten Clients in der Laufzeit von Cloudflare, nach jeder Veröffentlichung auch über das echte Netz.
-- `[ ]` App: Beitritt per Link, fremde Schiffe im Bild, Wiederverbinden, Hinweis bei verschiedenen Fassungen.
-
-**Abnahme:** 🧑 Zwei Handys fliegen und kämpfen im selben Raum.
 
 ## AP-03 Genaue Ephemeriden aus SPICE `[ ]`
 
