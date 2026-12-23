@@ -1,0 +1,64 @@
+// German words for the one flight near the Earth. The core only gives facts (E-017).
+import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, type SortieView, SortieWarning } from "@/core/sortie";
+
+export const PORT_NAME: Record<SortiePort, string> = { [SortiePort.Hochwacht]: "Hochwacht", [SortiePort.Depot]: "Kontor" };
+
+/** Where the computer can hold the nose. */
+export const POINTINGS: [SortiePointing, string][] = [
+  [SortiePointing.Free, "Frei"], [SortiePointing.Ahead, "Voraus"], [SortiePointing.Back, "Zurück"],
+  [SortiePointing.Out, "Außen"], [SortiePointing.In, "Erde"], [SortiePointing.Against, "Bremsen"], [SortiePointing.Goal, "Dock"],
+];
+
+/** Metres with as many digits as help while docking. */
+export function metres(m: number): string {
+  const a = Math.abs(m);
+  if (a >= 100_000) return `${Math.round(m / 1000).toLocaleString("de-DE")} km`;
+  if (a >= 1000) return `${(m / 1000).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+  const digits = a < 20 ? 1 : 0;
+  return `${m.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits })} m`;
+}
+
+export function pace(mPerS: number): string {
+  // No "-0,00"
+  const v = Math.abs(mPerS) < 0.005 ? 0 : mPerS;
+  const a = Math.abs(v);
+  const [x, digits, unit] = a >= 1000 ? [v / 1000, 2, "km/s"] : [v, a < 10 ? 2 : a < 100 ? 1 : 0, "m/s"];
+  return `${x.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
+}
+
+/** Minutes, or hours and minutes. */
+export function duration(s: number): string {
+  if (s < 0) return "vorbei";
+  if (s < 90) return `in ${Math.round(s)} s`;
+  const min = Math.round(s / 60);
+  return min < 100 ? `in ${min} min` : `in ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+/** What the player must know now; `bad` in red. */
+export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: string; bad: boolean } | undefined {
+  if (v.phase !== SortiePhase.Free) return undefined;
+  if (v.warning === SortieWarning.Collision) return { text: "KOLLISION – ausweichen!", bad: true };
+  if (v.warning === SortieWarning.Avoiding) return { text: "Kollisionsschutz hält Abstand", bad: false };
+  if (v.heat > 0.6) return { text: "Das Schiff verglüht – hochziehen!", bad: true };
+  if (v.heat > 0.02) return { text: `Atmosphäre: Hitzeschild bei ${Math.round(v.heat * 100)} %`, bad: v.heat > 0.3 };
+  // In a fight only what comes soon matters.
+  if (orbit?.burns && (!v.threatened || orbit.toLowS < 600)) return { text: `Diese Bahn führt in die Atmosphäre (${duration(orbit.toLowS)})`, bad: orbit.toLowS < 600 };
+  if (v.fight.fuel <= 0) return { text: "Tank leer", bad: true };
+  return undefined;
+}
+
+export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> = {
+  [SortiePhase.BurntUp]: ["Verglüht", "Zu tief in die Atmosphäre. Unter 100 Kilometern Höhe heizt die Luft das Schiff bei diesem Tempo auf über 1000 Grad."],
+  [SortiePhase.Ground]: ["Aufgeschlagen", "Das Schiff ist auf die Erde gestürzt."],
+  [SortiePhase.Crash]: ["Zerschellt", "Zu schnell in die Station geflogen. Der Kollisionsschutz hält nur, was er noch bremsen kann."],
+  [SortiePhase.Shot]: ["Schiff verloren", "Die Hülle hat zu viele Treffer abbekommen."],
+};
+
+/** The next move on the way to the port. */
+export function dockHint(v: SortieView): string {
+  const a = v.approach;
+  if (!v.berthing) return `${PORT_NAME[v.goal]} ist nah: „Andockhilfe“ stoppt das Schiff und richtet es aus.`;
+  if (!a.angleOk) return "Einen Moment: Das Schiff richtet sich zum Dock aus.";
+  if (!a.offsetOk && a.distanceM < 12 * Math.hypot(a.rightM, a.upM)) return "Schiebe links zum Punkt, bis er in der Mitte steht.";
+  return "Halte „Vor“ bis zum Einrasten. Der Punkt bleibt dabei in der Mitte.";
+}

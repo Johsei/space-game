@@ -24,11 +24,13 @@ export interface HelmControlsProps {
   g: number;
   /** Only what has changed. */
   onInput: (part: Partial<CombatInput>) => void;
+  /** A short touch where the thumbs are; CSS pixels in the window. */
+  onTap?: (x: number, y: number) => void;
   /** Further buttons in the middle. */
   children?: React.ReactNode;
 }
 
-export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, g, onInput, children }: HelmControlsProps) {
+export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, g, onInput, onTap, children }: HelmControlsProps) {
   const lever = setup.control === "lever";
   const swipe = lever && setup.stick === "swipe";
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -57,10 +59,10 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
     <View style={[styles.controls, { paddingBottom: bottom, height: wide ? "78%" : "52%" }]} pointerEvents="box-none">
       <View style={styles.zone}>
         <ThumbZone label={lever ? "Kleine Schubdüsen" : "Schub und Ausweichen"} testID="combat-thrust" words={words}
-          shift={edge + (lever ? 26 : 0)} onMove={left} onSwipe={swipe ? flick : undefined} />
+          shift={edge + (lever ? 26 : 0)} onMove={left} onTap={onTap} onSwipe={swipe ? flick : undefined} />
       </View>
       <View style={styles.zone}>
-        <ThumbZone label="Lenken" testID="combat-steer" words={{ up: "Lenken" }} shift={-edge} lift={setup.roll ? 18 : 0}
+        <ThumbZone label="Lenken" testID="combat-steer" words={{ up: "Lenken" }} shift={-edge} lift={setup.roll ? 18 : 0} onTap={onTap}
           onMove={(x, y) => onInput({ yaw: x, pitch: y * side })} />
       </View>
       {lever && (

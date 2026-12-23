@@ -382,13 +382,22 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Grenzen:** Noch ohne Schwerkraft (AP-20). Der Flugmodus zum Andocken hat noch seine eigene Steuerung (AP-21).
 - **Abnahme:** 🧑 Du hast eine Einstellung gefunden, bei der du nicht mehr über die Steuerung nachdenkst.
 
-## AP-20 Echte Umlaufbahn `[ ]` (E-035)
+## AP-20 Echte Umlaufbahn `[x]` bis auf 🧑 (E-036)
 
-- Schwerkraft der Erde, Atmosphäre mit Verglühen, Bahnansicht mit höchstem und tiefstem Punkt und Vorschau, Zeitraffer, Bezug der Tempoanzeige wählbar
+- **Kern (`sim::sortie`):** Alles fällt um die Erde (Zentralkraft). Bahn mit tiefstem und höchstem Punkt, Umlaufzeit und Weg (`orbit`), Zeitraffer (`coast`), Luft nach der US-Standardatmosphäre 1976, Hitze nach Sutton und Graves, Verglühen über 60 kW/m²
+- **Bild:** Die Erde liegt dort, wo sie wirklich ist, Sonne und Tageszeit wandern mit. Karte mit der ganzen Erde und der Bahn (rot, wo sie in die Luft führt), Vorschau beim Schieben, Nase halten (Voraus, Zurück, Außen, Erde, Bremsen, Dock), Zeit bis 1.000-fach. Glut beim Eintauchen
+- **Prüfung:** gegen Kepler und Vis-viva: Umlauf 92,6 min, 90 m/s Bremsen senken die andere Seite auf 91 km, Flucht ab dem 1,41-fachen Tempo
+- **Grenzen:** runde Erde ohne Mond und Sonne, Luft dreht sich nicht mit der Erde, kein Auftrieb
+- **Abnahme:** 🧑 Du hast die Bahn angehoben, gesenkt und einmal das Schiff verglühen lassen und verstanden, warum.
 
-## AP-21 Ein gemeinsamer Flug `[ ]` (E-035)
+## AP-21 Ein gemeinsamer Flug `[x]` bis auf 🧑 (E-036)
 
-- Start an der Station, andocken oder Gegner rufen, Gefechtsmodus mit Abwehrkanonen und Lenkraketen, Kollisionsschutz, Schnellstarts. Ersetzt Flugmodus und Gefechtsprobe
+- **Eine Seite `/flug`** ersetzt Flugmodus und Gefechtsprobe. Schnellstarts: Ablegen, Andocken, Gefecht. Andocken füllt Tank, Hülle und Munition auf
+- **Andockhilfe:** Der linke Daumen gibt ein Tempo vor, loslassen hält an, die Nase zeigt zum Dock. Der Autopilot dockt aus acht Kilometern allein an oder kämpft
+- **Gefecht:** Gegner rufen (Lenkwaffen, Drohnen, Angriff in Wellen), PDCs an und aus, sechs Lenkraketen: Drohne antippen, „Rakete“. Das Buggeschütz ruht
+- **Kollisionsschutz:** Unter 30 m/s hält sich das Schiff selbst von Wänden fern, darüber warnt es nur
+- **Prüfung:** Tests im Kern für 1, 6 und 20 m/s auf den Ring zu (berührt nicht), Vollschub aus 1.400 m (warnt, zerschellt), Lenkraketen treffen in mindestens 8 von 10 Fällen
+- **Abnahme:** 🧑 Ablegen, Gegner abwehren und am Kontor andocken in einem Flug, ohne nachzulesen.
 
 ## AP-22 Neue Station `[ ]` (E-035)
 

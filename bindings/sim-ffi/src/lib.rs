@@ -37,12 +37,14 @@ mod combat;
 mod game;
 mod pilot;
 mod scene;
+mod sortie;
 mod tactics;
 mod traffic;
 pub use combat::*;
 pub use game::*;
 pub use pilot::*;
 pub use scene::*;
+pub use sortie::*;
 
 /// Solar-system bodies (barycentres for planets with moons).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]

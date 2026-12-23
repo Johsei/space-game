@@ -1,0 +1,107 @@
+// What fight and flight share on the screen: the player's choices, the lever, keys and gamepad.
+import { useEffect, useRef, useState } from "react";
+
+import { combatKeys, combatPad, isCombatKey, leverKeys } from "@/combat/keys";
+import { type CombatInput, IDLE } from "@/combat/session";
+import type { HelmRules } from "@/core/combat";
+import type { ScopeSpot } from "@/probe3d/scope";
+
+import { type HelmSetup, loadSetup, rulesOf, storeSetup } from "./setup";
+
+interface Flown {
+  rules: HelmRules;
+  paused: boolean;
+  readonly running: boolean;
+  setInput(source: string, input: CombatInput): void;
+}
+
+export function useHelm(session: Flown, visible: boolean, onKey?: (code: string) => boolean) {
+  const [setup, setSetup] = useState(loadSetup);
+  const [menu, setMenu] = useState(false);
+  const [throttle, setThrottle] = useState(0);
+  const touch = useRef<CombatInput>(IDLE);
+  const keys = useRef(new Set<string>());
+  const last = useRef(0);
+  const lever = setup.control === "lever";
+  session.rules = rulesOf(setup);
+  session.paused = menu;
+  const latest = useRef({ lever, throttle, onKey });
+  latest.current = { lever, throttle, onKey };
+
+  useEffect(() => {
+    if (!visible || typeof window === "undefined") return;
+    const held = keys.current;
+    const send = () => session.setInput("keys", combatKeys(held, latest.current.lever));
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLButtonElement) return;
+      if (!e.repeat && latest.current.onKey?.(e.code)) {
+        e.preventDefault();
+        return;
+      }
+      if (!isCombatKey(e.code)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      held.add(e.code);
+      send();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (held.delete(e.code)) send();
+    };
+    const clear = () => {
+      held.clear();
+      send();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    return () => {
+      clear();
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+    };
+  }, [visible, session]);
+
+  const thumbs = (part: Partial<CombatInput>) => {
+    touch.current = { ...touch.current, ...part };
+    session.setInput("touch", touch.current);
+  };
+
+  const setLever = (x: number) => {
+    latest.current.throttle = x;
+    setThrottle(x);
+    thumbs({ throttle: x });
+  };
+
+  const change = (next: HelmSetup) => {
+    storeSetup(next);
+    setSetup(next);
+    if (next.control === "assist") setLever(0);
+    // A thumb that was held while its control vanished must not push on.
+    touch.current = { ...IDLE, throttle: next.control === "lever" ? latest.current.throttle : 0 };
+    session.setInput("touch", touch.current);
+  };
+
+  /** Once per picture: gamepad, and the keys that move the lever. */
+  const poll = (now: number) => {
+    const pad = navigator.getGamepads?.().find((p) => p?.mapping === "standard");
+    if (pad) session.setInput("gamepad", combatPad(pad, latest.current.lever));
+    const passed = Math.min(0.1, (now - last.current) / 1000);
+    last.current = now;
+    const way = latest.current.lever ? leverKeys(keys.current) : 0;
+    if (way && session.running) setLever(Math.max(0, Math.min(1, latest.current.throttle + way * passed * 0.9)));
+  };
+
+  return { setup, change, menu, setMenu, lever, throttle, setLever, thumbs, poll };
+}
+
+/** Where the hologram map stands on the screen; undefined when switched off. */
+export function scopeSpot(setup: HelmSetup, width: number, height: number, insets: { top: number; bottom: number; left: number; right: number },
+  zoom: number): ScopeSpot | undefined {
+  if (setup.holo === "off") return undefined;
+  const size = setup.holo === "large" ? Math.min(260, width * 0.56, height * 0.5) : Math.min(180, width * 0.38, height * 0.36);
+  const x = setup.holoPlace === "bottom" ? width / 2 : setup.holoPlace === "left" ? size / 2 + 10 + insets.left
+    : width - size / 2 - 10 - insets.right;
+  const y = setup.holoPlace === "bottom" ? height - insets.bottom - (width > height ? 84 : 256) - size / 2 : insets.top + 78 + size / 2;
+  return { size, x, y, zoom, axes: setup.holoAxes };
+}

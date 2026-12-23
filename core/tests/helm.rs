@@ -1,7 +1,7 @@
 //! The helm (E-035). Expected values come from Newton and the rocket equation.
 
 use sim::combat::{BOOST, Controls, SIDE, State, ecliptic_north};
-use sim::helm::{self, Jets, REAL_SIDE, REAL_TURN_ACCELERATION, Rules, Steering, TANK};
+use sim::helm::{self, Around, Jets, REAL_SIDE, REAL_TURN_ACCELERATION, Rules, Steering, TANK};
 use sim::pilot::STEP;
 use sim::{Kilograms, Vec3};
 
@@ -208,7 +208,7 @@ fn fuel_follows_the_rocket_equation() {
         ..Controls::default()
     };
     for _ in 0..(120.0 / STEP.0) as u32 {
-        helm::fly(&mut s.ship, &c, &s.rules.clone(), Vec3::ZERO);
+        helm::fly(&mut s.ship, &c, &s.rules.clone(), &Around::default());
         s.ship.exhausted = false;
         s.ship.strain = 0.0;
     }
@@ -228,7 +228,7 @@ fn thrusters_empty_the_tank_in_half_a_minute() {
     };
     let mut t = 0.0;
     while s.ship.fuel.0 > 0.0 && t < 60.0 {
-        helm::fly(&mut s.ship, &c, &s.rules.clone(), Vec3::ZERO);
+        helm::fly(&mut s.ship, &c, &s.rules.clone(), &Around::default());
         t += STEP.0;
     }
     // Constant force F = 700 t · 25 m/s² and v_e = 4.4 km/s: 120 t last 120e3 · 4400 / F.
@@ -241,7 +241,7 @@ fn thrusters_empty_the_tank_in_half_a_minute() {
         up: 1.0,
         ..Controls::default()
     };
-    helm::fly(&mut s.ship, &all, &s.rules.clone(), Vec3::ZERO);
+    helm::fly(&mut s.ship, &all, &s.rules.clone(), &Around::default());
     assert_eq!((s.ship.v, s.ship.rate), (v, rate));
     assert_eq!(s.ship.fuel, Kilograms::ZERO);
 }
@@ -253,7 +253,10 @@ fn gravity_moves_the_ship_but_not_the_crew() {
         &mut s.ship,
         &Controls::default(),
         &direct(),
-        Vec3::new(0.0, -8.7, 0.0),
+        &Around {
+            pull: Vec3::new(0.0, -8.7, 0.0),
+            ..Around::default()
+        },
     );
     assert!((s.ship.v.y + 8.7 * STEP.0).abs() < 1e-12);
     assert!(s.ship.thrust.norm() < 1e-12 && s.ship.spent.0 < 1e-12);

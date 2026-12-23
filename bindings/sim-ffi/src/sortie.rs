@@ -1,0 +1,459 @@
+//! Bindings of the one flight near the Earth (E-035). Translation only. A [`Sortie`] never
+//! changes; everything that happens gives a new one.
+
+use std::sync::Arc;
+
+use sim::pilot::{self, Station};
+use sim::sortie::{self as core, State};
+use sim::units::Seconds;
+
+use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules};
+use crate::pilot::{Quaternion, Vector};
+
+/// Where a flight begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieStart {
+    /// Docked at Hochwacht.
+    Docked,
+    /// In front of Hochwacht's port.
+    Approach,
+    /// Away from the station, with an attack on its way.
+    Raid,
+}
+
+/// Where the ship is in its flight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortiePhase {
+    /// Fixed to a station.
+    Docked,
+    /// Under way.
+    Free,
+    /// Burnt up in the air.
+    BurntUp,
+    /// Hit the ground.
+    Ground,
+    /// Ran into a station.
+    Crash,
+    /// Shot down.
+    Shot,
+}
+
+/// Collision avoidance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieWarning {
+    /// Nothing in the way.
+    None,
+    /// The ship holds itself off a wall.
+    Avoiding,
+    /// On the way into a station and too fast to be held.
+    Collision,
+}
+
+/// What speed is measured against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieReference {
+    /// The station when it is near, else the orbit.
+    Auto,
+    /// A circle at the ship's own height.
+    Orbit,
+    /// The station.
+    Station,
+}
+
+/// Where the computer holds the nose while the player leaves the stick alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortiePointing {
+    /// Nowhere.
+    Free,
+    /// Along the orbit.
+    Ahead,
+    /// Against the orbit.
+    Back,
+    /// Away from the Earth.
+    Out,
+    /// Towards the Earth.
+    In,
+    /// Against the motion relative to the reference.
+    Against,
+    /// At the port to dock at.
+    Goal,
+}
+
+/// An attack the player can call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieAttack {
+    /// Three missiles.
+    Missiles,
+    /// Two drones.
+    Drones,
+    /// Both in several waves.
+    Raid,
+}
+
+/// One of the two stations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortiePort {
+    /// Hochwacht with its ring.
+    Hochwacht,
+    /// The freight depot three kilometres behind it.
+    Depot,
+}
+
+impl From<Station> for SortiePort {
+    fn from(s: Station) -> Self {
+        match s {
+            Station::Hochwacht => Self::Hochwacht,
+            Station::Depot => Self::Depot,
+        }
+    }
+}
+
+/// What the player has switched on.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct SortieOrders {
+    /// The docking computer has the thrusters.
+    pub berth: bool,
+    /// The ship's own pilot flies.
+    pub autopilot: bool,
+    /// The point defence may fire.
+    pub defence: bool,
+    /// What speed is measured against.
+    pub reference: SortieReference,
+    /// Where the nose is held.
+    pub pointing: SortiePointing,
+}
+
+impl From<SortieOrders> for core::Orders {
+    fn from(o: SortieOrders) -> Self {
+        Self {
+            berth: o.berth,
+            autopilot: o.autopilot,
+            defence: o.defence,
+            reference: match o.reference {
+                SortieReference::Auto => core::Reference::Auto,
+                SortieReference::Orbit => core::Reference::Orbit,
+                SortieReference::Station => core::Reference::Station,
+            },
+            pointing: match o.pointing {
+                SortiePointing::Free => core::Pointing::Free,
+                SortiePointing::Ahead => core::Pointing::Ahead,
+                SortiePointing::Back => core::Pointing::Back,
+                SortiePointing::Out => core::Pointing::Out,
+                SortiePointing::In => core::Pointing::In,
+                SortiePointing::Against => core::Pointing::Against,
+                SortiePointing::Goal => core::Pointing::Goal,
+            },
+        }
+    }
+}
+
+/// Instruments for the way to the port.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct SortieApproach {
+    /// Between the ship's port and the station's, m.
+    pub distance_m: f64,
+    /// Speed at which the distance shrinks, m/s.
+    pub closing_m_per_s: f64,
+    /// Offset of the port as seen from the ship, m: to the right and up.
+    pub right_m: f64,
+    /// Up, m.
+    pub up_m: f64,
+    /// Angle between nose and port axis, rad.
+    pub angle_rad: f64,
+    /// Slow enough to dock.
+    pub speed_ok: bool,
+    /// Close enough to the axis.
+    pub offset_ok: bool,
+    /// Straight enough.
+    pub angle_ok: bool,
+}
+
+/// The flight at one moment. All axes are fixed against the stars.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SortieView {
+    /// Ship and enemies, seen from a place that moves along with the reference of the speed.
+    pub fight: CombatView,
+    /// Time since the start, s.
+    pub time_s: f64,
+    /// Where the ship is in its flight.
+    pub phase: SortiePhase,
+    /// The port to dock at.
+    pub goal: SortiePort,
+    /// Ship from the centre of the Earth, m.
+    pub position: Vector,
+    /// Velocity round the Earth, m/s.
+    pub velocity: Vector,
+    /// Centre of Hochwacht from the ship, m.
+    pub hochwacht: Vector,
+    /// Centre of the depot from the ship, m.
+    pub depot: Vector,
+    /// Turn from the station frame (x along the flight, y away from the Earth) to this one.
+    pub station_attitude: Quaternion,
+    /// Angle of Hochwacht's ring, rad.
+    pub ring_rad: f64,
+    /// The automatic reference is the station here, not the orbit.
+    pub near_station: bool,
+    /// Height above the round Earth, m.
+    pub height_m: f64,
+    /// Heat flow as a share of what the hull bears.
+    pub heat: f64,
+    /// Collision avoidance.
+    pub warning: SortieWarning,
+    /// The docking computer flies.
+    pub berthing: bool,
+    /// It could.
+    pub can_berth: bool,
+    /// The ship's own pilot has something to do.
+    pub can_autopilot: bool,
+    /// Time may run faster.
+    pub can_warp: bool,
+    /// Enemies are here or on their way.
+    pub threatened: bool,
+    /// Drones a guided missile can be sent after now.
+    pub targets: Vec<u32>,
+    /// Hardest contact with a station, m/s.
+    pub bump_m_per_s: f64,
+    /// The way to the port.
+    pub approach: SortieApproach,
+}
+
+/// The orbit of the ship with its engines off.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SortieOrbit {
+    /// Height of the lowest point, m; negative when the path meets the ground.
+    pub low_m: f64,
+    /// Height of the highest point; nothing when the ship leaves the Earth.
+    pub high_m: Option<f64>,
+    /// Time once round, s.
+    pub period_s: Option<f64>,
+    /// Time to the lowest point, s.
+    pub to_low_s: f64,
+    /// Time to the highest point, s.
+    pub to_high_s: Option<f64>,
+    /// Lowest point.
+    pub low_at: Vector,
+    /// Highest point.
+    pub high_at: Option<Vector>,
+    /// The path from the ship on.
+    pub points: Vec<Vector>,
+    /// The path comes down into air that heats the ship.
+    pub burns: bool,
+}
+
+/// Fixed numbers.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct SortieScene {
+    /// Length of a step, s.
+    pub step_s: f64,
+    /// Radius of the Earth, m.
+    pub earth_radius_m: f64,
+    /// Radius of the station's orbit, m.
+    pub orbit_radius_m: f64,
+    /// Below this height there is no time-lapse, m.
+    pub warp_floor_m: f64,
+    /// Guided missiles after a visit to a station.
+    pub tubes: u32,
+    /// Largest offset for docking, m.
+    pub offset_limit_m: f64,
+}
+
+/// Fixed numbers.
+#[uniffi::export]
+#[must_use]
+pub fn sortie_scene() -> SortieScene {
+    SortieScene {
+        step_s: pilot::STEP.0,
+        earth_radius_m: sim::constants::R_EARTH,
+        orbit_radius_m: core::orbit_radius().0,
+        warp_floor_m: core::WARP_FLOOR.0,
+        tubes: core::TUBES,
+        offset_limit_m: pilot::limit::OFFSET.0,
+    }
+}
+
+/// A flight at one moment.
+#[derive(uniffi::Object)]
+pub struct Sortie {
+    state: State,
+    events: Vec<CombatEvent>,
+}
+
+impl Sortie {
+    fn after(&self, change: impl FnOnce(&mut State)) -> Arc<Self> {
+        let mut state = self.state.clone();
+        change(&mut state);
+        Arc::new(Self {
+            state,
+            events: Vec::new(),
+        })
+    }
+}
+
+#[uniffi::export]
+impl Sortie {
+    /// A new flight; the seed decides from where attacks come.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn start(seed: u32, start: SortieStart) -> Arc<Self> {
+        Arc::new(Self {
+            state: State::new(
+                seed,
+                match start {
+                    SortieStart::Docked => core::Start::Docked,
+                    SortieStart::Approach => core::Start::Approach,
+                    SortieStart::Raid => core::Start::Raid,
+                },
+            ),
+            events: Vec::new(),
+        })
+    }
+
+    /// The flight `steps` steps later, with the same input all the while.
+    #[must_use]
+    pub fn advance(
+        &self,
+        controls: CombatControls,
+        rules: HelmRules,
+        orders: SortieOrders,
+        steps: u32,
+    ) -> Arc<Self> {
+        let mut state = self.state.clone();
+        let mut events = Vec::new();
+        let (controls, rules, orders) = (controls.into(), rules.into(), orders.into());
+        for _ in 0..steps {
+            state.step(&controls, &rules, &orders);
+            let origin = state.origin;
+            events.extend(combat::events_of(&state.fight).map(|e| CombatEvent {
+                at: (sim::Vec3::from(e.at) - origin).into(),
+                ..e
+            }));
+        }
+        Arc::new(Self { state, events })
+    }
+
+    /// The flight up to `seconds` later in the time-lapse, engines off. Ends early where that
+    /// is not allowed.
+    #[must_use]
+    pub fn coast(&self, seconds: f64) -> Arc<Self> {
+        self.after(|s| {
+            s.coast(Seconds(seconds));
+        })
+    }
+
+    /// Opens the latches.
+    #[must_use]
+    pub fn undock(&self) -> Arc<Self> {
+        self.after(State::undock)
+    }
+
+    /// Chooses the port to dock at.
+    #[must_use]
+    pub fn aim_for(&self, port: SortiePort) -> Arc<Self> {
+        self.after(|s| {
+            s.goal = match port {
+                SortiePort::Hochwacht => Station::Hochwacht,
+                SortiePort::Depot => Station::Depot,
+            };
+        })
+    }
+
+    /// Calls attackers.
+    #[must_use]
+    pub fn call(&self, attack: SortieAttack) -> Arc<Self> {
+        self.after(|s| {
+            s.call(match attack {
+                SortieAttack::Missiles => core::Attack::Missiles,
+                SortieAttack::Drones => core::Attack::Drones,
+                SortieAttack::Raid => core::Attack::Raid,
+            });
+        })
+    }
+
+    /// Sends a guided missile after a drone.
+    #[must_use]
+    pub fn launch(&self, target: u32) -> Arc<Self> {
+        self.after(|s| s.launch(target))
+    }
+
+    /// The orbit of the ship as `points` + 1 places.
+    #[must_use]
+    pub fn orbit(&self, points: u32) -> SortieOrbit {
+        let o = self.state.orbit(points);
+        SortieOrbit {
+            low_m: o.low.0,
+            high_m: o.high.map(|x| x.0),
+            period_s: o.period.map(|x| x.0),
+            to_low_s: o.to_low.0,
+            to_high_s: o.to_high.map(|x| x.0),
+            low_at: o.low_at.into(),
+            high_at: o.high_at.map(Into::into),
+            points: o.points.into_iter().map(Into::into).collect(),
+            // An escaping ship past its lowest point does not come back.
+            burns: o.low.0 < core::BURN_HEIGHT.0 && (o.high.is_some() || o.to_low.0 > 0.0),
+        }
+    }
+
+    /// Everything there is to show.
+    #[must_use]
+    pub fn view(&self) -> SortieView {
+        use pilot::limit;
+        let s = &self.state;
+        let a = pilot::approach(&s.local(), s.goal);
+        let turn = s.station_attitude();
+        SortieView {
+            fight: combat::view(&s.seen(), self.events.clone()),
+            time_s: s.time.0,
+            phase: match s.phase {
+                core::Phase::Docked(_) => SortiePhase::Docked,
+                core::Phase::Free => SortiePhase::Free,
+                core::Phase::Lost(core::Cause::BurntUp) => SortiePhase::BurntUp,
+                core::Phase::Lost(core::Cause::Ground) => SortiePhase::Ground,
+                core::Phase::Lost(core::Cause::Crash) => SortiePhase::Crash,
+                core::Phase::Lost(core::Cause::Shot) => SortiePhase::Shot,
+            },
+            goal: s.goal.into(),
+            position: s.fight.ship.r.into(),
+            velocity: s.fight.ship.v.into(),
+            hochwacht: (s.station(Station::Hochwacht).0 - s.fight.ship.r).into(),
+            depot: (s.station(Station::Depot).0 - s.fight.ship.r).into(),
+            station_attitude: Quaternion {
+                x: turn.v.x,
+                y: turn.v.y,
+                z: turn.v.z,
+                w: turn.w,
+            },
+            ring_rad: pilot::ring_angle(s.ring_steps()).0,
+            near_station: s.by_station(core::Reference::Auto),
+            height_m: s.height().0,
+            heat: s.heat,
+            warning: match s.warning {
+                core::Warning::None => SortieWarning::None,
+                core::Warning::Avoiding => SortieWarning::Avoiding,
+                core::Warning::Collision => SortieWarning::Collision,
+            },
+            berthing: s.berthing,
+            can_berth: s.can_berth(),
+            can_autopilot: s.can_autopilot(),
+            can_warp: s.can_warp(),
+            threatened: s.fight.threatened(),
+            targets: s
+                .fight
+                .drones
+                .iter()
+                .map(|d| d.id)
+                .filter(|&id| s.fight.can_launch(id))
+                .collect(),
+            bump_m_per_s: s.bump.0,
+            approach: SortieApproach {
+                distance_m: a.distance.0,
+                closing_m_per_s: a.closing.0,
+                right_m: a.right.0,
+                up_m: a.up.0,
+                angle_rad: a.angle.0,
+                speed_ok: a.speed <= limit::SPEED,
+                offset_ok: a.offset() <= limit::OFFSET,
+                angle_ok: a.angle <= limit::ANGLE,
+            },
+        }
+    }
+}

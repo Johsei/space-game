@@ -23,11 +23,13 @@ export interface HelmSetup {
   holoPlace: "left" | "right" | "bottom";
   /** What the hologram is aligned to. */
   holoAxes: "ship" | "orbit" | "ecliptic";
+  /** What speed is measured against, and what "Halt" stops against. */
+  reference: "auto" | "orbit" | "station";
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "lever", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship",
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", reference: "auto",
 };
 
 export function loadSetup(): HelmSetup {
@@ -74,6 +76,15 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
       },
       { key: "roll", name: "Rollen", options: [[false, "Aus"], [true, "Tasten"]], hint: "Ohne Rollen bleibt der Horizont waagerecht." },
       { key: "invert", name: "Daumen hoch", options: [[false, "Nase hoch"], [true, "Nase runter"]] },
+    ],
+  },
+  {
+    title: "Anzeige",
+    choices: [
+      {
+        key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
+        hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Halt“ bremst gegen dasselbe.",
+      },
     ],
   },
   {

@@ -29,12 +29,10 @@ export default function ShipScreen() {
               onChange={(orders) => command({ type: "orders", orders })} />
           </>
         )}
-      <LinkRow title="Von Hand fliegen" hint="Übungsflug in 3D: ablegen, zum Kontor fliegen, andocken" testID="open-flight"
+      <LinkRow title="Von Hand fliegen" hint="In 3D um die Erde: ablegen, andocken, kämpfen, die Umlaufbahn ändern" testID="open-flight"
         onPress={() => router.navigate("/flug")} />
       <LinkRow title="Lagebild" hint="Ein Gefecht über 50.000 km: verstecken, täuschen, durchkommen" testID="open-tactics"
         onPress={() => router.navigate("/lagebild")} />
-      <LinkRow title="Gefechtsprobe" hint="Zwei Minuten gegen Lenkwaffen und Drohnen, von Hand geflogen" testID="open-combat"
-        onPress={() => router.navigate("/gefecht")} />
       <LinkRow title="Reiseplaner" hint="Reisen zwischen den Planeten durchrechnen" testID="open-planner"
         onPress={() => router.navigate("/planer")} />
       <LinkRow title="Einstellungen" hint="Ruhezeiten, Sicherung, Testbericht" testID="open-settings"

@@ -1,7 +1,19 @@
 // Keyboard and gamepad for flight and fight. Plain logic, testable without a browser.
-import { type PadState, soften } from "@/flight/keys";
-
 import { type CombatInput, IDLE } from "./session";
+
+export interface PadState {
+  axes: readonly number[];
+  buttons: readonly { pressed: boolean; value: number }[];
+}
+
+/** Without the play of worn sticks, and gentler near the middle. */
+export function soften(x: number): number {
+  const dead = 0.12;
+  const a = Math.abs(x);
+  if (!(a > dead)) return 0;
+  const t = Math.min(1, (a - dead) / (1 - dead));
+  return Math.sign(x) * t * (0.35 + 0.65 * t);
+}
 
 /** Keys that mean the same with lever and assistant. */
 const KEYS: Record<string, Partial<CombatInput>> = {
