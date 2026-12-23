@@ -393,6 +393,12 @@ impl State {
         self.fight.crafts[i].around = self.around(i, Reference::Auto, Vec3::ZERO);
         self.flights[i].origin = at.0;
         self.shelter(i);
+        if matches!(start, Start::Harbour(_) | Start::Meeting(_)) {
+            // At rest there, not with the speed of the station's middle.
+            let c = &mut self.fight.crafts[i];
+            c.ship.v = c.around.reference;
+            c.was.1 = c.ship.v;
+        }
     }
 
     /// Takes a ship out.

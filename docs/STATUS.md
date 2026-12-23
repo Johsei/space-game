@@ -8,11 +8,12 @@
 - **Was es gibt:** die Web-App unter `spacegame.expo.app`.
   - *Reisen:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
+  - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Mehrspieler-Test mit zwei Handys in derselben Welt (E-041): AP-25 (Welt mit mehreren Schiffen) und AP-26 (Netzlogik) sind fertig, es folgt AP-27. Danach AP-10 (Spaß-Test).
+- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Der Mehrspieler läuft (E-041 bis E-044). Es folgen: Wucht im Gefecht, geführter Einstieg, als Zugabe eine tägliche Andock-Aufgabe. Danach AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
-- **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet Räume mit dem Spielkern; die App kann noch nicht beitreten.
+- **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
 - **Zielmarken:** Mars-Opposition am 20.02.2027, Spaß-Test März–April 2027, Apophis-Vorbeiflug am 13.04.2029.
 
@@ -20,6 +21,7 @@
 
 | Frage | Paket |
 |---|---|
+| Zu zweit in einem Raum fliegen und kämpfen: Läuft es flüssig, ist es verständlich, macht es Spaß? | AP-27 |
 | Ruhig ablegen und andocken? Gefällt das Gas, läuft das Bild flüssig? | AP-24 |
 | Welche der vier Arten, Gas zu geben, wird Standard? Bis dahin „Frei“ | AP-23 |
 | Gefällt die neue Station? | AP-22 |

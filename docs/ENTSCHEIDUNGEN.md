@@ -26,6 +26,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-041](entscheidungen/E-041.md) Mehrspieler: Server rechnet mit unserem Kern, auf Cloudflare Durable Objects
 - [E-042](entscheidungen/E-042.md) Eine Welt für beliebig viele Schiffe, der Einzelflug ist dieselbe mit einem
 - [E-043](entscheidungen/E-043.md) Netzlogik: alle Schiffe in der Gegenwart, Raumregeln im Kern
+- [E-044](entscheidungen/E-044.md) Räume in der App: Beitritt per Link ohne Konto, ein Unterbau für alle Flüge, zwei Browser in der CI
 - [E-012](entscheidungen/E-012.md) KI im Spiel in vier Stufen, die unterste ohne Sprachmodell
 
 ## Spiel

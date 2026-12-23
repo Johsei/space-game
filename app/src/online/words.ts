@@ -1,0 +1,63 @@
+// German words for the rooms (E-017: the core only gives facts).
+import { type CombatEvent, CombatHappening } from "@/core/combat";
+import { type RoomEntry, RoomMode, RoomPilot, RoomRefusal, type RoomSetup, RoomSkill, type RoomView } from "@/core/room";
+
+export const MODES: { value: RoomMode; label: string }[] = [
+  { value: RoomMode.Everyone, label: "Gegeneinander" }, { value: RoomMode.Together, label: "Zusammen gegen Wellen" },
+];
+export const SKILLS: { value: RoomSkill; label: string }[] = [
+  { value: RoomSkill.Easy, label: "Leicht" }, { value: RoomSkill.Medium, label: "Mittel" }, { value: RoomSkill.Hard, label: "Schwer" },
+];
+
+/** Call signs of the computer opponents; more than there can be at once. */
+const BIRDS = [
+  "Kiebitz", "Dohle", "Elster", "Bussard", "Milan", "Häher", "Kranich", "Sperber", "Drossel", "Reiher", "Würger", "Kauz", "Rabe",
+];
+
+export const botName = (id: number): string => BIRDS[id % BIRDS.length];
+
+export function setupText(s: RoomSetup): string {
+  const skill = SKILLS.find((x) => x.value === s.skill)!.label.toLowerCase();
+  if (s.mode === RoomMode.Together) return `Alle zusammen gegen Wellen, ${skill}`;
+  return s.bots === 0 ? "Jeder gegen jeden" : `Jeder gegen jeden, dazu ${s.bots} Computergegner, ${skill}`;
+}
+
+export const REFUSED: Record<RoomRefusal, [title: string, text: string]> = {
+  [RoomRefusal.Version]: ["Neue Fassung", "Deine App und der Server haben verschiedene Fassungen. Lade die Seite neu, dann passt es wieder."],
+  [RoomRefusal.Full]: ["Der Raum ist voll", "Alle acht Plätze sind besetzt."],
+  [RoomRefusal.Elsewhere]: ["Du fliegst schon woanders", "Dieser Browser ist in einem anderen Fenster im Raum. Hol dir das Schiff hierher, oder öffne für einen zweiten Spieler ein privates Fenster."],
+};
+
+/** Who joined, left or lost the connection between two moments. */
+export function changes(before: readonly RoomEntry[], after: readonly RoomEntry[], me: number | undefined): string | undefined {
+  for (const e of after) {
+    if (e.id === me || e.pilot === RoomPilot.Bot) continue;
+    const old = before.find((x) => x.id === e.id);
+    if (old === undefined) return `${e.name} ist da`;
+    if (old.pilot !== e.pilot) return e.pilot === RoomPilot.Away ? `${e.name}: Verbindung weg` : `${e.name} ist zurück`;
+  }
+  const gone = before.find((x) => x.id !== me && x.pilot !== RoomPilot.Bot && !after.some((e) => e.id === x.id));
+  return gone && `${gone.name} ist gegangen`;
+}
+
+/** Who shot down whom; `undefined` when nobody was. */
+export function shotDown(events: readonly CombatEvent[], me: number | undefined, nameOf: (id: number) => string):
+  { text: string; bad: boolean } | undefined {
+  const downs = events.filter((e) => e.what === CombatHappening.ShipDown);
+  const e = downs.find((x) => x.to === me) ?? downs.find((x) => x.by === me) ?? downs[0];
+  if (e === undefined) return undefined;
+  const [victim, by] = [nameOf(e.to), nameOf(e.by)];
+  if (e.to === me) return { text: by === "" ? "Schiff verloren" : `${by} hat dich abgeschossen`, bad: true };
+  if (e.by === me) return { text: `${victim} abgeschossen!`, bad: false };
+  return { text: by === "" ? `${victim} ist verloren` : `${by} hat ${victim} abgeschossen`, bad: false };
+}
+
+/** One line under the speed: how it stands. */
+export function standing(r: RoomView): string {
+  if (r.setup.mode === RoomMode.Together) {
+    if (r.wave === 0) return "Gleich kommt Welle 1";
+    return r.pauseS > 0 ? `Welle ${r.wave} geschafft` : `Welle ${r.wave}`;
+  }
+  const me = r.entries.find((e) => e.id === r.me);
+  return `${me?.ships ?? 0} : ${me?.lost ?? 0}`;
+}

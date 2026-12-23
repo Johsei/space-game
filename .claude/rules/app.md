@@ -9,6 +9,8 @@ paths:
 - `src/core/generated` und `public/sim_ffi.wasm` sind erzeugt. Nach Änderungen am Kern `tools/dev/wasm.sh`, sonst testet die App den alten Kern.
 - Abhängigkeiten mit `EXPO_OFFLINE=1 npx expo install <paket>` (`api.expo.dev` ist gesperrt). Deployen kann nur die CI.
 - Zwei Schiff-Achsen: Der Kern hat die Nase auf x, das 3D-Modell auf y (`MODEL_TURN` in `probe3d/stage.ts`).
+- Flugseiten teilen sich `components/flight-deck.tsx`. Was der Übungsflug und ein Raum verschieden machen, gehört in `flight/sortie.ts` und `online/session.ts`, nicht in Bild oder Anzeigen.
+- Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung.
 - Neue Einstellungen brauchen eine Vorgabe in `DEFAULT_SETUP`; gespeicherte alte Stände werden darüber ergänzt.
 
 ## 3D-Bild (`src/probe3d`)
@@ -16,4 +18,4 @@ paths:
 - `View` (Renderer, Nachbearbeitung) → `Stage` (Schiff, Erde, Licht) → `CombatRenderer` → `SortieRenderer`. Markierungen und Hologramm liegen auf einer 2D-Zeichenfläche darüber.
 - Gas, Rauch, Explosionen: `docs/GRAFIK-EFFEKTE.md` lesen, `Plumes` und `Glows` wiederverwenden, neues Gas in `Stage.gases` eintragen.
 - Der Szenendurchgang schreibt auch Normalen für die Kontaktschatten. Durchsichtige Materialien mit eigener Überblendung setzen `mrtNode = mrt({ normal: vec4(0) })`.
-- **Immer ansehen:** `cd app && npx expo export -p web`, dann `node tools/dev/flight.mjs …` (Hochformat und `--size 760x350`). Ohne Grafikkarte dauert ein Bild eine halbe Sekunde, nie zwei Läufe zugleich.
+- **Immer ansehen:** `cd app && npx expo export -p web`, dann `node tools/dev/flight.mjs …` (Hochformat und `--size 760x350`). Ohne Grafikkarte dauert ein Bild eine halbe Sekunde, nie zwei Läufe zugleich. Zwei Spieler: `node tools/dev/room.mjs --shots`.

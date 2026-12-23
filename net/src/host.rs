@@ -275,7 +275,10 @@ impl Host {
                     g.input.controls = Default::default();
                 }
             }
-            given.push((g.id, g.input));
+            // Before the first word nobody is at the sticks.
+            if g.progress.done > 0 {
+                given.push((g.id, g.input));
+            }
         }
         self.arena.step(&given);
     }

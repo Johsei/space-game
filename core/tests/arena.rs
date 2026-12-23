@@ -3,7 +3,7 @@
 use sim::arena::{Arena, BACK_AFTER, BREAK, MOST_BOTS, Mode, Order, Pilot, Setup, fair};
 use sim::bots::{Skill, duel};
 use sim::combat::Controls;
-use sim::helm::{Jets, Rules};
+use sim::helm::{Jets, Rules, Steering};
 use sim::pilot::Station;
 use sim::sortie::{Cause, HARBOUR, Input, Phase, Start};
 
@@ -271,4 +271,51 @@ fn a_new_choice_starts_all_over_with_the_same_ships() {
     assert_eq!(a.seats[0].id, me);
     assert_eq!((a.wave, a.seats[0].lost), (0, 0));
     assert_eq!(a.world.fight.crafts[0].tally, Default::default());
+}
+
+#[test]
+fn a_ship_without_a_player_waits_in_the_shelter() {
+    let mut a = room(Mode::Everyone, 0);
+    a.enter(Pilot::Computer);
+    let from = a.world.fight.crafts[0].ship.r - a.world.flights[0].origin;
+    for _ in 0..60 * 60 {
+        a.step(&[]);
+    }
+    let c = &a.world.fight.crafts[0];
+    assert!((c.ship.v - c.around.reference).norm() < 0.2);
+    assert!((c.ship.r - a.world.flights[0].origin - from).norm() < 20.0);
+}
+
+#[test]
+fn ships_start_at_rest() {
+    // Without the assistant nothing would stop them from drifting apart.
+    let mut a = room(Mode::Everyone, 0);
+    let ids = [a.enter(Pilot::Player), a.enter(Pilot::Player)];
+    let gap = |a: &Arena| {
+        let c = &a.world.fight.crafts;
+        (c[0].ship.r - c[1].ship.r).norm()
+    };
+    let before = gap(&a);
+    let x = Input {
+        rules: Rules {
+            steering: Steering::Direct,
+            ..Rules::default()
+        },
+        ..Input::default()
+    };
+    for _ in 0..60 * 60 {
+        a.step(&[(ids[0], x), (ids[1], x)]);
+    }
+    let speed = |i: usize| {
+        let c = &a.world.fight.crafts[i];
+        (c.ship.v - c.around.reference).norm()
+    };
+    // Only the tides are left: n² · 2.2 km · 3 is a hundredth of a metre per second squared.
+    assert!(
+        speed(0) < 1.0 && speed(1) < 1.0,
+        "{} {}",
+        speed(0),
+        speed(1)
+    );
+    assert!((gap(&a) - before).abs() < 25.0);
 }

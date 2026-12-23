@@ -36,3 +36,4 @@
 | 23.12.2026 | Welt mit mehreren Schiffen | PR #31 gemergt. Auftrag von Jojo für die Nacht: Mehrspieler ganz bauen, dazu Computergegner, Wucht im Gefecht, geführter Einstieg, als Zugabe eine tägliche Aufgabe. Erster Schritt: Kern auf beliebig viele Schiffe umgebaut (AP-25, E-042) |
 | 23.12.2026 | Netzlogik | PR #32 gemergt. Nachrichten, Raum und Vorhersage als eigenes Crate, Regeln für Räume und Wellen im Kern (AP-26, E-043) |
 | 23.12.2026 | Server mit Spielkern | PR #33 gemergt. Der Raum läuft als WASM auf Cloudflare, zwei Clients sehen sich dort fliegen (AP-27, erster Teil) |
+| 23.12.2026 | Mehrspieler in der App | PR #34 gemergt. Räume öffnen und per Link beitreten, fremde Schiffe im Bild, Wiederverbinden, zwei Browser als Test in der CI (AP-27, E-044) |

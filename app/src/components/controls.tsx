@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
   },
   segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs },
   segmentSelected: { backgroundColor: colors.accent },
-  segmentText: { color: colors.muted, fontSize: 14, fontWeight: "600" },
+  segmentText: { color: colors.muted, fontSize: 14, fontWeight: "600", textAlign: "center" },
   segmentTextSelected: { color: "#06101f" },
   tag: { borderRadius: 6, backgroundColor: "#1a2340", paddingHorizontal: 8, paddingVertical: 3 },
   tagText: { color: colors.text, fontSize: 13, fontVariant: ["tabular-nums"] },

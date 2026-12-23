@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything the CI checks, in parallel; about two minutes. Prints only results and failures,
+# Everything the CI checks, in parallel; about four minutes. Prints only results and failures,
 # ends with 1 if anything failed. `core` as argument: only the Rust part.
 # After changes in core/ or bindings/ first run tools/dev/wasm.sh, or the app tests the old core.
 cd "$(dirname "$0")/../.." || exit 1
@@ -18,4 +18,9 @@ fi
   run test "cargo test --workspace"; run wasm "cargo check -q -p sim-core --target wasm32-unknown-unknown"
   run ios "cargo check -q -p sim-core --target aarch64-apple-ios"; run events "cargo run -q --release -p lab -- lint"; } &
 wait
+# After everything else: without a graphics chip the browser needs the whole machine.
+if [ "$1" != core ] && [ ! -s "$log/failed" ]; then
+  run flight "node tools/dev/flight.mjs undock run:3 drawn shot:undock && node tools/dev/flight.mjs fight run:6 drawn shot:fight"
+  run room "node tools/dev/room.mjs --shots"
+fi
 [ ! -s "$log/failed" ]

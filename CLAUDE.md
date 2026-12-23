@@ -21,7 +21,7 @@ Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter
 | `core/` | Sim-Kern (Rust, Crate `sim-core`, Bibliothek `sim`), Tests in `core/tests/` |
 | `net/` | Netzlogik für den Mehrspieler: Nachrichten, Raum, Vorhersage; reines Rust ohne Netz (E-043) |
 | `bindings/sim-ffi/` | Anbindung mit UniFFI, `js/` baut daraus das WASM-Paket |
-| `app/` | Companion-App (Expo, Web). Flug um die Erde: Seite `src/app/flug.tsx`, Logik `src/flight`, Bild `src/probe3d` |
+| `app/` | Companion-App (Expo, Web). Flug um die Erde: Seiten `src/app/flug.tsx` (allein) und `raum.tsx` (zusammen), Logik `src/flight` und `src/online`, Bild `src/probe3d` |
 | `content/events/` | Ereignisse als Dateien (Schema in der README dort) |
 | `lab/`, `apps/simplan/` | Zeitraffer-Labor mit Ereignis-Linter, Kommandozeile des Reiseplaners |
 | `tools/`, `tools/dev/` | Daten und Bilder erzeugen (Python); Werkzeuge für die Entwicklung |
@@ -40,9 +40,10 @@ python3 tools/dev/outline.py --brief core/src     # eine Zeile je Datei
 ## Bauen und Prüfen
 
 ```bash
-tools/dev/check.sh          # alles, was die CI prüft, etwa zwei Minuten (`core`: nur Rust)
+tools/dev/check.sh          # alles, was die CI prüft, etwa vier Minuten (`core`: nur Rust)
 tools/dev/wasm.sh           # nach Änderungen an core/ oder bindings/, vor dem App-Test
 node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der Datei
+node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container
 tools/dev/pr-wait.sh 28     # wartet auf Merge und Veröffentlichung (im Hintergrund)
 cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots
 ```
