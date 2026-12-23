@@ -2,13 +2,34 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-28 (AP-25 bis AP-27 sind für [`KONZEPT-MULTIPLAYER.md`](KONZEPT-MULTIPLAYER.md) vorgesehen).
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-28.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** offen, bis das Multiplayer-Konzept besprochen ist. Danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-25, AP-26, AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
+
+## AP-25 Welt mit n Schiffen `[ ]`
+
+- `combat::State` und `sortie::State` kennen heute genau ein Schiff. Umbau auf eine Welt, in der Schiffe, Lenkwaffen, Geschosse und Köder Nummer, Besitzer und Ziel haben.
+- Der Einzelflug läuft auf derselben Welt mit einem Schiff, keine zweite Spiellogik.
+
+**Abnahme:** Der Einzelflug verhält sich wie bisher (bestehende Tests, Bots), zwei Bots in zwei Schiffen tragen ein Gefecht aus.
+
+## AP-26 Netzlogik `[ ]`
+
+- Eigenes Crate ohne Netz und I/O: Nachrichten mit Version, Raum, Vorhersage und Korrektur (`KONZEPT-MULTIPLAYER.md`).
+
+**Abnahme:** Im Test mit 150 ms Verzögerung und Aussetzern bleibt das eigene Schiff ruckelfrei, beide Seiten enden im selben Stand.
+
+## AP-27 Zwei Handys `[ ]`
+
+- `[x]` Hülle auf Cloudflare: Räume, Takt, Test in der echten Laufzeit, Veröffentlichung und Rauchtest in der CI (`server/README.md`).
+- `[ ]` Der Raum aus AP-26 im Durable Object, Kern als WASM.
+- `[ ]` App: Beitritt per Link, fremde Schiffe im Bild, Wiederverbinden, Hinweis bei verschiedenen Fassungen.
+
+**Abnahme:** 🧑 Zwei Handys fliegen und kämpfen im selben Raum.
 
 ## AP-03 Genaue Ephemeriden aus SPICE `[ ]`
 

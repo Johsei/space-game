@@ -22,7 +22,8 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 
 - [E-010](entscheidungen/E-010.md) Companion mit Expo SDK 58, native App über UniFFI
 - [E-009](entscheidungen/E-009.md) PC-Client später mit Godot 4.7, Bestätigung nach der Andockprobe
-- [E-011](entscheidungen/E-011.md) Kein Server bis AP-08, danach ein Akteur pro Schiff; Plattform offen
+- [E-011](entscheidungen/E-011.md) Kein Server bis AP-08, danach ein Akteur pro Schiff; Plattform: E-041
+- [E-041](entscheidungen/E-041.md) Mehrspieler: Server rechnet mit unserem Kern, auf Cloudflare Durable Objects
 - [E-012](entscheidungen/E-012.md) KI im Spiel in vier Stufen, die unterste ohne Sprachmodell
 
 ## Spiel

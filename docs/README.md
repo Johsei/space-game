@@ -9,7 +9,7 @@ Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erl
 | `ENTSCHEIDUNGEN.md` | Register: eine Zeile je Entscheidung, Einzelheiten in `entscheidungen/E-0NN.md` | vor Änderungen an Aufbau oder Regeln |
 | `KONZEPT.md` | Vision, Designregeln, Physik, Architektur, Roadmap, offene Fragen (§13) | den passenden Abschnitt |
 | `KONZEPT-LANDUNG.md` | Vorschlag für Landungen auf Planeten, noch nicht entschieden | bei Arbeit daran |
-| `KONZEPT-MULTIPLAYER.md` | Vorschlag für Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
+| `KONZEPT-MULTIPLAYER.md` | Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
 | `GRAFIK-EFFEKTE.md` | Gas, Rauch und Explosionen auf dem Handy | vor neuen Effekten |
 | `FORMATE.md` | Binärformat SGEPH, Golden-CSV | bei Ephemeriden |
 | `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |

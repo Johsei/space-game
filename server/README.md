@@ -1,3 +1,15 @@
-# Backend
+# Server
 
-Noch leer. Stand der Planung: E-011 (`docs/entscheidungen/E-011.md`), Konzept 8.6 und 8.7, Arbeitspaket AP-08 (`docs/STUFE-1.md`). Bis dahin rechnet die App alles lokal mit dem WASM-Kern.
+Dünne Hülle um die Räume des Mehrspielers, auf Cloudflare Workers mit Durable Objects (E-041). Sie nimmt Verbindungen an, gibt den Takt und speichert. Spielregeln stehen im Kern, nie hier. Im Moment zählt ein Raum nur Takte und schickt Nachrichten zurück, damit sich das Netz messen lässt. Die Welt kommt mit AP-27 hinein.
+
+| | Adresse | veröffentlicht |
+|---|---|---|
+| Produktion | `spacegame.lichtminuten-gamy.workers.dev` | bei jedem Merge auf `main` |
+| Vorschau | `spacegame-preview.lichtminuten-gamy.workers.dev` | bei jedem PR (eine gemeinsame, der letzte gewinnt) |
+
+`/health` antwortet, `/room/CODE` ist der WebSocket eines Raums.
+
+```bash
+npm ci && npm run typecheck && npm test   # läuft hier in der echten Laufzeit von Cloudflare, ohne Konto
+npm run measure -- wss://spacegame.lichtminuten-gamy.workers.dev 20
+```

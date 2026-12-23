@@ -477,7 +477,7 @@ Fortschritt ohne Levelbalken:
 
 ### 6.9 Die soziale Ebene: Echos
 
-Geteilte Welt in Stufen, ohne frühen Echtzeit-Netcode:
+Geteilte Welt in Stufen. Das Fundament für Begegnungen in Echtzeit wird mit einem Test bewusst vorgezogen (E-041):
 
 | Stufe | Inhalt | Wann |
 |---|---|---|
@@ -766,7 +766,7 @@ Gegenüber v1 verschoben: Cockpit-Prototyp, Himmelskompass und asynchrone Nähe 
 
 - Landungen auf Planeten mit Atmosphäre (Erde, Mars, Venus). 🧑 Jojo möchte das überdenken, Vorschlag mit Optionen in [`KONZEPT-LANDUNG.md`](KONZEPT-LANDUNG.md)
 - Prozedurale Planetenoberflächen zum Herumlaufen
-- Echtzeit-Multiplayer vor Stufe 4
+- Echtzeit-Multiplayer vor Stufe 4, außer dem Test mit zwei Handys (E-041, bewusst vorgezogen)
 - Zeitraffer in der persistenten Welt
 - Megastädte und große begehbare Stationen
 

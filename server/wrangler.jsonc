@@ -1,0 +1,18 @@
+{
+  // Production: https://spacegame.lichtminuten-gamy.workers.dev, published by the CI from main.
+  // Preview: https://spacegame-preview.lichtminuten-gamy.workers.dev, published from pull requests.
+  "name": "spacegame",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "env": {
+    "preview": {
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+    }
+  }
+}

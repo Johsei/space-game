@@ -1,6 +1,6 @@
-# Mehrspieler: Optionen und Vorschlag
+# Mehrspieler: Optionen und Weg
 
-*Status: vorgeschlagen am 23.12.2026, noch nichts gebaut. 🧑 Jojo entscheidet. Auftrag: zwei Handys, dieselbe Welt, zusammen fliegen und gegeneinander kämpfen, auf einem Fundament, das später das persistente Universum trägt.*
+*Status: Option A mit A1 beschlossen am 23.12.2026 (E-041). Auftrag: zwei Handys, dieselbe Welt, zusammen fliegen und gegeneinander kämpfen, auf einem Fundament, das später das persistente Universum trägt.*
 
 ## Was das Netzmodell können muss
 
@@ -111,13 +111,13 @@ Vorschläge, solange Jojo nichts anderes sagt:
 - **Verbindung weg:** Der Bordcomputer übernimmt. Nach zwei Minuten verlässt das Schiff den Raum.
 - **Kein Zeitraffer** im gemeinsamen Raum, im Einzelflug bleibt er.
 
-### Was sich im Konzept ändern würde
+### Einordnung
 
-Konzept 6.9 und §10 legen Begegnungen in Echtzeit in Stufe 4 und klammern Echtzeit-Mehrspieler vorher aus. Der Test zieht nur das Fundament vor. Der Spaß-Test (AP-10) bleibt der nächste Meilenstein.
+Der Test zieht das Fundament für Stufe 4 bewusst vor (Konzept 6.9 und §10). Der Spaß-Test (AP-10) bleibt der nächste Meilenstein.
 
 ## Offen und unsicher
 
-- Seiten von Cloudflare waren aus der Cloud-Umgebung nur über Suchauszüge lesbar. Preise und Grenzen vor AP-27 noch einmal prüfen.
-- Ob ein laufender Raum eine Veröffentlichung übersteht, ist unklar. Wiederverbinden gehört deshalb von Anfang an dazu.
+- Nach einer Veröffentlichung läuft ein Raum [bis zu fünf Minuten](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/) weiter, dann trennt Cloudflare alle. Wiederverbinden gehört deshalb von Anfang an dazu.
 - App und Server müssen dieselbe Fassung des Kerns haben. Passt sie nicht, lädt die App neu.
 - EAS Hosting reicht für den Server nach heutigem Wissen nicht, deshalb ein eigenes Cloudflare-Konto.
+- Preise und Grenzen von Cloudflare am 23.12.2026 in der Doku nachgelesen.

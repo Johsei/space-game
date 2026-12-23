@@ -10,6 +10,7 @@ run() { # name, command
 }
 if [ "$1" != core ]; then
   run node "cd bindings/sim-ffi/js && npm test" &
+  run server "cd server && npm run typecheck && npm test" &
   { run types "cd app && npx tsc --noEmit"; run app "cd app && npm test"
     run export "cd app && npx expo export -p web"; } &
 fi
