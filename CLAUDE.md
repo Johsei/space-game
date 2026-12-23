@@ -2,13 +2,13 @@
 
 Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem in Echtzeit (1:1, echter Planetenstand von heute). Das Schiff fliegt offline weiter, ein Bordcomputer auf dem Handy hält den Spieler verbunden. Dieses Repo wird überwiegend von KI-Agenten entwickelt.
 
-**Stand, nächste Schritte, offene Fragen:** `docs/STATUS.md` (nur „Aktueller Stand“ lesen). Konzept: `docs/KONZEPT.md`. Arbeitspakete: `docs/STUFE-1.md`. Entscheidungen mit Begründung: `docs/ENTSCHEIDUNGEN.md`. Nicht vorgreifen: Arbeite, was dort als Nächstes steht oder worum Jojo bittet.
+**Stand, nächste Schritte, offene Fragen:** `docs/STATUS.md`. Konzept: `docs/KONZEPT.md`. Offene Arbeitspakete: `docs/STUFE-1.md`. Entscheidungen: Register `docs/ENTSCHEIDUNGEN.md`, Begründung je Datei in `docs/entscheidungen/`. Erledigtes: `docs/archiv/`. Nicht vorgreifen: Arbeite, was dort als Nächstes steht oder worum Jojo bittet.
 
 ## Architekturregeln (nicht verhandelbar)
 
 1. **Der Sim-Kern ist autoritativ.** Alle Physik, Bahnen, Zeiten und Spielregeln leben in `core/`. Client, Server, App und LLM berechnen nichts selbst, sie rufen den Kern auf.
 2. **Kern zuerst.** Jedes neue System entsteht zuerst als testbare Logik in `core/` (ohne Grafik, ohne I/O), erst danach wird es visualisiert.
-3. **Der Kern hängt nur von `std` und `libm` ab.** Keine weitere Crate in `[dependencies]` von `core/Cargo.toml` ohne Eintrag in `docs/ENTSCHEIDUNGEN.md`. Kein Netzwerk, keine Dateisystem-Annahmen außer explizit übergebenen Pfaden, keine globalen Zustände (`static mut`, `thread_local!`, versteckte Caches), kein ungeseedeter Zufall.
+3. **Der Kern hängt nur von `std` und `libm` ab.** Keine weitere Crate in `[dependencies]` von `core/Cargo.toml` ohne Entscheidung in `docs/ENTSCHEIDUNGEN.md`. Kein Netzwerk, keine Dateisystem-Annahmen außer explizit übergebenen Pfaden, keine globalen Zustände (`static mut`, `thread_local!`, versteckte Caches), kein ungeseedeter Zufall.
 4. **Das LLM ist nie autoritativ.** Es bedient den Kern über validierte Funktionen und zeigt vor jeder Aktion eine Vorschau.
 5. **Offline wird nie bestraft.** Jede Reise endet ohne Eingriff sicher (Haltepunkt oder Warteorbit). Features, die das brechen, sind Bugs.
 
@@ -52,7 +52,7 @@ Frische Umgebung: `npm ci` in `bindings/sim-ffi/js` und in `app/`, dann `tools/d
 2. Neue Logik hat Tests. Physik wird mit unabhängig nachgerechneten Werten oder Golden-Daten geprüft, nicht mit Werten, die der Code selbst ausgegeben hat.
 3. Sichtbares wurde angesehen, hoch und quer.
 4. Zahlen in Konzept und Code stimmen überein.
-5. `docs/STUFE-1.md`, `docs/STATUS.md` und bei Architekturentscheidungen `docs/ENTSCHEIDUNGEN.md` sind im selben PR aktualisiert.
+5. Die Docs sind im selben PR aktualisiert (wie, steht in `.claude/rules/docs.md`): Status, Arbeitspaket, bei Architekturentscheidungen Register und eigene Datei.
 6. War etwas mühsam herauszufinden und nicht am Code zu sehen, steht es jetzt in der passenden Datei unter `.claude/rules/`. Was der Code selbst sagt, gehört nicht dorthin.
 
 ## Arbeitsweise

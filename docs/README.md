@@ -1,15 +1,19 @@
 # Dokumentation
 
-Das Repo ist die einzige Quelle (E-019). Bis Dezember 2026 wurden die Docs im claude.ai-Projekt „Spacegame“ gespiegelt. Verweise in den Texten nutzen teils noch die Namen von dort, diese Tabelle ordnet sie zu.
+Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erledigt oder überholt ist, liegt im Archiv.
 
-| Datei im Repo | Früherer Name | Inhalt |
+| Datei | Inhalt | Wann lesen |
 |---|---|---|
-| `docs/KONZEPT.md` | `Weltraumspiel-Konzept.md` | Single Source of Truth: Vision, Designregeln, Physik, Architektur, Roadmap, offene Entscheidungen (§13) |
-| `docs/KONZEPT-LANDUNG.md` | – | Vorschlag: Eintritt in die Atmosphäre, Landung und Oberfläche auf dem Handy. Optionen, Studien, offene Entscheidungen |
-| `docs/GRAFIK-EFFEKTE.md` | – | Gas, Rauch und Explosionen auf dem Handy: Recherche, Verfahren, Regeln |
-| `docs/STUFE-1.md` | `Stufe-1-Arbeitspakete.md` | Arbeitspakete AP-00 bis AP-12 mit Abnahmebedingungen |
-| `docs/ENTSCHEIDUNGEN.md` | `Entscheidungslog.md` | Architekturentscheidungen E-001 … mit Status |
-| `docs/FORMATE.md` | `Datenformate.md` | Binärformat SGEPH, Golden-CSV |
-| `docs/ARBEITSWEISE.md` | `Arbeitsweise-und-Setup.md` | Entwicklungs-Workflow, Cloud-Sessions, Heim-Runner, iOS-Tests, Routines |
-| `CLAUDE.md` | `CLAUDE.md` | Arbeitsanweisungen für KI-Agenten |
-| `docs/STATUS.md` | `00-Projekt-Leitfaden.md` (Status, Historie) | Aktueller Stand und Verlauf. Die Regeln des Leitfadens stehen in `CLAUDE.md`. |
+| `STATUS.md` | Wo das Projekt steht, was als Nächstes kommt, was auf Jojo wartet | immer zuerst |
+| `STUFE-1.md` | Offene Arbeitspakete | wenn du ein Paket beginnst |
+| `ENTSCHEIDUNGEN.md` | Register: eine Zeile je Entscheidung, Einzelheiten in `entscheidungen/E-0NN.md` | vor Änderungen an Aufbau oder Regeln |
+| `KONZEPT.md` | Vision, Designregeln, Physik, Architektur, Roadmap, offene Fragen (§13) | den passenden Abschnitt |
+| `KONZEPT-LANDUNG.md` | Vorschlag für Landungen auf Planeten, noch nicht entschieden | bei Arbeit daran |
+| `KONZEPT-MULTIPLAYER.md` | Vorschlag für Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
+| `GRAFIK-EFFEKTE.md` | Gas, Rauch und Explosionen auf dem Handy | vor neuen Effekten |
+| `FORMATE.md` | Binärformat SGEPH, Golden-CSV | bei Ephemeriden |
+| `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |
+
+**Archiv** (nur bei Bedarf, mit `grep` suchen): `archiv/ARBEITSPAKETE.md` (was wie gebaut wurde, mit Erkenntnissen), `archiv/HISTORIE.md` (Verlauf), `archiv/KONZEPT-ENTSCHIEDEN.md` (verworfene Alternativen, Überprüfung von v1), `archiv/EINRICHTUNG.md` (Werkzeugvergleich, Einrichtung, Begriffe).
+
+**Alte Namen** in Archivtexten: `Weltraumspiel-Konzept.md` = `KONZEPT.md`, `Stufe-1-Arbeitspakete.md` = `STUFE-1.md`, `Entscheidungslog.md` = `ENTSCHEIDUNGEN.md`, `Datenformate.md` = `FORMATE.md`, `Arbeitsweise-und-Setup.md` = `archiv/EINRICHTUNG.md`, `00-Projekt-Leitfaden.md` = `CLAUDE.md` und `STATUS.md`.
