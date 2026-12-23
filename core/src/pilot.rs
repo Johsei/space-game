@@ -74,6 +74,12 @@ pub struct Attitude {
 }
 
 impl Attitude {
+    /// Not turned at all.
+    pub const IDENTITY: Self = Self {
+        v: Vec3::ZERO,
+        w: 1.0,
+    };
+
     /// Turn by `angle` rad about the unit vector `axis`.
     #[must_use]
     pub fn about(axis: Vec3, angle: f64) -> Self {

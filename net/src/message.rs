@@ -1,0 +1,912 @@
+//! What host and clients tell each other.
+
+use sim::arena::{Arena, MOST_BOTS, Mode, Order, Pilot, Setup};
+use sim::bots::Skill;
+use sim::combat::{
+    self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
+};
+use sim::helm::{Around, Rules, Steering};
+use sim::pilot::{Attitude, Station};
+use sim::sortie::{Cause, Flight, Input, Phase, Pointing, Reference, State, Warning};
+use sim::{Kilograms, MetersPerSecond, Seconds, Vec3};
+
+use crate::wire::{Reader, UNIT, Writer};
+
+/// Longest name of a player, characters.
+pub const NAME: usize = 16;
+/// Longest secret of a player, bytes.
+pub const KEY: usize = 40;
+/// Most steps in one packet of input.
+pub const MOST_STEPS: u32 = 60;
+
+/// One step of a player.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// Counts up from 1.
+    pub number: u32,
+    /// Sticks and switches.
+    pub input: Input,
+    /// Orders to carry out before the step.
+    pub orders: Vec<Order>,
+}
+
+/// From a player.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// The first message on every connection.
+    Hello {
+        /// See [`crate::version`].
+        version: u32,
+        /// Only this player knows it; whoever has it gets the seat back.
+        key: String,
+        /// To show to the others.
+        name: String,
+        /// For the first player of a room.
+        setup: Setup,
+    },
+    /// What the player did.
+    Steps(Vec<Step>),
+    /// Start all over; only from the captain.
+    Restart(Setup),
+}
+
+/// Why a player cannot come in or stay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The two sides were built from different sources.
+    Version,
+    /// All seats are taken.
+    Full,
+    /// The same player is here on another device.
+    Elsewhere,
+}
+
+/// Somebody in the room.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    /// Number of the ship.
+    pub id: u32,
+    /// Name; empty for computer opponents.
+    pub name: String,
+    /// Who flies.
+    pub pilot: Pilot,
+    /// Ships shot down.
+    pub ships: u32,
+    /// Drones shot down.
+    pub drones: u32,
+    /// Ships lost.
+    pub lost: u32,
+}
+
+/// Everybody in the room; sent when it changes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Roster {
+    /// Everybody.
+    pub entries: Vec<Entry>,
+    /// The ship whose player may start all over; 0 for none.
+    pub captain: u32,
+    /// What was chosen.
+    pub setup: Setup,
+    /// Most waves held out.
+    pub best: u32,
+}
+
+/// Where something happened, so that it is in the right place a moment later.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// Next to a ship, m.
+    Ship(u32, Vec3),
+    /// Seen from the station, m.
+    Station(Vec3),
+}
+
+/// Something that happened.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct News {
+    /// What.
+    pub what: Happening,
+    /// Where.
+    pub at: Place,
+    /// The ship it happened to, 0 for none.
+    pub to: u32,
+    /// The ship that did it, 0 for none.
+    pub by: u32,
+}
+
+/// The world for one player.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    /// The last step of the player that is in it.
+    pub done: u32,
+    /// Steps of the player still waiting at the host.
+    pub waiting: u32,
+    /// How often a step was missing so far, modulo 256.
+    pub missed: u8,
+    /// The wave that is on, see [`Arena::wave`].
+    pub wave: u32,
+    /// Seconds to the next wave.
+    pub pause: f64,
+    /// Seconds until the player's lost ship is back.
+    pub back: f64,
+    /// The world, a [`combat::State::mirror`].
+    pub world: State,
+    /// What happened since the last one.
+    pub news: Vec<News>,
+}
+
+/// From the host.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tell {
+    /// The number of the player's ship. Steps count from 1 again.
+    Welcome(u32),
+    /// Good-bye.
+    Refused(Refusal),
+    /// Everybody in the room.
+    Roster(Roster),
+    /// The world.
+    Snapshot(Box<Snapshot>),
+}
+
+/// A name fit to show: no control characters, no long ones.
+#[must_use]
+pub fn clean(name: &str) -> String {
+    let good = name.chars().filter(|c| !c.is_control());
+    let short: String = good.take(NAME).collect();
+    let short = short.trim();
+    if short.is_empty() { "Pilot" } else { short }.to_owned()
+}
+
+const STATIONS: [Station; 2] = [Station::Hochwacht, Station::Depot];
+const STEERING: [Steering; 4] = [
+    Steering::Assist,
+    Steering::Direct,
+    Steering::Follow,
+    Steering::Cruise,
+];
+const REFERENCES: [Reference; 3] = [Reference::Auto, Reference::Orbit, Reference::Station];
+const POINTINGS: [Pointing; 7] = [
+    Pointing::Free,
+    Pointing::Ahead,
+    Pointing::Back,
+    Pointing::Out,
+    Pointing::In,
+    Pointing::Against,
+    Pointing::Goal,
+];
+const WARNINGS: [Warning; 3] = [Warning::None, Warning::Avoiding, Warning::Collision];
+const SKILLS: [Skill; 3] = [Skill::Easy, Skill::Medium, Skill::Hard];
+const MODES: [Mode; 2] = [Mode::Everyone, Mode::Together];
+const REFUSALS: [Refusal; 3] = [Refusal::Version, Refusal::Full, Refusal::Elsewhere];
+const PILOTS: [Pilot; 5] = [
+    Pilot::Player,
+    Pilot::Computer,
+    Pilot::Bot(Skill::Easy),
+    Pilot::Bot(Skill::Medium),
+    Pilot::Bot(Skill::Hard),
+];
+const PHASES: [Phase; 7] = [
+    Phase::Free,
+    Phase::Docked(Station::Hochwacht),
+    Phase::Docked(Station::Depot),
+    Phase::Lost(Cause::BurntUp),
+    Phase::Lost(Cause::Ground),
+    Phase::Lost(Cause::Crash),
+    Phase::Lost(Cause::Shot),
+];
+const HAPPENINGS: [Happening; 11] = [
+    Happening::MissilesLaunched,
+    Happening::DronesComing,
+    Happening::MissileHit,
+    Happening::RoundHit,
+    Happening::MissileDown,
+    Happening::DroneDown,
+    Happening::Decoyed,
+    Happening::Dodged,
+    Happening::Struck,
+    Happening::ShipDown,
+    Happening::Rammed,
+];
+
+/// Place of `x` in its list, as a byte.
+fn place<T: PartialEq>(list: &[T], x: &T) -> u8 {
+    list.iter().position(|y| y == x).unwrap_or(0) as u8
+}
+
+fn pick<T: Copy>(list: &[T], n: u8) -> Option<T> {
+    list.get(usize::from(n)).copied()
+}
+
+fn bits(flags: &[bool]) -> u8 {
+    let ones = flags.iter().enumerate().filter(|f| *f.1);
+    ones.map(|(i, _)| 1 << i).sum()
+}
+
+fn write_setup(w: &mut Writer, s: Setup) {
+    w.byte(place(&MODES, &s.mode));
+    w.count(s.bots);
+    w.byte(place(&SKILLS, &s.skill));
+}
+
+fn read_setup(r: &mut Reader) -> Option<Setup> {
+    Some(Setup {
+        mode: pick(&MODES, r.byte()?)?,
+        bots: r.count()?.min(MOST_BOTS),
+        skill: pick(&SKILLS, r.byte()?)?,
+    })
+}
+
+fn write_order(w: &mut Writer, o: Order) {
+    match o {
+        Order::Undock => w.byte(0),
+        Order::AimFor(s) => w.byte(1 + place(&STATIONS, &s)),
+        Order::Launch(id) => {
+            w.byte(3);
+            w.count(id);
+        }
+    }
+}
+
+fn read_order(r: &mut Reader) -> Option<Order> {
+    Some(match r.byte()? {
+        0 => Order::Undock,
+        n @ 1..=2 => Order::AimFor(pick(&STATIONS, n - 1)?),
+        3 => Order::Launch(r.count()?),
+        _ => return None,
+    })
+}
+
+fn write_input(w: &mut Writer, x: &Input) {
+    let c = &x.controls;
+    for a in [c.yaw, c.pitch, c.roll, c.right, c.up, c.forward, c.throttle] {
+        w.short(a, UNIT);
+    }
+    w.byte(bits(&[c.halt, c.boost, c.brake, c.drift, c.decoy, c.fire]));
+    let r = &x.rules;
+    w.byte(place(&STEERING, &r.steering) << 3 | bits(&[r.stop_turning, r.manual_roll, r.fine]));
+    let o = &x.orders;
+    w.byte(bits(&[o.berth, o.autopilot, o.defence]) | place(&REFERENCES, &o.reference) << 3);
+    w.byte(place(&POINTINGS, &o.pointing));
+}
+
+fn read_input(r: &mut Reader) -> Option<Input> {
+    let mut x = Input::default();
+    let c = &mut x.controls;
+    for a in [
+        &mut c.yaw,
+        &mut c.pitch,
+        &mut c.roll,
+        &mut c.right,
+        &mut c.up,
+        &mut c.forward,
+        &mut c.throttle,
+    ] {
+        *a = r.short(UNIT)?.clamp(-1.0, 1.0);
+    }
+    c.throttle = c.throttle.max(0.0);
+    let f = r.byte()?;
+    for (i, a) in [
+        &mut c.halt,
+        &mut c.boost,
+        &mut c.brake,
+        &mut c.drift,
+        &mut c.decoy,
+        &mut c.fire,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        *a = f >> i & 1 == 1;
+    }
+    let f = r.byte()?;
+    x.rules = Rules {
+        steering: pick(&STEERING, f >> 3)?,
+        stop_turning: f & 1 != 0,
+        manual_roll: f & 2 != 0,
+        fine: f & 4 != 0,
+        ..Rules::default()
+    };
+    let f = r.byte()?;
+    x.orders.berth = f & 1 != 0;
+    x.orders.autopilot = f & 2 != 0;
+    x.orders.defence = f & 4 != 0;
+    x.orders.reference = pick(&REFERENCES, f >> 3)?;
+    x.orders.pointing = pick(&POINTINGS, r.byte()?)?;
+    Some(x)
+}
+
+/// An input as the host will read it: both sides have to calculate with the same numbers.
+#[must_use]
+pub fn rounded(x: &Input) -> Input {
+    let mut w = Writer::default();
+    write_input(&mut w, x);
+    read_input(&mut Reader(&w.0)).unwrap_or_default()
+}
+
+impl Ask {
+    /// As bytes.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::default();
+        match self {
+            Self::Hello {
+                version,
+                key,
+                name,
+                setup,
+            } => {
+                w.byte(0);
+                w.count(*version);
+                w.text(key);
+                w.text(name);
+                write_setup(&mut w, *setup);
+            }
+            Self::Steps(steps) => {
+                w.byte(1);
+                w.count(steps.first().map_or(0, |s| s.number));
+                w.count(steps.len() as u32);
+                for s in steps {
+                    write_input(&mut w, &s.input);
+                    w.count(s.orders.len() as u32);
+                    for &o in &s.orders {
+                        write_order(&mut w, o);
+                    }
+                }
+            }
+            Self::Restart(setup) => {
+                w.byte(2);
+                write_setup(&mut w, *setup);
+            }
+        }
+        w.0
+    }
+
+    /// From bytes; `None` for anything that is no message.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let r = &mut Reader(bytes);
+        Some(match r.byte()? {
+            0 => Self::Hello {
+                version: r.count()?,
+                key: r.text().filter(|k| (8..=KEY).contains(&k.len()))?,
+                name: clean(&r.text()?),
+                setup: read_setup(r)?,
+            },
+            1 => {
+                let first = r.count()?;
+                let n = r.count().filter(|&n| n <= MOST_STEPS)?;
+                let mut steps = Vec::new();
+                for i in 0..n {
+                    let input = read_input(r)?;
+                    let orders = r.count().filter(|&n| n <= 16)?;
+                    steps.push(Step {
+                        number: first.checked_add(i)?,
+                        input,
+                        orders: (0..orders).map(|_| read_order(r)).collect::<Option<_>>()?,
+                    });
+                }
+                Self::Steps(steps)
+            }
+            2 => Self::Restart(read_setup(r)?),
+            _ => return None,
+        })
+    }
+}
+
+/// Steps for lengths, m; speeds, m/s; accelerations, m/s²; turning rates, rad/s.
+const LENGTH: f64 = 0.01;
+const SPEED: f64 = 0.001;
+const PUSH: f64 = 0.01;
+const TURN: f64 = 0.000_1;
+/// Step for times, s.
+const TIME: f64 = 0.002;
+
+/// Place and velocity against the player's ship.
+fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
+    w.long3(r - from.0, LENGTH);
+    w.long3(v - from.1, SPEED);
+}
+
+fn read_motion(r: &mut Reader, from: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
+    Some((from.0 + r.long3(LENGTH)?, from.1 + r.long3(SPEED)?))
+}
+
+/// The player's own ship, bit for bit: only so the prediction comes out the same.
+fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
+    let s = &c.ship;
+    w.count(c.id);
+    w.count(c.team);
+    for v in [s.r, s.v, s.rate, s.thrust, c.around.reference, c.around.up] {
+        w.exact3(v);
+    }
+    w.exact3(s.attitude.v);
+    w.exact3(f.origin);
+    for x in [
+        s.attitude.w,
+        s.hull,
+        s.heat,
+        s.strain,
+        s.engine,
+        s.spent.0,
+        s.fuel.0,
+        c.loading.0,
+        c.loading.1,
+        f.heat,
+        f.bump.0,
+    ] {
+        w.exact(x);
+    }
+    w.count(s.decoys);
+    w.count(c.tubes);
+    w.count(c.defending.unwrap_or(0));
+    w.byte(bits(&[
+        s.overheated,
+        s.exhausted,
+        c.defence,
+        c.shelter,
+        c.decoy_held,
+        f.berthing,
+        f.fine,
+    ]));
+    w.byte(place(&PHASES, &f.phase));
+    w.byte(place(&STATIONS, &f.goal));
+    w.byte(f.leaving.map_or(0, |s| 1 + place(&STATIONS, &s)));
+    w.byte(place(&WARNINGS, &f.warning));
+    let t = &c.tally;
+    for n in [
+        t.missiles_down,
+        t.missiles_dodged,
+        t.missiles_hit,
+        t.drones_down,
+        t.ships_down,
+        c.struck_by,
+    ] {
+        w.count(n);
+    }
+}
+
+fn empty_flight(phase: Phase) -> Flight {
+    Flight {
+        phase,
+        goal: Station::Depot,
+        berthing: false,
+        fine: false,
+        heat: 0.0,
+        warning: Warning::None,
+        bump: MetersPerSecond::ZERO,
+        origin: Vec3::ZERO,
+        leaving: None,
+    }
+}
+
+fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase) -> Craft {
+    let outcome = if matches!(phase, Phase::Lost(_)) {
+        Outcome::Lost
+    } else {
+        Outcome::Fighting
+    };
+    Craft {
+        id,
+        team,
+        ship: Ship {
+            r,
+            v,
+            attitude,
+            rate: Vec3::ZERO,
+            hull: 1.0,
+            heat: 0.0,
+            overheated: false,
+            strain: 0.0,
+            exhausted: false,
+            decoys: 0,
+            engine: 0.0,
+            thrust: Vec3::ZERO,
+            spent: MetersPerSecond::ZERO,
+            fuel: Kilograms(0.0),
+        },
+        outcome,
+        rules: Rules::default(),
+        around: Around::default(),
+        defence: true,
+        defending: None,
+        bow_gun: false,
+        tubes: 0,
+        tally: combat::Tally::default(),
+        shelter: false,
+        struck_by: 0,
+        was: (r, v),
+        gun: 0.0,
+        decoy_held: false,
+        loading: (0.0, 0.0),
+    }
+}
+
+fn number(id: u32) -> Option<u32> {
+    (id != 0).then_some(id)
+}
+
+fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
+    let (id, team) = (rd.count()?, rd.count()?);
+    let (r, v, rate, thrust) = (rd.exact3()?, rd.exact3()?, rd.exact3()?, rd.exact3()?);
+    let (reference, up) = (rd.exact3()?, rd.exact3()?);
+    let (turned, origin) = (rd.exact3()?, rd.exact3()?);
+    let attitude = Attitude {
+        v: turned,
+        w: rd.exact()?,
+    };
+    let mut c = craft(id, team, r, v, attitude, Phase::Free);
+    let mut f = empty_flight(Phase::Free);
+    let s = &mut c.ship;
+    (s.rate, s.thrust) = (rate, thrust);
+    (c.around.reference, c.around.up) = (reference, up);
+    f.origin = origin;
+    for x in [
+        &mut s.hull,
+        &mut s.heat,
+        &mut s.strain,
+        &mut s.engine,
+        &mut s.spent.0,
+        &mut s.fuel.0,
+        &mut c.loading.0,
+        &mut c.loading.1,
+        &mut f.heat,
+        &mut f.bump.0,
+    ] {
+        *x = rd.exact()?;
+    }
+    s.decoys = rd.count()?;
+    c.tubes = rd.count()?;
+    c.defending = number(rd.count()?);
+    let b = rd.byte()?;
+    s.overheated = b & 1 != 0;
+    s.exhausted = b & 2 != 0;
+    c.defence = b & 4 != 0;
+    c.shelter = b & 8 != 0;
+    c.decoy_held = b & 16 != 0;
+    f.berthing = b & 32 != 0;
+    f.fine = b & 64 != 0;
+    f.phase = pick(&PHASES, rd.byte()?)?;
+    if matches!(f.phase, Phase::Lost(_)) {
+        c.outcome = Outcome::Lost;
+    }
+    f.goal = pick(&STATIONS, rd.byte()?)?;
+    f.leaving = match rd.byte()? {
+        0 => None,
+        n => Some(pick(&STATIONS, n - 1)?),
+    };
+    f.warning = pick(&WARNINGS, rd.byte()?)?;
+    let t = &mut c.tally;
+    for n in [
+        &mut t.missiles_down,
+        &mut t.missiles_dodged,
+        &mut t.missiles_hit,
+        &mut t.drones_down,
+        &mut t.ships_down,
+        &mut c.struck_by,
+    ] {
+        *n = rd.count()?;
+    }
+    Some((c, f))
+}
+
+fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
+    let s = &c.ship;
+    w.count(c.id);
+    w.count(c.team);
+    write_motion(w, from, s.r, s.v);
+    w.attitude(s.attitude);
+    w.short3(s.rate, TURN);
+    w.short3(s.thrust, PUSH);
+    w.short(s.engine, PUSH);
+    w.short(s.hull, UNIT);
+    w.byte(place(&PHASES, &f.phase) | u8::from(c.shelter) << 4);
+    w.count(c.defending.unwrap_or(0));
+}
+
+fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
+    let (id, team) = (rd.count()?, rd.count()?);
+    let (r, v) = read_motion(rd, from)?;
+    let attitude = rd.attitude()?;
+    let (rate, thrust) = (rd.short3(TURN)?, rd.short3(PUSH)?);
+    let (engine, hull) = (rd.short(PUSH)?, rd.short(UNIT)?);
+    let b = rd.byte()?;
+    let phase = pick(&PHASES, b & 15)?;
+    let mut c = craft(id, team, r, v, attitude, phase);
+    let s = &mut c.ship;
+    (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
+    c.shelter = b & 16 != 0;
+    c.defending = number(rd.count()?);
+    Some((c, empty_flight(phase)))
+}
+
+fn write_things(w: &mut Writer, from: (Vec3, Vec3), f: &combat::State) {
+    w.count(f.missiles.len() as u32);
+    for m in &f.missiles {
+        for n in [m.id, m.by, m.team, m.after] {
+            w.count(n);
+        }
+        write_motion(w, from, m.r, m.v);
+        w.short3(m.pull, PUSH);
+        w.short(m.age, TIME);
+        w.short(m.armour, UNIT);
+        w.short(m.agile, PUSH);
+        let (lock, id) = match m.lock {
+            Lock::Ship(id) => (0, id),
+            Lock::Drone(id) => (1, id),
+            Lock::Decoy(id) => (2, id),
+            Lock::Lost => (3, 0),
+        };
+        w.byte(lock | u8::from(m.kind == Kind::Hunter) << 4);
+        w.count(id);
+    }
+    w.count(f.drones.len() as u32);
+    for d in &f.drones {
+        w.count(d.id);
+        w.count(d.after);
+        write_motion(w, from, d.r, d.v);
+        w.short3(d.nose, UNIT);
+        w.short(d.armour, UNIT);
+    }
+    w.count(f.rounds.len() as u32);
+    for p in &f.rounds {
+        w.count(p.by);
+        w.count(p.team);
+        write_motion(w, from, p.r, p.v);
+        w.short(p.left, TIME);
+    }
+    w.count(f.decoys.len() as u32);
+    for d in &f.decoys {
+        w.count(d.id);
+        w.count(d.by);
+        write_motion(w, from, d.r, d.v);
+        w.short(d.left, TIME);
+    }
+}
+
+fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Option<()> {
+    for _ in 0..rd.count()? {
+        let (id, by, team, after) = (rd.count()?, rd.count()?, rd.count()?, rd.count()?);
+        let (r, v) = read_motion(rd, from)?;
+        let pull = rd.short3(PUSH)?;
+        let (age, armour, agile) = (rd.short(TIME)?, rd.short(UNIT)?, rd.short(PUSH)?);
+        let (b, target) = (rd.byte()?, rd.count()?);
+        f.missiles.push(Missile {
+            id,
+            by,
+            team,
+            kind: if b & 16 == 0 {
+                Kind::Seeker
+            } else {
+                Kind::Hunter
+            },
+            r,
+            v,
+            age,
+            armour,
+            agile,
+            tough: 1.0,
+            after,
+            lock: match b & 15 {
+                0 => Lock::Ship(target),
+                1 => Lock::Drone(target),
+                2 => Lock::Decoy(target),
+                _ => Lock::Lost,
+            },
+            pull,
+        });
+    }
+    for _ in 0..rd.count()? {
+        let (id, after) = (rd.count()?, rd.count()?);
+        let (r, v) = read_motion(rd, from)?;
+        f.drones.push(Drone {
+            id,
+            after,
+            r,
+            v,
+            nose: rd.short3(UNIT)?,
+            armour: rd.short(UNIT)?,
+            away: 0.0,
+            aside: Vec3::ZERO,
+            gun: 0.0,
+            was: (r, v),
+        });
+    }
+    for _ in 0..rd.count()? {
+        let (by, team) = (rd.count()?, rd.count()?);
+        let (r, v) = read_motion(rd, from)?;
+        f.rounds.push(Round {
+            by,
+            team,
+            r,
+            v,
+            left: rd.short(TIME)?,
+        });
+    }
+    for _ in 0..rd.count()? {
+        let (id, by) = (rd.count()?, rd.count()?);
+        let (r, v) = read_motion(rd, from)?;
+        f.decoys.push(Decoy {
+            id,
+            by,
+            r,
+            v,
+            left: rd.short(TIME)?,
+            was: (r, v),
+        });
+    }
+    Some(())
+}
+
+/// What a player's packet says about their own steps.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Progress {
+    /// See [`Snapshot::done`].
+    pub done: u32,
+    /// See [`Snapshot::waiting`].
+    pub waiting: u32,
+    /// See [`Snapshot::missed`].
+    pub missed: u8,
+}
+
+/// Whether the player of ship `me` gets to know about ship `i`. Everybody sees everybody for
+/// now; here the sensors of the game come in.
+fn seen(_arena: &Arena, _me: usize, _i: usize) -> bool {
+    true
+}
+
+/// The world for the player of ship `me`, as bytes.
+#[must_use]
+pub fn snapshot(a: &Arena, me: usize, p: Progress, news: &[News]) -> Vec<u8> {
+    let s = &a.world;
+    let mut w = Writer::default();
+    w.byte(3);
+    w.count(p.done);
+    w.count(p.waiting);
+    w.byte(p.missed);
+    w.count(a.wave);
+    w.short(a.pause, PUSH);
+    w.short(a.seats[me].back, PUSH);
+    w.count(s.fight.steps);
+    w.exact(s.time.0);
+    let own = &s.fight.crafts[me];
+    w.byte(u8::from(s.fight.expected()));
+    write_own(&mut w, own, &s.flights[me]);
+    let from = (own.ship.r, own.ship.v);
+    let others = || (0..a.seats.len()).filter(|&i| i != me && seen(a, me, i));
+    w.count(others().count() as u32);
+    for i in others() {
+        write_other(&mut w, from, &s.fight.crafts[i], &s.flights[i]);
+    }
+    write_things(&mut w, from, &s.fight);
+    w.count(news.len() as u32);
+    for n in news {
+        w.byte(place(&HAPPENINGS, &n.what) | u8::from(matches!(n.at, Place::Ship(..))) << 4);
+        w.count(n.to);
+        w.count(n.by);
+        match n.at {
+            Place::Ship(id, r) => {
+                w.count(id);
+                w.long3(r, LENGTH);
+            }
+            Place::Station(r) => w.long3(r, LENGTH),
+        }
+    }
+    w.0
+}
+
+fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
+    let (done, waiting, missed) = (rd.count()?, rd.count()?, rd.byte()?);
+    let (wave, pause, back) = (rd.count()?, rd.short(PUSH)?, rd.short(PUSH)?);
+    let mut world = State::empty(0);
+    world.fight.steps = rd.count()?;
+    world.time = Seconds(rd.exact()?);
+    world.harbours = true;
+    world.fight.mirror = true;
+    world.fight.reload = sim::arena::RELOAD;
+    let expected = rd.byte()? != 0;
+    let (own, flight) = read_own(rd)?;
+    world.own = own.id;
+    if expected {
+        world.fight.expect(own.id);
+    }
+    let from = (own.ship.r, own.ship.v);
+    world.fight.crafts.push(own);
+    world.flights.push(flight);
+    for _ in 0..rd.count()? {
+        let (c, f) = read_other(rd, from)?;
+        world.fight.crafts.push(c);
+        world.flights.push(f);
+    }
+    read_things(rd, from, &mut world.fight)?;
+    let mut news = Vec::new();
+    for _ in 0..rd.count()? {
+        let b = rd.byte()?;
+        let (to, by) = (rd.count()?, rd.count()?);
+        news.push(News {
+            what: pick(&HAPPENINGS, b & 15)?,
+            at: if b & 16 == 0 {
+                Place::Station(rd.long3(LENGTH)?)
+            } else {
+                Place::Ship(rd.count()?, rd.long3(LENGTH)?)
+            },
+            to,
+            by,
+        });
+    }
+    Some(Snapshot {
+        done,
+        waiting,
+        missed,
+        wave,
+        pause,
+        back,
+        world,
+        news,
+    })
+}
+
+impl Tell {
+    /// As bytes; a snapshot comes from [`snapshot`].
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::default();
+        match self {
+            Self::Welcome(id) => {
+                w.byte(0);
+                w.count(*id);
+            }
+            Self::Refused(why) => {
+                w.byte(1);
+                w.byte(place(&REFUSALS, why));
+            }
+            Self::Roster(x) => {
+                w.byte(2);
+                w.count(x.captain);
+                write_setup(&mut w, x.setup);
+                w.count(x.best);
+                w.count(x.entries.len() as u32);
+                for e in &x.entries {
+                    w.count(e.id);
+                    w.text(&e.name);
+                    w.byte(place(&PILOTS, &e.pilot));
+                    w.count(e.ships);
+                    w.count(e.drones);
+                    w.count(e.lost);
+                }
+            }
+            Self::Snapshot(_) => {}
+        }
+        w.0
+    }
+
+    /// From bytes; `None` for anything that is no message.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let r = &mut Reader(bytes);
+        Some(match r.byte()? {
+            0 => Self::Welcome(r.count()?),
+            1 => Self::Refused(pick(&REFUSALS, r.byte()?)?),
+            2 => {
+                let (captain, setup, best) = (r.count()?, read_setup(r)?, r.count()?);
+                let mut entries = Vec::new();
+                for _ in 0..r.count()? {
+                    entries.push(Entry {
+                        id: r.count()?,
+                        name: r.text()?,
+                        pilot: pick(&PILOTS, r.byte()?)?,
+                        ships: r.count()?,
+                        drones: r.count()?,
+                        lost: r.count()?,
+                    });
+                }
+                Self::Roster(Roster {
+                    entries,
+                    captain,
+                    setup,
+                    best,
+                })
+            }
+            3 => Self::Snapshot(Box::new(read_snapshot(r)?)),
+            _ => return None,
+        })
+    }
+}

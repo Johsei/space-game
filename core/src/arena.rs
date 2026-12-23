@@ -1,0 +1,396 @@
+//! A fight of several players near the Earth (E-041, E-043): who takes part, who flies which
+//! ship, what happens after a loss, and the waves of the common fight.
+//!
+//! The rules are the same for everybody and for the computer opponents. Nobody loses anything
+//! outside of the room.
+
+use crate::bots::{Skill, duel};
+use crate::helm::{Jets, Rules, Steering};
+use crate::pilot::{STEP, Station};
+use crate::sortie::{Input, Phase, Pointing, Start, State};
+use crate::units::Seconds;
+
+/// Most players in one room.
+pub const SEATS: usize = 8;
+/// Most computer opponents in [`Mode::Everyone`].
+pub const MOST_BOTS: u32 = 5;
+/// How long a lost ship stays out.
+pub const BACK_AFTER: Seconds = Seconds(10.0);
+/// Time to load a guided missile or a decoy.
+pub const RELOAD: Seconds = Seconds(12.0);
+/// Time between two waves.
+pub const BREAK: Seconds = Seconds(12.0);
+/// Most enemy ships in a wave.
+const MOST_ENEMIES: u32 = 4;
+/// Teams of [`Mode::Together`].
+const PLAYERS: u32 = 1;
+const ENEMIES: u32 = 2;
+
+/// Who fights whom.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Everyone against everyone.
+    #[default]
+    Everyone,
+    /// All players together against wave after wave.
+    Together,
+}
+
+/// What the creator of a room chooses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Setup {
+    /// Who fights whom.
+    pub mode: Mode,
+    /// Computer opponents in [`Mode::Everyone`], at most [`MOST_BOTS`].
+    pub bots: u32,
+    /// How good they are, in both modes.
+    pub skill: Skill,
+}
+
+/// Who flies a ship.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pilot {
+    /// A player.
+    Player,
+    /// The ship's own computer, while the connection to the player is lost: it only defends.
+    Computer,
+    /// A computer opponent.
+    Bot(Skill),
+}
+
+/// Something a player orders once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Open the latches.
+    Undock,
+    /// Choose the port to dock at.
+    AimFor(Station),
+    /// Send a guided missile after this drone or ship.
+    Launch(u32),
+}
+
+/// Who flies a ship and how it goes. In the order of the ships in the world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seat {
+    /// The number of the ship.
+    pub id: u32,
+    /// Who flies it.
+    pub pilot: Pilot,
+    /// Seconds until a lost ship is back; 0 while it flies.
+    pub back: f64,
+    /// Ships lost.
+    pub lost: u32,
+}
+
+/// A room full of ships.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arena {
+    /// Where they fly.
+    pub world: State,
+    /// What was chosen.
+    pub setup: Setup,
+    /// Who flies them.
+    pub seats: Vec<Seat>,
+    /// The wave that is on or was last, from 1; 0 before the first.
+    pub wave: u32,
+    /// Most waves held out in one go.
+    pub best: u32,
+    /// Seconds until the next wave, while none is on.
+    pub pause: f64,
+    /// Ships started so far; spreads the starting places.
+    started: u32,
+}
+
+/// The input as far as the room allows it: the same thrusters and consumption for everybody,
+/// each player steers as they like.
+#[must_use]
+pub fn fair(mut x: Input) -> Input {
+    x.rules.jets = Jets::Agile;
+    x.rules.engine_burn = 1.0;
+    x.rules.jet_burn = 0.1;
+    x
+}
+
+/// Carries out an order for ship `i`.
+pub fn obey(world: &mut State, i: usize, order: Order) {
+    match order {
+        Order::Undock => world.undock(i),
+        Order::AimFor(port) => world.flights[i].goal = port,
+        Order::Launch(target) => world.launch(i, target),
+    }
+}
+
+impl Arena {
+    /// An empty room.
+    #[must_use]
+    pub fn new(seed: u32, setup: Setup) -> Self {
+        let mut a = Self {
+            world: State::empty(seed),
+            setup,
+            seats: Vec::new(),
+            wave: 0,
+            best: 0,
+            pause: BREAK.0,
+            started: 0,
+        };
+        a.world.harbours = true;
+        a.world.fight.reload = RELOAD;
+        a.restart(setup);
+        a
+    }
+
+    /// Starts all over with the same players.
+    pub fn restart(&mut self, setup: Setup) {
+        self.setup = Setup {
+            bots: setup.bots.min(MOST_BOTS),
+            ..setup
+        };
+        for s in self.seats.clone() {
+            if matches!(s.pilot, Pilot::Bot(_)) {
+                self.leave(s.id);
+            }
+        }
+        self.clear();
+        (self.wave, self.best, self.pause) = (0, 0, BREAK.0);
+        for i in 0..self.seats.len() {
+            self.world.fight.crafts[i].team = self.team(self.seats[i].id);
+            self.world.fight.crafts[i].tally = Default::default();
+            self.seats[i].lost = 0;
+            self.start(i);
+        }
+        if self.setup.mode == Mode::Everyone {
+            for _ in 0..self.setup.bots {
+                self.enter(Pilot::Bot(self.setup.skill));
+            }
+        }
+    }
+
+    /// Takes away everything that flies without a pilot.
+    fn clear(&mut self) {
+        let f = &mut self.world.fight;
+        f.missiles.clear();
+        f.drones.clear();
+        f.rounds.clear();
+        f.decoys.clear();
+        f.call_off();
+    }
+
+    fn team(&self, id: u32) -> u32 {
+        match self.setup.mode {
+            Mode::Everyone => id,
+            Mode::Together => PLAYERS,
+        }
+    }
+
+    /// Adds a ship; answers its number.
+    pub fn enter(&mut self, pilot: Pilot) -> u32 {
+        let id = self.world.enter(0, Start::Docked);
+        let bot = matches!(pilot, Pilot::Bot(_));
+        let i = self.seats.len();
+        self.seats.push(Seat {
+            id,
+            pilot,
+            back: 0.0,
+            lost: 0,
+        });
+        self.world.fight.crafts[i].team = if bot && self.setup.mode == Mode::Together {
+            ENEMIES
+        } else {
+            self.team(id)
+        };
+        self.start(i);
+        id
+    }
+
+    /// Players start in the shelter of the station, computer opponents where the fight is.
+    fn start(&mut self, i: usize) {
+        self.started += 1;
+        let start = match self.seats[i].pilot {
+            Pilot::Bot(_) => Start::Meeting(self.started),
+            _ => Start::Harbour(self.started),
+        };
+        self.world.begin(i, start);
+        self.seats[i].back = 0.0;
+    }
+
+    /// Takes a ship out.
+    pub fn leave(&mut self, id: u32) {
+        self.world.leave(id);
+        self.seats.retain(|s| s.id != id);
+    }
+
+    /// Place of a ship in the lists.
+    #[must_use]
+    pub fn index(&self, id: u32) -> Option<usize> {
+        self.seats.iter().position(|s| s.id == id)
+    }
+
+    /// Hands a ship to somebody else.
+    pub fn hand_over(&mut self, id: u32, pilot: Pilot) {
+        if let Some(i) = self.index(id) {
+            self.seats[i].pilot = pilot;
+        }
+    }
+
+    /// Carries out the order of a player.
+    pub fn obey(&mut self, id: u32, order: Order) {
+        if let Some(i) = self.index(id) {
+            obey(&mut self.world, i, order);
+        }
+    }
+
+    /// One step. A player without an input lets go of everything.
+    pub fn step(&mut self, given: &[(u32, Input)]) {
+        let mut inputs = Vec::with_capacity(self.seats.len());
+        let mut shots = Vec::new();
+        for (i, s) in self.seats.iter().enumerate() {
+            inputs.push(match s.pilot {
+                Pilot::Player => {
+                    let own = given.iter().find(|g| g.0 == s.id);
+                    fair(own.map_or_else(|| self.let_go(i), |g| g.1))
+                }
+                Pilot::Computer => {
+                    let mut x = self.let_go(i);
+                    x.controls.halt = true;
+                    x.orders.autopilot = true;
+                    x.orders.defence = true;
+                    fair(x)
+                }
+                Pilot::Bot(skill) => {
+                    let (x, shot) = duel(&self.world, i, skill);
+                    shots.extend(shot.map(|target| (i, target)));
+                    x
+                }
+            });
+        }
+        for (i, target) in shots {
+            self.world.launch(i, target);
+        }
+        self.world.step(&inputs);
+        self.come_back();
+        if self.setup.mode == Mode::Together {
+            self.waves();
+        }
+    }
+
+    /// Nobody at the sticks.
+    fn let_go(&self, i: usize) -> Input {
+        let rules = Rules {
+            steering: Steering::Direct,
+            stop_turning: true,
+            ..self.world.fight.crafts[i].rules
+        };
+        let mut x = Input {
+            rules,
+            ..Input::default()
+        };
+        x.orders.pointing = Pointing::Free;
+        x
+    }
+
+    /// Lost ships start again after a while.
+    fn come_back(&mut self) {
+        let mut gone = Vec::new();
+        for i in 0..self.seats.len() {
+            if !matches!(self.world.flights[i].phase, Phase::Lost(_)) {
+                continue;
+            }
+            let enemy =
+                self.world.fight.crafts[i].team == ENEMIES && self.setup.mode == Mode::Together;
+            let s = &mut self.seats[i];
+            if s.back <= 0.0 {
+                s.lost += 1;
+                s.back = BACK_AFTER.0;
+            }
+            s.back -= STEP.0;
+            if s.back <= 0.0 {
+                if enemy {
+                    gone.push(s.id);
+                } else {
+                    self.start(i);
+                }
+            }
+        }
+        for id in gone {
+            self.leave(id);
+        }
+    }
+
+    /// Whether anything hostile is left in [`Mode::Together`].
+    fn quiet(&self) -> bool {
+        let f = &self.world.fight;
+        f.drones.is_empty()
+            && !f.expected()
+            && !f.missiles.iter().any(|m| m.team != PLAYERS)
+            && !f.crafts.iter().any(|c| c.team == ENEMIES && c.alive())
+    }
+
+    fn players(&self) -> impl Iterator<Item = &Seat> {
+        let bot = |s: &&Seat| !matches!(s.pilot, Pilot::Bot(_));
+        self.seats.iter().filter(bot)
+    }
+
+    /// Sends the next wave, or starts all over once nobody is left.
+    fn waves(&mut self) {
+        if self.players().next().is_none() {
+            return;
+        }
+        if self.pause <= 0.0 {
+            if self.players().all(|s| s.back > 0.0) {
+                // All lost at once.
+                self.best = self.best.max(self.wave - 1);
+                self.wave = 0;
+                self.pause = BACK_AFTER.0 + BREAK.0;
+                self.clear();
+                let enemies: Vec<u32> = self
+                    .seats
+                    .iter()
+                    .filter(|s| matches!(s.pilot, Pilot::Bot(_)))
+                    .map(|s| s.id)
+                    .collect();
+                for id in enemies {
+                    self.leave(id);
+                }
+            } else if self.quiet() {
+                self.best = self.best.max(self.wave);
+                self.pause = BREAK.0;
+            }
+            return;
+        }
+        self.pause -= STEP.0;
+        // Nobody is attacked at the dock: it starts once somebody is out and about.
+        let targets: Vec<u32> = (self.world.fight.crafts.iter())
+            .filter(|c| c.team == PLAYERS && c.alive() && !c.shelter)
+            .map(|c| c.id)
+            .collect();
+        if self.pause > 0.0 {
+            return;
+        }
+        if targets.is_empty() {
+            self.pause = STEP.0;
+            return;
+        }
+        self.wave += 1;
+        let n = self.wave;
+        let harder = match self.setup.skill {
+            Skill::Easy => 0,
+            Skill::Medium => 1,
+            Skill::Hard => 2,
+        };
+        for &id in &targets {
+            let missiles = (n / 2 + harder).min(5);
+            let drones = (1 + n / 2).min(4);
+            self.world
+                .fight
+                .attack(id, &[(0.5, 0, drones), (9.0, missiles, 0)]);
+        }
+        // From the third wave on also ships, one more every other wave and with every second
+        // player.
+        let players = u32::try_from(targets.len()).unwrap_or(1);
+        if n >= 3 {
+            for _ in 0..((n - 1) / 2 + (players - 1) / 2).min(MOST_ENEMIES) {
+                self.enter(Pilot::Bot(self.setup.skill));
+            }
+        }
+    }
+}

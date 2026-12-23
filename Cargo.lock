@@ -227,6 +227,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sim-net"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "sim-core",
+]
+
+[[package]]
 name = "simplan"
 version = "0.1.0"
 dependencies = [

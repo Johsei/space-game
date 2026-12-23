@@ -10,7 +10,7 @@
   - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Mehrspieler-Test mit zwei Handys in derselben Welt (E-041): AP-25 (Welt mit mehreren Schiffen) ist fertig, es folgen AP-26 und AP-27. Danach AP-10 (Spaß-Test).
+- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Mehrspieler-Test mit zwei Handys in derselben Welt (E-041): AP-25 (Welt mit mehreren Schiffen) und AP-26 (Netzlogik) sind fertig, es folgt AP-27. Danach AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server läuft, enthält aber noch kein Spiel.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.

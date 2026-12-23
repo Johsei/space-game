@@ -95,6 +95,9 @@ pub enum Start {
     Raid,
     /// Round the [`MEETING`] place, nose towards it. The number spreads several ships around.
     Meeting(u32),
+    /// At the edge of Hochwacht's harbour, nose towards the meeting place. The number spreads
+    /// several ships around.
+    Harbour(u32),
 }
 
 /// Why the ship was lost.
@@ -368,6 +371,12 @@ impl State {
                 p.r = Vec3::new(15_000.0, 0.0, 0.0);
                 p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
                 self.call(i, Attack::Raid);
+            }
+            Start::Harbour(n) => {
+                let a = f64::from(n) * 2.399_963_229_728_653;
+                let side = Vec3::new(0.0, libm::cos(a), libm::sin(a));
+                p.r = Vec3::new(HARBOUR.0 - 300.0, 0.0, 0.0) + side * 250.0;
+                p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
             }
             Start::Meeting(n) => {
                 // The golden angle spreads any number evenly.

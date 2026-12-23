@@ -81,7 +81,7 @@ Verbindung per WebRTC, sonst wie A.
 1. **Eine Welt mit n Schiffen im Kern.** Schiffe, Lenkwaffen und Geschosse haben Nummer, Besitzer und Ziel. Der heutige Einzelflug ist dieselbe Welt mit einem Schiff. Es gibt nie zwei Spiellogiken.
 2. **Netzlogik als reines Rust ohne Netz.** Nachrichten, Raum, Vorhersage und Korrektur in einem eigenen Crate. Tests spielen zwei Handys mit künstlicher Verzögerung und Paketverlust durch, in Sekunden und wiederholbar.
 3. **Die Hülle ist dünn und austauschbar.** Sie nimmt Verbindungen an, gibt den Takt und speichert. Ein Umzug auf einen eigenen Server ersetzt nur sie.
-4. **Datenmenge:** Schiff etwa 40 Byte, anderes etwa 20 Byte (Schätzung). Im vollen Gefecht rund 12 KB/s je Handy.
+4. **Datenmenge:** Schiff etwa 40 Byte, anderes etwa 20 Byte (Schätzung). Im vollen Gefecht rund 12 KB/s je Handy. Gemessen mit acht Schiffen: 18 KB/s (E-043).
 
 ### Wie daraus das persistente Universum wird
 

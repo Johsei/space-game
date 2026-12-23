@@ -6,15 +6,9 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-26, AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-27 (Mehrspieler, E-041), danach AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
-
-## AP-26 Netzlogik `[ ]`
-
-- Eigenes Crate ohne Netz und I/O: Nachrichten mit Version, Raum, Vorhersage und Korrektur (`KONZEPT-MULTIPLAYER.md`).
-
-**Abnahme:** Im Test mit 150 ms Verzögerung und Aussetzern bleibt das eigene Schiff ruckelfrei, beide Seiten enden im selben Stand.
 
 ## AP-27 Zwei Handys `[ ]`
 

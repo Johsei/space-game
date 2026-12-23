@@ -34,3 +34,4 @@
 | 23.12.2026 | Docs aufgeteilt | PR #29 gemergt. Jojo stimmt zu, die großen Docs in „aktuell“ und „Archiv“ zu teilen. Jede Entscheidung hat jetzt eine eigene Datei, davor ein Register mit einer Zeile je Entscheidung. Nächster Auftrag: Multiplayer-Test, zuerst Optionen und Empfehlung. |
 | 23.12.2026 | Mehrspieler: Weg und Server | Optionen verglichen, Option A auf Cloudflare beschlossen (E-041), Konto von Jojo angelegt, Server mit Räumen und Takt über die CI veröffentlicht |
 | 23.12.2026 | Welt mit mehreren Schiffen | PR #31 gemergt. Auftrag von Jojo für die Nacht: Mehrspieler ganz bauen, dazu Computergegner, Wucht im Gefecht, geführter Einstieg, als Zugabe eine tägliche Aufgabe. Erster Schritt: Kern auf beliebig viele Schiffe umgebaut (AP-25, E-042) |
+| 23.12.2026 | Netzlogik | PR #32 gemergt. Nachrichten, Raum und Vorhersage als eigenes Crate, Regeln für Räume und Wellen im Kern (AP-26, E-043) |

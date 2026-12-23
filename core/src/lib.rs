@@ -13,6 +13,7 @@
 
 #![warn(missing_docs)]
 
+pub mod arena;
 pub mod bots;
 pub mod chart;
 pub mod chebyshev;
