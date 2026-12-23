@@ -1,11 +1,11 @@
 // What the player may choose about flying (E-035): controls, thrusters, fuel, hologram. Only
 // the choices; what they mean for the ship is decided by the core (sim::helm).
-import type { HelmRules } from "@/core/combat";
+import { HelmMode, type HelmRules } from "@/core/combat";
 import { loadSettings, storeSettings } from "@/save";
 
 export interface HelmSetup {
-  /** Lever for the main engine, or the assistant: the ship flies where the nose points. */
-  control: "lever" | "assist";
+  /** What giving thrust means: from pure Newton (free) to the assistant without a lever (E-038). */
+  control: "free" | "follow" | "cruise" | "assist";
   /** What the left thumb does with the small thrusters. The other pair of directions gets buttons. */
   stick: "height" | "ahead" | "swipe";
   /** Turning ends by itself. */
@@ -28,21 +28,41 @@ export interface HelmSetup {
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
-  control: "lever", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false,
+  control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false,
   engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", reference: "auto",
+};
+
+const MODES: Record<HelmSetup["control"], HelmMode> = {
+  free: HelmMode.Direct, follow: HelmMode.Follow, cruise: HelmMode.Cruise, assist: HelmMode.Assist,
+};
+
+/** Names of the ways to give thrust, for menus. */
+export const CONTROLS: [HelmSetup["control"], string][] = [
+  ["free", "Frei"], ["follow", "Kurs folgt"], ["cruise", "Tempomat"], ["assist", "Assistent"],
+];
+
+export const CONTROL_HINT: Record<HelmSetup["control"], string> = {
+  free: "Der Hebel gibt Schub, das Schiff behält Tempo und Richtung. Echt, und am besten für Umlaufbahnen.",
+  follow: "Der Hebel gibt Schub, kleine Düsen drehen die Flugrichtung der Nase nach. Dein Tempo bleibt.",
+  cruise: "Der Hebel stellt das Tempo, bis 400 m/s. Hebel auf Aus heißt anhalten.",
+  assist: "Ohne Hebel: Das Schiff fliegt mit 130 m/s der Nase nach. Daumen hoch ist Vollschub, runter bremst.",
 };
 
 export function loadSetup(): HelmSetup {
   const s = loadSettings();
-  return { ...DEFAULT_SETUP, ...(s.scope && { holo: s.scope }), ...s.helm };
+  const setup = { ...DEFAULT_SETUP, ...(s.scope && { holo: s.scope }), ...s.helm };
+  return withControl(setup);
 }
+
+/** Until E-038 there were only "lever" and "assist". */
+export const withControl = (s: HelmSetup): HelmSetup => (MODES[s.control] === undefined ? { ...s, control: "free" } : s);
 
 export function storeSetup(helm: HelmSetup): void {
   storeSettings({ ...loadSettings(), helm });
 }
 
 export const rulesOf = (s: HelmSetup): HelmRules => ({
-  assist: s.control === "assist",
+  mode: MODES[s.control],
   realisticJets: s.jets === "realistic",
   stopTurning: s.stopTurning,
   manualRoll: s.roll,
@@ -50,7 +70,7 @@ export const rulesOf = (s: HelmSetup): HelmRules => ({
   jetBurn: s.jetBurn,
 });
 
-type Choice<K extends keyof HelmSetup> = { key: K; name: string; hint?: string; options: [HelmSetup[K], string][] };
+type Choice<K extends keyof HelmSetup> = { key: K; name: string; hint?: string | ((s: HelmSetup) => string); options: [HelmSetup[K], string][] };
 type AnyChoice = { [K in keyof HelmSetup]: Choice<K> }[keyof HelmSetup];
 
 /** The menu, in the order it is shown. */
@@ -59,12 +79,11 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
     title: "Steuerung",
     choices: [
       {
-        key: "control", name: "Antrieb", options: [["lever", "Schubhebel"], ["assist", "Assistent"]],
-        hint: "Schubhebel: Das Schiff wird immer schneller, solange das Triebwerk brennt. Assistent: Es fliegt der Nase nach.",
+        key: "control", name: "Gas geben", options: CONTROLS, hint: (s) => CONTROL_HINT[s.control],
       },
       {
         key: "stick", name: "Linker Daumen", options: [["height", "Seite + Höhe"], ["ahead", "Seite + vor/zurück"], ["swipe", "Wischen"]],
-        hint: "Kleine Schubdüsen, nur mit Schubhebel. Die fehlende Richtung bekommt zwei Tasten. Wischen gibt einen kurzen Stoß.",
+        hint: "Kleine Schubdüsen, außer beim Assistenten. Die fehlende Richtung bekommt zwei Tasten. Wischen gibt einen kurzen Stoß.",
       },
       {
         key: "stopTurning", name: "Drehung", options: [[true, "Stoppt selbst"], [false, "Dreht weiter"]],

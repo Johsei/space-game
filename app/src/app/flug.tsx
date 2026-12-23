@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CombatSound } from "@/combat/sound";
 import { headline } from "@/combat/words";
-import { Gauge } from "@/components/fight";
+import { type Arc, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
 import { HelmControls } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { SortieView } from "@/components/sortie-view";
@@ -16,7 +16,7 @@ import { ThrottleLever, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { SortieAttack, type SortieOrbit, SortiePhase, SortiePointing, SortiePort, SortieReference, SortieStart } from "@/core/sortie";
 import { SortieSession, WARPS } from "@/flight/sortie";
-import { scopeSpot, useHelm } from "@/flight/use-helm";
+import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import { alarm, dockHint, duration, ENDS, metres, pace, POINTINGS, PORT_NAME } from "@/flight/words";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { CameraKey, SortieRenderer } from "@/probe3d/sortie";
@@ -50,6 +50,7 @@ export default function FlightScreen() {
   const [camera, setCamera] = useState<CameraKey>("chase");
   const [looked, setLooked] = useState(false);
   const [panel, setPanel] = useState<Panel>();
+  const [fold, setFold] = useState(false);
   const [orbit, setOrbit] = useState<SortieOrbit>();
   const [banner, setBanner] = useState<{ text: string; bad: boolean }>();
   const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
@@ -96,6 +97,7 @@ export default function FlightScreen() {
     if (free) return;
     setLever(0);
     setMap(false);
+    setFold(false);
     setPanel(undefined);
   }, [free]);
 
@@ -156,7 +158,57 @@ export default function FlightScreen() {
   const warning = begun && free ? alarm(now, orbit) : undefined;
   const { approach } = now;
   const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
-  const alarmTop = map ? (wide ? insets.top + 58 : height * 0.61) : insets.top + (wide ? 104 : spot && setup.holoPlace !== "bottom" ? 86 + spot.size : 150);
+  const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
+  const alarmTop = map ? (wide ? insets.top + 12 : height * 0.61)
+    : insets.top + (wide ? 12 : Math.max(150, spot && setup.holoPlace !== "bottom" ? 16 + spot.size : 0));
+  const arcs: Arc[] = [
+    { key: "hull", name: "Hülle", value: fight.hull, alert: fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined },
+    { key: "tank", name: "Tank", value: fight.fuel, alert: fight.fuel <= 0 ? "Tank leer" : fight.fuel < 0.2 ? `Tank ${Math.round(fight.fuel * 100)} %` : undefined },
+    { key: "crew", name: "Crew", value: 1 - fight.strain, alert: fight.exhausted ? "Crew: Pause" : undefined },
+    ...(session.armed ? [{
+      key: "guns" as const, name: session.guns ? "PDC" : "PDC aus", value: session.guns ? 1 - fight.heat : 0, alert: fight.overheated ? "PDC heiß" : undefined,
+    }] : []),
+  ];
+  const openPanel = (p: Panel) => {
+    setFold(false);
+    setPanel(p);
+  };
+  const toggleFold = () => {
+    setPanel(undefined);
+    setFold(!fold);
+  };
+  const items: MenuItem[] = [
+    { label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap },
+    ...(map ? [] : [{
+      label: session.orders.autopilot ? "Autopilot an" : "Computer", testID: "flight-computer",
+      active: session.orders.autopilot || session.orders.pointing !== SortiePointing.Free, onTap: () => openPanel("computer"),
+    }, {
+      label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
+        session.armed = !session.armed;
+        openPanel(session.armed ? "enemies" : undefined);
+        redraw((n) => n + 1);
+      },
+    }]),
+    ...(session.armed ? [{
+      label: session.guns ? "PDC aktiv" : "PDC aus", testID: "flight-pdc", active: session.guns, stay: true, onTap: () => {
+        session.guns = !session.guns;
+        redraw((n) => n + 1);
+      },
+    }] : []),
+    ...(session.armed && !map ? [{ label: "Gegner rufen", testID: "flight-enemies", onTap: () => openPanel("enemies") }] : []),
+    { label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
+    {
+      label: sound ? "Ton an" : "Ton aus", testID: "flight-sound", active: sound, stay: true, onTap: () => {
+        setSound(!sound);
+        audio.current?.setOn(!sound);
+      },
+    },
+    { label: "Flug verlassen", testID: "flight-back", onTap: () => router.navigate("/schiff") },
+  ];
+  /** Menus stand below dial and hologram, or beside the dial. */
+  const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, spot && setup.holoPlace !== "bottom" ? 14 + spot.size : 0);
+  const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
+    : { top: besideTop, left: 12, right: 12 };
   const row = insets.bottom + (wide ? 78 : 250);
 
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
@@ -181,68 +233,31 @@ export default function FlightScreen() {
 
       {flying && !map && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          g={fight.engineMPerS2 / 9.80665} onInput={thumbs} onTap={(x, y) => renderer.current?.tap(x, y)} />
+          note={leverNote(setup, throttle, fight.engineMPerS2)} onInput={thumbs} />
       )}
 
-      <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <View style={styles.row} pointerEvents="box-none">
-          <TouchButton label="‹" testID="flight-back" width={42} onTap={() => router.navigate("/schiff")} />
-          <View style={styles.gauges} pointerEvents="none">
-            <Gauge name="Hülle" value={fight.hull} color={fight.hull < 0.35 ? colors.warn : colors.good} testID="flight-hull" />
-            <Gauge name={fight.fuel > 0 ? "Tank" : "Tank leer"} value={fight.fuel} testID="helm-fuel"
-              color={fight.fuel < 0.2 ? colors.warn : colors.accent} />
-            {session.armed && (
-              <Gauge name={fight.overheated ? "PDC heiß" : "PDC"} value={session.guns ? 1 - fight.heat : 0} testID="flight-guns"
-                color={fight.overheated ? colors.warn : colors.accent} />
-            )}
-            <Gauge name={fight.exhausted ? "Crew: Pause" : "Crew"} value={1 - fight.strain} testID="flight-strain"
-              color={fight.exhausted ? colors.warn : colors.accent} />
-          </View>
-          <TouchButton label="⚙" testID="helm-menu-open" width={42} height={38} active={menu} onTap={() => helm.setMenu(!menu)} />
-          <TouchButton label={sound ? "♪" : "♪̸"} testID="flight-sound" width={42} height={38} active={sound}
-            onTap={() => {
-              setSound(!sound);
-              audio.current?.setOn(!sound);
-            }} />
-        </View>
-        {problem && <Text style={styles.problem}>{problem.text}</Text>}
-        {flying && (
-          <View style={[styles.side, wide && styles.sideWide, spot && setup.holoPlace === "left" && { marginLeft: spot.size + 8 }]} pointerEvents="box-none">
-            <View pointerEvents="none">
-              <Text style={styles.speed} testID="helm-speed">{pace(fight.speedMPerS)}</Text>
-              <Text style={styles.small}>gegen die {station ? "Station" : "Umlaufbahn"}</Text>
-              <Text style={styles.small} testID="flight-height">Höhe {metres(now.heightM)}</Text>
-              {map && orbit && <OrbitTable orbit={orbit} />}
+      <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
+        {flying ? (
+          <HudCorner mirrored={mirrored}>
+            <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold}
+              notes={map ? [] : [`Höhe ${metres(now.heightM)}`, `gegen ${station ? "Station" : "Umlaufbahn"}`]} />
+            <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
+              <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
+              {map && <TouchButton label="✕ Karte" testID="flight-map-close" height={40} active onTap={toggleMap} />}
+              {looked && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
             </View>
-            <TouchButton label={map ? "Zum Schiff" : "Karte"} testID="flight-map" height={36} active={map} onTap={toggleMap} />
-            {!map && (
-              <>
-                <TouchButton label={session.orders.autopilot ? "Autopilot an" : "Computer"} testID="flight-computer" height={36}
-                  active={panel === "computer" || session.orders.autopilot || session.orders.pointing !== SortiePointing.Free}
-                  onTap={() => setPanel(panel === "computer" ? undefined : "computer")} />
-                <TouchButton label="Gefecht" testID="flight-armed" height={36} active={session.armed} onTap={() => {
-                  session.armed = !session.armed;
-                  setPanel(session.armed ? "enemies" : undefined);
-                  redraw((n) => n + 1);
-                }} />
-                {session.armed && (
-                  <>
-                    <TouchButton label={session.guns ? "PDC aktiv" : "PDC aus"} testID="flight-pdc" height={36} active={session.guns}
-                      onTap={() => {
-                        session.guns = !session.guns;
-                        redraw((n) => n + 1);
-                      }} />
-                    <TouchButton label="Gegner …" testID="flight-enemies" height={36} active={panel === "enemies"}
-                      onTap={() => setPanel(panel === "enemies" ? undefined : "enemies")} />
-                  </>
-                )}
-                {looked && <TouchButton label="Ansicht zurück" testID="flight-look" height={36} onTap={() => renderer.current?.resetLook()} />}
-              </>
-            )}
-            {map && looked && <TouchButton label="Ansicht zurück" testID="flight-look" height={36} onTap={() => renderer.current?.resetLook()} />}
-          </View>
-        )}
+          </HudCorner>
+        ) : !menu && <TouchButton label="‹" testID="flight-back" width={42} onTap={() => router.navigate("/schiff")} />}
+        {flying && map && orbit && <OrbitTable orbit={orbit} />}
+        {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
+
+      {flying && map && (
+        <View style={[styles.zoom, { top: insets.top + space.s, right: insets.right + 10 }]}>
+          <TouchButton label="+" testID="map-nearer" width={46} height={46} onTap={() => renderer.current?.zoomMap(0.62)} />
+          <TouchButton label="−" testID="map-farther" width={46} height={46} onTap={() => renderer.current?.zoomMap(1.6)} />
+        </View>
+      )}
 
       {begun && free && !menu && (
         <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="none">
@@ -286,7 +301,7 @@ export default function FlightScreen() {
       {flying && map && (
         <View style={[styles.mapBar, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
           {lever ? (
-            <ThrottleLever height={wide ? 150 : 200} value={throttle} note={`${(fight.engineMPerS2 / 9.80665).toFixed(1).replace(".", ",")} g`}
+            <ThrottleLever height={wide ? 150 : 200} value={throttle} note={leverNote(setup, throttle, fight.engineMPerS2)}
               testID="helm-throttle" onChange={setLever} />
           ) : <TouchButton label="Schub" testID="map-boost" height={64} onHold={(d) => thumbs({ boost: d })} />}
           <View style={styles.mapSide} pointerEvents="box-none">
@@ -305,13 +320,14 @@ export default function FlightScreen() {
                   }} />
               ))}
             </Row>
-            <Text style={styles.small}>{noWarp ?? "Voraus schieben hebt die andere Seite der Bahn, Zurück senkt sie."}</Text>
+            <Text style={styles.small}>{noWarp ?? (setup.control === "free" ? "Voraus schieben hebt die andere Seite der Bahn, Zurück senkt sie."
+              : "Bahnen ändern geht mit „Gas geben: Frei“ (☰). Sonst lenkt der Computer dagegen.")}</Text>
           </View>
         </View>
       )}
 
       {flying && panel && !map && (
-        <View style={[styles.panel, { top: insets.top + 60, left: wide ? 130 : 12, right: wide ? undefined : 12 }]} testID={`panel-${panel}`}>
+        <View style={[styles.panel, beside]} testID={`panel-${panel}`}>
           <View style={styles.between}>
             <Text style={styles.title}>{panel === "computer" ? "Bordcomputer" : "Gegner rufen"}</Text>
             <TouchButton label="✕" testID="panel-close" width={42} height={36} onTap={() => setPanel(undefined)} />
@@ -363,6 +379,11 @@ export default function FlightScreen() {
             </>
           )}
         </View>
+      )}
+
+      {flying && fold && (
+        <FlightMenu arcs={arcs} items={items} setup={setup} onSetup={helm.change} onClose={() => setFold(false)} style={beside}
+          maxHeight={height - besideTop - insets.bottom - 12} />
       )}
 
       {ready && !menu && (!begun || !free) && (
@@ -440,7 +461,7 @@ function OrbitTable({ orbit }: { orbit: SortieOrbit }) {
     ...(orbit.periodS === undefined ? [] : [["Ein Umlauf", duration(orbit.periodS).replace("in ", "")] as [string, string]]),
   ];
   return (
-    <View style={styles.table} testID="orbit-table">
+    <View style={styles.table} testID="orbit-table" pointerEvents="none">
       {lines.map(([name, value]) => <Text key={name} style={styles.small}>{name} <Text style={styles.strong}>{value}</Text></Text>)}
     </View>
   );
@@ -489,13 +510,11 @@ const shade = { textShadowColor: "#000", textShadowRadius: 6 };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
   loading: { position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", gap: space.m },
-  top: { position: "absolute", left: 0, right: 0, top: 0, gap: space.s, paddingHorizontal: space.m },
+  top: { position: "absolute", left: 0, right: 0, top: 0, gap: space.s, alignItems: "stretch" },
   row: { flexDirection: "row", alignItems: "center", gap: space.s },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  gauges: { flex: 1, flexDirection: "row", gap: space.s },
-  side: { alignSelf: "flex-start", alignItems: "flex-start", gap: 6 },
-  sideWide: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  speed: { color: colors.text, fontSize: 19, fontWeight: "700", fontVariant: ["tabular-nums"], ...shade },
+  beside: { alignItems: "flex-start", gap: 6, paddingTop: 2 },
+  zoom: { position: "absolute", gap: 6 },
   table: { paddingTop: 4, gap: 1 },
   strong: { fontWeight: "700", fontSize: 13 },
   alarm: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 4, paddingHorizontal: space.m },

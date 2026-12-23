@@ -6,6 +6,16 @@ Kurze Architekturentscheidungen mit Begründung. Neue Einträge oben anfügen. E
 
 ---
 
+## E-038 · 23.12.2026 · Flug am Handy: weniger Rahmen, vier Arten Gas zu geben
+
+**Status:** beschlossen, was den Umbau angeht (Rückmeldung von Jojo am 23.12.2026). Welche Art zu fliegen Standard wird, entscheidet Jojo nach dem Ausprobieren. Bis dahin bleibt es „Frei“.
+**Entscheidung:**
+- **Gas geben:** *Frei* (der Hebel gibt Schub, das Schiff behält Tempo und Richtung), *Kurs folgt* (Düsen bremsen alles quer zur Nase, das Tempo bleibt), *Tempomat* (der Hebel stellt das Tempo, quadratisch bis 400 m/s, Aus heißt anhalten), *Assistent* (wie bisher, ohne Hebel). Umschalten im Menü ☰, auch mitten im Flug.
+- **Alle vier folgen Newton.** Es gibt keine Bremse durch die Luft, nur Düsen mit begrenzter Kraft. Wer mit 1.000 m/s die Nase dreht, wartet bei „Kurs folgt“ lange, bis der Kurs nachkommt.
+- **Grenze:** Die drei halbautomatischen Arten halten gegen den Bezug (Station oder Kreisbahn) und lenken deshalb gegen geänderte Umlaufbahnen. Die Karte sagt das dazu.
+- **Feste Joysticks** statt Flächen, in denen der Stick unter dem Daumen erscheint. Die Flächen nahmen der Kamera die halbe Bildhöhe weg.
+- **Hologramm als eigene Zeichnung** auf der Ebene der Markierungen statt in der 3D-Szene.
+
 ## E-037 · 23.12.2026 · Hochwacht neu gebaut
 
 **Status:** Richtung beschlossen (Jojo am 23.12.2026: Mischung aus nüchterner Technik und eleganter Zukunft). Das Aussehen ist ein Vorschlag, bis Jojo es gesehen hat.

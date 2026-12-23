@@ -406,3 +406,14 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - **Bild:** neue ruhige Hülle aus großen Platten (`plates`), Kamera bleibt außerhalb der Station
 - **Grenzen:** Die Fähren sind nur Bild, man stößt nicht mit ihnen zusammen. In den Hangar kann man nicht hineinfliegen. Kontor ist unverändert
 - **Abnahme:** 🧑 Sieht die Station so aus, wie du sie dir gewünscht hast, und läuft es daneben flüssig?
+
+## AP-23 Mehr Bild, bessere Bedienung im Flug `[x]` bis auf 🧑 (Rückmeldung von Jojo am 23.12.2026, E-038)
+
+- **Runde Anzeige** oben in der Ecke statt der Balken: Tempo in der Mitte, darum je ein Bogen für Hülle, Tank, Crew und im Gefecht PDC. Worte erscheinen nur, wenn etwas knapp wird
+- **Menü ☰** klappt daneben aus: Karte, Computer, Gefecht, Ton, Einstellungen, Verlassen und die Art, Gas zu geben
+- **Hologramm** hat die andere Ecke für sich. Es wird jetzt scharf über das Bild gezeichnet und hängt nicht mehr an der Auflösung der 3D-Szene, die auf dem Handy bei Last sinkt
+- **Joysticks** stehen fest und reagieren nur in ihrem Kreis. Daneben dreht der Finger die Kamera. Der linke hält Abstand zum Schubhebel
+- **Vier Arten, Gas zu geben:** Frei, Kurs folgt, Tempomat, Assistent (`sim::helm::Steering`)
+- **Karte:** näher beim Öffnen, Tasten + und −, zwei Finger oder Mausrad. Nah heran folgt sie dem Schiff
+- **Prüfung:** Tests im Kern für die zwei neuen Arten (Bremsweg und Endtempo von Hand gerechnet), Berührungen im Browser nachgestellt
+- **Abnahme:** 🧑 Welche Art, Gas zu geben, fühlt sich am Handy am besten an? Ist das Hologramm immer da?

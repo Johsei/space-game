@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { type CombatInput, thrustThumb } from "@/combat/session";
-import { ThrottleLever, ThumbZone, TouchButton } from "@/components/touch-controls";
+import { ThrottleLever, ThumbStick, TouchButton } from "@/components/touch-controls";
+import { STICK } from "@/components/touch-controls-types";
 import type { HelmSetup } from "@/flight/setup";
 import { space } from "@/theme";
 
@@ -20,18 +21,16 @@ export interface HelmControlsProps {
   /** Lever position, 0 to 1. */
   throttle: number;
   onThrottle: (x: number) => void;
-  /** Acceleration by the main engine now, in g, under the lever. */
-  g: number;
+  /** Under the lever: acceleration, or the speed asked for. */
+  note: string;
   /** Only what has changed. */
   onInput: (part: Partial<CombatInput>) => void;
-  /** A short touch where the thumbs are; CSS pixels in the window. */
-  onTap?: (x: number, y: number) => void;
   /** Further buttons in the middle. */
   children?: React.ReactNode;
 }
 
-export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, g, onInput, onTap, children }: HelmControlsProps) {
-  const lever = setup.control === "lever";
+export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, onInput, children }: HelmControlsProps) {
+  const lever = setup.control !== "assist";
   const swipe = lever && setup.stick === "swipe";
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -45,34 +44,35 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
     clearTimeout(timer.current);
     timer.current = setTimeout(() => onInput({ right: 0, up: 0 }), SWIPE_MS);
   };
-  const words = !lever ? { up: "Vollschub", down: "Bremsen", side: "‹  ausweichen  ›" }
-    : setup.stick === "height" ? { up: "hoch", down: "runter", side: "‹    ›" }
-      : swipe ? { side: "Wischen: ausweichen" } : { up: "vor", down: "zurück", side: "‹    ›" };
+  const words = !lever ? { up: "Vollschub", down: "Bremsen", side: "‹            ›" }
+    : setup.stick === "height" ? { up: "hoch", down: "runter", side: "‹            ›" }
+      : swipe ? { side: "Wischen" } : { up: "vor", down: "zurück", side: "‹            ›" };
   const pair: [string, string, Partial<CombatInput>, Partial<CombatInput>, keyof CombatInput] | undefined =
     !lever ? undefined : setup.stick === "ahead" ? ["Hoch", "Runter", { up: 1 }, { up: -1 }, "up"]
       : ["Vor", "Zurück", { forward: 1 }, { forward: -1 }, "forward"];
   const side = setup.invert ? -1 : 1;
   const height = wide ? 170 : 210;
-  // On a wide screen the sticks rest near the edges, where the thumbs are.
-  const edge = wide ? 128 - width / 4 : 0;
+  // On a wide screen the sticks are near the edges, where the thumbs are. The left one keeps
+  // clear of the lever.
+  const middle = lever ? (wide ? 150 : Math.max(136, width / 4 + 26)) : wide ? 110 : width / 4;
+  const across = wide ? 110 : width / 4;
   return (
-    <View style={[styles.controls, { paddingBottom: bottom, height: wide ? "78%" : "52%" }]} pointerEvents="box-none">
-      <View style={styles.zone}>
-        <ThumbZone label={lever ? "Kleine Schubdüsen" : "Schub und Ausweichen"} testID="combat-thrust" words={words}
-          shift={edge + (lever ? 26 : 0)} onMove={left} onTap={onTap} onSwipe={swipe ? flick : undefined} />
+    <View style={styles.controls} pointerEvents="box-none">
+      <View style={[styles.stick, { left: middle - STICK / 2, bottom: bottom + 34 }]} pointerEvents="box-none">
+        <ThumbStick label={lever ? "Kleine Schubdüsen" : "Schub und Ausweichen"} testID="combat-thrust" words={words}
+          onMove={left} onSwipe={swipe ? flick : undefined} />
       </View>
-      <View style={styles.zone}>
-        <ThumbZone label="Lenken" testID="combat-steer" words={{ up: "Lenken" }} shift={-edge} lift={setup.roll ? 18 : 0} onTap={onTap}
-          onMove={(x, y) => onInput({ yaw: x, pitch: y * side })} />
+      <View style={[styles.stick, { right: across - STICK / 2, bottom: bottom + (setup.roll ? 56 : 34) }]} pointerEvents="box-none">
+        <ThumbStick label="Lenken" testID="combat-steer" words={{ up: "Lenken" }} onMove={(x, y) => onInput({ yaw: x, pitch: y * side })} />
       </View>
       {lever && (
         <View style={[styles.lever, { bottom: bottom + 10 }]}>
-          <ThrottleLever height={height} value={throttle} note={`${g.toFixed(1).replace(".", ",")} g`} testID="helm-throttle"
+          <ThrottleLever height={height} value={throttle} note={note} testID="helm-throttle"
             onChange={onThrottle} />
         </View>
       )}
       {setup.roll && (
-        <View style={[styles.roll, { bottom: bottom + 6 }, wide && { width: 244, right: 6 }]} pointerEvents="box-none">
+        <View style={[styles.roll, { bottom: bottom + 6 }, wide && { width: 208, right: 6 }]} pointerEvents="box-none">
           <TouchButton label="⟲" testID="helm-roll-left" width={50} height={44} onHold={(d) => onInput({ roll: d ? -1 : 0 })} />
           <TouchButton label="⟳" testID="helm-roll-right" width={50} height={44} onHold={(d) => onInput({ roll: d ? 1 : 0 })} />
         </View>
@@ -98,8 +98,8 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
 }
 
 const styles = StyleSheet.create({
-  controls: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row" },
-  zone: { flex: 1 },
+  controls: { position: "absolute", left: 0, right: 0, bottom: 0, top: 0 },
+  stick: { position: "absolute" },
   lever: { position: "absolute", left: 10 },
   roll: { position: "absolute", right: 0, width: "50%", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6 },
   buttons: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: space.s },

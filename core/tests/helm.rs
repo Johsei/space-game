@@ -269,3 +269,75 @@ fn the_ecliptic_leans_as_the_two_planes_do() {
     assert!((n.x - 0.471_944).abs() < 1e-5 && n.y == 0.0 && (n.z + 0.881_632).abs() < 1e-5);
     assert!((n.norm() - 1.0).abs() < 1e-12);
 }
+
+fn with(steering: Steering) -> Rules {
+    Rules {
+        steering,
+        ..Rules::default()
+    }
+}
+
+#[test]
+fn follow_takes_away_sideways_speed_and_keeps_the_rest() {
+    let mut s = at_rest(with(Steering::Follow));
+    s.ship.v = Vec3::new(100.0, 0.0, 40.0);
+    // At most 25 m/s²: 40 m/s need at least 1.6 s, the last bit fades with 0.4 s.
+    run(&mut s, &Controls::default(), 1.0);
+    assert!((s.ship.v.z - (40.0 - SIDE)).abs() < 1.0, "{:?}", s.ship.v);
+    run(&mut s, &Controls::default(), 4.0);
+    assert!(s.ship.v.z.abs() < 0.05 && s.ship.v.y.abs() < 0.05);
+    assert!((s.ship.v.x - 100.0).abs() < 1e-6);
+    // Pushing sideways still works, and the lever is the engine as before.
+    let c = Controls {
+        right: 1.0,
+        throttle: 0.5,
+        ..Controls::default()
+    };
+    run(&mut s, &c, 1.0);
+    assert!((s.ship.v.z - SIDE).abs() < 0.1);
+    assert!((s.ship.v.x - (100.0 + 0.5 * BOOST)).abs() < 1e-6);
+}
+
+#[test]
+fn cruise_holds_the_speed_of_the_lever() {
+    // Square: half the way is a quarter of 400 m/s.
+    assert!((helm::cruise_speed(0.5).0 - 100.0).abs() < 1e-9);
+    let mut s = at_rest(with(Steering::Cruise));
+    let c = Controls {
+        throttle: 0.5,
+        ..Controls::default()
+    };
+    run(&mut s, &c, 6.0);
+    assert!((s.ship.v - Vec3::new(100.0, 0.0, 0.0)).norm() < 0.1);
+    // Lever off: the ship stops, braking with at most 25 m/s².
+    run(&mut s, &Controls::default(), 2.0);
+    assert!((s.ship.v.x - 50.0).abs() < 1.0, "{}", s.ship.v.x);
+    run(&mut s, &Controls::default(), 5.0);
+    assert!(s.ship.v.norm() < 0.05);
+    // Measured against what surrounds the ship.
+    let around = Around {
+        reference: Vec3::new(7_000.0, 0.0, 0.0),
+        ..Around::default()
+    };
+    s.ship.v = around.reference;
+    for _ in 0..360 {
+        helm::fly(&mut s.ship, &c, &with(Steering::Cruise), &around);
+    }
+    assert!((s.ship.v.x - 7_100.0).abs() < 0.2, "{}", s.ship.v.x);
+}
+
+#[test]
+fn cruise_turns_the_course_with_the_nose() {
+    let mut s = at_rest(with(Steering::Cruise));
+    let c = Controls {
+        throttle: 0.5,
+        ..Controls::default()
+    };
+    run(&mut s, &c, 6.0);
+    let turning = Controls { yaw: 1.0, ..c };
+    run(&mut s, &turning, 1.0);
+    run(&mut s, &c, 8.0);
+    let nose = s.ship.attitude.nose();
+    assert!(nose.x < 0.9, "it has turned");
+    assert!((s.ship.v - nose * 100.0).norm() < 0.3);
+}
