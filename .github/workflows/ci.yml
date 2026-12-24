@@ -270,7 +270,9 @@ jobs:
       - name: App with the core
         run: cd app && npm run sync-core && npx expo export -p web
       - name: A flight alone
-        run: node tools/dev/flight.mjs undock run:3 drawn shot:undock 'hold:{"throttle":0.5}' run:3 'hold:{}' touch && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson && node tools/dev/flight.mjs --name gas --graphics high tap:ship-Heron undock run:20 'look:{"yaw":2.4,"pitch":0.1,"zoom":0.5}' gas
+        run: node tools/dev/flight.mjs undock run:3 drawn shot:undock 'hold:{"throttle":0.5}' run:3 'hold:{}' touch && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson && node tools/dev/flight.mjs --name gas --graphics high tap:ship-Heron undock run:20 'look:{"yaw":2.4,"pitch":0.1,"zoom":0.5}' gas && node tools/dev/flight.mjs --name slow --graphics auto undock slow
+      - name: The bridges
+        run: node tools/dev/bridge.mjs kestrel,heron,albatross seat --size 390x700 && node tools/dev/flight.mjs --name bridge --graphics high --size 300x420 --setup '{"view":"bridge"}' tap:ship-Heron undock run:4 bridge
       - name: Two phones in one room
         run: node tools/dev/room.mjs --shots
       - uses: actions/upload-artifact@v4

@@ -17,13 +17,14 @@ import { type SortieOrbit, SortiePhase, SortiePointing, SortieReference, SortieS
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
+import type { HelmSetup } from "@/flight/setup";
 import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
 import { alarm, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
-import type { QualityKey } from "@/probe3d/quality";
-import type { CameraKey, SortieRenderer } from "@/probe3d/sortie";
+import type { SortieRenderer } from "@/probe3d/sortie";
 import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
+import type { Graphics } from "@/use-quality";
 
 const REFERENCE = { auto: SortieReference.Auto, orbit: SortieReference.Orbit, station: SortieReference.Station };
 
@@ -44,7 +45,7 @@ export interface FlightDeckProps {
   begun: boolean;
   /** The screen is in front. */
   visible: boolean;
-  quality: QualityKey;
+  graphics: Graphics;
   light: LightKey;
   sound: FlightSound;
   /** At the bottom instead of the controls, while the ship does not fly. */
@@ -66,8 +67,9 @@ export interface FlightDeckProps {
 const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
 
 export function FlightDeck({
-  session, begun, visible, quality, light, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
+  session, begun, visible, graphics, light, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
 }: FlightDeckProps) {
+  const { quality } = graphics;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width > height;
@@ -75,7 +77,6 @@ export function FlightDeck({
   const [, redraw] = useState(0);
   const [zoom, setZoom] = useState(0);
   const [map, setMap] = useState(false);
-  const [camera, setCamera] = useState<CameraKey>("chase");
   const [looked, setLooked] = useState(false);
   const [ended, setEnded] = useState(false);
   const [panel, setPanel] = useState<string>();
@@ -100,7 +101,7 @@ export function FlightDeck({
 
   const helm = useHelm(session, visible, (code) => {
     if (code === "KeyM") toggleMap();
-    else if (code === "KeyC") setCamera(camera === "chase" ? "nose" : "chase");
+    else if (code === "KeyC") toggleBridge();
     else if (code === "KeyB") session.order({ berth: !session.orders.berth });
     else if (code === "KeyP") session.order({ autopilot: !session.orders.autopilot });
     else return false;
@@ -108,6 +109,9 @@ export function FlightDeck({
   });
   const { setup, menu, lever, throttle, setLever, thumbs } = helm;
   session.orders.reference = REFERENCE[setup.reference];
+  const camera = setup.view;
+  const setCamera = (view: HelmSetup["view"]) => helm.look(view);
+  const toggleBridge = () => setCamera(camera === "bridge" ? "chase" : "bridge");
 
   const now = session.now;
   const { fight, phase } = now;
@@ -164,6 +168,8 @@ export function FlightDeck({
   };
 
   const spot = map ? undefined : scopeSpot(setup, width, height, insets, zoom);
+  // On the bridge the hologram stands in the room, not in a corner of the screen.
+  const corner = camera === "bridge" ? undefined : spot;
   const station = session.orders.reference === SortieReference.Station
     || (session.orders.reference === SortieReference.Auto && now.nearStation);
   const flying = ready && begun && free && !menu;
@@ -173,7 +179,7 @@ export function FlightDeck({
   const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? (wide ? insets.top + 12 : height * 0.61)
-    : insets.top + (wide ? 12 : Math.max(150, spot && setup.holoPlace !== "bottom" ? 16 + spot.size : 0));
+    : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   const arcs: Arc[] = [
     { key: "hull", name: "Hülle", value: fight.hull, alert: fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined },
     { key: "tank", name: "Tank", value: fight.fuel, alert: fight.fuel <= 0 ? "Tank leer" : fight.fuel < 0.2 ? `Tank ${Math.round(fight.fuel * 100)} %` : undefined },
@@ -207,7 +213,7 @@ export function FlightDeck({
     { label: leave.label, testID: "flight-back", onTap: leave.go },
   ];
   /** Menus stand below dial and hologram, or beside the dial. */
-  const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, spot && setup.holoPlace !== "bottom" ? 14 + spot.size : 0);
+  const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, corner && setup.holoPlace !== "bottom" ? 14 + corner.size : 0);
   const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
     : { top: besideTop, left: 12, right: 12 };
   const row = insets.bottom + (wide ? 78 : 250);
@@ -233,7 +239,7 @@ export function FlightDeck({
           ))}
         </Row>
         <Row title="Blick">
-          {([["chase", "Von außen"], ["nose", "Am Bug"]] as const).map(([k, name]) => (
+          {([["chase", "Von außen"], ["bridge", "Brücke"], ["nose", "Am Bug"]] as const).map(([k, name]) => (
             <TouchButton key={k} label={name} testID={`camera-${k}`} height={40} active={camera === k} onTap={() => setCamera(k)} />
           ))}
         </Row>
@@ -262,7 +268,7 @@ export function FlightDeck({
     <View style={styles.root}>
       {visible && (
         <SortieView key={quality} session={session} quality={quality} light={light} camera={camera} map={map}
-          scope={spot} cover={cover} onLook={setLooked} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })}
+          scope={spot} cover={cover} onLook={setLooked} onScope={() => setZoom((z) => z + 1)} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);
@@ -290,6 +296,7 @@ export function FlightDeck({
               ]} />
             <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
               <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
+              {!map && <TouchButton label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" height={40} active={camera === "bridge"} onTap={toggleBridge} />}
               {map && <TouchButton label="✕ Karte" testID="flight-map-close" height={40} active onTap={toggleMap} />}
               {looked && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
             </View>
@@ -328,8 +335,8 @@ export function FlightDeck({
         </View>
       )}
 
-      {spot && flying && (
-        <View style={{ position: "absolute", left: spot.x - spot.size / 2, top: spot.y - spot.size / 2, width: spot.size, height: spot.size }}
+      {corner && flying && (
+        <View style={{ position: "absolute", left: corner.x - corner.size / 2, top: corner.y - corner.size / 2, width: corner.size, height: corner.size }}
           testID="scope-zoom" accessibilityRole="button" accessibilityLabel="Maßstab des Hologramms ändern"
           onPointerDown={() => setZoom(zoom + 1)} />
       )}
@@ -413,7 +420,7 @@ export function FlightDeck({
           }}>{card}</View>
         </View>
       )}
-      {menu && <HelmMenu setup={setup} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
+      {menu && <HelmMenu setup={setup} graphics={graphics} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
     </View>
   );
 }

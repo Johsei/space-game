@@ -102,7 +102,9 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.strokeStyle = c.fillStyle = "#ffd76a";
     if (!mark.inside) {
       arrow(c, mark, 9);
-      c.fillText(text, Math.min(w - 60, Math.max(60, mark.x - Math.cos(mark.angle) * 30)), mark.y - Math.sin(mark.angle) * 24 + 4);
+      // On the inner side of the arrow, never on top of it
+      const half = c.measureText(text).width / 2;
+      c.fillText(text, Math.min(w - half - 6, Math.max(half + 6, mark.x - Math.cos(mark.angle) * (half + 15))), mark.y - Math.sin(mark.angle) * 22 + 4);
       continue;
     }
     c.lineWidth = 1.6;
@@ -231,9 +233,18 @@ function arrow(c: CanvasRenderingContext2D, m: HudMark, size: number): void {
   c.restore();
 }
 
-/** Mark for a point given in clip coordinates (`behind`: it lies behind the camera). The rim
- *  leaves room at the bottom for the thumbs. */
-export function markFor(ndcX: number, ndcY: number, behind: boolean, w: number, h: number): HudMark {
+/** Where arrows to things outside the picture move: height of the middle and half the height, as
+ *  shares of the picture. The usual one leaves room at the bottom for the thumbs. */
+export interface Rim {
+  mid: number;
+  half: number;
+}
+const RIM: Rim = { mid: 0.46, half: 0.3 };
+/** On the bridge they stay above the displays. */
+export const BRIDGE_RIM: Rim = { mid: 0.31, half: 0.17 };
+
+/** Mark for a point given in clip coordinates (`behind`: it lies behind the camera). */
+export function markFor(ndcX: number, ndcY: number, behind: boolean, w: number, h: number, rim = RIM): HudMark {
   const flip = behind ? -1 : 1;
   let x = ndcX * flip;
   let y = -ndcY * flip;
@@ -242,7 +253,7 @@ export function markFor(ndcX: number, ndcY: number, behind: boolean, w: number, 
   if (!inside) {
     // On an ellipse around the middle of the picture.
     x = (Math.cos(angle) * (w / 2 - 34)) / (w / 2);
-    y = (Math.sin(angle) * (h * 0.3)) / (h / 2) - 0.08;
+    y = 2 * (rim.mid + Math.sin(angle) * rim.half) - 1;
   }
   return { x: (x + 1) * 0.5 * w, y: (y + 1) * 0.5 * h, inside, angle };
 }

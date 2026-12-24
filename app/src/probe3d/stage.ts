@@ -43,6 +43,9 @@ export interface ViewOptions {
   onInfo: (info: StageInfo) => void;
   /** Something went wrong; `fatal` when nothing is drawn any more. */
   onProblem: (text: string, fatal: boolean) => void;
+  /** This level is too much for the device, even at a low resolution. `hopeless`: so much that nobody
+   *  can fly. Each comes at most once. */
+  onStrain?: (hopeless: boolean) => void;
 }
 
 export interface StageOptions extends ViewOptions {
@@ -91,6 +94,15 @@ export function sunHeight(sun: THREE.Vector3, up = UP, heightKm = 400): number {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** A room around the camera with a light of its own. Its camera looks the same way as the one outside. */
+export interface Inner {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  /** How bright it is drawn, whatever the light outside asks for. */
+  readonly exposure: number;
+  readonly contactRadius: number;
+}
+
 /** Renderer, effects, the loop and frame statistics, without a scene of its own. */
 export abstract class View {
   protected readonly gl: THREE.WebGPURenderer;
@@ -101,8 +113,14 @@ export abstract class View {
   /** Whether there are surfaces for contact shadows at all; pictures of pure light have none. */
   protected readonly surfaces: boolean = true;
   private pipeline?: THREE.RenderPipeline;
+  private scenePass?: ReturnType<typeof pass>;
+  /** The room the camera sits in, and the picture with it. */
+  private inner?: Inner;
+  private innerPicture?: { of: Inner; pipeline: THREE.RenderPipeline };
+  private readonly innerPower = uniform(1);
   private readonly passes: { dispose(): void }[] = [];
   private readonly adaptive = new AdaptiveScale();
+  private told = 0;
   private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
   private readonly recent: number[] = [];
   private raf = 0;
@@ -162,34 +180,83 @@ export abstract class View {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  /** The scene as a texture; shared by the picture with a room and the one without. */
+  private sceneTexture() {
+    const q = QUALITY[this.opt.quality];
+    const shadows = q.ambientOcclusion && this.surfaces;
+    if (!this.scenePass) {
+      this.scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
+      this.passes.push(this.scenePass);
+      if (shadows) this.scenePass.setMRT(sceneOutputs());
+    }
+    return this.scenePass;
+  }
+
+  /** Soft shadows where surfaces meet: how much light is left. */
+  private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number) {
+    const contact = ao(of.getTextureNode("depth"), of.getTextureNode("normal"), camera);
+    contact.resolutionScale = 0.5;
+    contact.radius.value = radius;
+    this.passes.push(contact);
+    return mix(0.25, 1, contact.getTextureNode().r);
+  }
+
+  /** Glow around bright things, and smooth edges where the passes have none. */
+  private finish(image: THREE.Node<"vec4">, picture: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+    const pipeline = new THREE.RenderPipeline(this.gl);
+    let sum = picture;
+    if (QUALITY[this.opt.quality].bloom) {
+      const glow = bloom(image, 0.32, 0.55, 1.6);
+      this.passes.push(glow);
+      sum = vec4(picture.rgb.add(glow.rgb), 1);
+    }
+    if (shadows) {
+      // Edges are smoothed on the finished picture, as it reaches the screen.
+      pipeline.outputColorTransform = false;
+      const smooth = smaa(renderOutput(sum));
+      this.passes.push(smooth);
+      pipeline.outputNode = smooth;
+    } else pipeline.outputNode = sum;
+    return pipeline;
+  }
+
   private buildPipeline(): void {
     const q = QUALITY[this.opt.quality];
     if (!q.bloom) return; // drawn straight to the screen
     const shadows = q.ambientOcclusion && this.surfaces;
-    const scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
-    this.passes.push(scenePass);
-    let image = scenePass.getTextureNode("output");
-    let picture: THREE.Node<"vec4"> = image;
-    if (shadows) {
-      scenePass.setMRT(sceneOutputs());
-      image = scenePass.getTextureNode("output");
-      const contact = ao(scenePass.getTextureNode("depth"), scenePass.getTextureNode("normal"), this.camera);
-      contact.resolutionScale = 0.5;
-      contact.radius.value = this.contactRadius;
-      this.passes.push(contact);
-      picture = vec4(image.rgb.mul(mix(0.25, 1, contact.getTextureNode().r)), 1);
-    }
-    const glow = bloom(image, 0.32, 0.55, 1.6);
-    this.passes.push(glow);
-    const sum = vec4(picture.rgb.add(glow.rgb), 1);
-    this.pipeline = new THREE.RenderPipeline(this.gl);
-    if (shadows) {
-      // Edges are smoothed on the finished picture, as it reaches the screen.
-      this.pipeline.outputColorTransform = false;
-      const smooth = smaa(renderOutput(sum));
-      this.passes.push(smooth);
-      this.pipeline.outputNode = smooth;
-    } else this.pipeline.outputNode = sum;
+    const scenePass = this.sceneTexture();
+    const image = scenePass.getTextureNode("output");
+    const picture = shadows ? vec4(image.rgb.mul(this.contact(scenePass, this.camera, this.contactRadius)), 1) : image;
+    this.pipeline = this.finish(image, picture, shadows);
+  }
+
+  /** Puts a room around the camera; what is outside shows where the room has no walls. */
+  protected setInner(inner: Inner | undefined): void {
+    this.inner = inner;
+    if (!inner || this.innerPicture?.of === inner) return;
+    this.innerPicture?.pipeline.dispose();
+    const shadows = QUALITY[this.opt.quality].ambientOcclusion && this.surfaces;
+    const outside = this.sceneTexture().getTextureNode("output");
+    const room = pass(inner.scene, inner.camera, { samples: shadows ? 0 : 4 });
+    // Where the room has nothing its picture has to be empty. It is drawn when the first effect asks
+    // for it, and each of them leaves an opaque colour of its own to clear with.
+    const draw = room.updateBefore.bind(room);
+    const was = new THREE.Color();
+    room.updateBefore = (frame) => {
+      const { gl } = this;
+      const alpha = gl.getClearAlpha();
+      gl.getClearColor(was);
+      gl.setClearColor(0x000000, 0);
+      const done = draw(frame);
+      gl.setClearColor(was, alpha);
+      return done;
+    };
+    this.passes.push(room);
+    if (shadows) room.setMRT(sceneOutputs());
+    const inside = room.getTextureNode("output");
+    const own = shadows ? inside.rgb.mul(mix(1, this.contact(room, inner.camera, inner.contactRadius), inside.a)) : inside.rgb;
+    const picture = vec4(own.mul(this.innerPower).add(outside.rgb.mul(inside.a.oneMinus())), 1);
+    this.innerPicture = { of: inner, pipeline: this.finish(picture, picture, shadows) };
   }
 
   /** Measures at full resolution for `seconds`; undefined when interrupted. */
@@ -209,6 +276,11 @@ export abstract class View {
     while (!this.disposed && this.recent.length < 3) await new Promise((r) => setTimeout(r, 50));
   }
 
+  /** The picture is drawn coarser to keep up: whatever only decorates should do less, too. */
+  protected get hurried(): boolean {
+    return this.adaptive.scale < 0.8;
+  }
+
   protected fit(): void {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -225,12 +297,15 @@ export abstract class View {
     this.raf = requestAnimationFrame(this.loop);
     const ms = now - this.last;
     this.last = now;
-    const dt = Math.min(ms / 1000, 0.1);
+    // Five pictures a second still keep pace with a room, which waits for nobody.
+    const dt = Math.min(ms / 1000, 0.2);
     this.time += dt;
     this.count(ms, now);
     this.step(dt);
     this.gl.info.reset();
-    if (this.pipeline) this.pipeline.render();
+    if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
+    const pipeline = this.inner ? this.innerPicture!.pipeline : this.pipeline;
+    if (pipeline) pipeline.render();
     else this.gl.render(this.scene, this.camera);
   };
 
@@ -244,6 +319,11 @@ export abstract class View {
         m.done(frameStats(m.times.filter((t) => t < 1000)));
       } else if (now > m.from) m.times.push(ms);
     } else if (this.adaptive.frame(ms)) this.fit();
+    const strain = this.adaptive.hopeless ? 2 : this.adaptive.strained ? 1 : 0;
+    if (strain > this.told) {
+      this.told = strain;
+      this.opt.onStrain?.(strain === 2);
+    }
     if (now - this.infoAt < 500) return;
     this.infoAt = now;
     const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
@@ -269,6 +349,7 @@ export abstract class View {
     this.tearDown();
     for (const p of this.passes) p.dispose();
     this.pipeline?.dispose();
+    this.innerPicture?.pipeline.dispose();
     // Before init() has finished it cleans up itself.
     if (this.started) this.gl.dispose();
     this.gl.domElement.remove();
@@ -298,8 +379,8 @@ export abstract class Stage extends View {
   /** 0..1, where the flame of the main engine is going. */
   protected thrustGoal = 0;
   private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
-  private readonly sun = new THREE.DirectionalLight("#fff", 1);
-  private readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
+  protected readonly sun = new THREE.DirectionalLight("#fff", 1);
+  protected readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
   protected readonly lamps: THREE.SpotLight[] = [];
   private environment?: THREE.RenderTarget;
   private shadowHalf = 0;

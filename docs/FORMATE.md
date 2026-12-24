@@ -43,6 +43,23 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 `app/public/stars.bin` (AP-13b), erzeugt mit `tools/make_sky_assets.py`: 8 Bytes je Stern, little endian, hellste zuerst. Drei `int16` für den Einheitsvektor × 32767 (Ekliptik J2000), ein `uint8` für (Helligkeit in mag + 2) × 25, ein `uint8` für die Temperatur / 100 K.
 
+## Menschen (AP-34)
+
+`app/public/people/`, erzeugt mit `tools/make_people.py`, gelesen von `app/src/probe3d/people/pack.ts`. Die Namen tragen eine Prüfsumme, welche gilt, steht in `probe3d/people/files.ts` (auch erzeugt). Achsen wie three.js: y oben, Blick nach +z, Meter.
+
+`*.bin` ist mit gzip gepackt: `uint32` Länge des Kopfes, Kopf als JSON (mit Leerzeichen auf 4 Bytes gefüllt), dann die Zahlenfelder, little endian. Im Kopf steht jedes Feld als `{ "type", "at", "n" }`: Zahlentyp, Anfang in Bytes, Anzahl.
+
+| Datei | Kopf |
+|---|---|
+| `body-f`, `body-m` | Skelett in Ruhe: `names`, `parents`, `at` (m), `turn` (Quaternion x, y, z, w), je gegen den Elternknochen, Eltern zuerst. Dazu `body`, die Uniform |
+| `head-<Kürzel>` | `head` und, wenn vorhanden, `hair` |
+| `moves-f`, `moves-m` | `moves`: je Bewegung `poses`, `rate` (1/s), `turn`, `fixed`, `move` (Nummern der Knochen) und `turns`, `still`, `shifts` |
+
+- **Flächen:** `place` als `uint16` zwischen `low` und `low + size`, `normal` als `int8` × 127, `uv` als `uint16` × 65535, vier Knochen je Punkt (`bones`, `weights` mit Summe 255), `ao` als `uint8` (255 = liegt offen), `index` als `uint16`
+- **Bewegungen:** Drehungen als `int16` × 32767, Verschiebungen als `int16` in 0,1 mm. Jede Haltung steht als Differenz zur vorigen, das packt besser
+
+Bilder: `*-colour.webp` (Farbe), `*-relief.jpg` (Normalen in Rot und Grün, Rauheit in Blau), `*-zones.jpg` (Uniform in Rot, Streifen in Grün, Haut in Blau), `*-hair.webp` (Strähnen mit Deckung).
+
 ## Spielstand (AP-12c)
 
 Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rechnet den Zustand bei jedem Öffnen nach (`sim::game::replay`, in der App über `GameSession`). Ablage im Browser unter dem Schlüssel `spacegame.save.v3` in `localStorage`, als JSON:

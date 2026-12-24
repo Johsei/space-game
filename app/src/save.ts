@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import { type Repaired, repairSave, type SaveGame } from "./core/game";
 import type { ShipModel } from "./core/sortie";
 import type { HelmSetup } from "./flight/setup";
+import type { QualityKey } from "./probe3d/quality";
 
 const KEY = "spacegame.save.v3";
 /** Before AP-05 and AP-04: same log, other rules. `repairSave` takes it over. */
@@ -112,8 +113,10 @@ export interface Settings {
   /** Hours of the day in which reminders stay silent. */
   quietFrom: number;
   quietTo: number;
-  /** Graphics level of the flight mode; unset until chosen. */
-  graphics?: "low" | "medium" | "high";
+  /** Graphics level the player has chosen; unset = by itself. */
+  graphics?: QualityKey;
+  /** What it has come down to by itself on this device. */
+  graphicsHeld?: QualityKey;
   /** Hologram map in flight and fight; unset = small. */
   scope?: "off" | "small" | "large";
   /** The guided first flight has been flown to its end. */

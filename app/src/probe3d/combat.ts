@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import { ShipModel } from "@/core/sortie";
-import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
+import { drawHud, type HudData, type HudMark, markFor, type Rim } from "@/combat/hud";
 import type { FightSource } from "@/combat/session";
 
 import { Blasts } from "./blasts";
@@ -152,11 +152,15 @@ export class CombatRenderer extends Stage {
   /** Where the hologram map stands; undefined switches it off. */
   setScope(spot: ScopeSpot | undefined): void {
     this.spot = spot;
-    this.scope.setSpot(spot);
+  }
+
+  protected scopeSpot(): ScopeSpot | undefined {
+    return this.spot;
   }
 
   private drawScope(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, q: THREE.Quaternion, dt: number): void {
     const s = this.scope;
+    s.setSpot(this.scopeSpot());
     if (!s.open(this.opt.session.running, dt)) return;
     const range = stepFor(this.spot?.zoom ?? 0);
     const reach = (m: number) => squeeze(m, range, Math.min(350, range * 0.07));
@@ -567,10 +571,13 @@ export class CombatRenderer extends Stage {
     this.camera.updateMatrixWorld();
   }
 
+  /** Where arrows to things outside the picture move, if not in the usual place. */
+  protected rim?: Rim;
+
   protected mark(p: THREE.Vector3): HudMark {
     const behind = p.clone().applyMatrix4(this.camera.matrixWorldInverse).z >= 0;
     const s = p.clone().project(this.camera);
-    return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight);
+    return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight, this.rim);
   }
 
   /** Whether the player has marked this drone. */

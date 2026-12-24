@@ -15,13 +15,12 @@ import { contactsOf, type OfferKey, offerKey, offersAt, placeKey, viewAtEt } fro
 import { clock, shortTime } from "@/format";
 import { CATEGORIES, eventOf, PLACE_NAMES, REACTION_TITLE, rejectionText } from "@/game-text";
 import type { CockpitRenderer, LookKey } from "@/probe3d/cockpit";
-import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { StageInfo } from "@/probe3d/stage";
-import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, maxContentWidth, space } from "@/theme";
 import { hasNews, useGame } from "@/use-game";
 import { useNow } from "@/use-now";
+import { useQuality } from "@/use-quality";
 
 const VIEWS: [LookKey, string][] = [["out", "Blick"], ["console", "Konsole"], ["ship", "Schiff"], ["scope", "Radar"], ["holo", "Holo"]];
 /** A preview of the whole voyage takes this long. */
@@ -41,8 +40,7 @@ export default function CockpitScreen() {
   const [picked, setPicked] = useState<OfferKey>();
   const [toast, setToast] = useState<string>();
   const [sound, setSound] = useState<CabinSound>();
-  const [quality] = useState<QualityKey>(
-    () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
+  const graphics = useQuality(true);
   const renderer = useRef<CockpitRenderer>(undefined);
 
   useFocusEffect(useCallback(() => {
@@ -179,11 +177,11 @@ export default function CockpitScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <CockpitView save={save} data={data} dimmed={dimmed} quality={quality} et={et} onAct={act} onLook={setLook}
+        <CockpitView save={save} data={data} dimmed={dimmed} quality={graphics.quality} et={et} onAct={act} onLook={setLook}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);
-          }} onInfo={setInfo} onProblem={(t, fatal) => setProblem({ text: t, fatal })} />
+          }} onInfo={setInfo} onProblem={(t, fatal) => setProblem({ text: t, fatal })} onStrain={graphics.strained} />
       )}
       {!ready && !problem?.fatal && (
         <View style={styles.loading} pointerEvents="none">
@@ -219,7 +217,7 @@ export default function CockpitScreen() {
             <Chip key={key} label={label} testID={`look-${key}`} active={look === key} onPress={() => renderer.current?.goTo(key)} />
           ))}
         </ScrollView>
-        {info?.stats && loadSettings().graphics !== undefined && (
+        {info?.stats && graphics.chosen !== undefined && (
           <Text style={styles.small}>{info.backend} · {Math.round(info.stats.fps)} Bilder/s</Text>
         )}
       </View>

@@ -3,13 +3,15 @@
 // map. Everything is drawn relative to the ship. Positions come from the core.
 import * as THREE from "three/webgpu";
 
-import type { HudData } from "@/combat/hud";
+import { BRIDGE_RIM, type HudData } from "@/combat/hud";
 import type { CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import { type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { metres, STATION_NAME, VESSEL_KIND } from "@/flight/words";
+import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
+import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import { Fleet, FOE, FRIEND } from "./fleet";
@@ -18,17 +20,19 @@ import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
 import { drawOrbit } from "./orbit-map";
 import { QUALITY } from "./quality";
-import type { Scope } from "./scope";
+import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
 import { buildPiers, Traffic } from "./traffic";
 
-export type CameraKey = "chase" | "nose";
+export type CameraKey = "chase" | "bridge" | "nose";
 
 export interface SortieOptions extends CombatOptions {
   session: Flight;
   /** The player has moved the camera, or it is back. */
   onLook: (moved: boolean) => void;
+  /** The hologram on the bridge was tapped. */
+  onScope: () => void;
 }
 
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
@@ -91,6 +95,11 @@ export class SortieRenderer extends CombatRenderer {
   /** The stations in the station frame's axes. */
   private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group() };
   private cam: CameraKey = "chase";
+  /** The room of the player's ship; built when somebody first goes there. */
+  private bridge?: Bridge;
+  private aboard = false;
+  /** The orbit on its displays, and when it was last worked out. */
+  private route?: { at: number; path: SortieOrbit; picture: BridgeData["orbit"] };
   /** Beside this the docked or lost ship is shown; the last one while the picture moves back. */
   private cover: Cover = { right: 0, bottom: 0 };
   private covered = false;
@@ -228,15 +237,17 @@ export class SortieRenderer extends CombatRenderer {
   /** Marks the drone or enemy ship nearest to a tap; CSS pixels in the picture. Whether there was one. */
   tap(x: number, y: number): boolean {
     const { session } = this.opt;
-    if (this.map || !session.armed) return false;
+    if (this.map) return false;
     let best: { id: number; far: number } | undefined;
     const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
-    for (const d of [...session.view.drones, ...ships]) {
+    for (const d of session.armed ? [...session.view.drones, ...ships] : []) {
       const m = this.mark(vec(d.position).sub(vec(session.view.position)));
       const far = Math.hypot(m.x - x, m.y - y);
       if (m.inside && far < 48 && (!best || far < best.far)) best = { id: d.id, far };
     }
     if (best) session.mark(best.id);
+    const spot = this.aboard ? this.scopeSpot() : undefined;
+    if (!best && spot && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2) this.opt.onScope();
     return best !== undefined;
   }
 
@@ -248,8 +259,12 @@ export class SortieRenderer extends CombatRenderer {
   protected override frame(dt: number): void {
     const { model } = this.opt.session.now;
     if (model !== this.look.model) this.dress(lookOf(model));
-    if (this.map) this.mapFrame(dt, this.map);
-    else super.frame(dt);
+    if (this.map) {
+      if (this.aboard) this.setInner(undefined);
+      this.aboard = false;
+      this.rim = undefined;
+      this.mapFrame(dt, this.map);
+    } else super.frame(dt);
     for (const g of [this.glows.mesh, this.streaks.mesh]) g.visible = !this.map;
     this.scenery(!this.map);
   }
@@ -378,7 +393,20 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
     super.moveCamera(view, nose, thrust, dt);
-    this.showShip(dt);
+    if (this.onBridge !== this.aboard) {
+      this.aboard = !this.aboard;
+      if (!this.aboard) this.setInner(undefined);
+      this.rim = this.aboard ? BRIDGE_RIM : undefined;
+      // No swing past the ship on the way in
+      this.shifted = this.aside = 0;
+      this.camera.clearViewOffset();
+    }
+    if (!this.aboard) this.showShip(dt);
+    else {
+      this.sit(view, thrust, dt);
+      this.setInner(this.bridge);
+      return;
+    }
     const { yaw, pitch, zoom } = this.gaze;
     const turned = new THREE.Quaternion();
     if (yaw || pitch) {
@@ -402,6 +430,43 @@ export class SortieRenderer extends CombatRenderer {
     else if (!yaw && !pitch && zoom === 1) this.lastRide();
     if (this.cam === "chase") this.keepOut();
     this.camera.updateMatrixWorld();
+  }
+
+  /** Whether the player looks out of the bridge: in flight, not at the dock, the wreck or the map. */
+  private get onBridge(): boolean {
+    return this.cam === "bridge" && !this.map && this.opt.session.running;
+  }
+
+  /** The camera behind the windows of the bridge, and the room around it. */
+  private sit(view: CombatView, thrust: THREE.Vector3, dt: number): void {
+    if (!this.bridge) this.bridge = new Bridge(this.gl, this.opt.quality);
+    const { bridge, camera, gaze, look } = this;
+    bridge.board(look);
+    const { session } = this.opt;
+    if (!this.route || this.time - this.route.at > 2) {
+      const path = session.orbit(72);
+      this.route = { at: this.time, path, picture: orbitPicture(path, session.now.position, session.now.velocity, session.place.earthRadiusM) };
+    }
+    bridge.setData(bridgeData(session, look.enginePush, this.route.picture, this.route.path));
+    const a = view.attitude;
+    const attitude = new THREE.Quaternion(a.x, a.y, a.z, a.w);
+    bridge.update(dt, {
+      attitude, sun: this.sun, sunAt: this.backdrop.sun.value, up: this.sky.up, earth: this.earthshine.groundColor,
+      earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
+    }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect);
+    camera.position.copy(look.seat).applyQuaternion(attitude);
+    camera.quaternion.copy(attitude).multiply(ROOM_TURN).multiply(bridge.camera.quaternion);
+    camera.fov = bridge.camera.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+
+  protected override scopeSpot(): ScopeSpot | undefined {
+    const spot = super.scopeSpot();
+    if (!spot || !this.aboard) return spot;
+    const at = this.bridge!.hologram();
+    const { clientWidth: w, clientHeight: h } = this.host;
+    return at && { ...spot, x: at.x * w, y: at.y * h, size: at.size * h };
   }
 
   /** After the loss: back from the wreck, then a look at whoever did it. */
@@ -471,6 +536,12 @@ export class SortieRenderer extends CombatRenderer {
     return this.opt.session.marked.has(id);
   }
 
+  /** Whether this place, from the ship, can be seen from where the player is: names must not stand on walls. */
+  private clear(p: THREE.Vector3): boolean {
+    const a = this.opt.session.view.attitude;
+    return !this.aboard || this.bridge!.open(p, new THREE.Quaternion(a.x, a.y, a.z, a.w));
+  }
+
   protected override moreMarks(data: HudData): void {
     const { session } = this.opt;
     const { now, around } = session;
@@ -481,8 +552,8 @@ export class SortieRenderer extends CombatRenderer {
       data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
         .filter(({ v }) => !v.docked).sort((a, b) => a.p.length() - b.p.length()).map(({ v, p }) => {
           const mark = this.mark(p);
-          return { mark: { ...mark, y: mark.y + 22 + Math.min(30, 9000 / p.length()) }, text: `${v.name} · ${VESSEL_KIND[v.kind]}` };
-        }).filter(({ mark }) => mark.inside)
+          return { p, mark: { ...mark, y: mark.y + 22 + Math.min(30, 9000 / p.length()) }, text: `${v.name} · ${VESSEL_KIND[v.kind]}` };
+        }).filter(({ mark, p }) => mark.inside && this.clear(p))
         // Never one name over another
         .filter(({ mark }, i, all) => !all.slice(0, i).some((o) => Math.abs(o.mark.x - mark.x) < 150 && Math.abs(o.mark.y - mark.y) < 16))
         .slice(0, most);
@@ -617,6 +688,11 @@ export class SortieRenderer extends CombatRenderer {
     if (!on) for (const g of Object.values(this.near)) g.visible = false;
     else this.ship.visible = this.opt.session.now.phase === SortiePhase.Free || this.opt.session.docked;
     this.dustOn = on;
+  }
+
+  protected override tearDown(): void {
+    this.bridge?.dispose();
+    super.tearDown();
   }
 
   protected override shadowArea() {

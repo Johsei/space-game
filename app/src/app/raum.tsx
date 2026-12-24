@@ -21,10 +21,10 @@ import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
 import { RoomSession } from "@/online/session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
-import { bestQuality } from "@/probe3d/quality";
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
+import { useQuality } from "@/use-quality";
 
 const START: RoomSetup = { mode: RoomMode.Everyone, bots: 2, skill: RoomSkill.Medium };
 
@@ -153,8 +153,8 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   onLeave: () => void;
 }) {
   const { height } = useWindowDimensions();
-  const [quality] = useState(() => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [begun, setBegun] = useState(false);
+  const graphics = useQuality(begun && session.running);
   const [draft, setDraft] = useState<RoomSetup>();
   const [killer, setKiller] = useState("");
   const [, redraw] = useState(0);
@@ -246,7 +246,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   const status: Banner | undefined = session.line !== "on"
     ? { text: "Verbindung weg. Der Bordcomputer fliegt, bis du wieder da bist …", bad: true } : undefined;
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
       card={card} panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
       status={status} tell={tell} onFrame={onFrame}
       items={(open) => [{ label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />

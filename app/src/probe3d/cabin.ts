@@ -1,12 +1,12 @@
 // The cabin around the pilot's seat (AP-16): window frames, dashboard, seat and clutter, built
 // from parts at real size in metres. The eye sits at (0, 1.2, 0) and looks along -z. A proposal
 // for the look, not a decided design.
-import { dot, float, Fn, normalize, normalView, positionViewDirection, texture, uv, vec3 } from "three/tsl";
+import { dot, float, Fn, normalize, normalView, positionViewDirection, smoothstep, texture, uv, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
-import { Kit } from "./kit";
-import { plating, random } from "./textures";
-import { KEEP_NORMALS } from "./normals";
+import { Kit, type V3 } from "./kit";
+import { leather, paintwork, plating, random } from "./textures";
+import { ADDED, KEEP_NORMALS } from "./normals";
 
 export type CabinMat =
   | "panel" | "pale" | "black" | "steel" | "orange" | "leather" | "cyan" | "amber" | "green" | "white" | "red" | "strip";
@@ -32,11 +32,12 @@ export function around(angle: number, r: number, y: number): THREE.Vector3 {
   return new THREE.Vector3(-r * Math.sin(angle * RAD), y, -r * Math.cos(angle * RAD));
 }
 
-export function buildCabinMaterials(size: number): { materials: Record<CabinMat, THREE.MeshStandardMaterial>; dispose: () => void } {
+/** `tint`: other colours for paint and light strips, for another ship. */
+export function buildCabinMaterials(size: number, tint: Partial<Record<CabinMat, string>> = {}): { materials: Record<CabinMat, THREE.MeshStandardMaterial>; dispose: () => void } {
   const plates = plating(29, size);
-  const fine = plating(7, size / 2);
-  for (const t of Object.values(plates)) t.repeat.set(5, 5);
-  for (const t of Object.values(fine)) t.repeat.set(17, 17);
+  const smooth = paintwork(7, 512);
+  const hide = leather(11, 256);
+  for (const [s, times] of [[plates, 5], [smooth, 8], [hide, 56]] as const) for (const t of Object.values(s)) t.repeat.set(times, times);
   const coat = (s: typeof plates, color: string, normal: number, roughness = 1) => new THREE.MeshStandardMaterial({
     color, map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(normal, normal), roughnessMap: s.orm, aoMap: s.orm,
     roughness, metalness: 0.15,
@@ -45,11 +46,12 @@ export function buildCabinMaterials(size: number): { materials: Record<CabinMat,
     new THREE.MeshStandardMaterial({ color: "#05080a", emissive: color, emissiveIntensity: power, roughness: 0.4 });
   const materials: Record<CabinMat, THREE.MeshStandardMaterial> = {
     panel: coat(plates, "#4a525d", 0.7),
-    pale: coat(plates, "#b9bcc0", 0.6),
-    black: coat(fine, "#1b1e23", 0.35, 0.95),
-    steel: new THREE.MeshStandardMaterial({ color: "#a9afb8", map: fine.map, roughness: 0.38, metalness: 0.9 }),
-    orange: coat(fine, "#c9571f", 0.3, 0.8),
-    leather: coat(fine, "#5b3a27", 0.5, 0.75),
+    pale: coat(smooth, "#b3b6ba", 0.5),
+    // Grained plastic
+    black: coat(hide, "#1f2227", 0.3, 0.95),
+    steel: new THREE.MeshStandardMaterial({ color: "#9aa0a9", roughness: 0.36, metalness: 0.9 }),
+    orange: coat(smooth, "#c9571f", 0.4, 0.8),
+    leather: coat(hide, "#5b3a27", 0.8),
     cyan: glow("#46c6ff", 2.2),
     amber: glow("#ffa63d", 2.2),
     green: glow("#5dff9d", 1.8),
@@ -57,6 +59,10 @@ export function buildCabinMaterials(size: number): { materials: Record<CabinMat,
     red: glow("#ff3a26", 2),
     strip: glow("#3fb6ff", 1.5),
   };
+  for (const [name, color] of Object.entries(tint) as [CabinMat, string][]) {
+    const m = materials[name];
+    (m.emissiveIntensity > 1 ? m.emissive : m.color).set(color);
+  }
   for (const m of Object.values(materials)) {
     m.side = THREE.DoubleSide;
     m.shadowSide = THREE.DoubleSide;
@@ -64,7 +70,7 @@ export function buildCabinMaterials(size: number): { materials: Record<CabinMat,
   return {
     materials,
     dispose: () => {
-      for (const s of [plates, fine]) for (const t of Object.values(s)) t.dispose();
+      for (const s of [plates, smooth, hide]) for (const t of Object.values(s)) t.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },
   };
@@ -81,6 +87,17 @@ function sweep(k: Kit<CabinMat>, mat: CabinMat, profile: readonly (readonly [num
   k.add(mat, g);
 }
 
+/** Glass: clear, only at a flat angle it shows a little of the light inside. */
+export function glassMaterial(): THREE.MeshBasicNodeMaterial {
+  const mat = new THREE.MeshBasicNodeMaterial({ ...ADDED, side: THREE.DoubleSide, mrtNode: KEEP_NORMALS });
+  const smear = plating(3, 256).orm;
+  mat.colorNode = Fn(() => {
+    const flat = float(1).sub(dot(normalize(normalView), positionViewDirection).abs());
+    return vec3(0.12, 0.2, 0.26).mul(flat.pow(3).mul(0.35).add(0.012)).mul(texture(smear, uv().mul(3)).g.mul(0.8).add(0.5));
+  })();
+  return mat;
+}
+
 /** Lines of the window: distance from the axis and height, from the sill to the ceiling. */
 const PANE = [[2.0, 0.93], [1.93, 1.45], [1.72, 1.95], [1.25, 2.4], [0.7, 2.62]] as const;
 const STRUTS = [82, 50, 18, -18, -50, -82];
@@ -92,6 +109,23 @@ export interface Cabin {
   knobs: THREE.Object3D[];
   /** Lever to cast off; `pull` 0..1 moves it forward. */
   lever: { grip: THREE.Object3D; pull: (x: number) => void; lamp: THREE.MeshStandardMaterial };
+}
+
+/** Seat and back of a chair in padded segments, 0.5 m wide; `at` on the floor under the middle of the
+ *  seat, looks along -z, the back reaches up to `top`. */
+export function upholstery(k: Kit<CabinMat>, at: V3, top: number): void {
+  k.within(at, [0, 0, 0], () => {
+    k.box("black", 0.52, 0.05, 0.5, [0, 0.4, -0.02], [0.05, 0, 0], 0.02);
+    for (const [z, d] of [[-0.18, 0.17], [-0.01, 0.17], [0.15, 0.15]]) k.box("leather", 0.43, 0.09, d, [0, 0.455 + (z < -0.1 ? 0.008 : 0), z], [0.05, 0, 0], 0.036);
+    for (const s of [1, -1]) k.box("leather", 0.05, 0.11, 0.46, [s * 0.235, 0.465, -0.01], [0.05, 0, 0], 0.024);
+    k.within([0, 0.5, 0.215], [-0.12, 0, 0], () => {
+      const high = (top - 0.5) / Math.cos(0.12);
+      const n = Math.round(high / 0.115);
+      k.box("black", 0.5, high, 0.045, [0, high / 2, 0.065], [0, 0, 0], 0.02);
+      for (let i = 0; i < n; i++) k.box("leather", 0.38, high / n + 0.004, 0.09, [0, ((i + 0.5) * high) / n, 0.02], [0, 0, 0], 0.036);
+      for (const s of [1, -1]) k.box("leather", 0.065, high * 0.9, 0.12, [s * 0.215, high * 0.46, 0.005], [0, s * -0.35, 0], 0.03);
+    });
+  });
 }
 
 export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>): Cabin {
@@ -266,19 +300,11 @@ export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>): Cab
     k.box("panel", 0.075, 0.018, 0.1, [s * 0.33, 0.69, -0.26], [0, 0, 0], 0.008);
     for (let i = 0; i < 3; i++) k.box(i === 1 ? "cyan" : "steel", 0.014, 0.007, 0.014, [s * 0.33 + (i - 1) * 0.021, 0.701, -0.27], [0, 0, 0], 0.003);
   }
-  k.box("leather", 0.52, 0.12, 0.5, [0, 0.42, -0.02], [0.05, 0, 0], 0.05);
-  k.box("leather", 0.5, 0.95, 0.13, [0, 0.98, 0.34], [-0.12, 0, 0], 0.05);
+  upholstery(k, [0, 0, 0.09], 1.36);
 
   const group = k.build(m);
 
-  // Glass: clear, only at a flat angle it shows a little of the light inside.
-  const glassMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
-  const smear = plating(3, 256).orm;
-  glassMat.colorNode = Fn(() => {
-    const flat = float(1).sub(dot(normalize(normalView), positionViewDirection).abs());
-    return vec3(0.12, 0.2, 0.26).mul(flat.pow(3).mul(0.35).add(0.012)).mul(texture(smear, uv().mul(3)).g.mul(0.8).add(0.5));
-  })();
-  const glass = new THREE.Mesh(new THREE.LatheGeometry(PANE.map(([r, y]) => new THREE.Vector2(r, y)), 60, Math.PI - 82 * RAD, 164 * RAD), glassMat);
+  const glass = new THREE.Mesh(new THREE.LatheGeometry(PANE.map(([r, y]) => new THREE.Vector2(r, y)), 60, Math.PI - 82 * RAD, 164 * RAD), glassMaterial());
   glass.renderOrder = 5;
 
   // Moving parts
@@ -336,4 +362,24 @@ export function buildMascot(m: Record<CabinMat, THREE.MeshStandardMaterial>): TH
     k.add("pale", new THREE.CapsuleGeometry(0.0105, 0.024, 4, 10), [s * 0.012, -0.116, 0], [0, 0, s * 0.12]);
   }
   return k.build(m);
+}
+
+/** What polished parts in a cabin reflect: dim walls with light strips. */
+export function cabinReflections(gl: THREE.WebGPURenderer): THREE.RenderTarget {
+  const room = new THREE.Scene();
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+  mat.colorNode = Fn(() => {
+    const at = uv();
+    const strip = smoothstep(0.03, 0.0, at.y.sub(0.86).abs()).mul(1.6);
+    const console = smoothstep(0.06, 0.0, at.y.sub(0.34).abs()).mul(0.5);
+    return vec3(1, 0.93, 0.82).mul(strip).add(vec3(0.2, 0.6, 1).mul(console)).add(float(0.035));
+  })();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 24), mat);
+  room.add(ball);
+  const generator = new THREE.PMREMGenerator(gl);
+  const target = generator.fromScene(room, 0.02);
+  generator.dispose();
+  ball.geometry.dispose();
+  mat.dispose();
+  return target;
 }

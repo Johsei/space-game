@@ -12,6 +12,7 @@ Ein Raumschiffspiel im echten Sonnensystem, in echter Zeit. Die Planeten stehen 
 
 - **Reisen in Echtzeit** zwischen Erde und Mond, mit Aufträgen, Ereignissen und einem Bericht am Morgen
 - **Selbst fliegen** in der Umlaufbahn der Erde, mit echter Bahnmechanik, drei Schiffen zur Wahl und drei Stationen, zwischen denen Fähren und Frachter verkehren
+- **Von außen oder von der Brücke:** Jedes Schiff hat eine eigene, mit Crew an den Pulten und dem wahren Blick nach draußen
 - **Gefechte** gegen Drohnen und andere Schiffe
 - **Zusammen fliegen:** bis zu acht Spieler in einem Raum, gegeneinander oder gemeinsam gegen Wellen
 - **Aufgabe des Tages:** Andocken auf Zeit, mit Bestenliste
@@ -85,4 +86,4 @@ Alle Prüfungen laufen mit `tools/dev/check.sh`.
 
 ## Nutzung
 
-Das Projekt ist öffentlich einsehbar, steht aber derzeit unter keiner Lizenz. Alle Rechte bleiben vorbehalten. Die Bilder von Erde, Mond und Planeten haben eigene Quellen und Lizenzen, siehe [`CREDITS.md`](app/public/textures/CREDITS.md).
+Das Projekt ist öffentlich einsehbar, steht aber derzeit unter keiner Lizenz. Alle Rechte bleiben vorbehalten. Die Bilder von Erde, Mond und Planeten und die Menschen an Bord haben eigene Quellen und Lizenzen, siehe [`CREDITS.md`](app/public/textures/CREDITS.md).

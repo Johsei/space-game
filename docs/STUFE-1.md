@@ -2,11 +2,11 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-33.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-37.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-35 (gemeinsames Universum), AP-36 (Reisen darin), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -54,7 +54,29 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
+## AP-35 Gemeinsames Universum `[ ]` (E-049)
+
+Ein Raum um die Erde, der nie endet. Jedes Schiff gibt es darin genau einmal.
+
+- **Kern und Netz:** Stand eines Schiffs speichern und laden (Klasse, Tank, Schäden, Ort oder Liegeplatz). Spieler können einander nicht treffen. Wer weg ist, dessen Schiff fliegt der Autopilot sicher an einen Liegeplatz, dann belegt es keinen Platz mehr. Verlorene Schiffe kommen vorerst an Carillon wieder
+- **Zum Testen:** Tank und Ort zurücksetzen
+- **Server:** ein Durable Object je Universum mit Speicher. Ohne Spieler steht es still und kostet nichts, beim nächsten Besuch rechnet es die Zeit nach
+- **Zugang:** Einladungscode, kein Konto. Ein persönlicher Code nimmt das Schiff auf ein anderes Gerät mit
+- **App:** zwei Türen, *Universum* und *Simulator* (Einstieg, Aufgabe des Tages, Übungsflug, Gefechtsräume, Lagebild)
+
+**Abnahme:** Zwei Browser im selben Universum sehen einander. Einer geht und kommt wieder: Klasse, Tank, Schäden und Ort sind noch da. 🧑 Jojo macht dasselbe mit zwei Handys.
+
+## AP-36 Reisen im selben Universum `[ ]` (E-049)
+
+- Die Reise zum Mond beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz, mit demselben Schiff, Tank und derselben Brücke
+- Karte, Brücke, Außenansicht und Logbuch zeigen einen Stand. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
+- Schiffe auf Reise sehen einander auf der Karte. Später wird das Lagebild zum echten Gefecht unterwegs, vorerst nur gegen Piraten
+
+**Abnahme:** 🧑 Ablegen, Auftrag annehmen, Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
+
 ## AP-08 Spielstand und Synchronisation `[ ]`
+
+- 🆕 Speicher und Gerätewechsel kommen mit AP-35. Hier bleibt, was die Reisen betrifft (AP-36).
 
 - Cloud-Save mit Event-Log, eindeutigen Befehls-IDs und Zustandsversionen (Konzept 8.7)
 - Plattform-Entscheidung 🧑: Akteur pro Schiff auf Durable Objects (Empfehlung E-011), kleiner Rust-Server auf VPS oder zunächst Datei-Sync

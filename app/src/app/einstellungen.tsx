@@ -7,15 +7,18 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import { handOver } from "@/calendar";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
+import { GraphicsChoice } from "@/components/graphics-choice";
 import { Screen } from "@/components/screen";
 import { type Settings, importSave, loadSettings, storeSettings } from "@/save";
 import { loadStats, testReport } from "@/test-stats";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
 import { useGame } from "@/use-game";
+import { useQuality } from "@/use-quality";
 
 export default function SettingsScreen() {
   const { save, setSave, result } = useGame();
+  const graphics = useQuality(false);
   return (
     <Screen title="Einstellungen" onBack={() => router.navigate("/schiff")}>
       <QuietCard />
@@ -28,6 +31,9 @@ export default function SettingsScreen() {
           Safari löscht Daten von Webseiten, die man eine Woche lang nicht besucht. Vom
           Home-Bildschirm aus passiert das nicht.
         </Text>
+      </Card>
+      <Card title="Grafik">
+        <GraphicsChoice graphics={graphics} />
       </Card>
       <Card title="Grafikprobe">
         <Text style={text.body}>

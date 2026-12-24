@@ -40,7 +40,7 @@ python3 tools/dev/outline.py --brief core/src     # eine Zeile je Datei
 ## Bauen und Prüfen
 
 ```bash
-tools/dev/check.sh          # alles, was die CI prüft, etwa vier Minuten (`core`: nur Rust)
+tools/dev/check.sh          # alles, was die CI prüft, etwa neun Minuten (`core`: nur Rust)
 tools/dev/wasm.sh           # nach Änderungen an core/ oder bindings/, vor dem App-Test
 node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der Datei
 node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container

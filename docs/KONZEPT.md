@@ -372,6 +372,8 @@ Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah 
 
 Die Waffen sind bei allen gleich. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
 
+**Drei Brücken (E-050):** Von außen oder von der Brücke aus fliegen, umschalten geht jederzeit. Die Kestrel hat ein enges Cockpit für einen, die Heron einen Gefechtsstand mit vier Leuten, die Albatross eine Brücke auf zwei Ebenen mit acht. Vor den Fenstern ist zu sehen, was wirklich draußen ist, und alle Anzeigen kommen aus demselben Stand wie das Bild von außen.
+
 **Ziviler Verkehr (E-048):** Zwölf Schiffe fahren nach festem Fahrplan zwischen den Stationen: Fähren, Containerfrachter, Tanker, Schlepper, ein Großfrachter von weit her, zwei Arbeitskapseln und eine Patrouille. Der Fahrplan folgt allein aus der Zeit, deshalb sehen in einem Raum alle dasselbe. Vereinfachung: Sie weichen niemandem aus, und Schüsse gehen durch sie hindurch.
 
 ---
@@ -427,7 +429,9 @@ Während einer Passage am PC:
 - **Simulator an Bord:** zeitunabhängige Flugaufgaben. Er ist Tutorial, Übungsplatz und Wettbewerb zugleich: tägliche Andock-Aufgabe mit Bestenliste unter Freunden, nachgestellte Zwischenfälle, Training für Manöver, die auf der echten Reise selten sind. Er hält Designregel 5 ein, ohne die 1:1-Zeit zu brechen.
 - **Wartung und EVA** nur als Ereignis mit Bedeutung, nie als tägliche Pflicht.
 
-**Darstellung:** Die Schönheit kommt aus echten Daten und echtem Licht (8.10). Ein Schiff, ein hervorragendes Cockpit, wenige handgestaltete Stationen.
+**Darstellung:** Die Schönheit kommt aus echten Daten und echtem Licht (8.10). Jedes Schiff mit eigener Brücke, wenige handgestaltete Stationen.
+
+**Perspektive (Jojo, 24.12.2026):** auf Stationen aussteigen und herumlaufen, die Crew bewegt sich im Schiff. Die Menschen dafür gibt es schon (E-050), einen Termin nicht.
 
 ### 6.5 Das Signaturerlebnis: Die Jagd
 
@@ -491,7 +495,7 @@ Fortschritt ohne Levelbalken:
 
 ### 6.9 Die soziale Ebene: Echos
 
-Geteilte Welt in Stufen. Das Fundament für Begegnungen in Echtzeit wird mit einem Test bewusst vorgezogen (E-041):
+Geteilte Welt in Stufen. Das Fundament für Begegnungen in Echtzeit wurde mit einem Test bewusst vorgezogen (E-041), als Nächstes folgt ein gemeinsames Universum um die Erde, in dem jedes Schiff genau einmal existiert (E-049). Spieler können einander dort vorerst nicht treffen, dafür gibt es Gefechtsräume im Simulator:
 
 | Stufe | Inhalt | Wann |
 |---|---|---|
@@ -780,9 +784,9 @@ Gegenüber v1 verschoben: Cockpit-Prototyp, Himmelskompass und asynchrone Nähe 
 
 - Landungen auf Planeten mit Atmosphäre (Erde, Mars, Venus). 🧑 Jojo möchte das überdenken, Vorschlag mit Optionen in [`KONZEPT-LANDUNG.md`](KONZEPT-LANDUNG.md)
 - Prozedurale Planetenoberflächen zum Herumlaufen
-- Echtzeit-Multiplayer vor Stufe 4, außer dem Test mit zwei Handys (E-041, bewusst vorgezogen)
+- Echtzeit-Multiplayer vor Stufe 4, außer dem gemeinsamen Universum um die Erde (E-041, E-049, bewusst vorgezogen)
 - Zeitraffer in der persistenten Welt
-- Megastädte und große begehbare Stationen
+- Megastädte. Begehbare Stationen sind eine Perspektive ohne Termin (6.4)
 
 ---
 
@@ -838,11 +842,9 @@ Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revi
 **Offen:**
 
 - [ ] **Namen der Crew und des Schiffs:** Ilka Brandt, Tomás Reyes und Yuna Sato sind vorläufig. Das Schiff benennt der Spieler beim Start.
-- [ ] **Rolle des Flugmodus im Spiel** (E-029, E-036): bisher ein Übungsflug ohne Folgen. Offen ist, ob man damit Reisen selbst beginnt und beendet.
 
 **Später:**
 
-- [ ] Backend bei AP-08: Durable Objects (Empfehlung) oder kleiner Rust-Server auf VPS (8.1)
 - [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2)
 - [ ] Startwert für v_e und Massenverhältnisse von Standard-Schiffen
 - [ ] g-Gesundheitsmodell (Kurven, Erholung, Medikamente)

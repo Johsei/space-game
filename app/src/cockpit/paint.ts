@@ -18,9 +18,9 @@ const C = {
   red: "#ff6a4a",
 };
 
-type G = CanvasRenderingContext2D;
+export type G = CanvasRenderingContext2D;
 
-function write(g: G, s: string, x: number, y: number, size: number, color: string, weight = 500, align: CanvasTextAlign = "left", most?: number) {
+export function write(g: G, s: string, x: number, y: number, size: number, color: string, weight = 500, align: CanvasTextAlign = "left", most?: number) {
   g.font = `${weight} ${size}px ${FONT}`;
   g.textAlign = align;
   g.textBaseline = "alphabetic";
@@ -33,7 +33,7 @@ function write(g: G, s: string, x: number, y: number, size: number, color: strin
   g.fillText(s, x, y);
 }
 
-function box(g: G, x: number, y: number, w: number, h: number, r: number, fill?: string, stroke?: string, line = 3) {
+export function box(g: G, x: number, y: number, w: number, h: number, r: number, fill?: string, stroke?: string, line = 3) {
   g.beginPath();
   g.roundRect(x, y, w, h, r);
   if (fill) {

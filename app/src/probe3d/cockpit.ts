@@ -1,16 +1,16 @@
 // The cockpit during a voyage (AP-16): cabin, displays, the hologram of the region and the real
 // sky outside. Nothing here decides anything: positions come from the core through `sample` and
 // `chart`, what the displays say from `setData`; taps are passed on through `onAct`.
-import { float, Fn, fract, smoothstep, texture, uniform, uv, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import type { CockpitData } from "@/cockpit/model";
-import { type Blip, MAIN, ORDER_COLOR, paintLamps, paintMain, paintOrders, paintScope, paintShip, SIDE, STRIP, type Zone } from "@/cockpit/paint";
+import { type Blip, MAIN, ORDER_COLOR, paintLamps, paintMain, paintOrders, paintScope, paintShip, SIDE, STRIP } from "@/cockpit/paint";
 import type { ChartPoint, PlaceKey, RouteChartPoint } from "@/core/game";
 import type { SceneSnapshot, Vec } from "@/core/scene";
 
 import { SUN_LIGHT } from "./backdrop";
-import { around, buildCabin, buildCabinMaterials, buildMascot, type Cabin, type CabinMat, DISPLAY, EYE, HOLO_AT, placeOnSlope, SWITCH_ANGLES } from "./cabin";
+import { around, buildCabin, buildCabinMaterials, buildMascot, type Cabin, cabinReflections, type CabinMat, DISPLAY, EYE, HOLO_AT, placeOnSlope, SWITCH_ANGLES } from "./cabin";
+import { Display } from "./display";
 import { HOLO, holoCone, holoFloor, holoGlobe, HoloLabel, holoLine, holoMaterial, holoRing, holoShip } from "./holo";
 import { Sky } from "./sky";
 import { View, type ViewOptions } from "./stage";
@@ -45,44 +45,6 @@ export interface CockpitOptions extends ViewOptions {
 const RAD = Math.PI / 180;
 /** Metres per chart unit: Earth to Moon in the hologram. */
 const HOLO_SCALE = 0.62;
-
-/** A screen in the cabin with a canvas on it. */
-class Display {
-  readonly mesh: THREE.Mesh;
-  readonly g: CanvasRenderingContext2D;
-  zones: Zone[] = [];
-  private readonly map: THREE.CanvasTexture;
-  readonly bright = uniform(1);
-
-  constructor(w: number, h: number, pw: number, ph: number, private readonly paint: (d: Display) => Zone[] | void) {
-    const canvas = document.createElement("canvas");
-    canvas.width = pw;
-    canvas.height = ph;
-    this.g = canvas.getContext("2d")!;
-    this.map = new THREE.CanvasTexture(canvas);
-    this.map.colorSpace = THREE.SRGBColorSpace;
-    this.map.anisotropy = 8;
-    const mat = new THREE.MeshBasicNodeMaterial();
-    mat.colorNode = Fn(() => {
-      const at = uv();
-      const lines = fract(at.y.mul(ph / 6)).sub(0.5).abs().mul(0.12).add(0.94);
-      // Thumb prints and a soft edge: it is a pane, not a sticker.
-      const edge = smoothstep(0, 0.012, at.x).mul(smoothstep(1, 0.988, at.x)).mul(smoothstep(0, 0.018, at.y)).mul(smoothstep(1, 0.982, at.y));
-      return texture(this.map, at).rgb.mul(lines).mul(edge).mul(1.45).mul(this.bright).add(vec3(0.002, 0.006, 0.009));
-    })();
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  }
-
-  draw(): void {
-    this.zones = this.paint(this) ?? [];
-    this.map.needsUpdate = true;
-  }
-
-  dispose(): void {
-    this.map.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-  }
-}
 
 const v3 = (v: Vec) => new THREE.Vector3(v.x, v.y, v.z);
 const mixVec = (a: Vec, b: Vec, t: number): Vec => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
@@ -184,7 +146,9 @@ export class CockpitRenderer extends View {
     this.buildDisplays();
     this.buildHolo();
     this.buildMotion();
-    this.surround();
+    this.environment = cabinReflections(this.gl);
+    this.scene.environment = this.environment.texture;
+    this.scene.environmentIntensity = 0.7;
   }
 
   private buildDisplays(): void {
@@ -265,27 +229,6 @@ export class CockpitRenderer extends View {
     this.scene.add(this.mascot, this.cord);
     this.motes.frustumCulled = false;
     this.scene.add(this.motes);
-  }
-
-  /** What polished parts reflect: the dim cabin with its light strips. */
-  private surround(): void {
-    const room = new THREE.Scene();
-    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-    mat.colorNode = Fn(() => {
-      const at = uv();
-      const strip = smoothstep(0.03, 0.0, at.y.sub(0.86).abs()).mul(1.6);
-      const console = smoothstep(0.06, 0.0, at.y.sub(0.34).abs()).mul(0.5);
-      return vec3(1, 0.93, 0.82).mul(strip).add(vec3(0.2, 0.6, 1).mul(console)).add(float(0.035));
-    })();
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 24), mat);
-    room.add(ball);
-    const generator = new THREE.PMREMGenerator(this.gl);
-    this.environment = generator.fromScene(room, 0.02);
-    this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = 0.7;
-    generator.dispose();
-    ball.geometry.dispose();
-    mat.dispose();
   }
 
   // --- what the screen tells the cockpit ----------------------------------------------------

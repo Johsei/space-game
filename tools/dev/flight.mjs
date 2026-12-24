@@ -12,11 +12,16 @@
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
 //                                      free, and "Stopp" must bring the ship to rest until a stick is touched
 //         gas                          jets of the side engines must not darken what is behind them (needs --graphics high)
+//         bridge                       everybody is aboard, and through the windows, and only there, one sees the
+//                                      outside (start with --setup '{"view":"bridge"}')
+//         slow                         without a graphics chip the best picture crawls: the app has to notice and go
+//                                      down to a level one can fly with, in the middle of the flight (--graphics auto)
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
 //         wait:800                     ms of real drawing
+//         size:760x350                 turns or resizes the screen
 //         drawn                        waits until nothing is missing in the picture any more
 //         shot | shot:name             picture to target/shots/, listed at the end
 //         say:S.now.heightM            prints an expression; S = SortieSession, R = renderer
@@ -49,7 +54,10 @@ const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flig
 const pictures = [];
 const shoot = async (what) => {
   const file = path.join(shots, `${name}-${what}.png`);
+  // The browser takes a picture only between two of the app's, and those take seconds here.
+  await page.evaluate(() => globalThis.R && cancelAnimationFrame(R.raf));
   await page.screenshot({ path: file });
+  await page.evaluate(() => { if (globalThis.R) R.raf = requestAnimationFrame(R.loop); });
   pictures.push(file);
 };
 // Phones sometimes swallow the end of a touch. First of all listeners, so that nobody hears of it.
@@ -112,6 +120,73 @@ async function touch() {
   await send("touchMove", [pushed]);
   await expect("a new touch takes over", (c) => !c.stop && c.yaw > 0.5);
   await send("touchEnd", []);
+}
+/** On a phone in a room with others a picture took seconds, and nothing was done about it (24.12.2026). */
+async function slow() {
+  const look = () => page.evaluate(() => ({
+    level: R.opt.quality, scale: R.adaptive.scale, ms: R.recent.reduce((a, b) => a + b, 0) / Math.max(1, R.recent.length), time: S.now.timeS, running: S.running,
+  }));
+  const first = await look();
+  if (first.level !== "high") throw new Error(`begins at ${first.level}`);
+  const seen = ["high"];
+  const end = performance.now() + 100_000;
+  for (;;) {
+    await page.waitForTimeout(500);
+    // While a new picture is built the controls are gone.
+    if (performance.now() < end && !await page.getByTestId("flight-menu").count()) continue;
+    await grab(page);
+    const x = await look();
+    if (x.level !== seen.at(-1)) seen.push(x.level);
+    if (x.level === "low" || (x.level !== "high" && x.ms < 100)) {
+      if (!x.running || x.time <= first.time) throw new Error("the flight does not go on");
+      break;
+    }
+    if (performance.now() > end) throw new Error(`still ${x.level} at ${x.ms.toFixed(0)} ms, resolution ${x.scale}`);
+  }
+  console.log(`too slow: ${seen.join(" > ")}, ${((performance.now() - end) / 1000 + 100).toFixed(0)} s`);
+}
+/** The room of the ship, with a plain colour outside that nothing inside has. */
+async function bridge() {
+  await page.waitForFunction(() => R.bridge?.now, null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    R.scene.background = R.sun.color.clone().set("#ff00ff");
+    R.scene.children = [];
+  });
+  await page.waitForFunction(() => R.bridge.now.crew.members.length === R.bridge.now.room.crew.length, null, { timeout: 30_000 });
+  // At half the resolution the rim of a head is as wide as the head.
+  await page.evaluate(() => {
+    R.adaptive.frame = () => false;
+    R.adaptive.scale = 1;
+    R.fit();
+  });
+  await drawn(page);
+  // Everybody holds still: the crew moves on with every picture.
+  await page.evaluate(() => cancelAnimationFrame(R.raf));
+  const [above, below, heads] = await page.evaluate(async (data) => {
+    const p = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const c = new OffscreenCanvas(p.width, p.height).getContext("2d");
+    c.drawImage(p, 0, 0);
+    const share = (x, y, w, h) => {
+      const { data: d } = c.getImageData(Math.round(x), Math.round(y), Math.ceil(w), Math.ceil(h));
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 90 && d[i + 2] > 90 && d[i + 1] < 0.7 * Math.min(d[i], d[i + 2])) n++;
+      return (4 * n) / d.length;
+    };
+    const { camera, now: { crew } } = R.bridge;
+    const heads = crew.members.flatMap(({ person: { group, rig } }) => {
+      const face = R.dir.clone().set(...rig.facing());
+      const at = group.localToWorld(R.dir.clone().set(...rig.eyes()).addScaledVector(face, -0.09));
+      const r = (0.05 * p.height) / (2 * Math.tan((camera.fov * Math.PI) / 360) * at.distanceTo(camera.position));
+      at.project(camera);
+      const [x, y] = [((at.x + 1) / 2) * p.width, ((1 - at.y) / 2) * p.height];
+      return at.z < 1 && x > r && y > r && x < p.width - r && y < p.height - r ? [share(x - r, y - r, 2 * r, 2 * r)] : [];
+    });
+    return [share(0, 0.12 * p.height, p.width, 0.18 * p.height), share(0, 0.5 * p.height, p.width, 0.5 * p.height), heads];
+  }, (await page.screenshot({ path: path.join(shots, `${name}-windows.png`) })).toString("base64"));
+  await page.evaluate(() => { R.raf = requestAnimationFrame(R.loop); });
+  console.log(`outside shows in ${Math.round(100 * above)} % of the picture ahead, ${(100 * below).toFixed(1)} % of the desk, ${heads.map((x) => (100 * x).toFixed(1))} % of the heads`);
+  if (above < 0.4 || below > 0.01) throw new Error("the windows are not where they should be");
+  if (heads.some((x) => x > 0.01)) throw new Error("the crew is transparent");
 }
 /** The same moment with the gas of the own side engines and without. Gas veils a little and lights up
  *  a lot; it once took the normals of all surfaces in its cones and left them black. */
@@ -231,6 +306,8 @@ try {
     } else if (what === "lesson") await lesson();
     else if (what === "touch") await touch();
     else if (what === "gas") await gas();
+    else if (what === "bridge") await bridge();
+    else if (what === "slow") await slow();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {
@@ -267,14 +344,15 @@ try {
         return S.now.phase;
       });
       if (end !== 5) throw new Error(`the ship is not lost: ${end}`);
+    } else if (what === "size") {
+      const [width, height] = arg.split("x").map(Number);
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
     } else if (what === "drawn") await drawn(page);
     else if (what === "wait") await page.waitForTimeout(Number(arg));
     else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));
-    else if (what === "shot") {
-      const file = path.join(shots, `${name}-${arg || pictures.length}.png`);
-      await page.screenshot({ path: file });
-      pictures.push(file);
-    } else throw new Error(`unknown step: ${step}`);
+    else if (what === "shot") await shoot(arg || pictures.length);
+    else throw new Error(`unknown step: ${step}`);
   }
 } finally {
   await browser.close();

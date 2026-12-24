@@ -26,10 +26,13 @@ export function SortieView(props: SortieViewProps) {
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+        onStrain: (hopeless) => latest.current.onStrain(hopeless),
         onFrame: (_, e) => latest.current.onFrame(e),
         onLook: (moved) => latest.current.onLook(moved),
+        onScope: () => latest.current.onScope(),
       });
       renderer.current = r;
+      r.setCamera(latest.current.camera);
       r.setScope(latest.current.scope);
       r.setCover(latest.current.cover);
       await r.ready();
