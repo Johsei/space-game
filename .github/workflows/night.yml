@@ -1,0 +1,89 @@
+name: Night
+
+# What does not have to hold up every pull request (E-054): the core on macOS and Windows, and all browser tests.
+# Players get the WASM build, which the CI checks with every pull request. Free Macs at GitHub are scarce, a job may
+# wait for an hour.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SIM_REQUIRE_GOLDEN: "1"
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Planner smoke test
+        run: cargo run -q --release --locked -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
+
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [alone, together]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install (pinned in the package-lock.json files)
+        run: for d in bindings/sim-ffi/js app server; do (cd $d && npm ci) || exit 1; done
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            bindings/sim-ffi/js/node_modules/uniffi-bindgen-react-native/target
+          key: ubrn-${{ runner.os }}-${{ hashFiles('bindings/sim-ffi/js/package-lock.json', 'rust-toolchain.toml') }}
+      - name: Core
+        run: cd bindings/sim-ffi/js && npm run build
+      - name: Browser
+        run: npm install --prefix tools/dev --no-save --no-package-lock playwright@1.63.0 && npx --prefix tools/dev playwright install --with-deps chromium-headless-shell
+      - name: App and server with the core
+        run: (cd server && npm run sync-core) && cd app && npm run sync-core && npx expo export -p web
+      - name: Play
+        run: tools/dev/browser-tests.sh full ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: target/shots/
+
+  # Nobody looks at a run at night: a failure becomes an issue, one at a time.
+  tell:
+    needs: [core, browser]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Die nächtlichen Tests sind fehlgeschlagen
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue unless there is one
+        run: |
+          open=$(gh issue list --state open --limit 200 --json title --jq '.[].title')
+          if ! grep -qxF "$TITLE" <<< "$open"; then
+            gh issue create --title "$TITLE" --body "Welcher Teil es ist, steht im Lauf: $RUN"
+          fi

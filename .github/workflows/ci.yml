@@ -1,7 +1,7 @@
 name: CI
 
-# A pull request into main runs every check, once. Only macOS waits for the night (macos.yml). After the merge only what is published is
-# built and tested again. The repository is public, so the minutes are free (E-047).
+# A pull request into main runs what must never break; Windows, macOS and the long browser tests wait for the night
+# (night.yml, E-054). After the merge only what is published is built and tested again. The repository is public, so the minutes are free (E-047).
 on:
   pull_request:
     branches: [main]
@@ -29,11 +29,7 @@ env:
 jobs:
   core:
     if: github.event_name != 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       # rustup reads rust-toolchain.toml and installs the pinned version, clippy, rustfmt
@@ -41,29 +37,24 @@ jobs:
       - name: Toolchain
         run: rustup show active-toolchain || rustup toolchain install
       - name: Format
-        if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
       - name: Check core for wasm32 and iOS
-        if: runner.os == 'Linux'
         run: |
           cargo check -p sim-core --locked --target wasm32-unknown-unknown
           cargo check -p sim-core --locked --target aarch64-apple-ios
       # AP-09b and AP-05b: every event file against the design rules, then 10,000 voyages with
       # bots. The report is shown on the run's page and kept as a file.
       - name: Event linter
-        if: runner.os == 'Linux'
         run: cargo run -q --release --locked -p lab -- lint
       - name: Time-lapse lab
-        if: runner.os == 'Linux'
         run: |
           cargo run -q --release --locked -p lab -- run --voyages 10000 --out lab-report.md
           cat lab-report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
         with:
           name: lab-report
           path: lab-report.md
@@ -245,11 +236,11 @@ jobs:
       - run: python tools/build_ephemeris.py --selftest
 
   # E-022: pull requests of the agents (branches claude/...) merge themselves once every
-  # check above is green: core on Linux and Windows, WASM and Node test, app tests and
+  # check above is green: core, WASM and Node test, app tests and
   # preview deployment, server tests and preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
   # that is the way to hold a change back for a look first.
-  # The app as players see it, in a real browser: a flight alone, and two phones in one room with
-  # the server on the same machine. No graphics chip: the pictures come slowly, the rules do not.
+  # The app as players see it, in a real browser: a flight alone, and two phones in one universe with
+  # the server on the same machine. The long tests run at night (E-054).
   browser:
     if: github.event_name != 'workflow_dispatch'
     needs: wasm
@@ -273,21 +264,8 @@ jobs:
         run: npm install --prefix tools/dev --no-save --no-package-lock playwright@1.63.0 && npx --prefix tools/dev playwright install --with-deps chromium-headless-shell
       - name: App with the core
         run: cd app && npm run sync-core && npx expo export -p web
-      - name: A flight alone
-        if: matrix.part == 'alone'
-        run: node tools/dev/flight.mjs undock run:3 drawn shot:undock 'hold:{"throttle":0.5}' run:3 'hold:{}' touch chip && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson && node tools/dev/flight.mjs --name gas --graphics high tap:ship-Heron undock run:20 'look:{"yaw":2.4,"pitch":0.1,"zoom":0.5}' gas && node tools/dev/flight.mjs --name slow --graphics auto undock slow
-      - name: The map over a flight
-        if: matrix.part == 'alone'
-        run: node tools/dev/flight.mjs --name map undock run:12 drawn map && node tools/dev/flight.mjs --name marks undock run:9 drawn marks && node tools/dev/flight.mjs --name lever undock run:9 drawn lever
-      - name: The bridges
-        if: matrix.part == 'alone'
-        run: node tools/dev/bridge.mjs kestrel,heron,albatross seat --size 390x700 && node tools/dev/flight.mjs --name bridge --graphics high --size 300x420 --setup '{"view":"bridge"}' tap:ship-Heron undock run:4 bridge
-      - name: Two phones in one room
-        if: matrix.part == 'together'
-        run: node tools/dev/room.mjs --shots
-      - name: The start page and two phones in one universe
-        if: matrix.part == 'together'
-        run: node tools/dev/universe.mjs --shots
+      - name: Play
+        run: tools/dev/browser-tests.sh quick ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
