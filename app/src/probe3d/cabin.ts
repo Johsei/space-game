@@ -6,6 +6,7 @@ import * as THREE from "three/webgpu";
 
 import { Kit } from "./kit";
 import { plating, random } from "./textures";
+import { KEEP_NORMALS } from "./normals";
 
 export type CabinMat =
   | "panel" | "pale" | "black" | "steel" | "orange" | "leather" | "cyan" | "amber" | "green" | "white" | "red" | "strip";
@@ -271,7 +272,7 @@ export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>): Cab
   const group = k.build(m);
 
   // Glass: clear, only at a flat angle it shows a little of the light inside.
-  const glassMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const glassMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
   const smear = plating(3, 256).orm;
   glassMat.colorNode = Fn(() => {
     const flat = float(1).sub(dot(normalize(normalView), positionViewDirection).abs());

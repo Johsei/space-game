@@ -1,6 +1,6 @@
 // Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/.
 //
-//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--setup 'json of HelmSetup'] step step …
+//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--setup 'json of HelmSetup'] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
 //         lesson                       guided first flight: goes there by link, does what it says to the end
@@ -11,6 +11,7 @@
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
 //                                      free, and "Stopp" must bring the ship to rest until a stick is touched
+//         gas                          jets of the side engines must not darken what is behind them (needs --graphics high)
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
@@ -34,11 +35,12 @@ const option = (name, or) => {
 const [width, height] = option("size", "390x700").split("x").map(Number);
 const name = option("name", "flight");
 const setup = option("setup");
+const graphics = option("graphics");
 
 const { origin, close } = await serve();
 const browser = await launch();
 let failed = false;
-const page = await phone(browser, { width, height, onError: (t) => {
+const page = await phone(browser, { width, height, graphics, onError: (t) => {
   failed = true;
   console.log("PAGE ERROR", t);
 } });
@@ -75,6 +77,10 @@ async function touch() {
     const c = await now();
     if (!ok(c)) throw new Error(`${what}: ${JSON.stringify(c)}`);
   };
+  // Everything the browser lets a finger mark. Resting on a button once marked half the screen.
+  await page.keyboard.press("Control+a");
+  const marked = await page.evaluate(() => getSelection().toString().trim());
+  if (marked) throw new Error(`text can be marked: ${marked}`);
   const steer = { ...await at("combat-steer"), id: 1 };
   const thrust = { ...await at("combat-thrust"), id: 2 };
   const pushed = { ...steer, x: steer.x + 35 };
@@ -106,6 +112,44 @@ async function touch() {
   await send("touchMove", [pushed]);
   await expect("a new touch takes over", (c) => !c.stop && c.yaw > 0.5);
   await send("touchEnd", []);
+}
+/** The same moment with the gas of the own side engines and without. Gas veils a little and lights up
+ *  a lot; it once took the normals of all surfaces in its cones and left them black. */
+async function gas() {
+  if (await page.evaluate(() => R.opt.quality) !== "high") throw new Error("only the best picture has contact shadows: --graphics high");
+  await page.evaluate(() => {
+    S.setInput("tool", { ...S.controls(false), right: -1, up: -1, roll: 1, forward: 0 });
+    for (let i = 0; i < 8; i++) { S.advance(0.05); R.time += 0.05; R.frame(0.05); }
+    R.frame = () => {};
+    if (!R.puffs.plumes.mesh.visible) throw new Error("no side engine blows");
+  });
+  await drawn(page);
+  const look = async (on) => {
+    await page.evaluate(async (on) => {
+      R.puffs.plumes.mesh.visible = on;
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    }, on);
+    if (on) await shoot("gas");
+    return (await page.screenshot()).toString("base64");
+  };
+  const darker = await page.evaluate(async (two) => {
+    const [a, b] = await Promise.all(two.map(async (data) => {
+      const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const c = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+      c.drawImage(picture, 0, 0);
+      return c.getImageData(0, 0, picture.width, picture.height).data;
+    }));
+    let [seen, dark] = [0, 0];
+    for (let i = 0; i < a.length; i += 4) {
+      const [with_, without] = [a, b].map((x) => x[i] + x[i + 1] + x[i + 2]);
+      if (without < 90) continue;
+      seen++;
+      if (with_ < 0.7 * without) dark++;
+    }
+    return dark / seen;
+  }, [await look(true), await look(false)]);
+  if (darker > 0.02) throw new Error(`gas darkens ${(100 * darker).toFixed(1)} % of what is behind it`);
+  console.log(`gas darkens ${(100 * darker).toFixed(2)} %`);
 }
 /** The guided first flight, with real buttons wherever the words name one. */
 async function lesson() {
@@ -186,6 +230,7 @@ try {
       await grab(page);
     } else if (what === "lesson") await lesson();
     else if (what === "touch") await touch();
+    else if (what === "gas") await gas();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {

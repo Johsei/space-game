@@ -13,6 +13,7 @@ import {
 import * as THREE from "three/webgpu";
 
 import { noiseTexture } from "./textures";
+import { KEEP_NORMALS } from "./normals";
 
 const EARTH_R = 6371;
 const ORBIT_R = EARTH_R + 400;
@@ -209,7 +210,7 @@ export class Backdrop {
     // From 100 km up the edge of these corners is off by less than half a pixel.
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 216, 108), ground);
 
-    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending });
+    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
     airMat.colorNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition));
       const c = this.down;
@@ -229,7 +230,7 @@ export class Backdrop {
     })();
     const air = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
 
-    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending });
+    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
     discMat.colorNode = Fn(() => {
       const d = length(uv().sub(0.5)).mul(2);
       const core = smoothstep(0.047, 0.04, d).mul(60);
@@ -318,7 +319,7 @@ export class Backdrop {
     g.setAttribute("starDir", new THREE.InstancedBufferAttribute(dir, 3));
     g.setAttribute("starLook", new THREE.InstancedBufferAttribute(look, 4));
     g.instanceCount = n;
-    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
     const starDir = attribute<"vec3">("starDir", "vec3");
     const starLook = attribute<"vec4">("starLook", "vec4");
     mat.vertexNode = Fn(() => {

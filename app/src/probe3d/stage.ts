@@ -5,7 +5,7 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
-  dot, exp, Fn, mix, mrt, normalize, normalView, output, pass, positionViewDirection, positionWorld,
+  dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
   renderOutput, smoothstep, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -17,6 +17,7 @@ import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
 import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
+import { sceneOutputs } from "./normals";
 
 /** The model has its nose along y, the core along x. */
 export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
@@ -170,7 +171,7 @@ export abstract class View {
     let image = scenePass.getTextureNode("output");
     let picture: THREE.Node<"vec4"> = image;
     if (shadows) {
-      scenePass.setMRT(mrt({ output, normal: normalView }));
+      scenePass.setMRT(sceneOutputs());
       image = scenePass.getTextureNode("output");
       const contact = ao(scenePass.getTextureNode("depth"), scenePass.getTextureNode("normal"), this.camera);
       contact.resolutionScale = 0.5;

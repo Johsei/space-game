@@ -12,6 +12,7 @@ import { KIND } from "@/tactics/words";
 import { HOLO, holoCone, holoMaterial } from "./holo";
 import { Shapes } from "./scope";
 import { View, type ViewOptions } from "./stage";
+import { KEEP_NORMALS } from "./normals";
 
 const UNIT = 1e6;
 
@@ -91,7 +92,7 @@ export class TacticsRenderer extends View {
 
   protected setUp(): void {
     this.scene.background = color("#01040b");
-    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
     mat.colorNode = Fn(() => {
       const p = positionWorld.xz;
       const line = (every: number, wide: number) => {

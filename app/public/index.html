@@ -22,6 +22,18 @@
         overflow: hidden;
         margin: 0;
       }
+      /* A thumb that rests on a button must not mark the words around it. What may be copied says so
+         itself (`selectable`); Safari needs the fields named to type into them. */
+      html {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      input,
+      textarea {
+        -webkit-user-select: text;
+        user-select: text;
+      }
       #root {
         display: flex;
         height: 100%;

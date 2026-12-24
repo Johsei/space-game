@@ -1,0 +1,12 @@
+// The picture of a scene also holds the direction of every surface (`normal`); the contact
+// shadows are made of it. Where it is missing, everything counts as deep in shadow.
+import { mrt, normalView, output, vec4 } from "three/tsl";
+import * as THREE from "three/webgpu";
+
+/** What a scene with contact shadows draws. Without a blend mode of its own three.js overwrites the
+ *  normals with whatever comes last, light and gas too, also where they are invisible. */
+export const sceneOutputs = () => mrt({ output, normal: normalView })
+  .setBlendMode("normal", new THREE.BlendMode(THREE.MaterialBlending));
+
+/** For every material of light, gas or glass: leaves the normals behind it as they are. */
+export const KEEP_NORMALS = mrt({ normal: vec4(0) });

@@ -3,10 +3,11 @@
 // of sight through a shell has a closed form, so every shell is a single flat picture facing the
 // camera: with b the distance of the line from the middle, it is √(1−b²) − √(i²−b²), i being the
 // inner radius. That is why the rim is brighter. One draw call for all of them.
-import { attribute, exp, float, Fn, length, max, mrt, positionGeometry, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, exp, float, Fn, length, max, positionGeometry, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { noise } from "./plumes";
+import { KEEP_NORMALS } from "./normals";
 
 const ROOM = 14;
 /** Inner radius of the shell. */
@@ -57,7 +58,7 @@ export class Blasts {
     mat.blending = THREE.CustomBlending;
     mat.blendSrc = THREE.OneFactor;
     mat.blendDst = THREE.OneMinusSrcAlphaFactor;
-    mat.mrtNode = mrt({ normal: vec4(0) });
+    mat.mrtNode = KEEP_NORMALS;
     const place = attribute<"vec4">("shellPlace", "vec4");
     const state = attribute<"vec3">("shellState", "vec3");
     mat.positionNode = Fn(() => place.xyz.add(this.right.mul(positionGeometry.x.mul(place.w))).add(this.up.mul(positionGeometry.y.mul(place.w))))();

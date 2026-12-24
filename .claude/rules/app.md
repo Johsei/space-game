@@ -23,5 +23,6 @@ paths:
 - **Ohne Grafikkarte** dauert ein Bild an Carillon hier über eine Sekunde, und der Flug wartet darauf. `room.mjs` zeichnet deshalb nur, wo ein Bild gebraucht wird (`draw`). An einer Station starten Tests rückwärts, nach vorn hält der Kollisionsschutz fest.
 - `View` (Renderer, Nachbearbeitung) → `Stage` (Schiff, Erde, Licht) → `CombatRenderer` → `SortieRenderer`. Markierungen und Hologramm liegen auf einer 2D-Zeichenfläche darüber.
 - Gas, Rauch, Explosionen: `docs/GRAFIK-EFFEKTE.md` lesen, `Plumes` und `Glows` wiederverwenden, neues Gas in `Stage.gases` eintragen.
-- Der Szenendurchgang schreibt auch Normalen für die Kontaktschatten. Durchsichtige Materialien mit eigener Überblendung setzen `mrtNode = mrt({ normal: vec4(0) })`.
+- Der Szenendurchgang schreibt auch Normalen für die Kontaktschatten (`probe3d/normals.ts`). Jedes Material aus Licht, Gas oder Glas braucht `mrtNode: KEEP_NORMALS`, sonst wird schwarz, was dahinter liegt. three.js mischt Normalen nur, weil `sceneOutputs` es verlangt; von sich aus überschreibt es sie. Prüfung: `flight.mjs --graphics high … gas`.
+- Text ist überall unmarkierbar (`public/index.html`), Ausnahme: `selectable` und Eingabefelder.
 - **Immer ansehen:** `cd app && npx expo export -p web`, dann `node tools/dev/flight.mjs …` (Hochformat und `--size 760x350`). Ohne Grafikkarte dauert ein Bild eine halbe Sekunde, nie zwei Läufe zugleich. Zwei Spieler: `node tools/dev/room.mjs --shots`.
