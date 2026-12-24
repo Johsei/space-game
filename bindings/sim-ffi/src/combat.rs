@@ -196,6 +196,32 @@ pub struct CombatBody {
     pub armour: f64,
     /// Missiles after this ship that come closer: seconds until they are here.
     pub time_to_go_s: Option<f64>,
+    /// How it moves against the own ship; only of drones and of missiles that are not its own.
+    pub passing: Option<Passing>,
+}
+
+/// How something in sight moves against the own ship, as long as both go straight on.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Passing {
+    /// How far away it is, m.
+    pub distance_m: f64,
+    /// Speed at which the distance shrinks, m/s; negative when it grows.
+    pub closing_m_per_s: f64,
+    /// How close it is going to come, m; the distance now if it is moving away.
+    pub nearest_m: f64,
+    /// Time until then, s; unset if that is behind or too far ahead to tell.
+    pub time_s: Option<f64>,
+}
+
+/// Of a place and a velocity, both against the own ship.
+pub(crate) fn passing(r: sim::Vec3, v: sim::Vec3) -> Passing {
+    let p = sim::sight::passing(r, v);
+    Passing {
+        distance_m: p.distance.0,
+        closing_m_per_s: p.closing.0,
+        nearest_m: p.nearest.0,
+        time_s: p.time.map(|t| t.0),
+    }
 }
 
 /// The fight at one moment.
@@ -384,7 +410,9 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         burning: false,
         armour: 1.0,
         time_to_go_s: None,
+        passing: None,
     };
+    let past = |r: sim::Vec3, v: sim::Vec3| Some(passing(r - ship.r, v - ship.v));
     CombatView {
         id: craft.id,
         time_s: s.time().0,
@@ -427,6 +455,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
                 armour: m.armour,
                 time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v)
                     .filter(|_| m.after == craft.id),
+                passing: past(m.r, m.v),
                 ..plain(m.id, m.r, m.v)
             })
             .collect(),
@@ -436,6 +465,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .map(|d| CombatBody {
                 nose: d.nose.into(),
                 armour: d.armour,
+                passing: past(d.r, d.v),
                 ..plain(d.id, d.r, d.v)
             })
             .collect(),

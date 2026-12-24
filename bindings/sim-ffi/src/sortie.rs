@@ -12,7 +12,7 @@ use sim::sortie::{self as core, State};
 use sim::trial;
 use sim::units::Seconds;
 
-use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules};
+use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules, Passing, passing};
 use crate::pilot::{Quaternion, Vector};
 
 /// Where a flight begins.
@@ -268,6 +268,8 @@ pub struct SortieVessel {
     pub push_m_per_s2: f64,
     /// Fixed to a pier.
     pub docked: bool,
+    /// How it moves against the player's ship.
+    pub passing: Passing,
 }
 
 /// One of the player's own ships that lies in its berth.
@@ -387,6 +389,10 @@ pub struct SortieShip {
     pub position: Vector,
     /// Velocity against the same reference, m/s.
     pub velocity: Vector,
+    /// Velocity against what stands still where it is, m/s, like [`SortieView::drift`].
+    pub drift: Vector,
+    /// How it moves against the player's ship.
+    pub passing: Passing,
     /// Attitude (body x nose, y up, z right).
     pub attitude: Quaternion,
     /// Turning rate about the body axes, rad/s.
@@ -426,12 +432,17 @@ pub struct SortieView {
     pub position: Vector,
     /// Velocity round the Earth, m/s.
     pub velocity: Vector,
+    /// Velocity against what stands still where the ship is, m/s: everything that turns round the
+    /// Earth with the stations if they are near, else a circle at the ship's height.
+    pub drift: Vector,
     /// Centre of Carillon from the ship, m.
     pub carillon: Vector,
     /// Centre of Highwatch from the ship, m.
     pub highwatch: Vector,
     /// Centre of Longshore from the ship, m.
     pub longshore: Vector,
+    /// How Carillon, Highwatch and Longshore move against the ship.
+    pub passing_stations: Vec<Passing>,
     /// Turn from the station frame (x along the flight, y away from the Earth) to this one.
     pub station_attitude: Quaternion,
     /// Angle of Highwatch's ring, rad.
@@ -511,6 +522,8 @@ pub struct SortieScene {
     pub orbit_radius_m: f64,
     /// Below this height there is no time-lapse, m.
     pub warp_floor_m: f64,
+    /// An orbit that comes lower than this ends in the air, m.
+    pub burn_height_m: f64,
     /// Guided missiles after a visit to a station.
     pub tubes: u32,
     /// Largest offset for docking, m.
@@ -541,6 +554,7 @@ pub fn sortie_scene() -> SortieScene {
         earth_radius_m: sim::constants::R_EARTH,
         orbit_radius_m: core::orbit_radius().0,
         warp_floor_m: core::WARP_FLOOR.0,
+        burn_height_m: core::BURN_HEIGHT.0,
         tubes: core::TUBES,
         offset_limit_m: pilot::limit::OFFSET.0,
         ports: Port::all()
@@ -755,6 +769,14 @@ pub(crate) fn orbit(s: &State, i: usize, points: u32) -> SortieOrbit {
     orbit_view(s.orbit(i, points))
 }
 
+/// The path of anything through a place with a velocity, both from the centre of the Earth and in
+/// axes that do not turn, as `points` + 1 places.
+#[uniffi::export]
+#[must_use]
+pub fn path_of(position: Vector, velocity: Vector, points: u32) -> SortieOrbit {
+    orbit_view(core::Orbit::of(position.into(), velocity.into(), points))
+}
+
 pub(crate) fn orbit_view(o: core::Orbit) -> SortieOrbit {
     SortieOrbit {
         low_m: o.low.0,
@@ -795,6 +817,11 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             friend: c.team == craft.team,
             position: c.ship.r.into(),
             velocity: c.ship.v.into(),
+            drift: s.drift(k, i, core::Reference::Auto).into(),
+            passing: passing(
+                c.ship.r - seen.crafts[i].ship.r,
+                c.ship.v - seen.crafts[i].ship.v,
+            ),
             attitude: c.ship.attitude.into(),
             rate: c.ship.rate.into(),
             thrust: c.ship.thrust.into(),
@@ -816,6 +843,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             attitude: turn.times(there.attitude).into(),
         }
     });
+    let past = |(r, v): (sim::Vec3, sim::Vec3)| passing(r - ship.r, v - ship.v);
     let traffic = s.vessels.iter().map(|x| SortieVessel {
         kind: x.kind.into(),
         name: x.name.to_owned(),
@@ -826,6 +854,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
         docked: x.docked,
+        passing: past(s.by_wheel(x.r, x.v)),
     });
     SortieView {
         model: ship.class.into(),
@@ -844,9 +873,13 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         },
         position: ship.r.into(),
         velocity: ship.v.into(),
+        drift: s.drift(i, i, core::Reference::Auto).into(),
         carillon: (s.station(Station::Carillon).0 - ship.r).into(),
         highwatch: station.into(),
         longshore: (s.station(Station::Longshore).0 - ship.r).into(),
+        passing_stations: [Station::Carillon, Station::Highwatch, Station::Longshore]
+            .map(|x| past(s.station(x)))
+            .to_vec(),
         station_attitude: turn.into(),
         ring_rad: sim::station::ring_angle(s.ring_steps()).0,
         levels_rad: (0..sim::station::LEVELS.len())

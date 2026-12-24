@@ -14,8 +14,8 @@ use sim::helm::TANK;
 use sim::pilot::{Attitude, Port, Station};
 use sim::region::Place;
 use sim::sortie::{Input, Orbit, Phase, Start, State, orbit_radius};
-use sim::units::Kilograms;
-use sim::universe::{BREAK, Record, Sky, Whereabouts, axes, drift, is_safe, station_on_map};
+use sim::units::{Kilograms, Radians};
+use sim::universe::{BREAK, Record, Sky, Whereabouts, axes, drift, is_safe, lit, station_on_map};
 use sim::{Et, Seconds, Vec3};
 
 fn now() -> Et {
@@ -68,6 +68,46 @@ fn the_stars_are_where_the_almanac_has_them() {
     let (lat, lon) = above(104.08, -39.61);
     assert_near(lat, -16.72, 0.02);
     assert_near(lon, 101.59 - 100.42, 0.06);
+}
+
+/// How high the Sun stands over Highwatch, degrees.
+fn sun_over_highwatch(et: Et) -> f64 {
+    let up = Place::Highwatch.state(et).r;
+    let sun = -sim::scene::earth_state(et).unwrap().r;
+    libm::asin(equatorial_to_ecliptic(up).dot(sun) / up.norm() / sun.norm()) * RAD_TO_DEG
+}
+
+/// A flight in a light somebody has chosen gets the next date with that light, found here by
+/// looking out of Highwatch every ten seconds for one turn round the Earth.
+#[test]
+fn a_chosen_light_has_a_date() {
+    let a = orbit_radius().0;
+    let turn = 2.0 * PI * (a * a * a / GM_EARTH).sqrt();
+    for after in [now(), et_utc(2027, 6, 1, 3, 0, 0.0)] {
+        let day: Vec<(f64, f64)> = (0..)
+            .map(|i| f64::from(i) * 10.0)
+            .take_while(|&t| t < turn)
+            .map(|t| (t, sun_over_highwatch(after + Seconds(t))))
+            .collect();
+        let highest = day.iter().map(|d| d.1).fold(f64::MIN, f64::max);
+        let lowest = day.iter().map(|d| d.1).fold(f64::MAX, f64::min);
+        for height in [30.0, -18.0, 0.0] {
+            assert!(lowest < height && height < highest);
+            let found = lit(after, Radians(height / RAD_TO_DEG)).unwrap();
+            assert_near(sun_over_highwatch(found), height, 0.1);
+            // Nothing earlier would have done: the Sun crosses that height here for the first time.
+            let wait = found.0 - after.0;
+            let above = |d: &&(f64, f64)| d.0 < wait - 10.0 && d.1 > height;
+            let below = |d: &&(f64, f64)| d.0 < wait - 10.0 && d.1 < height;
+            assert!(wait >= 0.0 && wait <= turn);
+            assert!(day.iter().find(above).is_none() || day.iter().find(below).is_none());
+        }
+        // Higher and lower than it ever gets
+        let noon = lit(after, Radians(PI / 2.0)).unwrap();
+        assert_near(sun_over_highwatch(noon), highest, 0.1);
+        let midnight = lit(after, Radians(-PI / 2.0)).unwrap();
+        assert_near(sun_over_highwatch(midnight), lowest, 0.1);
+    }
 }
 
 /// The stations of the flight are the Highwatch of the map: same place and speed among the stars,

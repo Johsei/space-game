@@ -33,6 +33,7 @@ pub mod region;
 pub mod rng;
 pub mod scene;
 pub mod school;
+pub mod sight;
 pub mod sortie;
 pub mod station;
 pub mod tactics;

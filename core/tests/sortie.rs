@@ -1,6 +1,7 @@
 //! One flight near the Earth (E-035). Expected values come from Kepler's laws, the vis-viva
 //! equation and the standard atmosphere.
 
+use sim::class::Class;
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
 use sim::helm::{Jets, Rules, Steering};
@@ -506,4 +507,34 @@ fn the_open_hangar_is_as_solid_as_it_looks() {
     // The drum ends 90 m from the centre; nose cone 28 m ahead of the ship's middle.
     let x = s.local(0).r.x;
     assert!((-130.0..-118.0).contains(&x), "{x}");
+}
+
+/// Two ships at stations three kilometres apart fly in slightly different directions: the wheel
+/// on which they sit turns by 1.13 mrad a second, that makes 3.4 m/s. Still neither drifts.
+#[test]
+fn what_lies_at_a_station_does_not_drift() {
+    let mut s = State::empty(3);
+    let a = s.enter(0, Class::Kestrel, Start::Docked(Port::HIGHWATCH));
+    let far = Port {
+        station: Station::Longshore,
+        ..Port::HIGHWATCH
+    };
+    let b = s.enter(0, Class::Kestrel, Start::Docked(far));
+    let (a, b) = (s.fight.index(a).unwrap(), s.fight.index(b).unwrap());
+    let apart = (s.fight.crafts[a].ship.v - s.fight.crafts[b].ship.v).norm();
+    let way = (s.fight.crafts[a].ship.r - s.fight.crafts[b].ship.r).norm();
+    let a0 = orbit_radius().0;
+    let pace = (GM_EARTH / (a0 * a0 * a0)).sqrt();
+    assert!(
+        (apart - pace * way).abs() < 1e-6 && way > 2_000.0,
+        "{apart} {way}"
+    );
+    assert!(s.drift(b, a, Reference::Auto).norm() < 1e-6);
+    assert!(s.drift(a, a, Reference::Station).norm() < 1e-6);
+    // Under way it is the speed its own instruments show.
+    s.fight.crafts[b].ship.v = s.fight.crafts[b].ship.v + Vec3::new(3.0, 0.0, 4.0);
+    assert!((s.drift(b, a, Reference::Auto) - Vec3::new(3.0, 0.0, 4.0)).norm() < 1e-6);
+    // Against the orbit the same ship is as fast as against the station, at this height.
+    let gap = s.drift(b, a, Reference::Orbit) - s.drift(b, a, Reference::Station);
+    assert!(gap.norm() < 1.0, "{gap:?}");
 }
