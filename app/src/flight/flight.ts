@@ -113,6 +113,11 @@ export abstract class Flight implements FightSource {
     return this.now.phase === SortiePhase.Docked;
   }
 
+  /** Somebody is at work on board. Where the player only begins a flight that is while it flies. */
+  get manned(): boolean {
+    return this.running;
+  }
+
   /** Docked where the other ships are, so that the player may take another one. */
   get mayBoard(): boolean {
     return this.now.dockedAt === SortieStation.Carillon;

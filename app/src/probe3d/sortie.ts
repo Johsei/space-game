@@ -262,6 +262,10 @@ export class SortieRenderer extends CombatRenderer {
     return best !== undefined;
   }
 
+  protected override get manned(): boolean {
+    return this.opt.session.manned;
+  }
+
   /** Also while the ship lies docked. */
   protected override get flowing(): boolean {
     return !this.opt.session.paused;
@@ -348,8 +352,11 @@ export class SortieRenderer extends CombatRenderer {
     flood.target.position.copy(at).addScaledVector(out, 60 * this.look.back);
     head.position.set(port - 4, 3.6, 0).applyQuaternion(q);
     head.target.position.set(port + 62, 0, 0).applyQuaternion(q);
-    // Dimmed close to a wall, or it would only dazzle.
-    head.intensity *= THREE.MathUtils.clamp((goal.at.distanceTo(head.position) / 45) ** 1.3, 0.035, 1);
+    // Dimmed close to a wall, or it would only dazzle. At the pier it is off, and whoever stands on
+    // the bridge has the wall right before the windows.
+    const { docked } = this.opt.session;
+    head.intensity *= docked ? 0 : THREE.MathUtils.clamp((goal.at.distanceTo(head.position) / 45) ** 1.3, 0.035, 1);
+    if (docked && this.aboard) flood.intensity *= 0.02;
   }
 
   /** The Earth below, and the light that belongs to this place on the orbit. */
@@ -460,9 +467,9 @@ export class SortieRenderer extends CombatRenderer {
     this.camera.updateMatrixWorld();
   }
 
-  /** Whether the player looks out of the bridge: in flight, not at the dock, the wreck or the map. */
+  /** Whether the player looks out of the bridge: not at the wreck or the map, nor while choosing a ship. */
   private get onBridge(): boolean {
-    return this.cam === "bridge" && !this.map && this.opt.session.running;
+    return this.cam === "bridge" && !this.map && this.manned;
   }
 
   /** The camera behind the windows of the bridge, and the room around it. */
@@ -575,7 +582,7 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     const here = vec(session.view.position);
     // Names only while there is time to read them.
-    if (session.running && !now.threatened && !session.lesson) {
+    if (session.manned && !now.threatened && !session.lesson) {
       const [from, to, most] = NAMED;
       data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
         .filter(({ v }) => !v.docked).sort((a, b) => a.p.length() - b.p.length()).map(({ v, p }) => {
@@ -587,7 +594,7 @@ export class SortieRenderer extends CombatRenderer {
         .slice(0, most);
     }
     // After the loss only the ship that did it
-    const known = (id: number) => session.running || id === session.fate?.by;
+    const known = (id: number) => session.manned || id === session.fate?.by;
     data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free && known(s.id)).map((s) => {
       const p = vec(s.position).sub(here);
       return {

@@ -113,6 +113,10 @@ export const flightStyles = StyleSheet.create({
     width: "100%", maxWidth: 460, gap: space.m, padding: space.l, borderRadius: 16,
     backgroundColor: "rgba(12, 18, 38, 0.86)", borderWidth: 1, borderColor: colors.cardBorder,
   },
+  berth: {
+    width: "100%", maxWidth: 460, gap: space.s, padding: space.m, borderRadius: 16,
+    backgroundColor: "rgba(12, 18, 38, 0.8)", borderWidth: 1, borderColor: colors.cardBorder,
+  },
   title: { color: colors.text, fontSize: 19, fontWeight: "700" },
   dock: { padding: 8, paddingRight: 12, borderRadius: 14, backgroundColor: "rgba(10, 16, 34, 0.5)" },
   gauge: {

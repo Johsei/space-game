@@ -1,7 +1,7 @@
 // Flying with others (AP-27): open a room or join one with its link, then the flight itself.
 // The room on the server decides everything (net::host), this page only asks and shows.
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { weapon } from "@/combat/fate";
@@ -20,6 +20,7 @@ import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
 import { RoomSession } from "@/online/session";
+import { useSession } from "@/online/use-session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
@@ -35,47 +36,15 @@ export default function RoomScreen() {
   const [setup, setSetup] = useState(START);
   const [typed, setTyped] = useState("");
   const [model, setModel] = useState(lastShip);
-  const [session, setSession] = useState<RoomSession>();
-  const [, redraw] = useState(0);
-  const open = useRef<RoomSession>(undefined);
-
-  const quit = useCallback(() => {
-    open.current?.leave();
-    open.current = undefined;
-    setSession(undefined);
-  }, []);
-  // Tabs stay mounted when left: whoever goes elsewhere leaves the room.
-  const [visible, setVisible] = useState(true);
-  useFocusEffect(useCallback(() => {
-    setVisible(true);
-    return () => {
-      setVisible(false);
-      quit();
-    };
-  }, [quit]));
+  const { session, visible, enter: open, quit } = useSession<RoomSession>();
   const sound = useFlightSound(visible);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const wake = () => document.visibilityState === "visible" && open.current?.wake();
-    window.addEventListener("online", wake);
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      window.removeEventListener("online", wake);
-      document.removeEventListener("visibilitychange", wake);
-    };
-  }, []);
 
   const name = player.name.trim();
   const firstTime = !loadSettings().schooled;
   const enter = (code: string) => {
     storePlayer({ ...player, name });
     sound.wake();
-    open.current?.leave();
-    const s = new RoomSession(code, roomUrl(code), { ...player, name, model }, setup);
-    s.onChange = () => redraw((n) => n + 1);
-    open.current = s;
-    setSession(s);
+    open(new RoomSession(code, roomUrl(code), { ...player, name, model }, setup));
     router.setParams({ code });
   };
 

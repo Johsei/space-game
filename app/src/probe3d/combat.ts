@@ -162,7 +162,7 @@ export class CombatRenderer extends Stage {
   private drawScope(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, q: THREE.Quaternion, dt: number): void {
     const s = this.scope;
     s.setSpot(this.scopeSpot());
-    if (!s.open(this.opt.session.running, dt)) return;
+    if (!s.open(this.manned, dt)) return;
     const range = stepFor(this.spot?.zoom ?? 0);
     const reach = (m: number) => squeeze(m, range, Math.min(350, range * 0.07));
     const axes = axesFor(this.spot?.axes ?? "ship", q, vec(view.eclipticNorth), this.orbitAxes);
@@ -209,6 +209,11 @@ export class CombatRenderer extends Stage {
 
   setLight(key: LightKey): void {
     if (this.started) this.light(LIGHTS[key]);
+  }
+
+  /** Whether somebody needs the hologram. */
+  protected get manned(): boolean {
+    return this.opt.session.running;
   }
 
   /** Whether time passes for everybody else. */

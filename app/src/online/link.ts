@@ -9,10 +9,11 @@ const PLAYER = "spacegame.player.v1";
 export const SERVER = process.env.EXPO_PUBLIC_SERVER ?? "wss://spacegame.lichtminuten-gamy.workers.dev";
 
 export const roomUrl = (code: string): string => `${SERVER}/room/${code}`;
+export const universeUrl = (code: string): string => `${SERVER}/universe/${code}`;
 
-/** Many enough that nobody finds a room by chance. */
-export function newCode(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => SIGNS[b % SIGNS.length]).join("");
+/** Many enough that nobody finds a room by chance; a universe lasts and gets more. */
+export function newCode(signs = 6): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(signs)), (b) => SIGNS[b % SIGNS.length]).join("");
 }
 
 /** A code as typed or pasted, also a whole link; undefined if it cannot be one. */

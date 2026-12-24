@@ -151,7 +151,7 @@ export const grab = (page, from = "flight-menu") => page.evaluate((from) => {
       for (let m = g?.memoizedState; m && typeof m === "object"; m = m.next) {
         const v = m.memoizedState;
         if (v?.current?.zoomMap) window.R = v.current;
-        if (v?.advance && v.scene && v.running) window.S = v;
+        if (v?.advance && v.scene && v.now?.fight) window.S = v;
       }
     }
   }

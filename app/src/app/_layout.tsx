@@ -54,7 +54,7 @@ function AppTabs() {
   const insets = useSafeAreaInsets();
   const { save, result } = useGame();
   // Flight mode and graphics probe want the whole screen.
-  const bare = ["/cockpit", "/flug", "/lagebild", "/grafikprobe", "/raum", "/aufgabe"].includes(usePathname());
+  const bare = ["/cockpit", "/flug", "/lagebild", "/grafikprobe", "/raum", "/aufgabe", "/universum"].includes(usePathname());
   const asks = result?.ok === true && (result.view.openEvent !== undefined || hasNews(save!, result.view));
   return (
     <Tabs style={styles.root}>
@@ -79,6 +79,7 @@ function AppTabs() {
         <TabTrigger name="flug" href="/flug" style={styles.hidden} />
         <TabTrigger name="aufgabe" href="/aufgabe" style={styles.hidden} />
         <TabTrigger name="raum" href="/raum" style={styles.hidden} />
+        <TabTrigger name="universum" href="/universum" style={styles.hidden} />
         <TabTrigger name="lagebild" href="/lagebild" style={styles.hidden} />
         <TabTrigger name="grafikprobe" href="/grafikprobe" style={styles.hidden} />
       </TabList>

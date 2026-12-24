@@ -17,9 +17,17 @@ export interface FlightSound {
 export function useFlightSound(visible: boolean): FlightSound {
   const audio = useRef<CombatSound>(undefined);
   const [on, setOn] = useState(true);
-  useEffect(() => () => {
-    audio.current?.dispose();
-    audio.current = undefined;
+  useEffect(() => {
+    if (!visible || typeof window === "undefined") return;
+    const touched = () => audio.current?.resume();
+    window.addEventListener("pointerup", touched);
+    window.addEventListener("keydown", touched);
+    return () => {
+      window.removeEventListener("pointerup", touched);
+      window.removeEventListener("keydown", touched);
+      audio.current?.dispose();
+      audio.current = undefined;
+    };
   }, [visible]);
   return {
     on,

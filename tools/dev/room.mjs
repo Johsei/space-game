@@ -3,12 +3,8 @@
 // hand it also takes pictures. Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
 //   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful]
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
-import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
+import { drawn, grab } from "./browser.mjs";
+import { check, draw, REST, start } from "./phones.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
@@ -16,82 +12,7 @@ const [width, height] = (at < 0 ? "390x700" : args[at + 1]).split("x").map(Numbe
 /** Quick by default: the lines are the test, the pictures are for people. */
 const graphics = args.includes("--beautiful") ? "high" : "low";
 const pictures = args.includes("--shots");
-const PORT = 8790;
-const check = (ok, what) => {
-  if (!ok) throw new Error(`FAILED: ${what}`);
-  console.log(`ok  ${what} (${(performance.now() / 1000).toFixed(0)} s)`);
-};
-
-const dir = path.resolve(import.meta.dirname, "../../server");
-const wrangler = spawn(process.execPath, [path.join(dir, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(PORT),
-  // An empty board every time
-  "--persist-to", fs.mkdtempSync(path.join(os.tmpdir(), "space-game-"))],
-  { cwd: dir, stdio: "ignore", detached: true });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (process.kill(-wrangler.pid), process.exit(1)));
-for (let i = 0; ; i++) {
-  if (await fetch(`http://localhost:${PORT}/health`).then((r) => r.ok, () => false)) break;
-  if (i > 80) throw new Error("the server does not start");
-  await new Promise((r) => setTimeout(r, 250));
-}
-const { origin, close } = await serve();
-const browser = await launch();
-const errors = [];
-/** Nobody at the sticks. */
-const REST = {
-  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false,
-  decoy: false, fire: false,
-};
-
-/** A phone whose connection to the published server ends at the one here; `cut` breaks it. */
-async function device() {
-  let open = true;
-  // Without a net the browser complains, and rightly so.
-  const page = await phone(browser, { width, height, graphics, onError: (t) => (open || !t.includes("ERR_FAILED")) && errors.push(t) });
-  const lines = new Set();
-  await page.routeWebSocket(/\/room\//, (ws) => {
-    if (!open) {
-      ws.close();
-      return;
-    }
-    const s = new WebSocket(`ws://localhost:${PORT}${new URL(ws.url()).pathname}`);
-    s.binaryType = "arraybuffer";
-    const wait = [];
-    lines.add(ws);
-    s.onopen = () => wait.splice(0).forEach((m) => s.send(m));
-    ws.onMessage((m) => (s.readyState === 1 ? s.send(m) : wait.push(m)));
-    s.onmessage = (e) => ws.send(Buffer.from(e.data));
-    ws.onClose(() => s.close());
-    s.onclose = () => {
-      lines.delete(ws);
-      ws.close().catch(() => {});
-    };
-  });
-  await page.route(/\/trial\/\d+$/, async (route) => {
-    if (!open) return route.abort();
-    const { pathname } = new URL(route.request().url());
-    const r = await fetch(`http://localhost:${PORT}${pathname}`, { method: "POST", body: route.request().postData() });
-    await route.fulfill({ status: r.status, headers: { "Access-Control-Allow-Origin": "*" }, body: await r.text() });
-  });
-  return {
-    page,
-    tap: (id) => page.getByTestId(id).click(),
-    has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: 45_000 }),
-    until: (what, arg) => page.waitForFunction(what, arg, { timeout: 45_000, polling: 100 }),
-    shot: (name) => pictures && page.screenshot({ path: path.join(shots, `room-${name}.png`) }),
-    cut: (on) => {
-      open = !on;
-      if (on) for (const l of lines) l.close();
-    },
-  };
-}
-
-/** Whether the page draws. Without a graphics chip a picture takes a second, and the flight waits for
- *  it; between the pictures the flight alone goes on, as fast as on a phone. */
-const draw = (page, on) => page.evaluate((on) => {
-  if (!R.pipeline) return;
-  R.paint ??= R.pipeline.render.bind(R.pipeline);
-  R.pipeline.render = on ? R.paint : () => {};
-}, on);
+const { origin, device, run } = await start({ width, height, graphics, pictures, name: "room" });
 
 /** Turns the camera towards the first of the other ships. */
 const look = (page, zoom = 1) => pictures && page.evaluate((zoom) => {
@@ -102,7 +23,7 @@ const look = (page, zoom = 1) => pictures && page.evaluate((zoom) => {
   R.gaze = { yaw: Math.atan2(-on(right), on(R.dir)), pitch: Math.atan2(on(R.up), Math.hypot(on(R.dir), on(right))), zoom };
 }, zoom).then(() => draw(page, true)).then(() => page.waitForTimeout(500)).then(() => drawn(page));
 
-try {
+await run(async () => {
   const [a, b] = [await device(), await device()];
   // The first opens a room, the second comes with the link.
   await a.page.goto(`${origin}/raum`);
@@ -135,14 +56,14 @@ try {
   const far = () => b.page.evaluate(() => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); });
   await b.until(() => S.now.model === 1 && S.now.ships[0].model === 2 && S.now.traffic.length > 8 && S.running);
   check(true, "Ben flies a Heron and sees Ada in an Albatross, with traffic around both");
-  const start = await far();
-  check(start < 700, `they start close to each other (${start.toFixed(0)} m)`);
+  const near = await far();
+  check(near < 700, `they start close to each other (${near.toFixed(0)} m)`);
   await look(b.page, 0.5);
   await b.shot("near");
   await draw(b.page, false);
   // Backwards: the station is right ahead.
   await a.page.evaluate((x) => S.setInput("tool", { ...x, forward: -1 }), REST);
-  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.abs(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - d) > 30; }, start);
+  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.abs(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - d) > 30; }, near);
   check(true, "Ben sees Ada fly away");
   await look(b.page);
   await b.shot("seen");
@@ -214,20 +135,4 @@ try {
   await b.has("trial-board", time);
   check(/^[1-4]:\d\d,\d\d$/.test(time), `the server has flown it again: ${time}`);
   await b.shot("trial-board");
-  check(errors.length === 0, `no errors in the pages ${errors.join("\n")}`);
-} catch (e) {
-  console.log(e.message, errors.join("\n"));
-  for (const context of browser.contexts()) {
-    // How it stands at that moment
-    console.log(await context.pages()[0]?.evaluate(() => JSON.stringify({
-      phase: S.now.phase, sheltered: S.now.sheltered, speed: S.view.speedMPerS, hull: S.view.hull, targets: S.now.targets, line: S.line,
-      ships: S.now.ships.map((x) => Math.round(Math.hypot(x.position.x - S.view.position.x, x.position.y - S.view.position.y, x.position.z - S.view.position.z))),
-      carillon: Math.round(Math.hypot(...Object.values(S.now.carillon))), missiles: S.view.missiles.length,
-    }), 0).catch(String));
-  }
-  process.exitCode = 1;
-} finally {
-  await browser.close();
-  close();
-  process.kill(-wrangler.pid);
-}
+});

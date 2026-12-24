@@ -231,6 +231,11 @@ export class UniverseSession extends OnlineSession {
     super(code, url, RoomClient.universe(player.key, player.name, player.model, found), open);
   }
 
+  /** It is the player's ship, also while it lies docked: bridge and hologram stay on. */
+  override get manned(): boolean {
+    return this.running || this.docked;
+  }
+
   /** Sun, stars and ground as they are right now. */
   override get sky(): RoomSky | undefined {
     return this.client.sky();
