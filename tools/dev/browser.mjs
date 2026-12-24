@@ -118,6 +118,31 @@ export async function phone(browser, { width = 390, height = 700, graphics = "hi
       return device;
     };
   });
+  await context.addInitScript(() => {
+    /** The renderers on the page, from the hooks of what is around each canvas. */
+    window.pictures = () => [...document.querySelectorAll("canvas")].flatMap(({ parentElement: el }) => {
+      const found = [];
+      for (let f = el[Object.keys(el).find((k) => k.startsWith("__reactFiber"))]; f; f = f.return) {
+        for (let m = f.memoizedState; m && typeof m === "object"; m = m.next) {
+          const r = m.memoizedState?.current;
+          if (r?.setRunning || (r?.setCamera && r.gl)) found.push(r);
+        }
+      }
+      return found;
+    });
+    /** See `draw`. */
+    window.paint = (on) => {
+      R.paint ??= R.gl.render;
+      R.gl.render = function (scene, camera) {
+        if (on || (scene !== R.scene && scene !== R.inner?.scene)) return R.paint.call(this, scene, camera);
+      };
+      // Without the scene its effects have nothing to do either.
+      if (!R.pipeline) return;
+      const all = Object.getPrototypeOf(R.pipeline);
+      all.paint ??= all.render;
+      all.render = on ? all.paint : () => {};
+    };
+  });
   const page = await context.newPage();
   // A picture taken away while its shaders are still being compiled; slow machines see it a lot.
   const report = (t) => !t.includes("Instance dropped in popErrorScope") && onError(t.slice(0, 500));
@@ -157,17 +182,26 @@ export const grab = (page, from = "flight-menu") => page.evaluate((from) => {
   }
 }, from);
 
-/** Whether the page draws. Without a graphics chip a picture takes a second, and the flight waits for
- *  it; between the pictures the flight alone goes on, as fast as on a phone. Light that is worked out
- *  once for many pictures comes from other scenes and stays as it is. */
+/** Whether the flight is drawn. Without a graphics chip a picture takes a second, and the flight
+ *  waits for it; between the pictures the flight alone goes on, as fast as on a phone. Light that is
+ *  worked out once for many pictures comes from other scenes and stays as it is. */
 export const draw = (page, on) => page.evaluate((on) => {
-  R.paint ??= R.gl.render;
-  R.gl.render = function (scene, camera) {
-    if (on || (scene !== R.scene && scene !== R.inner?.scene)) return R.paint.call(this, scene, camera);
-  };
-  // Without the scene its effects have nothing to do either.
-  if (!R.pipeline) return;
-  const all = Object.getPrototypeOf(R.pipeline);
-  all.paint ??= all.render;
-  all.render = on ? all.paint : () => {};
+  clearInterval(window.darkening);
+  paint(on);
 }, on);
+
+/** Before going on board: the flight is not drawn from its first picture on, until `draw`. The first
+ *  ones on the bridge take a small machine a minute, and everybody else has to wait meanwhile. */
+export const dark = (page) => page.evaluate(() => {
+  clearInterval(window.darkening);
+  window.darkening = setInterval(() => {
+    const r = pictures().find((r) => r.setCamera && r.gl && !r.disposed);
+    if (!r) return;
+    window.R = r;
+    paint(false);
+  }, 20);
+});
+
+/** Maps stand still until somebody comes to their page again. All pages share one graphics process
+ *  here, and a map that nobody looks at would take it away from the others. */
+export const still = (page) => page.evaluate(() => pictures().forEach((r) => r.setRunning?.(false)));

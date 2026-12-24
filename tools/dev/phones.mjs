@@ -8,6 +8,9 @@ import path from "node:path";
 import { launch, phone, serve, shots } from "./browser.mjs";
 
 const PORT = 8790;
+/** How long to wait for something on a page, ms. Two flights that load at once on a small machine
+ *  without a graphics chip need a minute. */
+export const PATIENCE = 90_000;
 /** Nobody at the sticks. */
 export const REST = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false,
@@ -70,10 +73,9 @@ export async function start({ width, height, graphics, name, pictures }) {
     return {
       page,
       tap: (id) => page.getByTestId(id).click(),
-      has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: 45_000 }),
-      until: (what, arg) => page.waitForFunction(what, arg, { timeout: 45_000, polling: 100 }),
-      // All phones share one graphics process here: a picture can take a while.
-      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`), timeout: 90_000 }),
+      has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: PATIENCE }),
+      until: (what, arg) => page.waitForFunction(what, arg, { timeout: PATIENCE, polling: 100 }),
+      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`), timeout: PATIENCE }),
       cut: (on) => {
         open = !on;
         if (on) for (const l of lines) l.close();
