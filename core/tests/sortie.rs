@@ -249,7 +249,8 @@ fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
         t += STEP.0;
     }
     assert_eq!(s.flights[0].phase, Phase::Docked(Port::LONGSHORE), "{t}");
-    assert_eq!(s.flights[0].goal, Port::HIGHWATCH);
+    // The round goes on: Carillon, Highwatch, Longshore and again.
+    assert_eq!(s.flights[0].goal.station, Station::Carillon);
     assert!((s.fight.crafts[0].ship.hull - 1.0).abs() < 1e-12 && s.fight.crafts[0].tubes == TUBES);
     assert!(s.flights[0].bump.0 < 0.7);
 }

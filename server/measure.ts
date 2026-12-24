@@ -24,6 +24,7 @@ console.log(`room ${code}, both see each other after ${(performance.now() - star
 phones.forEach((p) => (p.gaps.length = 0));
 const ahead: number[] = [];
 const watch = setInterval(() => ahead.push(phones[0].client.room().aheadS * 1000), 100);
+phones[0].client.undock();
 phones[0].controls = { ...STILL, throttle: 0.5, yaw: 0.4 };
 await new Promise((r) => setTimeout(r, Number(seconds) * 1000));
 clearInterval(watch);

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, it } from "node:test";
 import { unstable_startWorker } from "wrangler";
-import { DUEL, Phone, RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene, STILL } from "../phone";
+import { DUEL, Phone, RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene, ShipModel, STILL } from "../phone";
 
 let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
 let url: URL;
@@ -18,8 +18,8 @@ after(() => worker.dispose());
 
 const phones: Phone[] = [];
 afterEach(() => phones.splice(0).forEach((p) => p.leave()));
-const phone = (name: string, code: string, setup = DUEL, key?: string) => {
-  const p = new Phone(name, setup, key);
+const phone = (name: string, code: string, setup = DUEL, key?: string, ship?: ShipModel) => {
+  const p = new Phone(name, setup, key, ship);
   phones.push(p);
   return p.join(`ws://${url.host}/room/${code}`);
 };
@@ -33,16 +33,19 @@ it("answers with its version, and turns away what it does not know", async () =>
 });
 
 it("two players see each other fly, another room is another world", async () => {
-  const [a, b, c] = await Promise.all([phone("Ada", "SAME"), phone("Ben", "SAME"), phone("Cem", "ELSE")]);
+  const [a, b, c] = await Promise.all([phone("Ada", "SAME", DUEL, undefined, ShipModel.Albatross), phone("Ben", "SAME"), phone("Cem", "ELSE")]);
   for (const p of [a, b]) await p.until("both there", () => names(p) === "Ada,Ben");
   await c.until("alone", () => names(c) === "Cem");
   const other = () => b.client.view()?.ships[0];
   const start = await b.until("seen", other);
   assert.equal(start.friend, false);
-  a.controls = { ...STILL, throttle: 1 };
+  assert.equal(start.model, ShipModel.Albatross);
+  // Backwards: everybody starts docked, with the station right ahead.
+  a.client.undock();
+  a.controls = { ...STILL, forward: -1 };
   await b.until("Ada is flying", () => {
     const now = other();
-    return now && Math.hypot(now.velocity.x, now.velocity.y, now.velocity.z) > 30;
+    return now && Math.hypot(now.velocity.x, now.velocity.y, now.velocity.z) > 5;
   });
   a.controls = { ...STILL, halt: true };
   await b.until("Ada has stopped", () => {
@@ -107,6 +110,7 @@ it("a full room with computer opponents leaves enough time", async () => {
   const setup = { mode: RoomMode.Everyone, bots: 5, skill: RoomSkill.Hard };
   const all = await Promise.all(Array.from({ length: 8 }, (_, i) => phone(`P${i}`, "BUSY", setup)));
   await all[0].until("all there", () => all[0].client.room().entries.length === 13);
+  all.forEach((p) => p.client.undock());
   all.forEach((p) => (p.controls = { ...STILL, throttle: 1, boost: true }));
   all[0].gaps.length = 0;
   await new Promise((r) => setTimeout(r, 4000));

@@ -1,10 +1,10 @@
 // A player without a screen: the same client as in the app, for tests and measurements.
 import { fileURLToPath } from "node:url";
 import {
-  HelmMode, RoomClient, RoomMode, type RoomSetup, RoomSkill, Sortie, SortiePhase, SortiePointing, SortieReference, uniffiInitAsync,
+  HelmMode, RoomClient, RoomMode, type RoomSetup, RoomSkill, ShipModel, Sortie, SortiePhase, SortiePointing, SortieReference, uniffiInitAsync,
 } from "./src/generated/index";
 
-export { RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene } from "./src/generated/index";
+export { RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene, ShipModel } from "./src/generated/index";
 
 await uniffiInitAsync(new URL(`file://${fileURLToPath(new URL("./src/generated/sim_ffi.wasm", import.meta.url))}`));
 
@@ -31,8 +31,8 @@ export class Phone {
   private heard = 0;
   private readonly clock: ReturnType<typeof setInterval>;
 
-  constructor(readonly name: string, setup = DUEL, key = `secret of ${name} ${Math.random()}`) {
-    this.client = RoomClient.join(key, name, setup);
+  constructor(readonly name: string, setup = DUEL, key = `secret of ${name} ${Math.random()}`, ship = ShipModel.Kestrel) {
+    this.client = RoomClient.join(key, name, ship, setup);
     this.clock = setInterval(() => this.frame(), 16);
   }
 

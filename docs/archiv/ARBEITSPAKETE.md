@@ -437,7 +437,7 @@
 - **Zwölf zivile Schiffe** (`sim::civil`) in sieben Bauarten nach Fahrplan, mit Positionslichtern, Triebwerken und Namen im Bild. Sie benutzen eigene kleine Piere
 - **Englische Ortsnamen,** alte Spielstände werden beim Laden umbenannt (`app/src/save.ts`)
 - **Autopilot:** fliegt längere Strecken mit dem Haupttriebwerk und dockt aus 12 km an jeder Station an. `pilot::advice` und `pilot::coast` hat niemand mehr benutzt, sie sind samt ihren Tests entfernt
-- **Leistung:** Modelle teilen ihre Eckpunkte, Kleinteile fallen in der Ferne weg. An Carillon sind es rund 800.000 Dreiecke, 210 Zeichenaufrufe und 2 ms Rechenzeit je Bild (gemessen am Rechner)
+- **Leistung:** Modelle teilen ihre Eckpunkte, Kleinteile fallen in der Ferne weg. Bei Grafik „Mittel“ sind es an Carillon rund 350.000 Dreiecke und 160 Zeichenaufrufe je Bild
 - **Tests:** Jede Klasse dockt überall an, Fahrplan auf Abstand zu Wänden, Liegeplätzen und einander geprüft, 3D-Modelle gegen Maße und Docks des Kerns (`app/test/models.test.ts`), im Browser fliegen zwei Handys verschiedene Schiffe im selben Raum
 - **Grenzen:** Zivile Schiffe weichen nicht aus, Schüsse gehen durch sie hindurch. Ob es auf Jojos Handy flüssig läuft, ist nicht gemessen. Waffen und Geschütze an den Modellen sind nur Aussehen
 - **Abnahme:** 🧑 Fliegen sich die Schiffe verschieden genug? Ist genug los? Läuft es flüssig?
