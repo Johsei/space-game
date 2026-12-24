@@ -12,8 +12,9 @@ import { CombatHappening, CombatOutcome } from "../src/core/combat";
 import { leak, nextWound, WOUND_PLACES, woundCount } from "../src/probe3d/damage";
 import { Fingers } from "../src/flight/fingers";
 import { DEFAULT_SETUP, MENU, rulesOf } from "../src/flight/setup";
+import { CORE } from "./core-file";
 
-before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+before(() => initCore(CORE));
 
 test("the left thumb thrusts, brakes and dodges", () => {
   equal(thrustThumb(0.1, 0.9).boost, true);

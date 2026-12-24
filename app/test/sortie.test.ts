@@ -10,8 +10,9 @@ import { LessonStep, replayTrial, SortieAttack, SortiePhase, SortiePointing, shi
 import { SortieSession } from "../src/flight/sortie";
 import { coach, LESSONS } from "../src/flight/lesson";
 import { alarm, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
+import { CORE } from "./core-file";
 
-before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+before(() => initCore(CORE));
 
 /** Lets time pass in uneven pictures, as a phone would. */
 function wait(s: SortieSession, seconds: number, until: () => boolean = () => false) {

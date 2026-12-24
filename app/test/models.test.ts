@@ -7,6 +7,7 @@ import type * as THREE from "three/webgpu";
 
 import { initCore } from "../src/core";
 import { shipFacts, ShipModel, sortieScene, SortieStation, VesselKind } from "../src/core/sortie";
+import { CORE } from "./core-file";
 
 /** Signs are painted on a canvas; here nobody looks at them. */
 const pen: unknown = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
@@ -23,7 +24,7 @@ let m: Modules;
 let materials: import("../src/probe3d/models").Materials;
 
 before(async () => {
-  await initCore(new URL("../public/sim_ffi.wasm", import.meta.url));
+  await initCore(CORE);
   const [three, ships, vessels, models, carillon] = await Promise.all([import("three/webgpu"), import("../src/probe3d/ships"),
     import("../src/probe3d/vessels"), import("../src/probe3d/models"), import("../src/probe3d/carillon")]);
   m = { three, ships, vessels, models, carillon };

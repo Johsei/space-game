@@ -33,9 +33,10 @@ import { arrivalReminder, calendarFile, callReminder } from "../src/calendar";
 import { parseSave } from "../src/save";
 import { testReport } from "../src/test-stats";
 import { historyLine, morningReport, PLACE_NAMES, rejectionText } from "../src/game-text";
+import { CORE } from "./core-file";
 
 before(async () => {
-  await initCore(new URL("../public/sim_ffi.wasm", import.meta.url));
+  await initCore(CORE);
 });
 
 const start = new Date("2027-02-19T19:30:00Z");

@@ -8,9 +8,10 @@ import { before, describe, it } from "node:test";
 import { dateToEt, initCore } from "../src/core";
 import { giveCommand, newSave, placeKey, type SaveGame, viewAt } from "../src/core/game";
 import { orbitLines, ringRadii, SCENE_KEYS, sceneAt } from "../src/core/scene";
+import { CORE } from "./core-file";
 
 before(async () => {
-  await initCore(new URL("../public/sim_ffi.wasm", import.meta.url));
+  await initCore(CORE);
 });
 
 const start = new Date("2027-02-19T19:30:00Z");

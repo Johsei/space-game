@@ -4,6 +4,8 @@
 // facts; run `npm run sync-core` first.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { before, describe, it } from "node:test";
 
 import {
@@ -17,6 +19,7 @@ import {
   plan,
   type PlanInput,
 } from "../src/core";
+import { CORE } from "./core-file";
 
 function planOk(input: PlanInput): ArrivalPlan {
   const r = plan(input);
@@ -27,7 +30,13 @@ function planOk(input: PlanInput): ArrivalPlan {
 const AU = 1.495978707e11;
 
 before(async () => {
-  await initCore(new URL("../public/sim_ffi.wasm", import.meta.url));
+  await initCore(CORE);
+});
+
+it("the core has a new name whenever it changes", () => {
+  // Browsers keep it: under one name for all versions a new app would meet an old core.
+  const hash = createHash("sha256").update(readFileSync(CORE)).digest("hex");
+  assert.ok(CORE.pathname.endsWith(`/sim_ffi.${hash.slice(0, 16)}.wasm`), CORE.pathname);
 });
 
 describe("time", () => {
