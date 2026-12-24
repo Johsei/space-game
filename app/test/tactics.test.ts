@@ -8,8 +8,9 @@ import { CombatOutcome } from "../src/core/combat";
 import { TacticsHappening, TacticsOutcome, TacticsPower } from "../src/core/tactics";
 import { TacticsSession } from "../src/tactics/session";
 import { clock, LINES, secrecy } from "../src/tactics/words";
+import { CORE } from "./core-file";
 
-before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+before(() => initCore(CORE));
 
 function until(s: TacticsSession, done: () => boolean): void {
   for (let i = 0; i < 20_000 && !done() && s.running; i++) {

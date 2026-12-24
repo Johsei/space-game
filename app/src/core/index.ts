@@ -3,6 +3,7 @@
 // Architecture rule 1: nothing here computes physics. These functions translate the app's
 // types (Date, body keys) to the core's interface and back, nothing else.
 
+import { CORE_FILE } from "./generated/file";
 import {
   type ArrivalPlan,
   Body,
@@ -39,9 +40,9 @@ const BODIES: Record<BodyKey, Body> = {
 
 /**
  * Open the WASM module once. `source` is where the module lives: in the app the URL of
- * public/sim_ffi.wasm, in Node tests a file URL.
+ * public/sim_ffi.<hash>.wasm, in Node tests a file URL.
  */
-export function initCore(source: string | URL = "/sim_ffi.wasm"): Promise<void> {
+export function initCore(source: string | URL = CORE_FILE): Promise<void> {
   return uniffiInitAsync(source);
 }
 

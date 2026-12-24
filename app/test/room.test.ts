@@ -11,8 +11,9 @@ import { ShipModel, SortiePhase, SortieStation } from "../src/core/sortie";
 import { inviteLink, newCode, readCode } from "../src/online/link";
 import { RoomSession } from "../src/online/session";
 import { botName, changes, setupText, shotDown, standing } from "../src/online/words";
+import { CORE } from "./core-file";
 
-before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+before(() => initCore(CORE));
 
 const DUEL: RoomSetup = { mode: RoomMode.Everyone, bots: 0, skill: RoomSkill.Easy };
 

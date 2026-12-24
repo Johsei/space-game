@@ -6,7 +6,8 @@ paths:
 # Companion-App
 
 - Die App spricht den Kern nur über `app/src/core` an und rechnet keine Physik. Der Kern liefert Zahlen, die App formatiert auf Deutsch (`src/format.ts`, `src/flight/words.ts`).
-- `src/core/generated` und `public/sim_ffi.wasm` sind erzeugt. Nach Änderungen am Kern `tools/dev/wasm.sh`, sonst testet die App den alten Kern.
+- Browser behalten Dateien aus `public/`. Ändert sich dort eine, braucht sie einen neuen Namen (der Kern trägt deshalb seine Prüfsumme im Namen), sonst trifft neuer Code auf alte Daten.
+- `src/core/generated` und `public/sim_ffi.<hash>.wasm` sind erzeugt. Nach Änderungen am Kern `tools/dev/wasm.sh`, sonst testet die App den alten Kern.
 - Abhängigkeiten mit `EXPO_OFFLINE=1 npx expo install <paket>` (`api.expo.dev` ist gesperrt). Deployen kann nur die CI.
 - Zwei Schiff-Achsen: Der Kern hat die Nase auf x, das 3D-Modell auf y (`MODEL_TURN` in `probe3d/stage.ts`).
 - Flugseiten teilen sich `components/flight-deck.tsx`. Was der Übungsflug und ein Raum verschieden machen, gehört in `flight/sortie.ts` und `online/session.ts`, nicht in Bild oder Anzeigen.

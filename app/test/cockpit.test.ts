@@ -5,8 +5,9 @@ import { before, test } from "node:test";
 import { cockpitData, defaultOffer, type Extras, nextReaction } from "../src/cockpit/model";
 import { initCore } from "../src/core";
 import { giveCommand, newSave, offerKey, offersAt, placeKey, Reaction, type SaveGame, viewAt } from "../src/core/game";
+import { CORE } from "./core-file";
 
-before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
+before(() => initCore(CORE));
 
 const START = new Date("2026-12-22T12:00:00Z");
 const later = (h: number) => new Date(START.getTime() + h * 3_600_000);

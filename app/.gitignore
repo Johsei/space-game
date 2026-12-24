@@ -4,4 +4,4 @@ dist/
 expo-env.d.ts
 # Generated from bindings/sim-ffi by `npm run sync-core`
 src/core/generated/
-public/sim_ffi.wasm
+public/sim_ffi*.wasm
