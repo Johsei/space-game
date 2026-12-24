@@ -16,6 +16,7 @@ use sim::units::{Et, Radians, Seconds, UnixTime};
 use sim::universe::{Sky, lit};
 
 use crate::combat::{CombatControls, HelmRules};
+use crate::foot::FootWalk;
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
 
@@ -276,6 +277,8 @@ pub struct RoomEntry {
     pub drones: u32,
     /// Ships lost.
     pub lost: u32,
+    /// What the player looks like, see [`RoomClient::look_like`].
+    pub look: u8,
 }
 
 /// Somebody of a universe who is not there.
@@ -406,11 +409,13 @@ impl RoomClient {
         controls: CombatControls,
         rules: HelmRules,
         orders: SortieOrders,
+        walk: FootWalk,
     ) {
         let input = Input {
             controls: controls.into(),
             rules: rules.into(),
             orders: orders.into(),
+            walk: walk.into(),
         };
         open(&self.0).advance(Seconds(seconds), &input);
     }
@@ -449,6 +454,32 @@ impl RoomClient {
     /// Brings the ship to Carillon, for testing; in a universe only.
     pub fn home(&self) {
         open(&self.0).order(Order::Home);
+    }
+
+    /// Gets up from the helm.
+    pub fn get_up(&self) {
+        open(&self.0).order(Order::GetUp);
+    }
+
+    /// Takes the helm again, standing beside it.
+    pub fn sit_down(&self) {
+        open(&self.0).order(Order::SitDown);
+    }
+
+    /// To the own helm from wherever one is, for testing.
+    pub fn to_helm(&self) {
+        open(&self.0).order(Order::ToHelm);
+    }
+
+    /// The lift goes up or down.
+    pub fn ride(&self, up: bool) {
+        open(&self.0).order(Order::Ride(up));
+    }
+
+    /// What the others see of the player, from the next connection on: a number that means
+    /// something to the app only.
+    pub fn look_like(&self, look: u8) {
+        open(&self.0).look = look;
     }
 
     /// Asks to start all over; only the captain is heard.
@@ -522,6 +553,7 @@ impl RoomClient {
                     ships: e.ships,
                     drones: e.drones,
                     lost: e.lost,
+                    look: e.look,
                 })
                 .collect(),
             away: r

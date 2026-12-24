@@ -4,6 +4,7 @@
 use sim::class::Class;
 use sim::combat::{Controls, SIDE};
 use sim::helm::{Jets, REAL_SIDE, Rules, Steering, approach_speed};
+use sim::person::Walk;
 use sim::pilot::{Port, STEP, Station};
 use sim::sortie::{Input, Orders, Phase, Pointing, Reference, Start, State};
 use sim::{Meters, Vec3};
@@ -19,6 +20,7 @@ impl Alone for State {
             controls: *c,
             rules: *rules,
             orders: *orders,
+            walk: Walk::default(),
         }]);
     }
 }

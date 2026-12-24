@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use sim::arena::{Mode, Order, Setup, alone, fair, obey};
 use sim::class::Class;
 use sim::combat::Event;
+use sim::person::{LIFT, Place as Whereto, wrapped};
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
 use sim::{Seconds, Vec3};
@@ -58,6 +59,13 @@ struct Body {
     r: Vec3,
     v: Vec3,
     attitude: Attitude,
+    /// Of somebody on foot: `r` counts in the axes of this place.
+    place: Option<Whereto>,
+}
+
+/// Number for somebody on foot whose ship has the number `id`, apart from those of all things.
+const fn on_foot(id: u32) -> u32 {
+    !id
 }
 
 /// A player in a room.
@@ -68,6 +76,8 @@ pub struct Client {
     class: Class,
     setup: Setup,
     found: bool,
+    /// See [`Hello::look`].
+    pub look: u8,
     id: Option<u32>,
     refused: Option<Refusal>,
     now: Option<State>,
@@ -99,6 +109,7 @@ impl Client {
             class,
             setup,
             found: false,
+            look: 0,
             id: None,
             refused: None,
             now: None,
@@ -148,6 +159,7 @@ impl Client {
                 class: self.class,
                 setup: self.setup,
                 found: self.found,
+                look: self.look,
             })
             .encode(),
         );
@@ -396,8 +408,13 @@ impl Client {
         let off = bodies(new).into_iter().filter_map(|b| {
             let a = was.iter().find(|a| a.id == b.id)?;
             let last = self.off(b.id);
-            let place = (a.r - from + last.place) - (b.r - to);
-            (place.norm() < JUMP).then_some(Off {
+            let moved = if b.place.is_some() {
+                Vec3::ZERO
+            } else {
+                to - from
+            };
+            let place = a.r + last.place - b.r + moved;
+            (a.place == b.place && place.norm() < JUMP).then_some(Off {
                 id: b.id,
                 place,
                 speed: a.v + last.speed - b.v,
@@ -417,6 +434,15 @@ impl Client {
         s.follow_timetable();
         for (c, f) in s.fight.crafts.iter_mut().zip(&mut s.flights) {
             let o = self.off(c.id);
+            if !f.person.seated {
+                let p = &mut f.person;
+                let o = self.off(on_foot(c.id));
+                p.r = p.r + p.v * dt + o.place;
+                if let Some(stop) = p.lift {
+                    p.r.y += (stop - p.r.y).clamp(-LIFT * dt, LIFT * dt);
+                }
+                p.heading = wrapped(p.heading + 2.0 * libm::atan2(o.turn.v.y, o.turn.w));
+            }
             f.origin = f.origin + c.around.reference * dt;
             if matches!(f.phase, Phase::Docked(_)) {
                 // Moves in a circle with the station; it has to stay exactly at the port.
@@ -472,14 +498,25 @@ fn bodies(s: &State) -> Vec<Body> {
         r,
         v,
         attitude: Attitude::IDENTITY,
+        place: None,
     };
+    let walking = s
+        .flights
+        .iter()
+        .zip(&f.crafts)
+        .filter(|(f, _)| !f.person.seated);
+    let people = walking.map(|(f, c)| Body {
+        attitude: Attitude::about(Vec3::new(0.0, 1.0, 0.0), f.person.heading),
+        place: Some(f.person.place),
+        ..plain(on_foot(c.id), f.person.r, f.person.v)
+    });
     let ships = f.crafts.iter().map(|c| Body {
         attitude: c.ship.attitude,
         ..plain(c.id, c.ship.r, c.ship.v)
     });
     let missiles = f.missiles.iter().map(|m| plain(m.id, m.r, m.v));
     let drones = f.drones.iter().map(|d| plain(d.id, d.r, d.v));
-    ships.chain(missiles).chain(drones).collect()
+    ships.chain(missiles).chain(drones).chain(people).collect()
 }
 
 /// A turn, only `share` of it.

@@ -503,6 +503,7 @@ fn the_room_has_a_door() {
         class: CLASS,
         setup: ALONE,
         found: false,
+        look: 0,
     });
     let mut host = Host::new(1);
     host.receive(1, &hello.encode());

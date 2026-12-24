@@ -34,6 +34,7 @@ uniffi::setup_scaffolding!("sim");
 
 mod chart;
 mod combat;
+mod foot;
 mod game;
 mod glance;
 mod net;

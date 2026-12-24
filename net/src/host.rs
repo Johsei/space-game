@@ -52,6 +52,7 @@ struct Guest {
     /// See [`identity`].
     who: String,
     name: String,
+    look: u8,
     id: u32,
     line: Option<Line>,
     queue: VecDeque<Step>,
@@ -233,6 +234,7 @@ impl Host {
         };
         let g = &mut self.guests[i];
         g.name = hello.name;
+        g.look = hello.look;
         g.line = Some(line);
         g.queue.clear();
         g.progress = Progress::default();
@@ -275,6 +277,7 @@ impl Host {
         self.guests.push(Guest {
             who,
             name: String::new(),
+            look: 0,
             id: 0,
             line: None,
             queue: VecDeque::new(),
@@ -447,6 +450,7 @@ impl Host {
                     self.arena.hand_over(g.id, Pilot::Computer);
                 } else if g.silent >= HOLD {
                     g.input.controls = Default::default();
+                    (g.input.walk.ahead, g.input.walk.aside) = (0.0, 0.0);
                 }
             }
             // Before the first word nobody is at the sticks.
@@ -505,6 +509,7 @@ impl Host {
                 ships: c.tally.ships_down,
                 drones: c.tally.drones_down,
                 lost: s.lost,
+                look: guest.map_or(0, |g| g.look),
             }
         });
         Roster {

@@ -9,6 +9,7 @@ use sim::class::Class;
 use sim::combat::{DECOYS, TUBES};
 use sim::constants::GM_EARTH;
 use sim::helm::{Steering, TANK};
+use sim::person::{Person, Place, Walk};
 use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
 use sim::universe::{Record, Whereabouts, axes};
@@ -836,4 +837,77 @@ fn rooms_still_start_at_the_docks() {
     assert_eq!(w.fight.crafts[0].ship.class, Class::Heron);
     w.begin(0, Start::Harbour(0));
     host.tick();
+}
+
+/// Player `i` runs to a place on the floor.
+fn run_to(s: &mut Server, i: usize, x: f64, z: f64) {
+    let place = me(s, i).place;
+    for _ in 0..4_000 {
+        let p = me(s, i);
+        let (dx, dz) = (x - p.r.x, z - p.r.z);
+        let far = (dx * dx + dz * dz).sqrt();
+        if far < 0.15 || p.place != place {
+            return;
+        }
+        let walk = Walk {
+            ahead: (far / 0.8).min(1.0),
+            aside: 0.0,
+            facing: libm::atan2(-dz, dx) - p.turned,
+        };
+        s.fly(0.05, |k| Input {
+            walk: if k == i { walk } else { Walk::default() },
+            ..quiet()
+        });
+    }
+    panic!("not at {x}, {z} but at {:?}", me(s, i));
+}
+
+/// Player `i` on their own phone.
+fn me(s: &Server, i: usize) -> Person {
+    let w = s.sees(i);
+    w.flights[w.fight.index(w.own).unwrap()].person
+}
+
+#[test]
+fn a_visit_on_foot_to_the_ship_of_another_player() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let b = s.join("Ben", Class::Heron, false);
+    let (ada, ben) = (s.sees(a).own, s.sees(b).own);
+    let berth = |s: &Server, i| f64::from(docked(&s.ship(i)).berth) * std::f64::consts::FRAC_PI_4;
+    let (from, to) = (berth(&s, a), berth(&s, b));
+    s.players[a].0.order(Order::GetUp);
+    s.players[a].0.order(Order::Ride(false));
+    s.run(2.0);
+    run_to(&mut s, a, 40.0, 0.0);
+    assert_eq!(me(&s, a).place, Place::Station(Station::Carillon));
+    // Down the own arm, round the hall outside of what stands in its middle, up the other arm
+    let turns = 8;
+    let most = libm::remainder(to - from, std::f64::consts::TAU);
+    let mut go = |far: f64, w: f64| run_to(&mut s, a, far * libm::cos(w), -far * libm::sin(w));
+    go(27.0, from);
+    for n in 1..=turns {
+        go(27.0, from + most * f64::from(n) / f64::from(turns));
+    }
+    go(180.0, to);
+    assert_eq!(me(&s, a).place, Place::Ship(ben));
+    run_to(&mut s, a, 60.0, 0.0);
+    // Until the feet stand still: the phone is a moment ahead.
+    s.run(5.0);
+
+    // Host and phone agree, and Ben sees Ada where she is.
+    let own = me(&s, a);
+    let host = &s.host().arena().world;
+    let there = host.flights[host.fight.index(ada).unwrap()].person;
+    assert!((there.r - own.r).norm() < 1e-9);
+    let seen = s.players[b].0.shown().unwrap();
+    let guest = seen.flights[seen.fight.index(ada).unwrap()].person;
+    assert_eq!(guest.place, Place::Ship(ben));
+    assert!((guest.r - own.r).norm() < 0.02, "{guest:?} {own:?}");
+
+    // Whoever goes home on the way is not lost, and neither is a guest.
+    s.cut(b);
+    s.run(200.0);
+    assert!(!s.sees(a).fight.crafts.iter().any(|c| c.id == ben));
+    assert!(me(&s, a).seated);
 }

@@ -15,7 +15,7 @@ use crate::pilot::{Port, STEP, Station};
 use crate::sortie::{Input, Parked, Phase, Pointing, Start, State};
 use crate::time::et_to_unix;
 use crate::units::{Et, Seconds};
-use crate::universe::{self, Record, Whereabouts};
+use crate::universe::{Record, Whereabouts};
 
 /// Most players in one room.
 pub const SEATS: usize = 8;
@@ -87,6 +87,14 @@ pub enum Order {
     Refit,
     /// Bring the ship to Carillon, for testing; in the universe only.
     Home,
+    /// Get up from the helm.
+    GetUp,
+    /// Take the helm again, standing beside it.
+    SitDown,
+    /// To the own helm from wherever one is.
+    ToHelm,
+    /// The lift under one's feet, `true` for up.
+    Ride(bool),
 }
 
 /// Who flies a ship and how it goes. In the order of the ships in the world.
@@ -135,7 +143,10 @@ pub fn fair(mut x: Input) -> Input {
 
 /// Carries out an order for ship `i`.
 pub fn obey(world: &mut State, i: usize, order: Order) {
+    let at_helm = world.flights[i].person.seated;
     match order {
+        // From the helm only
+        Order::Undock | Order::Launch(_) | Order::AimFor(_) if !at_helm => {}
         Order::Undock => world.undock(i),
         Order::AimFor(station) => world.aim_for(i, station),
         Order::Board(class) => world.board(i, class),
@@ -143,6 +154,10 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::Refit if world.universe.is_some() => world.refit(i),
         Order::Refit => {}
         Order::Home => world.home(i),
+        Order::GetUp => world.get_up(i),
+        Order::SitDown => world.sit_down(i),
+        Order::ToHelm => world.to_helm(i),
+        Order::Ride(up) => world.ride(i, up),
     }
 }
 
@@ -164,19 +179,7 @@ fn let_go(world: &State, i: usize) -> Input {
 /// What the ship's computer does with ship `i` as long as its player is away.
 #[must_use]
 pub fn alone(world: &State, i: usize) -> Input {
-    let mut x = let_go(world, i);
-    x.orders.defence = true;
-    if world.universe.is_some() {
-        // As in `Record::by`: near the stations it docks, on an orbit it goes on, unless that
-        // ends badly.
-        x.orders.autopilot = universe::is_near(world.local(i).r);
-        x.controls.halt = !x.orders.autopilot && !universe::is_safe(&world.orbit(i, 1));
-    } else {
-        x.controls.halt = true;
-        // Where nobody can harm it the ship waits; outside it fights or goes there.
-        x.orders.autopilot = !world.fight.crafts[i].shelter;
-    }
-    x
+    world.unattended(i, world.fight.crafts[i].rules)
 }
 
 impl Arena {

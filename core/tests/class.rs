@@ -5,6 +5,7 @@ use sim::bots::{Skill, duel};
 use sim::class::Class;
 use sim::combat::{BOOST, Controls, SIDE};
 use sim::helm::{Rules, Steering};
+use sim::person::Walk;
 use sim::pilot::{STEP, Station};
 use sim::sortie::{Input, Orders, Phase, Start, State};
 use sim::{Seconds, Vec3};
@@ -26,6 +27,7 @@ fn run(s: &mut State, c: &Controls, orders: Orders, seconds: f64) {
             controls: *c,
             rules,
             orders,
+            walk: Walk::default(),
         }]);
     }
 }
