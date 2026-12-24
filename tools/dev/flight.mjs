@@ -308,12 +308,36 @@ async function marks() {
   await draw(page, false);
   const reads = (pattern) => page.waitForFunction((p) => words.find((t) => new RegExp(p).test(t)), pattern, { timeout: 20_000 }).then((h) => h.jsonValue());
   await quick();
-  // Something that no button lies over
-  const spot = await page.waitForFunction(() => R.contacts.map(({ key, mark }) => ({ key, x: mark.x, y: mark.y, inside: mark.inside }))
-    .find((c) => c.inside && document.elementFromPoint(c.x, c.y)?.tagName === "CANVAS"), null, { timeout: 20_000 }).then((h) => h.jsonValue());
+  // Something that no button lies over or near, the browser would give it the tap; nothing else as close to the finger
+  // either. The camera turns until there is one.
+  const lone = () => page.evaluate(() => R.contacts.map(({ key, mark }) => ({ key, x: mark.x, y: mark.y, inside: mark.inside }))
+    .find((c, i, all) => c.inside && !R.onScope(c.x, c.y)
+      && [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]].every(([x, y]) => document.elementFromPoint(c.x + x, c.y + y)?.tagName === "CANVAS")
+      && all.every((o, k) => k === i || Math.hypot(o.x - c.x, o.y - c.y) > 60)));
+  /** Not while the camera is still on its way. */
+  const free = async () => {
+    for (let last, i = 0; i < 12; i++) {
+      const now = await lone();
+      if (now && last && now.key === last.key && Math.hypot(now.x - last.x, now.y - last.y) < 3) return now;
+      if (!now && !last && i > 2) return undefined;
+      last = now;
+      await page.waitForTimeout(300);
+    }
+    return undefined;
+  };
+  let spot = await free();
+  for (let yaw = 0.3; !spot && yaw < 6.3; yaw += 0.3) {
+    await page.evaluate((yaw) => void Object.assign(R.gaze, { yaw, pitch: 0.1, zoom: 1 }), yaw);
+    await page.waitForTimeout(700);
+    spot = await free();
+  }
+  say(spot, "something lies free in the picture");
   await page.touchscreen.tap(spot.x, spot.y);
-  await page.waitForFunction((key) => S.picked === key, spot.key, { timeout: 20_000 });
-  say(true, `tapped: ${spot.key}, ${await reads("m/s$")}`);
+  await page.waitForFunction((key) => S.picked === key, spot.key, { timeout: 20_000 }).catch(async () => {
+    const now = await page.evaluate(() => ({ picked: S.picked, contacts: R.contacts.map((c) => [c.key, Math.round(c.mark.x), Math.round(c.mark.y), c.mark.inside]) }));
+    throw new Error(`marks: tapped ${JSON.stringify(spot)}, but ${JSON.stringify(now)}`);
+  });
+  say(true, `tapped: ${spot.key}, ${await reads("m/s$|bleibt")}`);
   await picture("marks");
   await page.getByTestId("flight-menu").click();
   await page.getByTestId("flight-map").click();
