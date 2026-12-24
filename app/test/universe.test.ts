@@ -1,0 +1,168 @@
+/// <reference types="node" />
+// The universe as this device keeps it (src/online/universe.ts), and the own ship in a world of the
+// core in the same process. What the world does is tested in net/tests; here: what the app makes of it.
+import assert from "node:assert/strict";
+import { after, before, beforeEach, describe, it } from "node:test";
+
+import { IDLE } from "../src/combat/session";
+import { initCore } from "../src/core";
+import { RoomHost } from "../src/core/generated/index";
+import { ShipModel, SortieStation } from "../src/core/sortie";
+import { UniverseSession } from "../src/online/session";
+import {
+  type Answer, around, at, enterUniverse, forgetUniverses, readShipKey, readUniverse, shipLink, spoken, storeUniverse, universe, universeLink,
+  universes, unknownThere, withAnswer,
+} from "../src/online/universe";
+import { CORE } from "./core-file";
+import { Server } from "./server";
+
+const ADA = { key: "00112233445566778899aabbccddeeff", name: "Ada" };
+const BEN = { key: "ffeeddccbbaa99887766554433221100", name: "Ben" };
+
+before(() => initCore(CORE));
+
+const shelf = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => void shelf.set(k, v), removeItem: (k: string) => void shelf.delete(k),
+};
+beforeEach(() => {
+  shelf.clear();
+  forgetUniverses();
+});
+
+const sessions: UniverseSession[] = [];
+after(() => sessions.forEach((s) => s.leave()));
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const now = () => Date.now() / 1000;
+const newWorld = (kept: string[] = []) => new Server(RoomHost.universe(7, now(), kept) as RoomHost);
+const answer = (s: Server): Answer => ({ ships: s.host.members(), there: s.host.present() });
+
+async function board(server: Server, player: typeof ADA, model = ShipModel.Kestrel): Promise<UniverseSession> {
+  const s = new UniverseSession("ABCDEFGH", "ws://test", { ...player, model }, true, server.open);
+  sessions.push(s);
+  await pause(5);
+  server.tick();
+  s.waiting = false;
+  return s;
+}
+
+function pass(server: Server, all: UniverseSession[], seconds: number): void {
+  for (let i = 0; i < seconds * 20; i++) {
+    for (const s of all) for (let k = 0; k < 3; k++) s.advance(1 / 60);
+    server.tick();
+  }
+}
+
+describe("codes and links", () => {
+  it("a code can be typed, read out or pasted as a link", () => {
+    for (const t of ["ABCD-EFGH", "abcdefgh", " abcd efgh ", universeLink("https://x.test", "ABCDEFGH")]) assert.equal(readUniverse(t), "ABCDEFGH", t);
+    for (const t of ["", "ABCDEFG", "ABCDEFGHJ", "ABCDEFG0", "https://x.test/"]) assert.equal(readUniverse(t), undefined, t);
+    assert.equal(spoken("ABCDEFGH"), "ABCD-EFGH");
+  });
+
+  it("the link for another device carries the key where no server sees it", () => {
+    const link = shipLink("https://x.test", "ABCDEFGH", ADA.key);
+    assert.equal(readUniverse(link), "ABCDEFGH");
+    assert.equal(readShipKey(link), ADA.key);
+    assert.ok(!new URL(link).search.includes(ADA.key) && !new URL(link).pathname.includes(ADA.key));
+    assert.equal(readShipKey(universeLink("https://x.test", "ABCDEFGH")), undefined);
+    assert.equal(readShipKey("#schiff=nonsense"), undefined);
+  });
+});
+
+describe("what this device remembers", () => {
+  it("a new ship waits at Carillon and is still there after a restart", () => {
+    const u = enterUniverse(ADA, ShipModel.Heron);
+    assert.ok(u.found);
+    assert.equal(readUniverse(u.code), u.code);
+    forgetUniverses();
+    const own = around(ADA.key, now()).ships[0];
+    assert.equal(universe()?.code, u.code);
+    assert.deepEqual([own.name, own.own, own.model, own.dockedAt], ["Ada", true, ShipModel.Heron, SortieStation.Carillon]);
+  });
+
+  it("several universes: going back finds the old ship", () => {
+    const first = enterUniverse(ADA, ShipModel.Heron);
+    const second = enterUniverse(ADA, ShipModel.Albatross, "ABCDEFGH");
+    assert.deepEqual([second.found, universes().length, universe()?.code], [false, 2, "ABCDEFGH"]);
+    enterUniverse(ADA, ShipModel.Kestrel, first.code);
+    assert.equal(around(ADA.key, now()).ships[0].model, ShipModel.Heron);
+  });
+
+  it("with another key it is another ship", () => {
+    const { code } = enterUniverse(ADA, ShipModel.Heron);
+    enterUniverse(BEN, ShipModel.Albatross, code);
+    const own = around(BEN.key, now()).ships.find((s) => s.own);
+    assert.deepEqual([own?.name, own?.model], ["Ben", ShipModel.Albatross]);
+  });
+
+  it("unreadable storage is no crash", () => {
+    for (const bad of ["{", "null", "[]", '{"active":"ABCDEFGH","all":[{"code":"ABCDEFGH"}]}', '{"all":7}']) {
+      shelf.set("spacegame.universe.v1", bad);
+      forgetUniverses();
+      assert.equal(universe(), undefined, bad);
+      assert.equal(around(ADA.key, now()).ships.length, 0);
+    }
+  });
+});
+
+describe("the own ship in the world", () => {
+  it("tank, class and place are the same on board, on the start page and after coming back", async () => {
+    const server = newWorld();
+    const u = enterUniverse(ADA, ShipModel.Heron);
+    const a = await board(server, ADA, ShipModel.Heron);
+    pass(server, [a], 1);
+    assert.ok(a.docked && a.manned);
+    a.undock();
+    pass(server, [a], 4);
+    a.setInput("test", { ...IDLE, forward: -1 });
+    pass(server, [a], 40);
+    a.setInput("test", IDLE);
+    pass(server, [a], 1);
+    const fuel = a.view.fuel;
+    assert.ok(fuel < 0.9999 && fuel > 0.5, `burnt something: ${fuel}`);
+    const kept = a.kept;
+    assert.ok(kept);
+    a.leave();
+    // The start page, from what the ship left behind and from the server.
+    for (const own of [kept, withAnswer(u, answer(server), ADA.key, Date.now()).own]) {
+      const g = at({ ...u, own }, ADA.key, now()).ships[0];
+      assert.ok(Math.abs(g.fuel - fuel) < 1e-3, `${g.fuel} is ${fuel}`);
+      assert.deepEqual([g.model, g.dockedAt], [ShipModel.Heron, undefined]);
+      assert.ok(Math.abs(g.heightM - 400e3) < 20e3, `${g.heightM} m high`);
+    }
+    // Back within two minutes, and in a server that has started anew.
+    pass(server, [], 5);
+    const again = await board(server, ADA);
+    pass(server, [again], 1);
+    assert.equal(again.now.model, ShipModel.Heron);
+    // With nobody on board the ship's computer has braked, and that takes a little.
+    assert.ok(!again.docked && again.view.fuel <= fuel && again.view.fuel > fuel - 0.03, `${again.view.fuel} of ${fuel}`);
+    const later = newWorld(server.host.members());
+    const third = await board(later, ADA);
+    pass(later, [third], 1);
+    assert.equal(third.now.model, ShipModel.Heron);
+    assert.ok(third.view.fuel <= again.view.fuel && third.view.fuel > fuel - 0.03);
+  });
+
+  it("the server's answer: others come in, the own ship stays the newer one", async () => {
+    const server = newWorld();
+    const [a, b] = [await board(server, ADA), await board(server, BEN, ShipModel.Albatross)];
+    pass(server, [a, b], 1);
+    const u = enterUniverse(ADA, ShipModel.Heron, "ABCDEFGH");
+    // Nothing heard yet: the ship the server knows counts, not the guess made here.
+    const first = withAnswer(u, answer(server), ADA.key, Date.now());
+    storeUniverse(first);
+    const seen = around(ADA.key, now()).ships;
+    assert.deepEqual(seen.map((s) => [s.name, s.own, s.model, s.there]), [["Ada", true, ShipModel.Kestrel, true], ["Ben", false, ShipModel.Albatross, true]]);
+    assert.equal(unknownThere(answer(server), ADA.key), false);
+    assert.equal(unknownThere(answer(server), "12".repeat(16)), true);
+    b.leave();
+    server.tick();
+    const then = withAnswer(first, answer(server), ADA.key, Date.now());
+    assert.equal(at(then, ADA.key, now()).ships[1].there, false);
+    // An answer from before the last flight does not take it back.
+    const old = withAnswer({ ...then, own: first.own }, { ships: [], there: [] }, ADA.key, Date.now());
+    assert.equal(old.own, first.own);
+  });
+});

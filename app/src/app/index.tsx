@@ -1,264 +1,216 @@
-// The bridge: what matters now, most urgent first. An open question, then news, then the
-// voyage or the next job. Everything about ship and crew has its own tab. All numbers come
-// from the core (src/core/game.ts); this screen only arranges and words them.
-import { router } from "expo-router";
-import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+// The start page: how the own ship is right now, the ways on board, and everything else that can
+// be flown (E-050). Whatever happens under "Simulator" does not touch the ship.
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { arrivalReminder, calendarFile, callReminder, handOver, type Reminder } from "@/calendar";
-import { BoardCard, DecisionCard, DepartCard, type Give, ReportCard } from "@/components/bridge-cards";
-import { Button } from "@/components/button";
-import { Card, Row } from "@/components/card";
-import { Foldable, LinkRow } from "@/components/controls";
-import { RegionMap } from "@/components/region-map";
-import { Screen } from "@/components/screen";
-import { etToDate } from "@/core";
-import {
-  callsOf,
-  chartPlaces,
-  chartRouteOf,
-  chartShip,
-  contactsOf,
-  type GameView,
-  newSave,
-  placeKey,
-  type SaveGame,
-} from "@/core/game";
-import { credits, distance, duration, gForce, shortTime, speed } from "@/format";
-import {
-  contactLine,
-  eventOf,
-  NEXT_STEP_TEXT,
-  PHASE_TEXT,
-  PLACE_NAMES,
-  rejectionText,
-  SHIP_CLASS,
-} from "@/game-text";
-import { loadSettings, randomSeed, saveChange } from "@/save";
+import { Segmented } from "@/components/controls";
+import { Doors, IconButton, Newcomer, Section, ShipPicture, ShipState, type Tile, Tiles, Way, whereabouts } from "@/components/home-parts";
+import { lastShip } from "@/components/ship-picker";
+import { Joining, ShipArrives, UniverseCard } from "@/components/universe-parts";
+import { combatScene } from "@/core/combat";
+import type { UniverseGlance } from "@/core/room";
+import { loadSetup, storeSetup } from "@/flight/setup";
+import { SHIP_NAME } from "@/flight/words";
+import { duration } from "@/format";
+import { PLACE_NAMES } from "@/game-text";
+import { loadPlayer, storePlayer } from "@/online/link";
+import { enterUniverse, readShipKey, readUniverse, type Universe, universes } from "@/online/universe";
+import { type Link, useUniverse } from "@/online/use-universe";
+import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
-import { colors, maxContentWidth, space } from "@/theme";
-import { useGame } from "@/use-game";
+import { colors, maxContentWidth, space, typeface } from "@/theme";
+import { hasNews, useGame } from "@/use-game";
 
-export default function BridgeScreen() {
-  const { save, setSave, now, result, command } = useGame();
-  const [notice, setNotice] = useState<{ text: string; warn: boolean }>();
-  if (save === undefined || result === undefined) return <NewGame onStart={setSave} />;
-  if (!result.ok) {
-    return (
-      <Screen title="Brücke">
-        <Card title="Spielstand beschädigt">
-          <Text style={text.body}>
-            Der Bordcomputer kann den gespeicherten Spielstand nicht nachrechnen (Eintrag
-            {" "}{result.index + 1}).
-          </Text>
-          <Button title="Neues Spiel" onPress={() => setSave(undefined)} />
-        </Card>
-      </Screen>
-    );
-  }
+/** From this width on the picture stands beside everything else, px. */
+const WIDE = 900;
 
-  const view = result.view;
-  const give: Give = (c) => {
-    const r = command(c);
-    if (!r.ok) {
-      setNotice({ text: rejectionText(r.kind), warn: true });
-    } else if (c.type === "decide") {
-      const outcome = eventOf(r.view, c.event)?.resolution?.outcome;
-      setNotice({ text: outcome ?? "Entschieden. Was daraus wird, meldet der Bordcomputer.", warn: false });
-    } else {
-      setNotice(undefined);
-    }
-  };
-  const subtitle = view.dockedAt !== undefined
-    ? `Angedockt an ${PLACE_NAMES[view.dockedAt]}`
-    : `Unterwegs nach ${PLACE_NAMES[view.voyage!.destination]}`;
-  const change = saveChange();
-
-  return (
-    <Screen title={view.ship.name} subtitle={subtitle} aside={credits(view.credits)}>
-      {change !== "none" && (
-        <Text style={text.note}>
-          {change === "decisions"
-            ? "Das Spiel wurde erweitert. Deine Reisen gelten weiter, frühere Zwischenfälle können anders verlaufen sein."
-            : "Das Spiel wurde erweitert. Dein Schiff liegt am letzten Hafen, das Guthaben ist geblieben."}
-        </Text>
-      )}
-      {notice !== undefined && (
-        <Pressable onPress={() => setNotice(undefined)} style={styles.notice} testID="notice"
-          accessibilityRole="button" accessibilityLabel={`${notice.text} Schließen`}>
-          <Text style={[notice.warn ? text.warn : text.body, styles.grow]}>{notice.text}</Text>
-          <Text style={text.note}>✕</Text>
-        </Pressable>
-      )}
-      <LinkRow title="Ins Cockpit" hint="Setz dich hinein: Blick nach draußen, Hologramm, alle Anzeigen" testID="open-cockpit"
-        onPress={() => router.navigate("/cockpit")} />
-      <DecisionCard key={view.openEvent} view={view} now={now} give={give} />
-      <ReportCard view={view} save={save} setSave={setSave} now={now} />
-      {view.voyage !== undefined ? (
-        <>
-          <VoyageCard view={view} save={save} now={now} />
-          <MapCard view={view} save={save} now={now} />
-        </>
-      ) : view.accepted !== undefined ? (
-        <DepartCard view={view} save={save} now={now} give={give} />
-      ) : (
-        <BoardCard view={view} now={now} give={give} />
-      )}
-      {view.voyage === undefined && <MapCard view={view} save={save} now={now} />}
-    </Screen>
-  );
-}
-
-function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
-  const [name, setName] = useState("");
-  const shipName = name.trim();
-  return (
-    <Screen title="Lichtminuten" subtitle="Ein Schiff im Erdorbit wartet auf sein Kommando.">
-      <Card>
-        <Text style={text.body}>
-          Du übernimmst einen kleinen Frachter an der Station Highwatch, 400 km über der Erde.
-          Drei Leute Crew, volle Tanks, 5.000 Cr in der Kasse.
-        </Text>
-        <Text style={text.body}>
-          Alles passiert in echter Zeit: Eine Reise zum Mond dauert Stunden, auch wenn die App zu
-          ist. Schau vorbei, wann du magst. Ohne dich bringt der Bordcomputer das Schiff sicher ans
-          Ziel.
-        </Text>
-        <TextInput value={name} onChangeText={setName} placeholder="Name deines Schiffs"
-          placeholderTextColor={colors.muted} style={styles.input} maxLength={40}
-          testID="ship-name" autoCapitalize="words" accessibilityLabel="Name deines Schiffs" />
-        <Button title="Kommando übernehmen" disabled={shipName === ""} testID="start-game"
-          onPress={() => onStart(newSave(shipName, randomSeed(), new Date()))} />
-      </Card>
-    </Screen>
-  );
-}
-
-function VoyageCard({ view, save, now }: { view: GameView; save: SaveGame; now: Date }) {
-  const v = view.voyage!;
-  const p = v.profile;
-  const total = v.arriveEt - v.departEt;
-  // Display only: widths of the bar from the core's times.
-  const phases = [
-    { key: "hold", s: v.ignitionEt - v.departEt, color: colors.cardBorder },
-    { key: "burn", s: p.burnTimeS, color: "#ffb35c" },
-    { key: "coast", s: p.coastTimeS, color: "#3b5487" },
-    { key: "brake", s: p.burnTimeS, color: "#ffb35c" },
-  ];
-  const done = Math.min(100, Math.max(0, (100 * (view.nowEt - v.departEt)) / total));
-  return (
-    <Card>
-      <View>
-        <Text style={text.note}>Ankunft in</Text>
-        <Text style={styles.big} testID="arrival">{duration(v.arriveEt - view.nowEt)}</Text>
-        <Text style={text.note}>
-          {shortTime(etToDate(v.arriveEt), now)} an {PLACE_NAMES[v.destination]}
-        </Text>
-      </View>
-      <View style={styles.track} accessibilityLabel={`${Math.round(done)} Prozent der Reisezeit`}>
-        <View style={styles.bar}>
-          {phases.map((x) => <View key={x.key} style={{ flex: Math.max(x.s, 0), backgroundColor: x.color }} />)}
-        </View>
-        <View style={[styles.marker, { left: `${done}%` }]} />
-      </View>
-      <Row label="Jetzt" testID="phase"
-        value={`${PHASE_TEXT[view.phase]} · ${view.accelerationMPerS2 === 0 ? "schwerelos" : gForce(Math.abs(view.accelerationMPerS2))}`} />
-      {view.nextStep !== undefined && view.nextStepEt !== undefined && (
-        <Row label="Als Nächstes"
-          value={`${NEXT_STEP_TEXT[view.nextStep]} ${shortTime(etToDate(view.nextStepEt), now)}`} />
-      )}
-      <Row label="Geschwindigkeit"
-        value={speed(Math.hypot(view.position.vxMPerS, view.position.vyMPerS, view.position.vzMPerS))} />
-      <Row label="Geflogen" value={`${distance(view.flownM)} von ${distance(p.distanceM)}`} />
-      <Button title="Im Kalender erinnern" kind="secondary" testID="calendar"
-        onPress={() => void remind(view, save)} />
-      <Text style={text.note}>
-        Trägt die Ankunft ein und wann der Bordcomputer dich etwas fragt. Freiwillig: Das Schiff kommt
-        auch ohne dich an.
-      </Text>
-    </Card>
-  );
-}
-
-function remind(view: GameView, save: SaveGame): Promise<void> {
-  const now = new Date();
-  const quiet = loadSettings();
-  const v = view.voyage!;
-  const list: (Reminder | undefined)[] = [
-    ...callsOf(save, now).map((c) => callReminder(etToDate(c.atEt), etToDate(c.untilEt), view.ship.name, quiet)),
-    arrivalReminder(etToDate(v.arriveEt), view.ship.name, PLACE_NAMES[v.destination], quiet),
-  ];
-  const text = calendarFile(list.filter((r) => r !== undefined), now);
-  return handOver("reise.ics", "text/calendar", text);
-}
-
-function MapCard({ view, save, now }: { view: GameView; save: SaveGame; now: Date }) {
+export default function StartScreen() {
   const { width } = useWindowDimensions();
-  const size = Math.min(width, maxContentWidth) - 4 * space.l - 2;
-  const departEt = view.voyage?.departEt;
-  // The path only changes with a new voyage.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const route = useMemo(() => chartRouteOf(save, 400), [departEt]);
-  const goal = view.voyage?.destination ?? view.accepted?.destination;
-  const contacts = useMemo(() => contactsOf(save, view), [save, view]);
-  const moving = contacts.filter((c) => c.dockedAt === undefined);
-  const near = [...contacts].sort((a, b) => a.distanceM - b.distanceM);
-  return (
+  const insets = useSafeAreaInsets();
+  const [active, setActive] = useState(true);
+  // Tabs stay mounted when left: elsewhere nothing here need move or ask.
+  useFocusEffect(useCallback(() => {
+    setActive(true);
+    return () => setActive(false);
+  }, []));
+  const { universe, now, link, refresh } = useUniverse(active);
+  const own = now?.ships.find((s) => s.own);
+  const { invited, moving, taken, decline } = useInvitation(universe);
+  const wide = width >= WIDE;
+  const openMap = () => router.navigate("/sonnensystem");
+  const picture = <ShipPicture ship={own} active={active} onOpen={openMap} tall={wide} />;
+  const onBoard = (view: "bridge" | "chase") => {
+    storeSetup({ ...loadSetup(), view });
+    router.navigate("/universum");
+  };
+
+  const column = (
     <>
-      <Card title="Übersicht">
-        <RegionMap width={size} places={chartPlaces(view.nowEt)} ship={chartShip(view)} route={route}
-          nowEt={view.nowEt} contacts={moving.map((c) => c.chart)}
-          docked={view.dockedAt !== undefined ? placeKey(view.dockedAt) : undefined}
-          destination={goal !== undefined ? placeKey(goal) : undefined}
-          destinationNote={view.voyage && `Ankunft ${shortTime(etToDate(view.voyage.arriveEt), now)}`} />
-        <Text style={text.note}>Blick von Norden, der Mond ist immer oben. Abstände sind gestaucht.</Text>
-      </Card>
-      <Foldable title="Schiffe in der Umgebung" testID="contacts"
-        summary={`${moving.length} unterwegs, ${contacts.length - moving.length} angedockt`}>
-        {near.map((c) => (
-          <View key={c.id}>
-            <Text style={styles.optionTitle}>
-              {c.name ?? "Kontakt ohne Transponder"}
-              {c.class !== undefined && <Text style={text.note}> · {SHIP_CLASS[c.class]}</Text>}
-            </Text>
-            <Text style={text.note}>{contactLine(c)}</Text>
+      <View style={styles.top}>
+        <Text style={styles.name}>Lichtminuten</Text>
+        <Presence link={universe && link} now={now} />
+        <IconButton icon="settings" label="Einstellungen" testID="open-settings" onPress={() => router.navigate("/einstellungen")} />
+      </View>
+      {moving ? <ShipArrives {...moving} /> : invited ? <Joining code={invited} here={universe?.code} onDone={decline} />
+        : taken && <Text style={text.body} testID="ship-taken">Dein Schiff ist jetzt auf diesem Gerät.</Text>}
+      {universe && own ? (
+        <>
+          <View>
+            <Text style={styles.ship} accessibilityRole="header" testID="ship-class">{SHIP_NAME[own.model]}</Text>
+            <Text style={styles.where} testID="ship-where">{whereabouts(own)}</Text>
           </View>
-        ))}
-      </Foldable>
+          <ShipState ship={own} {...full()} />
+          {!wide && picture}
+          {link === "none"
+            ? <Text style={text.warn}>Dieses Universum gibt es auf dem Server nicht mehr. Beginne unten ein neues oder lass dich einladen.</Text>
+            : <Doors onBoard={onBoard} />}
+        </>
+      ) : !invited && (!universe || now) && (
+        <>
+          {!wide && picture}
+          <Newcomer title="Dein Schiff wartet an Carillon" button="Übernehmen" onGo={(m) => enterUniverse(loadPlayer(), m)}
+            words="400 Kilometer über der Erde, vollgetankt, die Crew ist an Bord. Es gehört dir und bleibt, wo du es lässt, auch wenn die App zu ist.">
+            <Joining />
+          </Newcomer>
+        </>
+      )}
+      <Voyage />
+      <Simulator />
+      {universe && now && (
+        <Section title="Dein Universum">
+          <UniverseCard universe={universe} now={now} link={link} onChange={refresh} />
+        </Section>
+      )}
+      <Pressable accessibilityRole="link" onPress={() => router.navigate("/einstellungen")} style={styles.foot}>
+        <Text style={text.note}>Einstellungen, Hilfe und Bildnachweis</Text>
+      </Pressable>
     </>
+  );
+  const room = { paddingTop: insets.top + space.m, paddingBottom: insets.bottom + space.xl };
+  return wide ? (
+    <View style={styles.wide}>
+      <View style={[styles.left, { paddingTop: insets.top + space.m }]}>{picture}</View>
+      <ScrollView style={styles.right} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
+        <View style={styles.inner}>{column}</View>
+      </ScrollView>
+    </View>
+  ) : (
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
+      <View style={styles.inner}>{column}</View>
+    </ScrollView>
+  );
+}
+
+const full = () => {
+  const { tubes, decoys } = combatScene();
+  return { tubes, decoys };
+};
+
+/** Links to this page: into somebody's universe, or with the own ship from another device. */
+function useInvitation(universe: Universe | undefined) {
+  const params = useLocalSearchParams<{ universum?: string; "#"?: string }>();
+  const [moving, setMoving] = useState<{ code: string; key: string }>();
+  const [taken, setTaken] = useState(false);
+  const code = readUniverse(params.universum ?? "");
+  const key = readShipKey(`#${params["#"] ?? ""}`);
+  // The key is not to be seen, nor to be left in the history.
+  const decline = useCallback(() => router.setParams({ universum: undefined, "#": undefined } as object), []);
+  const take = useCallback((ship: { code: string; key: string }) => {
+    storePlayer({ key: ship.key, name: ship.key === loadPlayer().key ? loadPlayer().name : "" });
+    enterUniverse(loadPlayer(), lastShip(), ship.code);
+    setMoving(undefined);
+    setTaken(true);
+  }, []);
+  useEffect(() => {
+    if (!code || !key) return;
+    decline();
+    // Whoever has a ship here is asked: it would be out of reach for this device.
+    if (universes().length > 0 && key !== loadPlayer().key) setMoving({ code, key });
+    else take({ code, key });
+  }, [code, key, decline, take]);
+  useEffect(() => {
+    if (code && !key && code === universe?.code) decline();
+  }, [code, key, universe?.code, decline]);
+  return {
+    invited: code && !key && code !== universe?.code ? code : undefined, decline, taken,
+    moving: moving && { take: () => take(moving), stay: () => setMoving(undefined) },
+  };
+}
+
+/** Who else is flying, and whether the server answers. */
+function Presence({ link, now }: { link?: Link; now?: UniverseGlance }) {
+  if (!link || link === "asking") return <View style={styles.grow} />;
+  const others = now?.ships.filter((s) => !s.own && s.there).length ?? 0;
+  const words = link === "off" ? "offline" : others === 0 ? "online" : others === 1 ? "1 fliegt gerade" : `${others} fliegen gerade`;
+  return (
+    <View style={[styles.grow, styles.presence]} testID="presence">
+      <View style={[styles.dot, link === "on" && styles.on]} />
+      <Text style={text.note}>{words}</Text>
+    </View>
+  );
+}
+
+/** The freight voyage goes on by itself; here stands how. */
+function Voyage() {
+  const { save, result } = useGame();
+  const go = () => router.navigate("/reise");
+  if (!save || !result) {
+    return <Way icon="freight" title="Frachtfahrt" testID="open-voyage" onPress={go}
+      hint="Übernimm einen Frachter. Er fährt in echter Zeit, auch wenn die App zu ist." />;
+  }
+  if (!result.ok) return <Way icon="freight" title="Frachtfahrt" testID="open-voyage" onPress={go} hint="Der Spielstand ist beschädigt." alert />;
+  const { view } = result;
+  const asks = view.openEvent !== undefined;
+  const hint = asks ? "Der Bordcomputer braucht eine Entscheidung."
+    : view.voyage ? `Unterwegs nach ${PLACE_NAMES[view.voyage.destination]}, Ankunft in ${duration(view.voyage.arriveEt - view.nowEt)}`
+    : `Angedockt an ${PLACE_NAMES[view.dockedAt!]}`;
+  return <Way icon="freight" title={`Frachtfahrt mit ${view.ship.name}`} testID="open-voyage" onPress={go} hint={hint} alert={asks || hasNews(save, view)} />;
+}
+
+const SIDES: { value: "alone" | "together"; label: string }[] = [{ value: "alone", label: "Allein" }, { value: "together", label: "Zusammen" }];
+
+function Simulator() {
+  const [side, setSide] = useState<"alone" | "together">("alone");
+  const { schooled } = loadSettings();
+  const tiles = useMemo((): Tile[] => side === "together" ? [
+    { icon: "duel", title: "Gegeneinander", hint: "Gefecht mit Freunden und Computergegnern", testID: "open-duel", go: () => router.navigate({ pathname: "/raum", params: { art: "duell" } }) },
+    { icon: "waves", title: "Gegen Wellen", hint: "Gemeinsam gegen immer mehr Drohnen", testID: "open-waves", go: () => router.navigate({ pathname: "/raum", params: { art: "wellen" } }) },
+    { icon: "door", title: "Raum beitreten", hint: "Mit einem Code von Freunden", testID: "open-room", go: () => router.navigate({ pathname: "/raum", params: { art: "beitreten" } }) },
+  ] : [
+    { icon: "learn", title: "Einstieg", hint: "In drei Minuten fliegen lernen", testID: "open-lesson", bright: !schooled, go: () => router.navigate({ pathname: "/flug", params: { einstieg: "1" } }) },
+    { icon: "free", title: "Freier Flug", hint: "Ablegen, Umlaufbahn ändern, ausprobieren", testID: "open-flight", go: () => router.navigate("/flug") },
+    { icon: "dock", title: "Andocken", hint: "Kurz vor dem Liegeplatz, mit oder ohne Hilfe", testID: "open-docking", go: () => router.navigate({ pathname: "/flug", params: { start: "andocken" } }) },
+    { icon: "fight", title: "Gefecht", hint: "Drohnen und Lenkwaffen in Wellen", testID: "open-fight", go: () => router.navigate({ pathname: "/flug", params: { start: "gefecht" } }) },
+    { icon: "trophy", title: "Aufgabe des Tages", hint: "Andocken auf Zeit, mit Bestenliste", testID: "open-trial", go: () => router.navigate("/aufgabe") },
+    { icon: "radar", title: "Schleichfahrt", hint: "Über 50.000 km verstecken, täuschen, durchkommen", testID: "open-tactics", go: () => router.navigate("/lagebild") },
+    { icon: "route", title: "Reiseplaner", hint: "Reisen zwischen den Planeten durchrechnen", testID: "open-planner", go: () => router.navigate("/planer") },
+  ], [side, schooled]);
+  return (
+    <Section title="Simulator">
+      <Text style={[text.note, styles.tight]}>Üben und kämpfen. Deinem Schiff passiert dabei nichts.</Text>
+      <Segmented label="Allein oder zusammen" options={SIDES} value={side} onChange={setSide} testID="simulator" />
+      <Tiles tiles={tiles} />
+    </Section>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
+  wide: { flex: 1, flexDirection: "row", backgroundColor: colors.background },
+  left: { flex: 1, padding: space.l, paddingRight: 0 },
+  right: { flexGrow: 0, width: 480 },
+  content: { alignItems: "center", paddingHorizontal: space.l },
+  inner: { width: "100%", maxWidth: maxContentWidth, gap: space.l },
+  top: { flexDirection: "row", alignItems: "center", gap: space.m },
+  name: { color: colors.muted, fontFamily: typeface, fontSize: 15, letterSpacing: 1 },
   grow: { flex: 1 },
-  notice: {
-    flexDirection: "row",
-    gap: space.m,
-    borderRadius: 14,
-    padding: space.l,
-    backgroundColor: colors.selected,
-  },
-  optionTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  big: { color: colors.text, fontSize: 34, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  track: { height: 16, justifyContent: "center", marginVertical: space.xs },
-  bar: { flexDirection: "row", height: 6, borderRadius: 3, overflow: "hidden", gap: 2 },
-  marker: {
-    position: "absolute",
-    width: 14,
-    height: 14,
-    marginLeft: -7,
-    borderRadius: 7,
-    backgroundColor: colors.good,
-    borderWidth: 2,
-    borderColor: colors.card,
-  },
-  input: {
-    minHeight: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    color: colors.text,
-    paddingHorizontal: space.m,
-    fontSize: 16,
-  },
+  presence: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: colors.muted },
+  on: { backgroundColor: colors.good, borderColor: colors.good },
+  ship: { color: colors.text, fontFamily: typeface, fontSize: 32, fontWeight: "700" },
+  where: { color: colors.muted, fontSize: 15, marginTop: 2 },
+  tight: { marginTop: -space.s },
+  foot: { minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

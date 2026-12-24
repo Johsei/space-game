@@ -103,10 +103,17 @@ export const spoken = (code: string): string => `${code.slice(0, 4)}-${code.slic
 
 export const universeLink = (origin: string, code: string): string => `${origin}/?universum=${spoken(code)}`;
 
+/** Takes the own ship along: whoever has this link flies it. The key stands behind the #, which
+ *  browsers keep to themselves. */
+export const shipLink = (origin: string, code: string, key: string): string => `${universeLink(origin, code)}#schiff=${key}`;
+
+/** The key in such a link; undefined if there is none. */
+export const readShipKey = (text: string): string | undefined => /#schiff=([0-9a-f]{16,64})$/.exec(text.trim())?.[1];
+
 /** Goes into a universe: a new one, or with `code` that of somebody else. There waits the ship the
  *  player had there, or a new one at Carillon. */
 export function enterUniverse(player: Player, model: ShipModel, code?: string): Universe {
-  const old = read().all.find((u) => u.code === code);
+  const old = read().all.find((u) => u.code === code && look(u.own, [], player.key, Date.now() / 1000)?.own);
   const u = old ?? {
     code: code ?? newCode(8), found: code === undefined, own: newMember(player.key, player.name, model, Date.now() / 1000),
     others: [], there: [], heard: 0,
@@ -126,7 +133,8 @@ export function withAnswer(u: Universe, a: Answer, key: string, nowMs: number): 
   }
   const [here, there] = [look(u.own, [], key, nowMs / 1000), mine[0] ? look(mine[0], a.there, key, nowMs / 1000) : undefined];
   // Whoever has just come off board knows more than the server a moment before.
-  const newer = there && (!here || there.seenUnixS >= here.seenUnixS);
+  // Before the first answer there is only a guess: this player may have had a ship there for long.
+  const newer = there && (!here || u.heard === 0 || there.seenUnixS >= here.seenUnixS);
   return { ...u, own: newer ? mine[0] : u.own, others, there: a.there, heard: nowMs };
 }
 
@@ -136,6 +144,12 @@ export const unknownThere = (a: Answer, key: string): boolean => !a.ships.some((
 /** Everything as it is at a moment; the own ship comes first. Orbits come as `points` + 1 places. */
 export const at = (u: Universe, key: string, unixS: number, points = 0): UniverseGlance =>
   glance([u.own, ...u.others], u.there, key, unixS, points);
+
+/** The same for the universe the player is in; the stations alone if there is none. */
+export const around = (key: string, unixS: number, points = 0): UniverseGlance => {
+  const u = universe();
+  return u ? at(u, key, unixS, points) : glance([], [], key, unixS, points);
+};
 
 /** Asks the server. Fails if it cannot be reached. */
 export async function ask(code: string): Promise<Answer> {

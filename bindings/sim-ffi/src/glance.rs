@@ -4,7 +4,7 @@
 use net::book::{Member, identity};
 use sim::helm::{self, TANK};
 use sim::sortie::Orbit;
-use sim::station::Station;
+use sim::station::{LEVELS, Station, level_angle, ring_angle};
 use sim::time::{et_to_unix, unix_to_et};
 use sim::units::UnixTime;
 use sim::universe::{Seen, Whereabouts, station_on_map};
@@ -85,6 +85,18 @@ pub struct UniverseGlance {
     pub highwatch: MapPlace,
     /// The freight depot.
     pub longshore: MapPlace,
+    /// How far Highwatch's ring has turned, rad.
+    pub ring_rad: f64,
+    /// How far Carillon's levels have turned, from the top, rad.
+    pub levels_rad: Vec<f64>,
+}
+
+/// Steps since midnight, UTC. Every flight counts from its own beginning, so ring and levels
+/// stand somewhere else there; nobody sees both at once.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a day at most
+fn steps(unix_s: f64) -> u32 {
+    const DAY: u64 = 86_400 * 60;
+    ((unix_s / sim::pilot::STEP.0) as u64 % DAY) as u32
 }
 
 /// How a universe is at a date, from what the server has told about it at any time before:
@@ -141,6 +153,10 @@ pub fn glance(
         carillon: station(Station::Carillon),
         highwatch: station(Station::Highwatch),
         longshore: station(Station::Longshore),
+        ring_rad: ring_angle(steps(unix_s)).0,
+        levels_rad: (0..LEVELS.len())
+            .map(|i| level_angle(i, steps(unix_s)).0)
+            .collect(),
     }
 }
 

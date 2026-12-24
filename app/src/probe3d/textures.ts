@@ -1,6 +1,6 @@
 // Surface textures of ship and station, computed at start: hull plates with seams, rivets,
 // scratches and wear, crinkled foil, solar cells. Seeded, so they look the same every time.
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 /** Small seeded generator (mulberry32). */
 export function random(seed: number): () => number {

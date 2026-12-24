@@ -127,8 +127,8 @@ const ship: Painter = (g, d, c) => {
     for (let i = 0; i < most; i++) box(g, 578 + i * (450 / most), y + 18, 450 / most - 8, 24, 6, i < n ? color : "rgba(255,255,255,0.08)");
     write(g, String(n), 1028, y, 44, n > 0 ? c.text : WARN, 700, "right");
   };
-  count("Lenkwaffen", 530, d.tubes, 8, c.accent);
-  count("Köder", 630, d.decoys, 8, "#ffa23e");
+  count("Lenkwaffen", 530, d.tubes, d.most.tubes, c.accent);
+  count("Köder", 630, d.decoys, d.most.decoys, "#ffa23e");
 };
 
 /** The ship from the side, nose to the right, 420 wide; what is hit glows. */

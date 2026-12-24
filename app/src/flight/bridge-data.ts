@@ -40,6 +40,8 @@ export interface BridgeData {
   guns?: { heat: number; on: boolean };
   tubes: number;
   decoys: number;
+  /** Of both with the magazine full. */
+  most: { tubes: number; decoys: number };
   /** Missiles on their way to this ship, and when the first one is here. */
   threat?: { count: number; inS?: number };
   threatened: boolean;
@@ -136,7 +138,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     alarm: alarm(now, path),
     hull: Math.max(0, fight.hull), tank: fight.fuel, crew: 1 - fight.strain,
     guns: session.armed ? { heat: fight.heat, on: session.guns } : undefined,
-    tubes: fight.tubesLeft, decoys: fight.decoysLeft,
+    tubes: fight.tubesLeft, decoys: fight.decoysLeft, most: session.scene,
     threat: missiles.length === 0 ? undefined
       : { count: missiles.length, inS: missiles.reduce<number | undefined>((t, m) => (m.timeToGoS === undefined ? t : Math.min(t ?? Infinity, m.timeToGoS)), undefined) },
     threatened: now.threatened, blips, range: `${(range / 1000).toLocaleString("de-DE")} km`, near, orbit,

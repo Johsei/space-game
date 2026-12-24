@@ -1,27 +1,55 @@
-// Settings: quiet hours, home screen, backup, test report, new game. Everything stays on the
-// device; nothing is sent anywhere.
+// Settings by what they are about: flying, picture, player, the freight voyage, the app. Only the
+// name goes to others, with the ship.
 import { router } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { handOver } from "@/calendar";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
+import { Foldable, LinkRow } from "@/components/controls";
 import { GraphicsChoice } from "@/components/graphics-choice";
+import { HelmChoices } from "@/components/helm-menu";
+import { NameField } from "@/components/home-parts";
 import { Screen } from "@/components/screen";
+import { ShipMove } from "@/components/universe-parts";
+import { loadSetup, storeSetup } from "@/flight/setup";
+import { loadPlayer, storePlayer } from "@/online/link";
+import { useStoredUniverse } from "@/online/use-universe";
 import { type Settings, importSave, loadSettings, storeSettings } from "@/save";
 import { loadStats, testReport } from "@/test-stats";
 import { text } from "@/text-styles";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 import { useGame } from "@/use-game";
 import { useQuality } from "@/use-quality";
 
 export default function SettingsScreen() {
   const { save, setSave, result } = useGame();
   const graphics = useQuality(false);
+  const [setup, setSetup] = useState(loadSetup);
   return (
-    <Screen title="Einstellungen" onBack={() => router.navigate("/schiff")}>
+    <Screen title="Einstellungen" onBack={() => router.navigate("/")}>
+      <Foldable title="Steuerung" summary="Gas geben, Sticks, Hologramm, Blick" testID="settings-helm">
+        <HelmChoices setup={setup} onChange={(s) => {
+          storeSetup(s);
+          setSetup(s);
+        }} />
+      </Foldable>
+      <Card title="Grafik">
+        <GraphicsChoice graphics={graphics} />
+        <Button title="Grafikprobe" kind="secondary" testID="open-probe" onPress={() => router.navigate("/grafikprobe")} />
+        <Text style={text.note}>Zum Ansehen und Messen, wie schnell dein Gerät zeichnet. Lädt etwa 11 MB.</Text>
+      </Card>
+      <PlayerCard />
+      <Text style={styles.heading} accessibilityRole="header">Frachtfahrt</Text>
       <QuietCard />
+      <BackupCard text={save ? JSON.stringify(save) : undefined} />
+      {result?.ok && <ReportCard text={testReport(result.view, loadStats())} />}
+      {save !== undefined && <NewGameCard onReset={() => {
+        setSave(undefined);
+        router.navigate("/reise");
+      }} />}
+      <Text style={styles.heading} accessibilityRole="header">App</Text>
       <Card title="Auf den Home-Bildschirm">
         <Text style={text.body}>
           In Safari auf „Teilen“ und dann „Zum Home-Bildschirm“. Das Spiel startet dann wie eine App im
@@ -32,24 +60,24 @@ export default function SettingsScreen() {
           Home-Bildschirm aus passiert das nicht.
         </Text>
       </Card>
-      <Card title="Grafik">
-        <GraphicsChoice graphics={graphics} />
-      </Card>
-      <Card title="Grafikprobe">
-        <Text style={text.body}>
-          Dein Schiff vor Highwatch, zum Ansehen und Messen, wie schnell dein Gerät die Grafik zeichnet.
-          Lädt etwa 11 MB.
-        </Text>
-        <Button title="Ansehen" kind="secondary" testID="open-probe"
-          onPress={() => router.navigate("/grafikprobe")} />
-      </Card>
-      <BackupCard text={save ? JSON.stringify(save) : undefined} />
-      {result?.ok && <ReportCard text={testReport(result.view, loadStats())} />}
-      {save !== undefined && <NewGameCard onReset={() => {
-        setSave(undefined);
-        router.navigate("/");
-      }} />}
+      <LinkRow title="Bildnachweis" hint="Woher Karten, Menschen und Schrift kommen" testID="open-credits"
+        onPress={() => void Linking.openURL("/textures/CREDITS.md")} />
     </Screen>
+  );
+}
+
+function PlayerCard() {
+  const [name, setName] = useState(() => loadPlayer().name);
+  const u = useStoredUniverse();
+  return (
+    <Card title="Spieler">
+      <NameField value={name} onChange={(n) => {
+        setName(n);
+        storePlayer({ ...loadPlayer(), name: n.trim() });
+      }} />
+      <Text style={text.note}>So sehen dich die anderen. Ein neuer Name gilt, sobald du wieder an Bord gehst.</Text>
+      {u && <ShipMove code={u.code} />}
+    </Card>
   );
 }
 
@@ -177,6 +205,7 @@ function NewGameCard({ onReset }: { onReset: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  heading: { color: colors.text, fontFamily: typeface, fontSize: 17, fontWeight: "700", marginTop: space.s },
   grow: { flex: 1 },
   hour: { flexDirection: "row", alignItems: "center", gap: space.s },
   time: { color: colors.text, fontSize: 16, fontWeight: "600", width: 64, textAlign: "center" },

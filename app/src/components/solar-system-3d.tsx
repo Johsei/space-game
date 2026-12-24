@@ -8,6 +8,9 @@ import { colors, space } from "@/theme";
 export interface SolarSystem3DProps {
   initialFocus: FocusKey;
   names: Record<FocusKey, string>;
+  /** Only a picture: no fingers, turns by itself. `focus` says of what, and it stands still unless
+   *  `running`. */
+  picture?: { focus: FocusKey; running: boolean };
   onReady?: (r: SolarRenderer) => void;
   onFocus?: (key: FocusKey) => void;
 }

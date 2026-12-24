@@ -66,7 +66,7 @@ export default function TacticsScreen() {
   }, [session]);
 
   const { view } = session;
-  const back = () => router.navigate("/schiff");
+  const back = () => router.navigate("/");
 
   const again = () => {
     setSession(new TacticsSession(newSeed()));

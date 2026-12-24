@@ -14,6 +14,10 @@ export const colors = {
   selected: "#16264a",
 };
 
+/** B612, made for cockpits, for headings, values and short words on controls; text to read stays in
+ *  the font of the device. Loaded in public/index.html. */
+export const typeface = "B612, -apple-system, system-ui, sans-serif";
+
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };
 
 /** Content width on large screens; phones use the full width. */

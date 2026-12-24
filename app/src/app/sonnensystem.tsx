@@ -1,18 +1,24 @@
 // The solar system in 3D (AP-13): real positions right now, the own ship in focus. Drag to
 // turn, pinch or scroll to zoom from the ship's hull out to Neptune's orbit.
-import { useMemo, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SCENE_NAMES } from "@/bodies";
+import { IconButton, orbitWords } from "@/components/home-parts";
 import { SolarSystem3D } from "@/components/solar-system-3d";
+import { SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
+import { loadPlayer } from "@/online/link";
+import { around } from "@/online/universe";
+import { useStoredUniverse } from "@/online/use-universe";
 import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
 import { orbitMotion } from "@/core/scene";
 import { dateTime, distance, duration, speed } from "@/format";
 import type { FocusKey, SolarRenderer } from "@/scene3d/renderer";
 import { loadSave } from "@/save";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 import { useNow } from "@/use-now";
 
 type Chip = { key: FocusKey | "overview"; label: string };
@@ -24,14 +30,19 @@ export default function SolarSystemScreen() {
   // Read on every render (once a second): a game started on the bridge shows up here.
   const save = loadSave();
   const shipName = save?.setup.shipName;
-  const where = save && whereabouts(save, now);
-  const [focus, setFocus] = useState<FocusKey | "overview">(shipName ? "ship" : "earth");
+  const inUniverse = useStoredUniverse();
+  const own = inUniverse && around(loadPlayer().key, now.getTime() / 1000).ships.find((s) => s.own);
+  const ownName = own && SHIP_NAME[own.model];
+  const first: FocusKey = own ? "own" : shipName ? "ship" : "carillon";
+  const [focus, setFocus] = useState<FocusKey | "overview">(first);
+  const where = focus === "own" && own ? orbitWords(own) : focus === "ship" && save ? whereabouts(save, now) : undefined;
 
-  const names = useMemo(
-    () => ({ ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff" }) as Record<FocusKey, string>,
-    [shipName],
-  );
+  const names = useMemo((): Record<FocusKey, string> => ({
+    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff", own: ownName ?? "", carillon: "Carillon", longshore: "Longshore",
+  }), [shipName, ownName]);
   const chips: Chip[] = [
+    ...(ownName ? [{ key: "own" as const, label: ownName }] : []),
+    { key: "carillon", label: "Carillon" },
     ...(shipName ? [{ key: "ship" as const, label: shipName }] : []),
     { key: "earth", label: "Erde" },
     { key: "moon", label: "Mond" },
@@ -46,6 +57,12 @@ export default function SolarSystemScreen() {
     { key: "neptune", label: "Neptun" },
   ];
 
+  const [visible, setVisible] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setVisible(true);
+    return () => setVisible(false);
+  }, []));
+
   const choose = (key: FocusKey | "overview") => {
     setFocus(key);
     if (key === "overview") renderer.current?.overview();
@@ -54,18 +71,24 @@ export default function SolarSystemScreen() {
 
   return (
     <View style={styles.root}>
-      <SolarSystem3D
-        initialFocus={shipName ? "ship" : "earth"}
+      {/* Tabs stay mounted when left. A map nobody looks at keeps the memory the flight needs. */}
+      {visible && <SolarSystem3D
+        initialFocus={focus === "overview" ? "sun" : focus}
         names={names}
         onReady={(r) => {
           renderer.current = r;
         }}
         onFocus={setFocus}
-      />
+      />}
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <Text style={styles.title}>Karte</Text>
-        <Text style={styles.time}>Jetzt: {dateTime(now)}</Text>
-        {focus === "ship" && where !== undefined && (
+        <View style={styles.head}>
+          <IconButton icon="back" label="Zurück" testID="map-back" onPress={() => (router.canGoBack() ? router.back() : router.navigate("/"))} />
+          <View>
+            <Text style={styles.title}>Karte</Text>
+            <Text style={styles.time}>Jetzt: {dateTime(now)}</Text>
+          </View>
+        </View>
+        {where !== undefined && (
           <Text style={styles.where} testID="ship-where">{where}</Text>
         )}
       </View>
@@ -109,7 +132,8 @@ const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   root: { flex: 1, backgroundColor: "#000" },
   top: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: space.l },
-  title: { color: colors.text, fontSize: 22, fontWeight: "700" },
+  head: { flexDirection: "row", alignItems: "center", gap: space.m },
+  title: { color: colors.text, fontFamily: typeface, fontSize: 20, fontWeight: "700" },
   time: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 13, marginTop: 2 },
   where: { color: colors.good, fontSize: 13, marginTop: 2 },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },

@@ -22,23 +22,7 @@ export function HelmMenu({ setup, graphics, onChange, onClose, bottom }: {
           <TouchButton label="Weiter" testID="helm-menu-close" active onTap={onClose} />
         </View>
         <ScrollView contentContainerStyle={styles.list}>
-          {MENU.map((part) => (
-            <View key={part.title} style={styles.part}>
-              <Text style={styles.heading}>{part.title}</Text>
-              {part.choices.map((c) => (
-                <View key={c.key} style={styles.choice}>
-                  <Text style={styles.name}>{c.name}</Text>
-                  <View style={styles.row}>
-                    {c.options.map(([value, name]) => (
-                      <TouchButton key={name} label={name} testID={`helm-${c.key}-${value}`} height={40} active={setup[c.key] === value}
-                        onTap={() => onChange({ ...setup, [c.key]: value })} />
-                    ))}
-                  </View>
-                  {c.hint && <Text style={styles.hint}>{typeof c.hint === "function" ? c.hint(setup) : c.hint}</Text>}
-                </View>
-              ))}
-            </View>
-          ))}
+          <HelmChoices setup={setup} onChange={onChange} />
           <View style={styles.part}>
             <Text style={styles.heading}>Grafik</Text>
             <GraphicsChoice graphics={graphics} />
@@ -47,6 +31,27 @@ export function HelmMenu({ setup, graphics, onChange, onClose, bottom }: {
       </View>
     </View>
   );
+}
+
+/** Every choice about flying, also for the settings page. */
+export function HelmChoices({ setup, onChange }: { setup: HelmSetup; onChange: (s: HelmSetup) => void }) {
+  return MENU.map((part) => (
+    <View key={part.title} style={styles.part}>
+      <Text style={styles.heading}>{part.title}</Text>
+      {part.choices.map((c) => (
+        <View key={c.key} style={styles.choice}>
+          <Text style={styles.name}>{c.name}</Text>
+          <View style={styles.row}>
+            {c.options.map(([value, name]) => (
+              <TouchButton key={name} label={name} testID={`helm-${c.key}-${value}`} height={40} active={setup[c.key] === value}
+                onTap={() => onChange({ ...setup, [c.key]: value })} />
+            ))}
+          </View>
+          {c.hint && <Text style={styles.hint}>{typeof c.hint === "function" ? c.hint(setup) : c.hint}</Text>}
+        </View>
+      ))}
+    </View>
+  ));
 }
 
 const styles = StyleSheet.create({

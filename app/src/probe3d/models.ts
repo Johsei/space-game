@@ -2,7 +2,7 @@
 // follows the simple models of the map (scene3d/models.ts): ship 60 m long, thrust axis y, nose
 // up; the station's ring has a radius of 170 m. A proposal for the look, not a decided design.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import type { WoundPlace } from "./damage";
 import { Kit } from "./kit";

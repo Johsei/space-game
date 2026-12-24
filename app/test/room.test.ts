@@ -5,80 +5,17 @@ import { after, before, describe, it } from "node:test";
 import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { type CombatEvent, CombatHappening, HelmMode } from "../src/core/combat";
-import { RoomHost } from "../src/core/generated/index";
 import { type RoomEntry, RoomMode, RoomPilot, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "../src/core/room";
 import { ShipModel, SortiePhase, SortieStation } from "../src/core/sortie";
 import { inviteLink, newCode, readCode } from "../src/online/link";
 import { RoomSession } from "../src/online/session";
 import { botName, changes, setupText, shotDown, standing } from "../src/online/words";
 import { CORE } from "./core-file";
+import { Server } from "./server";
 
 before(() => initCore(CORE));
 
 const DUEL: RoomSetup = { mode: RoomMode.Everyone, bots: 0, skill: RoomSkill.Easy };
-
-/** A server without a network. */
-class Server {
-  readonly host = RoomHost.open(5);
-  up = true;
-  private readonly lines = new Map<number, Line>();
-  private count = 0;
-
-  open = (): WebSocket => {
-    const line = new Line(this, ++this.count);
-    this.lines.set(line.id, line);
-    return line as unknown as WebSocket;
-  };
-
-  tick(): void {
-    this.host.tick();
-    this.post();
-  }
-
-  post(): void {
-    for (const l of this.host.letters()) {
-      const line = this.lines.get(l.line);
-      line?.onmessage?.({ data: l.bytes });
-      if (l.last) line?.close();
-    }
-  }
-
-  drop(id: number): void {
-    if (this.lines.delete(id)) this.host.hangUp(id);
-  }
-
-  cut(): void {
-    this.up = false;
-    for (const l of [...this.lines.values()]) l.close();
-  }
-}
-
-class Line {
-  readyState = 0;
-  onopen?: () => void;
-  onmessage?: (m: { data: ArrayBuffer }) => void;
-  onclose?: () => void;
-
-  constructor(private readonly server: Server, readonly id: number) {
-    setTimeout(() => {
-      if (!server.up) return this.close();
-      this.readyState = 1;
-      this.onopen?.();
-      server.post();
-    });
-  }
-
-  send(bytes: ArrayBuffer): void {
-    assert.ok(this.server.host.receive(this.id, bytes));
-  }
-
-  close(): void {
-    if (this.readyState === 3) return;
-    this.readyState = 3;
-    this.server.drop(this.id);
-    this.onclose?.();
-  }
-}
 
 const sessions: RoomSession[] = [];
 after(() => sessions.forEach((s) => s.leave()));

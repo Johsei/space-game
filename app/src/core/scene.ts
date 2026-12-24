@@ -6,7 +6,13 @@
 
 import {
   type GameView,
+  type MapPlace,
   type Point3,
+  type Quaternion,
+  type ShipGlance,
+  type ShipModel,
+  shipFacts,
+  type UniverseGlance,
   placeState,
   saturnRings,
   SceneBody,
@@ -103,6 +109,37 @@ export interface ContactSnapshot {
   burning: boolean;
 }
 
+/** The stations of the flight. Highwatch is a place of the voyages, too. */
+export const STATION_KEYS = ["carillon", "highwatch", "longshore"] as const;
+export type StationKey = (typeof STATION_KEYS)[number];
+
+/** Something with a model of its own. */
+export interface CraftSnapshot {
+  position: Vec;
+  /** Around the Earth, m/s. */
+  velocity: Vec;
+  attitude: Quaternion;
+}
+
+export interface OwnSnapshot extends CraftSnapshot {
+  name: string;
+  model: ShipModel;
+  lengthM: number;
+  /** Its player is flying it. */
+  there: boolean;
+  docked: boolean;
+}
+
+/** The universe the player's own ship is in (AP-35). */
+export interface NearSnapshot {
+  own?: OwnSnapshot;
+  others: OwnSnapshot[];
+  stations: Record<StationKey, CraftSnapshot>;
+  /** How far Highwatch's ring and Carillon's levels have turned, rad. */
+  ringRad: number;
+  levelsRad: number[];
+}
+
 export interface SceneSnapshot {
   et: number;
   bodies: BodySnapshot[];
@@ -110,6 +147,25 @@ export interface SceneSnapshot {
   ship?: ShipSnapshot;
   /** Other ships under way, as seen from the own ship. */
   contacts: ContactSnapshot[];
+  near?: NearSnapshot;
+}
+
+let lengths: Map<ShipModel, number> | undefined;
+
+function nearOf(g: UniverseGlance, earth: Vec): NearSnapshot {
+  lengths ??= new Map(shipFacts().map((f) => [f.model, f.lengthM]));
+  const craft = ({ position: p, velocity, attitude }: MapPlace): CraftSnapshot =>
+    ({ position: { x: earth.x + p.x, y: earth.y + p.y, z: earth.z + p.z }, velocity, attitude });
+  const ship = (s: ShipGlance): OwnSnapshot =>
+    ({ ...craft(s.place), name: s.name, model: s.model, lengthM: lengths!.get(s.model)!, there: s.there, docked: s.dockedAt !== undefined });
+  const own = g.ships.find((s) => s.own);
+  return {
+    own: own && ship(own),
+    others: g.ships.filter((s) => !s.own).map(ship),
+    stations: { carillon: craft(g.carillon), highwatch: craft(g.highwatch), longshore: craft(g.longshore) },
+    ringRad: g.ringRad,
+    levelsRad: g.levelsRad,
+  };
 }
 
 function fromRegion(local: { xM: number; yM: number; zM: number }, et: number): Vec {
@@ -147,8 +203,9 @@ const PLACE: Record<PlaceKey, Place> = {
   selene: Place.Selene,
 };
 
-/** Everything the 3D view draws at `et`. With a save game, the own ship too. */
-export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
+/** Everything the 3D view draws at `et`. With a save game the freighter on its voyage, too, and with
+ *  a glance at the same moment what is in the universe. */
+export function sceneAt(et: number, save?: SaveGame, glance?: UniverseGlance): SceneSnapshot {
   const bodies = sceneBodies(et).map((b) => ({
     key: KEY.get(b.body)!,
     position: vec(b.position),
@@ -161,13 +218,13 @@ export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
     key,
     position: fromRegion(placeState(PLACE[key], et), et),
   }));
+  const earth = bodies.find((b) => b.key === "earth")!.position;
   let ship: ShipSnapshot | undefined;
   let contacts: ContactSnapshot[] = [];
   if (save) {
     const r = viewAtEt(save, et);
     if (r.ok) {
       ship = shipOf(save, r.view, et);
-      const earth = bodies.find((b) => b.key === "earth")!.position;
       contacts = contactsOf(save, r.view)
         .filter((c) => c.dockedAt === undefined)
         .map((c) => ({
@@ -182,7 +239,7 @@ export function sceneAt(et: number, save?: SaveGame): SceneSnapshot {
         }));
     }
   }
-  return { et, bodies, places, ship, contacts };
+  return { et, bodies, places, ship, contacts, near: glance && nearOf(glance, earth) };
 }
 
 export interface OrbitLine {

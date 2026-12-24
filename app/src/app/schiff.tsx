@@ -1,11 +1,10 @@
-// The ship: crew, tanks, the standing orders, and the way to planner and settings.
+// The freighter of the voyage: crew, tanks, the standing orders.
 import Slider from "@react-native-community/slider";
-import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Card, Row } from "@/components/card";
-import { LinkRow, Segmented } from "@/components/controls";
+import { Segmented } from "@/components/controls";
 import { Screen } from "@/components/screen";
 import { type GameView, type Orders, Reaction, StrainLevel } from "@/core/game";
 import { credits, gForce, mass, speed } from "@/format";
@@ -18,9 +17,9 @@ export default function ShipScreen() {
   const { result, command } = useGame();
   const view = result?.ok ? result.view : undefined;
   return (
-    <Screen title="Schiff" subtitle={view?.ship.name}>
+    <Screen title={view?.ship.name ?? "Schiff"} subtitle={view && "Dein Frachter"}>
       {view === undefined
-        ? <Text style={text.body}>Übernimm zuerst auf der Brücke ein Schiff.</Text>
+        ? <Text style={text.body}>Übernimm zuerst unter „Reise“ einen Frachter.</Text>
         : (
           <>
             <CrewCard view={view} />
@@ -29,18 +28,6 @@ export default function ShipScreen() {
               onChange={(orders) => command({ type: "orders", orders })} />
           </>
         )}
-      <LinkRow title="Von Hand fliegen" hint="In 3D um die Erde: ablegen, andocken, kämpfen, die Umlaufbahn ändern" testID="open-flight"
-        onPress={() => router.navigate("/flug")} />
-      <LinkRow title="Zusammen fliegen" hint="Mit Freunden im selben Raum: gegeneinander oder gemeinsam gegen Wellen" testID="open-room"
-        onPress={() => router.navigate("/raum")} />
-      <LinkRow title="Aufgabe des Tages" hint="Andocken auf Zeit: jeden Tag eine neue Aufgabe für alle, mit Bestenliste" testID="open-trial"
-        onPress={() => router.navigate("/aufgabe")} />
-      <LinkRow title="Lagebild" hint="Ein Gefecht über 50.000 km: verstecken, täuschen, durchkommen" testID="open-tactics"
-        onPress={() => router.navigate("/lagebild")} />
-      <LinkRow title="Reiseplaner" hint="Reisen zwischen den Planeten durchrechnen" testID="open-planner"
-        onPress={() => router.navigate("/planer")} />
-      <LinkRow title="Einstellungen" hint="Ruhezeiten, Sicherung, Testbericht" testID="open-settings"
-        onPress={() => router.navigate("/einstellungen")} />
     </Screen>
   );
 }

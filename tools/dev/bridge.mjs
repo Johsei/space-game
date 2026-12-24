@@ -35,7 +35,7 @@ const SHIPS = { kestrel: 0, heron: 1, albatross: 2 };
 const VIEWS = { seat: [0, 0], left: [0.95, 0], right: [-0.95, 0], back: [Math.PI, 0.2], down: [0, -0.35] };
 const DATA = {
   model: 0, ship: "Heron", speed: "42 m/s", against: "gegen Carillon", height: "402 km", push: 0.4, engine: 0.3, goal: "Carillon", distance: "8,4 km", closing: "31 m/s",
-  state: "Frei", hull: 0.92, tank: 0.71, crew: 1, guns: { heat: 0.3, on: true }, tubes: 6, decoys: 4, threatened: false, range: "5 km",
+  state: "Frei", hull: 0.92, tank: 0.71, crew: 1, guns: { heat: 0.3, on: true }, tubes: 6, decoys: 4, most: { tubes: 6, decoys: 5 }, threatened: false, range: "5 km",
   blips: [{ kind: "station", x: 0.2, y: 0.6, above: true }, { kind: "vessel", x: -0.4, y: 0.3, above: false }, { kind: "friend", x: 0.1, y: -0.2, above: true }],
   near: [["Carillon", "Station · 8,4 km", "station"], ["Long Mary", "Frachter · 3,1 km", "vessel"], ["Wren", "Arbeitskapsel · 900 m", "vessel"]].map(([name, note, kind]) => ({ name, note, kind })),
   orbit: { low: "398 km", high: "405 km", period: "93 min", path: Array.from({ length: 60 }, (_, i) => [1.063 * Math.cos(i * 0.1047), 1.063 * Math.sin(i * 0.1047)]), ship: [1.063, 0], burns: false },

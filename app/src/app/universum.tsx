@@ -28,7 +28,7 @@ import { useQuality } from "@/use-quality";
 /** Whoever comes off board leaves word how the ship is: the start page need not wait for the server. */
 const leaveWord = (s: UniverseSession) => {
   const [u, own] = [universe(), s.kept];
-  if (u?.code === s.code && own) storeUniverse({ ...u, own });
+  if (u?.code === s.code && own) storeUniverse({ ...u, own, heard: Date.now() });
 };
 
 export default function UniverseScreen() {

@@ -8,7 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { Icon, type IconName } from "@/components/icon";
 import { initCore } from "@/core";
 import { countVisit } from "@/test-stats";
-import { colors, maxContentWidth, space } from "@/theme";
+import { colors, maxContentWidth, space, typeface } from "@/theme";
 import { hasNews, useGame } from "@/use-game";
 
 type CoreState = "loading" | "ready" | { error: string };
@@ -53,26 +53,27 @@ export default function RootLayout() {
 function AppTabs() {
   const insets = useSafeAreaInsets();
   const { save, result } = useGame();
-  // Flight mode and graphics probe want the whole screen.
-  const bare = ["/cockpit", "/flug", "/lagebild", "/grafikprobe", "/raum", "/aufgabe", "/universum"].includes(usePathname());
+  // The bar belongs to the freight voyage. Everything else is reached from the start page.
+  const voyage = ["/reise", "/logbuch", "/schiff"].includes(usePathname());
   const asks = result?.ok === true && (result.view.openEvent !== undefined || hasNews(save!, result.view));
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.slot} />
-      <TabList style={[styles.tabBar, bare && styles.hidden, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
+      <TabList style={[styles.tabBar, !voyage && styles.hidden, { paddingBottom: Math.max(insets.bottom, space.s) }]}>
         <TabTrigger name="index" href="/" asChild>
-          <TabButton icon="bridge" alert={asks}>Brücke</TabButton>
+          <TabButton icon="home">Start</TabButton>
         </TabTrigger>
-        <TabTrigger name="sonnensystem" href="/sonnensystem" asChild>
-          <TabButton icon="map">Karte</TabButton>
+        <TabTrigger name="reise" href="/reise" asChild>
+          <TabButton icon="freight" alert={asks}>Reise</TabButton>
         </TabTrigger>
         <TabTrigger name="logbuch" href="/logbuch" asChild>
           <TabButton icon="log">Logbuch</TabButton>
         </TabTrigger>
         <TabTrigger name="schiff" href="/schiff" asChild>
-          <TabButton icon="ship">Schiff</TabButton>
+          <TabButton icon="people">Schiff</TabButton>
         </TabTrigger>
-        {/* Reached from the ship screen; the router wants a trigger for every route. */}
+        {/* The router wants a trigger for every route. */}
+        <TabTrigger name="sonnensystem" href="/sonnensystem" style={styles.hidden} />
         <TabTrigger name="planer" href="/planer" style={styles.hidden} />
         <TabTrigger name="einstellungen" href="/einstellungen" style={styles.hidden} />
         <TabTrigger name="cockpit" href="/cockpit" style={styles.hidden} />
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
     minHeight: 48,
   },
-  tabText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  tabText: { color: colors.muted, fontFamily: typeface, fontSize: 12 },
   tabTextFocused: { color: colors.text },
   hidden: { display: "none" },
   badge: {
