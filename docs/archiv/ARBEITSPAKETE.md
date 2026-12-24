@@ -388,3 +388,14 @@
 - **Prüfung:** sieben Tests in der Laufzeit von Cloudflare, die App-Sitzung gegen den Raum des Kerns, zwei echte Browser in einem Raum (`tools/dev/room.mjs`, läuft in der CI), nach jeder Veröffentlichung zwei Spieler über das echte Netz
 - **Erkenntnis:** Erst der Test mit zwei Browsern zeigte, dass Schiffe beim Laden von selbst losflogen: Eine leere Eingabe heißt im Kern „mit Reisetempo weiter“
 - **Abnahme:** 🧑 Zwei Handys fliegen und kämpfen im selben Raum
+
+## AP-28 Wucht im Gefecht `[x]` bis auf 🧑 (23.12.2026)
+
+- **Explosionen wie im Vakuum** (`blasts.ts`): Blitz, Gasschale mit hellem Rand, Splitter, die geradeaus weiterfliegen, dazu Metallstücke im Sonnenlicht
+- **Schäden** (`damage.ts`, `wounds.ts`): aufgerissene Stellen glühen und verlieren Gas, bei allen Schiffen. Wie viele es sind, folgt allein aus dem Wert der Hülle im Kern
+- **Wracks** (`wreck.ts`): Ein verlorenes Schiff zerfällt in vierzehn Teile, die trudeln und ausglühen. Nur Bild, niemand stößt dagegen
+- **Nach dem Abschuss** zeigt die Kamera erst das eigene Wrack, dann den Schützen. Die Karte nennt Waffe und Entfernung (`combat/fate.ts`)
+- **Ton:** dumpfer Schlag und ächzendes Metall bei eigenen Treffern, prasselnde Splitter, eigener Ton für Treffer und Abschuss. Was weit weg passiert, bleibt still
+- **Meldungen** unterscheiden jetzt eigene und fremde Treffer. Vorher wackelte das Bild auch, wenn es jemand anderen traf
+- **Wellen:** Die ersten gegnerischen Schiffe fliegen eine Stufe schlechter. Gemessen mit Bots statt Spielern: zu zweit etwa eine Welle pro Minute statt Stillstand in Welle 3
+- **Abnahme:** 🧑 Fühlt sich ein Treffer nach Treffer an? Läuft das Bild dabei flüssig?

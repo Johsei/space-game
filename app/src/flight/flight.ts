@@ -1,7 +1,8 @@
 // What picture, gauges and controls need from a flight, whether the core runs here alone
 // (sortie.ts) or a room on the server decides (online/session.ts). No physics here.
 import { type CombatInput, combineInputs, type FightSource, isIdle, type Moment } from "@/combat/session";
-import { type CombatControls, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
+import { type Fate, LastWords } from "@/combat/fate";
+import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import {
   type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, type SortiePort, SortieReference, type SortieScene,
@@ -39,6 +40,7 @@ export abstract class Flight implements FightSource {
   /** Drones and ships marked for guided missiles. */
   readonly marked = new Set<number>();
   onChange: () => void = () => {};
+  private readonly lastWords = new LastWords();
   private decoyAsked = false;
   private readonly sources = new Map<string, CombatInput>();
 
@@ -52,6 +54,19 @@ export abstract class Flight implements FightSource {
   /** What to call the ship with this number; empty when it has no name. */
   nameOf(_id: number): string {
     return "";
+  }
+
+  /** What cost the ship; there until the next one flies. */
+  get fate(): Fate | undefined {
+    return this.lastWords.fate;
+  }
+
+  protected hear(events: readonly CombatEvent[]): void {
+    this.lastWords.hear(events, this.view.id, (id) => {
+      const s = this.now.ships.find((x) => x.id === id);
+      const own = this.view.position;
+      return s && Math.hypot(s.position.x - own.x, s.position.y - own.y, s.position.z - own.z);
+    });
   }
 
   get view(): CombatView {
@@ -120,6 +135,7 @@ export abstract class Flight implements FightSource {
     Object.assign(this.orders, { berth: false, autopilot: false, pointing: SortiePointing.Free });
     this.warp = 1;
     this.marked.clear();
+    if (this.running) this.lastWords.clear();
     this.onChange();
   }
 }

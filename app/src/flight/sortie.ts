@@ -68,6 +68,7 @@ export class SortieSession extends Flight {
           const phase = this.now.phase;
           this.become(this.flight.advance(controls, this.rules, orders, n), true);
           events.push(...this.view.events);
+          this.hear(this.view.events);
           if (this.now.phase !== phase) this.arrive();
         }
         t = this.rest / step;

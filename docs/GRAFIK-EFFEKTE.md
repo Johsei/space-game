@@ -34,7 +34,7 @@ Belegt ist das nur über Suchauszüge, die Seiten selbst waren aus der Cloud-Umg
 2. **Eine Schicht je Quelle,** gezeichnet in einer eng anliegenden Hülle. Alle Quellen einer Art in einem Aufruf.
 3. **Licht mal Deckung statt nur addieren** (vormultipliziertes Alpha): So sieht man Gas vor dem schwarzen All und vor hellen Wolken. Farbe und Stärke kommen vom Sonnenlicht der Szene (`Stage.gases`).
 4. **Kein Lesen der Tiefe,** kein eigener Partikelpuffer, solange die Bildrate hält. Wenn doch nötig: halbe Auflösung für Weiches, volle für Splitter, Ränder mit der größten von vier Tiefen ([GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles)).
-5. **Explosionen** (noch nicht gebaut): Blitz aus `Glows`, dazu eine gerechnete Schale, deren Radius mit fester Geschwindigkeit wächst und deren Deckung mit 1/Radius² fällt, mit demselben Rauschbild wie die Düsen, dazu gerade fliegende Splitter aus `Streaks`.
+5. **Explosionen** (`blasts.ts`, seit AP-28): Blitz aus `Glows`, dazu eine gerechnete Schale, deren Radius mit fester Geschwindigkeit wächst und deren Deckung mit 1/Radius² fällt, mit demselben Rauschbild wie die Düsen, dazu gerade fliegende Splitter aus `Streaks`.
 6. **Feuer in der Atmosphäre** (Landung): Bildfolge mit Bewegungsvektoren, etwa 6 × 6 Bilder statt 11 × 11 bei doppelter Auflösung je Bild, Licht aus vier Richtungen in den Farbkanälen ([Beispiel](https://loronsodev.github.io/posts/explosion-fx)).
 
 ## Kosten der Düsen

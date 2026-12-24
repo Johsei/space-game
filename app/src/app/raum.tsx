@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
+import { weapon } from "@/combat/fate";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
@@ -14,7 +15,7 @@ import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "@/core/room";
 import { SortiePhase } from "@/core/sortie";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS, pace } from "@/flight/words";
+import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
 import { RoomSession } from "@/online/session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
@@ -216,7 +217,10 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   ) : lost ? (
     <>
       <Text style={flightStyles.title} testID="room-lost">{killer || ENDS[now.phase]?.[0]}</Text>
-      <Text style={flightStyles.body}>Neues Schiff in {Math.ceil(room.backS)} s, wieder im Schutz der Station.</Text>
+      <Text style={flightStyles.body}>
+        {weapon(session.fate, metres) && `${weapon(session.fate, metres)}. `}
+        Neues Schiff in {Math.ceil(room.backS)} s, wieder im Schutz der Station.
+      </Text>
       <Table room={room} nameOf={nameOf} />
     </>
   ) : (

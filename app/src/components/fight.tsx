@@ -57,7 +57,7 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
     audio.current?.update(v, events, session.running);
     const now = performance.now();
     helm.poll(now);
-    const text = headline(events);
+    const text = headline(events, v.id);
     if (text) {
       setBanner(text);
       clock.current.banner = now + 1500;

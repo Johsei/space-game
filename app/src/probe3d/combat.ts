@@ -8,6 +8,7 @@ import type { Vector } from "@/core/pilot";
 import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
 import type { FightSource } from "@/combat/session";
 
+import { Blasts } from "./blasts";
 import { Glows, Streaks } from "./effects";
 import { HOLO, holoMaterial, holoRing } from "./holo";
 import { buildDrone, buildMissile } from "./models";
@@ -16,6 +17,8 @@ import { Scope, type ScopeSpot } from "./scope";
 import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
+import { leakPlumes, Wounds } from "./wounds";
+import { Wrecks } from "./wreck";
 
 export interface CombatOptions extends StageOptions {
   session: FightSource;
@@ -25,6 +28,17 @@ export interface CombatOptions extends StageOptions {
   /** After every picture. */
   onFrame: (view: CombatView, events: readonly CombatEvent[]) => void;
 }
+
+/** A ship in the frame of the fight. */
+export interface Body {
+  position: Vector;
+  velocity: Vector;
+  attitude: { x: number; y: number; z: number; w: number };
+  rate: Vector;
+}
+
+/** Ships that can lie in pieces at once. */
+const WRECKS = 3;
 
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
 const X = new THREE.Vector3(1, 0, 0);
@@ -67,6 +81,14 @@ export class CombatRenderer extends Stage {
     this.dust.mesh.visible = on;
   }
   private readonly dustAt: THREE.Vector3[] = [];
+  private readonly blasts = new Blasts();
+  private wrecks!: Wrecks;
+  /** Holes to copy for every ship. */
+  protected holes!: THREE.Group;
+  private wounds!: Wounds;
+  private leaks!: ReturnType<typeof leakPlumes>;
+  /** Hull of the ship in the last picture. */
+  private hull?: number;
   private readonly sparks: Spark[] = [];
   private readonly trails = new Map<number, THREE.Vector3[]>();
   private readonly models = new Map<number, THREE.Group>();
@@ -102,7 +124,13 @@ export class CombatRenderer extends Stage {
     this.droneModel = buildDrone(this.materials);
     this.puffs = new Puffs();
     this.ship.add(this.puffs.plumes.mesh);
-    this.gases.push(this.puffs.plumes);
+    this.wrecks = new Wrecks(this.materials, WRECKS);
+    this.holes = Wounds.template(this.materials);
+    this.wounds = new Wounds(this.holes);
+    this.leaks = leakPlumes();
+    this.ship.add(this.wounds.group, this.leaks.mesh);
+    this.gases.push(this.puffs.plumes, this.leaks, this.blasts);
+    this.scene.add(this.blasts.mesh, this.wrecks.group);
     for (let i = 0; i < DUST_COUNT; i++) {
       const f = (k: number) => ((i * k) % 1) * DUST_BOX;
       this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
@@ -184,7 +212,13 @@ export class CombatRenderer extends Stage {
     this.puffs?.update(new THREE.Vector3(thrust.x - view.engineMPerS2, thrust.y, thrust.z).divideScalar(25), vec(view.rate),
       this.opt.session.running, dt);
 
-    for (const e of now.events) this.happen(e, vec(view.velocity));
+    for (const e of now.events) this.happen(e, view);
+    if (lost && this.hull !== undefined && this.hull > 0) this.fallApart(view);
+    // Another ship, somewhere else
+    if (!lost && this.hull === 0) this.clearSparks();
+    this.wounds.fit(view.hull, live, this.hull !== undefined);
+    this.leaks.update((i) => (lost ? 0 : this.wounds.leak(i)), dt);
+    this.hull = Math.max(0, view.hull);
     this.moveCamera(view, nose, thrust, dt);
 
     this.glows.begin();
@@ -206,6 +240,12 @@ export class CombatRenderer extends Stage {
       if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
     }
     this.drawOwn(view, rel);
+    if (!lost) this.wounds.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
+    // What burns goes on burning when the clock stands after the end.
+    const after = live || (this.opt.session.running ? 0 : Math.min(dt, 0.05));
+    this.wrecks.update(here, after, this.time, this.glows, this.camera, (g, p) => this.place(g, p),
+      (at, w) => this.explode(at, w, 1.3));
+    this.blasts.update(here, this.camera, after);
     this.more(live, q);
     this.gunClock = (this.gunClock + live * 2000) % 44;
     if (view.defending) this.defend(new THREE.Vector3(), q, vec(view.defending).sub(here), live);
@@ -350,36 +390,79 @@ export class CombatRenderer extends Stage {
 
   /** In a vacuum a blast is a flash and a shell of gas and splinters flying straight on. */
   protected explode(at: THREE.Vector3, v: THREE.Vector3, size: number): void {
-    this.spark(at, v, 0, 0.35, 34 * size, HOT, 9, 60 * size);
-    this.spark(at, v, 0, 1.1, 20 * size, FLAME, 2.4, 55 * size);
-    for (let i = 0; i < 46 * size; i++) this.spark(at, v, 70 * size, 1.5, 1.6 + this.rnd() * 1.8, i % 3 ? FLAME : HOT, 6);
-    for (let i = 0; i < 12 * size; i++) this.spark(at, v, 26 * size, 2.4, 9 * size, FLAME, 0.22, 10);
+    this.spark(at, v, 0, 0.3, 30 * size, HOT, 9, 50 * size);
+    for (let i = 0; i < 46 * size; i++) this.spark(at, v, 85 * size, 1.5, 1.6 + this.rnd() * 1.8, i % 3 ? FLAME : HOT, 6);
+    this.blasts.add(at, v, 46 + 26 * size, 1.1 + 0.7 * size, 1.1 + 0.5 * size, this.rnd());
+    this.wrecks.shed(at, v, Math.round(7 * size), 24 * size, 0.7);
+    // Bright near by; in the ship it is felt when splinters patter against the hull.
+    const near = 1 - at.distanceTo(vec(this.opt.session.view.position)) / 500;
+    if (near <= 0) return;
+    this.shake = Math.max(this.shake, 0.22 * size * near);
+    if (this.blast > 0.5 * size) return;
+    this.blast = Math.min(1.5, 0.5 * size);
+    this.flash.position.copy(at).sub(vec(this.opt.session.view.position));
   }
 
-  private happen(e: CombatEvent, v: THREE.Vector3): void {
+  /** A ship is lost: the reactor goes, a fast thin shell and a slow thick one, and its parts drift off. */
+  protected fallApart(ship: Body): void {
+    const at = vec(ship.position);
+    const v = vec(ship.velocity);
+    const q = new THREE.Quaternion(ship.attitude.x, ship.attitude.y, ship.attitude.z, ship.attitude.w);
+    this.explode(at, v, 3);
+    this.blasts.add(at, v, 240, 2.2, 1.1, this.rnd());
+    this.blasts.add(at, v, 34, 6, 2.2, this.rnd());
+    this.wrecks.begin(at, v, q, vec(ship.rate));
+  }
+
+  /** Another ship by its number. */
+  protected other(_id: number): Body | undefined {
+    return undefined;
+  }
+
+  /** Something hit another ship at `at`, seen from its middle. */
+  protected wound(_id: number, _at: THREE.Vector3): void {}
+
+  private happen(e: CombatEvent, view: CombatView): void {
     const at = vec(e.at);
+    const ours = e.to === view.id;
+    const ship = ours ? view : this.other(e.to);
+    const v = vec((ship ?? view).velocity);
+    const spot = ship && at.clone().sub(vec(ship.position));
+    if (spot && (e.what === CombatHappening.MissileHit || e.what === CombatHappening.RoundHit || e.what === CombatHappening.Rammed)) {
+      const a = view.attitude;
+      if (ours) this.wounds.hit(spot, new THREE.Quaternion(a.x, a.y, a.z, a.w));
+      else this.wound(e.to, spot);
+    }
     switch (e.what) {
       case CombatHappening.MissileHit:
         this.explode(at, v, 1.5);
-        this.shake = 1;
-        this.pain = 1;
-        this.blast = 1;
-        this.flash.position.copy(at).sub(vec(this.opt.session.view.position));
+        if (ours) this.shake = this.pain = 1;
         break;
       case CombatHappening.RoundHit:
         for (let i = 0; i < 9; i++) this.spark(at, v, 45, 0.5, 1.4, HOT, 6);
-        this.shake = Math.max(this.shake, 0.25);
-        this.pain = Math.max(this.pain, 0.3);
+        if (this.rnd() < 0.5) this.wrecks.shed(at, v, 1, 18, 0.5);
+        if (ours) {
+          this.shake = Math.max(this.shake, 0.25);
+          this.pain = Math.max(this.pain, 0.3);
+        }
+        break;
+      case CombatHappening.Rammed:
+        for (let i = 0; i < 40; i++) this.spark(at, v, 35, 0.9, 1.8, i % 3 ? FLAME : HOT, 6);
+        this.wrecks.shed(at, v, 14, 14, 1);
+        if (ours) {
+          this.shake = 0.8;
+          this.pain = Math.max(this.pain, 0.6);
+        }
         break;
       case CombatHappening.MissileDown:
         this.explode(at, v.multiplyScalar(0.5), 1);
-        this.shake = Math.max(this.shake, 0.15);
         break;
       case CombatHappening.Decoyed:
         this.explode(at, v.multiplyScalar(0.8), 1);
         break;
       case CombatHappening.ShipDown:
-        this.explode(at, v, 3);
+        // The own one falls apart once its hull is gone in the picture.
+        if (!ours && ship) this.fallApart(ship);
         break;
       case CombatHappening.DroneDown:
         this.explode(at, v, 1.8);
@@ -394,6 +477,8 @@ export class CombatRenderer extends Stage {
   protected clearSparks(): void {
     this.sparks.length = 0;
     this.trails.clear();
+    this.blasts.clear();
+    this.wrecks?.clear();
   }
 
   private drawSparks(here: THREE.Vector3, v: THREE.Vector3, live: number): void {
@@ -407,8 +492,9 @@ export class CombatRenderer extends Stage {
       const left = 1 - s.age / s.life;
       const p = s.at.clone().sub(here);
       if (s.grow === 0) {
-        // Splinters glow as short lines along their way.
-        this.streaks.line(p, s.v.clone().sub(v).multiplyScalar(0.05), Math.max(0.22 * s.size, p.length() * 0.0012), s.color, s.power * left);
+        // Splinters glow as short lines along their way; right before the camera they would be beams.
+        const near = THREE.MathUtils.smoothstep(p.distanceTo(this.camera.position), 12, 90);
+        if (near > 0.02) this.streaks.line(p, s.v.clone().sub(v).multiplyScalar(0.05), Math.max(0.22 * s.size, p.length() * 0.0012), s.color, s.power * left * near);
       } else this.glows.dot(p, Math.max(s.size + s.grow * s.age, p.length() * 0.0022), s.color, s.power * left * left, this.camera);
       this.sparks[keep++] = s;
     }
@@ -521,7 +607,7 @@ export class CombatRenderer extends Stage {
   }
 
   override dispose(): void {
-    for (const p of [this.glows, this.streaks, this.dust]) p.dispose();
+    for (const p of [this.glows, this.streaks, this.dust, this.wrecks]) p?.dispose();
     super.dispose();
   }
 }

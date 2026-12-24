@@ -7,6 +7,7 @@ import { initCore } from "../src/core";
 import { type CombatEvent, CombatHappening, HelmMode } from "../src/core/combat";
 import { RoomHost } from "../src/core/generated/index";
 import { type RoomEntry, RoomMode, RoomPilot, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "../src/core/room";
+import { SortiePhase } from "../src/core/sortie";
 import { inviteLink, newCode, readCode } from "../src/online/link";
 import { RoomSession } from "../src/online/session";
 import { botName, changes, setupText, shotDown, standing } from "../src/online/words";
@@ -171,6 +172,60 @@ describe("a room", () => {
     pass(server, [a, b], 0.5);
     assert.equal(b.room.setup.mode, RoomMode.Together);
     assert.equal(b.now.ships[0].friend, true);
+  });
+
+  it("one shoots down the other, who learns by whom and gets a new ship", async () => {
+    const server = new Server();
+    const both = [await join(server, "Ada"), await join(server, "Ben")];
+    const [a, b] = both;
+    for (const s of both) {
+      s.rules = { ...s.rules, mode: HelmMode.Direct };
+      s.waiting = false;
+    }
+    b.guns = false;
+    b.setInput("keys", { ...IDLE, boost: true });
+    a.setInput("keys", { ...IDLE, boost: true });
+    pass(server, both, 12);
+    a.setInput("keys", { ...IDLE, halt: true });
+    pass(server, both, 3);
+    b.setInput("keys", { ...IDLE, halt: true });
+    pass(server, both, 20);
+    assert.ok(!a.now.sheltered && !b.now.sheltered);
+    // She turns until he is before her bow.
+    for (let i = 0; i < 100 && a.now.targets.length === 0; i++) {
+      const [p, q, t] = [a.view.position, a.view.attitude, a.now.ships[0].position];
+      const d = [t.x - p.x, t.y - p.y, t.z - p.z];
+      // The ship's right in the world: the third column of its turn
+      const right = [2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)];
+      const side = right[0] * d[0] + right[1] * d[1] + right[2] * d[2];
+      a.setInput("keys", { ...IDLE, halt: true, yaw: Math.sign(side) * 0.5 });
+      pass(server, both, 0.25);
+    }
+    assert.deepEqual(a.now.targets, [b.room.me]);
+    const events: CombatEvent[] = [];
+    // One after the other, as somebody would who taps the button.
+    for (let i = 0; i < 5; i++) {
+      a.mark(b.room.me!);
+      a.fire();
+      events.push(...pass(server, both, 1));
+    }
+    let hull = 1;
+    for (let i = 0; i < 60 && b.running; i++) {
+      events.push(...pass(server, both, 0.5));
+      if (b.running) hull = b.view.hull;
+    }
+    assert.ok(hull < 1, "the hull suffers before it goes");
+    assert.equal(b.now.phase, SortiePhase.Shot);
+    assert.equal(b.fate?.what, CombatHappening.MissileHit);
+    assert.equal(b.nameOf(b.fate!.by), "Ada");
+    assert.ok(b.fate!.distanceM! > 200, `${b.fate!.distanceM} m`);
+    assert.equal(a.fate, undefined);
+    assert.ok(events.some((e) => e.what === CombatHappening.ShipDown && e.to === b.view.id && e.by === a.view.id));
+    pass(server, both, 11);
+    assert.ok(b.running && b.view.hull === 1 && b.now.sheltered);
+    assert.equal(b.fate, undefined);
+    assert.equal(a.own!.ships, 1);
+    assert.equal(b.own!.lost, 1);
   });
 });
 

@@ -1,0 +1,71 @@
+// The hits a ship has taken, as holes with bent edges that glow and leak.
+import * as THREE from "three/webgpu";
+
+import { leak, nextWound, WOUND_PLACES, woundCount } from "./damage";
+import type { Glows } from "./effects";
+import { buildWounds, type Materials } from "./models";
+import { Plumes } from "./plumes";
+import { MODEL_TURN } from "./stage";
+
+const EMBER = new THREE.Color(1, 0.36, 0.1);
+/** Wounds that were there before anybody looked have long cooled down. */
+const OLD = 60;
+
+export class Wounds {
+  /** Belongs into the ship's model. */
+  readonly group: THREE.Group;
+  private readonly open = new Map<number, number>();
+  private hint?: [number, number, number];
+
+  constructor(from: THREE.Group) {
+    this.group = from.clone();
+    for (const g of this.group.children) g.visible = false;
+  }
+
+  static template(m: Materials): THREE.Group {
+    return buildWounds(m);
+  }
+
+  /** Something hit the ship here, relative to its middle, while it lay like `q`. */
+  hit(at: THREE.Vector3, q: THREE.Quaternion): void {
+    this.hint = at.clone().applyQuaternion(q.clone().multiply(MODEL_TURN).invert()).toArray();
+  }
+
+  /** Opens and closes wounds until they fit the hull. `fresh`: it has just happened. */
+  fit(hull: number, dt: number, fresh: boolean): void {
+    for (const [i, age] of this.open) this.open.set(i, age + dt);
+    const n = woundCount(hull);
+    if (n < this.open.size) this.open.clear();
+    while (this.open.size < n) {
+      this.open.set(nextWound([...this.open.keys()], this.hint)!, fresh ? 0 : OLD);
+    }
+    this.hint = undefined;
+    this.group.children.forEach((g, i) => {
+      g.visible = this.open.has(i);
+    });
+  }
+
+  /** How hard gas blows out of place `i`. */
+  leak(i: number): number {
+    const age = this.open.get(i);
+    return age === undefined ? 0 : leak(age);
+  }
+
+  /** Embers in the holes. `p`, `q`: where the ship is, with the model's turn in `q`. */
+  glow(p: THREE.Vector3, q: THREE.Quaternion, glows: Glows, camera: THREE.Camera, time: number): void {
+    for (const [i, age] of this.open) {
+      const { at, out } = WOUND_PLACES[i];
+      const spot = new THREE.Vector3(...at).addScaledVector(new THREE.Vector3(...out), 0.6).applyQuaternion(q).add(p);
+      const beat = 0.75 + 0.25 * Math.sin(time * 9 + i * 2.1) * Math.sin(time * 23 + i);
+      const heat = 0.16 + 1.5 * Math.exp(-age / 5);
+      glows.dot(spot, 4.6, EMBER, 1.5 * heat * beat, camera);
+    }
+  }
+}
+
+/** The gas out of all places of one ship; in the model's frame. */
+export function leakPlumes(): Plumes {
+  return new Plumes(WOUND_PLACES.map(({ at, out }) => ({ at: new THREE.Vector3(...at), blow: new THREE.Vector3(...out) })), {
+    length: 38, spread: 0.55, focus: 15, throat: 0.5, power: 3, speed: 60, glow: "#ff8a4a", glowPower: 1.6, glowReach: 1.4,
+  });
+}

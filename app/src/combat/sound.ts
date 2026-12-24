@@ -11,6 +11,8 @@ export class CombatSound {
   private readonly rumbleTone: BiquadFilterNode;
   private readonly guns: GainNode;
   private warnAt = 0;
+  private creakAt = 0;
+  private tubes = 0;
   on = true;
 
   /** Browsers only allow sound that starts from a tap: create this in its handler. */
@@ -66,8 +68,8 @@ export class CombatSound {
     src.start(t, 0, seconds);
   }
 
-  private beep(hz: number, seconds: number, loud: number): void {
-    const t = this.ctx.currentTime;
+  private beep(hz: number, seconds: number, loud: number, delay = 0): void {
+    const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
     o.frequency.value = hz;
     o.type = "triangle";
@@ -79,6 +81,120 @@ export class CombatSound {
     o.stop(t + seconds * 2);
   }
 
+  /** A blow against the hull: a low thud, and metal that rings after it. */
+  private thud(loud: number, hz: number, seconds: number): void {
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    o.frequency.setValueAtTime(hz, t);
+    o.frequency.exponentialRampToValueAtTime(hz * 0.35, t + seconds);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(loud, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+    o.connect(g).connect(this.out);
+    o.start(t);
+    o.stop(t + seconds);
+  }
+
+  /** Bent metal: a few tones that fit together badly and sink. */
+  private groan(loud: number, delay: number): void {
+    const t = this.ctx.currentTime + delay;
+    for (const [hz, long] of [[131, 1.9], [187, 1.4], [263, 1.1], [419, 0.7]]) {
+      const o = this.ctx.createOscillator();
+      o.type = "triangle";
+      o.frequency.setValueAtTime(hz, t);
+      o.frequency.linearRampToValueAtTime(hz * 0.82, t + long);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(loud * 0.25, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + long);
+      o.connect(g).connect(this.out);
+      o.start(t);
+      o.stop(t + long);
+    }
+  }
+
+  /** Splinters against the hull. */
+  private patter(count: number, seconds: number, loud: number): void {
+    for (let i = 0; i < count; i++) {
+      const t = this.ctx.currentTime + 0.12 + Math.random() * seconds;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.Q.value = 9;
+      f.frequency.value = 900 + 2600 * Math.random();
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(loud * (0.3 + 0.7 * Math.random()), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      src.connect(f).connect(g).connect(this.out);
+      src.start(t, Math.random() * 0.8, 0.07);
+    }
+  }
+
+  /** The ship's own sounds for what happened to it and what it did; the rest of the fight is
+   *  silent, except for what goes off close by. */
+  private play(e: CombatEvent, v: CombatView): void {
+    const ours = e.to === v.id;
+    const byUs = e.by === v.id;
+    const p = v.position;
+    const near = Math.max(0, 1 - Math.hypot(e.at.x - p.x, e.at.y - p.y, e.at.z - p.z) / 900);
+    switch (e.what) {
+      case CombatHappening.MissileHit:
+        if (ours) {
+          this.burst(1.3, 900, 1.6);
+          this.thud(1.4, 95, 0.9);
+          this.groan(0.5, 0.15);
+          this.patter(14, 0.9, 0.7);
+        } else if (byUs) this.beep(1320, 0.09, 0.2);
+        break;
+      case CombatHappening.RoundHit:
+        if (ours) {
+          this.burst(0.12, 2400, 0.5);
+          this.thud(0.35, 160, 0.14);
+        }
+        break;
+      case CombatHappening.Rammed:
+        if (ours) {
+          this.burst(0.7, 500, 1.2);
+          this.thud(1.3, 70, 0.8);
+          this.groan(0.7, 0.05);
+        }
+        break;
+      case CombatHappening.ShipDown:
+        if (ours) {
+          this.burst(3.2, 1400, 2);
+          this.thud(1.6, 80, 2.2);
+          this.groan(0.9, 0.3);
+          this.groan(0.6, 1.2);
+          this.patter(30, 2.2, 0.8);
+        } else {
+          if (byUs) {
+            this.beep(880, 0.12, 0.2);
+            this.beep(1320, 0.3, 0.2, 0.13);
+          }
+          if (near > 0) {
+            this.burst(1.6, 350, 0.9 * near);
+            this.patter(Math.round(12 * near), 1.5, 0.4);
+          }
+        }
+        break;
+      case CombatHappening.DroneDown:
+      case CombatHappening.MissileDown:
+      case CombatHappening.Decoyed:
+        if (near === 0) break;
+        this.burst(0.5, 300, 0.15 + 0.4 * near);
+        this.patter(Math.round(6 * near), 0.6, 0.3);
+        break;
+      case CombatHappening.Struck:
+        if (byUs) this.beep(1500, 0.03, 0.08);
+        break;
+      case CombatHappening.MissilesLaunched:
+        if (ours) this.beep(620, 0.3, 0.2);
+        break;
+      default:
+    }
+  }
+
   update(v: CombatView, events: readonly CombatEvent[], running: boolean): void {
     const t = this.ctx.currentTime;
     const g = Math.hypot(v.thrust.x, v.thrust.y, v.thrust.z) / G;
@@ -88,12 +204,18 @@ export class CombatSound {
     this.guns.gain.setTargetAtTime(firing ? 0.35 : 0, t, 0.02);
     if (firing) this.chop.connect(this.guns.gain);
     else this.chop.disconnect();
-    for (const e of events) {
-      if (e.what === CombatHappening.MissileHit) this.burst(1.3, 900, 1.6);
-      else if (e.what === CombatHappening.RoundHit) this.burst(0.12, 2400, 0.5);
-      else if (e.what === CombatHappening.DroneDown || e.what === CombatHappening.MissileDown) this.burst(0.5, 300, 0.45);
-      else if (e.what === CombatHappening.Struck) this.beep(1500, 0.03, 0.08);
-      else if (e.what === CombatHappening.MissilesLaunched) this.beep(620, 0.3, 0.2);
+    for (const e of events) this.play(e, v);
+    if (running && v.tubesLeft < this.tubes) {
+      // A missile leaves its tube.
+      this.thud(0.8, 120, 0.22);
+      this.burst(0.8, 1600, 0.4);
+    }
+    this.tubes = v.tubesLeft;
+    // A hull that will not bear another hit complains.
+    if (running && v.hull > 0 && v.hull < 0.35 && t > this.creakAt) {
+      this.groan(0.18, 0);
+      this.beep(440, 0.16, 0.09);
+      this.creakAt = t + 3.2;
     }
     // The nearer the missile, the faster the warning.
     const first = Math.min(...v.missiles.filter((m) => m.flag).map((m) => m.timeToGoS ?? 99));
