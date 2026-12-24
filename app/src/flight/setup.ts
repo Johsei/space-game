@@ -25,13 +25,15 @@ export interface HelmSetup {
   holoPlace: "left" | "right" | "bottom";
   /** What the hologram is aligned to. */
   holoAxes: "ship" | "orbit" | "ecliptic";
+  /** Where the player looks from: behind the ship, its bridge or the bow. */
+  view: "chase" | "bridge" | "nose";
   /** What speed is measured against, and what "Stopp" stops against. */
   reference: "auto" | "orbit" | "station";
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", reference: "auto",
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto",
 };
 
 const MODES: Record<HelmSetup["control"], HelmMode> = {
@@ -108,6 +110,10 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
     title: "Anzeige",
     choices: [
       {
+        key: "view", name: "Blick", options: [["chase", "Von außen"], ["bridge", "Brücke"], ["nose", "Am Bug"]],
+        hint: "Auf der Brücke siehst du durch die Fenster dasselbe wie von außen. Mit einem Finger schaust du dich um.",
+      },
+      {
         key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
         hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Stopp“ bremst gegen dasselbe.",
       },
@@ -127,7 +133,10 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
     title: "Hologramm",
     choices: [
       { key: "holo", name: "Größe", options: [["off", "Aus"], ["small", "Klein"], ["large", "Groß"]] },
-      { key: "holoPlace", name: "Platz", options: [["left", "Oben links"], ["right", "Oben rechts"], ["bottom", "Unten"]] },
+      {
+        key: "holoPlace", name: "Platz", options: [["left", "Oben links"], ["right", "Oben rechts"], ["bottom", "Unten"]],
+        hint: "Auf der Brücke steht es immer über dem Projektionstisch.",
+      },
       {
         key: "holoAxes", name: "Ausrichtung", options: [["ship", "Schiff"], ["orbit", "Umlaufbahn"], ["ecliptic", "Ekliptik"]],
         hint: "Tippen auf das Hologramm ändert den Maßstab.",

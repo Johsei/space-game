@@ -59,6 +59,8 @@ export function CockpitView(props: CockpitViewProps) {
           onLook: (k) => latest.current.onLook(k),
           onInfo: (i) => latest.current.onInfo(i),
           onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+          onLost: () => latest.current.onLost(),
+          onStrain: (hopeless) => latest.current.onStrain(hopeless),
         });
         renderer.current = r;
         r.setData(latest.current.data);

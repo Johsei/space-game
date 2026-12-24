@@ -21,9 +21,15 @@ export interface SortieViewProps {
   /** What a card hides at the right and at the bottom, px: the docked ship is shown beside it. */
   cover: Cover | undefined;
   onLook: (moved: boolean) => void;
+  /** The hologram on the bridge was tapped. */
+  onScope: () => void;
   onFrame: (events: readonly CombatEvent[]) => void;
   onReady: (renderer: SortieRenderer) => void;
   onProblem: (text: string, fatal: boolean) => void;
+  /** This level is too much for the device. */
+  onStrain: (hopeless: boolean) => void;
+  /** The graphics chip has dropped the picture; answers whether a new one is on its way. */
+  onLost: () => boolean;
 }
 
 export function SortieView(_props: SortieViewProps) {

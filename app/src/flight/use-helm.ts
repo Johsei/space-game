@@ -85,6 +85,13 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     session.setInput("touch", touch.current);
   };
 
+  /** Where the player looks from. Changes nothing about what the hands are doing. */
+  const look = (view: HelmSetup["view"]) => {
+    const next = { ...setup, view };
+    storeSetup(next);
+    setSetup(next);
+  };
+
   /** Once per picture: gamepad, and the keys that move the lever. */
   const poll = (now: number) => {
     const pad = navigator.getGamepads?.().find((p) => p?.mapping === "standard");
@@ -97,7 +104,7 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     if (way && session.running) setLever(Math.max(0, Math.min(1, latest.current.throttle + way * passed * 0.9)));
   };
 
-  return { setup, change, menu, setMenu, lever, throttle, setLever, thumbs, poll };
+  return { setup, change, look, menu, setMenu, lever, throttle, setLever, thumbs, poll };
 }
 
 /** Under the lever: the speed asked for, or how hard the main engine pushes. */

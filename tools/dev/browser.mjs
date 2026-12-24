@@ -8,7 +8,7 @@ import path from "node:path";
 const here = path.resolve(import.meta.dirname, "../..");
 const root = path.join(here, "app/dist");
 export const shots = path.join(here, "target/shots");
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".jpg": "image/jpeg", ".webp": "image/webp" };
 
 /** Serves app/dist like the hosting does; answers origin and `close`. */
 export async function serve() {
@@ -24,8 +24,54 @@ export async function serve() {
   return { origin: `http://localhost:${server.address().port}`, close: () => server.close() };
 }
 
+const SWITCHES = [
+  "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
+  "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+];
+/** Which of them works depends on how Chromium was built. With the wrong one everything runs, but the
+ *  picture stays empty: until PR 46 the CI looked at nothing and was content. */
+const DRAW = ["--use-angle=swiftshader", "--use-angle=vulkan"];
+
+/** Whether a picture made with WebGPU reaches the screen. */
+async function draws(browser) {
+  const page = await browser.newPage({ viewport: { width: 40, height: 40 } });
+  try {
+    // WebGPU is for safe places only; an empty page is none.
+    await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<body style='margin:0'><canvas width=40 height=40>" }));
+    await page.goto("http://localhost/");
+    const works = await page.evaluate(async () => {
+      const device = await (await navigator.gpu?.requestAdapter())?.requestDevice();
+      if (!device) return false;
+      const canvas = document.querySelector("canvas").getContext("webgpu");
+      canvas.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() });
+      const until = performance.now() + 500;
+      let lost = false;
+      device.lost.then(() => { lost = true; });
+      while (!lost && performance.now() < until) {
+        const e = device.createCommandEncoder();
+        e.beginRenderPass({ colorAttachments: [{ view: canvas.getCurrentTexture().createView(), clearValue: [0, 1, 0, 1], loadOp: "clear", storeOp: "store" }] }).end();
+        device.queue.submit([e.finish()]);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return !lost;
+    });
+    if (!works) return false;
+    const green = await page.evaluate(async (data) => {
+      const p = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const c = new OffscreenCanvas(p.width, p.height).getContext("2d");
+      c.drawImage(p, 0, 0);
+      return c.getImageData(20, 20, 1, 1).data;
+    }, (await page.screenshot()).toString("base64"));
+    return green[1] > 200 && green[0] < 50;
+  } catch {
+    return false;
+  } finally {
+    await page.close();
+  }
+}
+
 /** Playwright from the machine (here) or from this repository (CI). */
-export function launch() {
+export async function launch() {
   let playwright;
   for (const from of ["/", import.meta.url]) {
     try {
@@ -35,24 +81,43 @@ export function launch() {
     }
   }
   if (!playwright) throw new Error("Playwright is missing: npm install --no-save playwright");
-  return playwright.chromium.launch({ args: [
-    "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan",
-    "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
-  ] });
+  for (const how of DRAW) {
+    const browser = await playwright.chromium.launch({ args: [...SWITCHES, how] });
+    if (await draws(browser)) return browser;
+    await browser.close();
+  }
+  throw new Error("this Chromium draws nothing with WebGPU");
 }
 
 /** A phone of its own, with nothing saved yet. */
-export async function phone(browser, { width = 390, height = 700, graphics, onError = (t) => console.log("PAGE ERROR", t) } = {}) {
+export async function phone(browser, { width = 390, height = 700, graphics = "high", onError = (t) => console.log("PAGE ERROR", t) } = {}) {
   const context = await browser.newContext({
     viewport: { width, height }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
-  // Without a graphics chip the best picture takes half a second.
-  if (graphics) {
+  // Without a graphics chip the best picture takes half a second; by itself the app would go down to
+  // a lower level, and build a new picture, in the middle of a test.
+  if (graphics !== "auto") {
     await context.addInitScript((g) => {
       const key = "spacegame.settings.v1";
       localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g }));
     }, graphics);
   }
+  // Without its graphics chip a picture stands still, and everything else goes on.
+  await context.addInitScript(() => {
+    if (!globalThis.GPUDevice) return;
+    const over = new WeakSet();
+    const { destroy } = GPUDevice.prototype;
+    GPUDevice.prototype.destroy = function () {
+      over.add(this);
+      destroy.call(this);
+    };
+    const ask = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function (...a) {
+      const device = await ask.apply(this, a);
+      void device.lost.then((i) => over.has(device) || console.error(`the graphics chip is gone: ${i.reason} ${i.message}`));
+      return device;
+    };
+  });
   const page = await context.newPage();
   // A picture taken away while its shaders are still being compiled; slow machines see it a lot.
   const report = (t) => !t.includes("Instance dropped in popErrorScope") && onError(t.slice(0, 500));
@@ -62,15 +127,17 @@ export async function phone(browser, { width = 390, height = 700, graphics, onEr
 }
 
 /** Waits until the picture is complete: shaders are compiled one after another, and what has none
- *  yet is left out. After `grab`. */
+ *  yet is left out. After `grab`. Compared with the last picture but one, because in a hurry some
+ *  shadows are drawn only in every other. */
 export const drawn = (page) => page.evaluate(async () => {
   const end = performance.now() + 90_000;
-  for (let same = 0, last = 0; same < 6;) {
+  const seen = [];
+  for (let same = 0; same < 6;) {
     await new Promise((r) => requestAnimationFrame(r));
     const now = R.gl.info.render.drawCalls;
-    same = now > 20 && Math.abs(now - last) < 4 ? same + 1 : 0;
-    last = now;
-    if (performance.now() > end) throw new Error(`the picture is not complete: ${now} draw calls`);
+    same = now > 20 && Math.abs(now - seen.at(-2)) < 4 ? same + 1 : 0;
+    seen.push(now);
+    if (performance.now() > end) throw new Error(`the picture is not complete after ${seen.length} frames, draw calls: ${seen.slice(-20).join()}`);
   }
 });
 

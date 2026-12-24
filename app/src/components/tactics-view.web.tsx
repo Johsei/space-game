@@ -25,6 +25,7 @@ export function TacticsMap(props: TacticsViewProps) {
         session: p.session, quality: p.quality, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+        onLost: () => latest.current.onLost(),
         onFrame: () => latest.current.onFrame(),
         onTap: (at) => latest.current.onTap(at),
         onMoved: (moved) => latest.current.onMoved(moved),

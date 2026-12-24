@@ -16,14 +16,14 @@ import { TouchButton } from "@/components/touch-controls";
 import type { CombatEvent, CombatView as Moment } from "@/core/combat";
 import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import { pace } from "@/flight/words";
-import type { QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
+import type { Graphics } from "@/use-quality";
 
 export interface FightProps {
   /** Give every session its own React key. */
   session: CombatSession;
-  quality: QualityKey;
+  graphics: Graphics;
   light: LightKey;
   shipName: string;
   /** False while the screen is hidden: the fight stands still. */
@@ -38,7 +38,7 @@ export interface FightProps {
   children?: ReactNode;
 }
 
-export function Fight({ session, quality, light, shipName, visible, ready, onReady, onBack, audio, children }: FightProps) {
+export function Fight({ session, graphics, light, shipName, visible, ready, onReady, onBack, audio, children }: FightProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width > height;
@@ -85,8 +85,8 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
   return (
     <View style={styles.root}>
       {visible && (
-        <CombatView session={session} quality={quality} light={light} scope={spot} shipName={shipName} onFrame={onFrame}
-          onReady={onReady} onProblem={(text, fatal) => setProblem({ text, fatal })} />
+        <CombatView key={graphics.picture} session={session} quality={graphics.quality} light={light} scope={spot} shipName={shipName}
+          onFrame={onFrame} onReady={onReady} onProblem={(text, fatal) => setProblem({ text, fatal })} onLost={graphics.lost} />
       )}
       {!ready && !problem?.fatal && (
         <View style={styles.loading} pointerEvents="none">
@@ -135,7 +135,7 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
           ]} />
       )}
       {!menu && children}
-      {menu && <HelmMenu setup={setup} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
+      {menu && <HelmMenu setup={setup} graphics={graphics} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
     </View>
   );
 }

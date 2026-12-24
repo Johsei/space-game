@@ -15,12 +15,12 @@ import { TacticsMap } from "@/components/tactics-view";
 import { TouchButton } from "@/components/touch-controls";
 import { TacticsKind, TacticsOutcome, TacticsPower } from "@/core/tactics";
 import { distance } from "@/format";
-import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { TacticsRenderer } from "@/probe3d/tactics";
-import { loadSave, loadSettings } from "@/save";
+import { loadSave } from "@/save";
 import { type Pace, TacticsSession } from "@/tactics/session";
 import { ADVICE, clock, KIND, LINES, result, secrecy } from "@/tactics/words";
 import { colors, space } from "@/theme";
+import { useQuality } from "@/use-quality";
 
 const POWERS: [TacticsPower, string, string][] = [
   [TacticsPower.Off, "Dunkel", "off"], [TacticsPower.Cruise, "Reise", "cruise"], [TacticsPower.Full, "Voll", "full"],
@@ -35,8 +35,7 @@ export default function TacticsScreen() {
   const { width, height } = useWindowDimensions();
   const wide = width > height;
   const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
-  const [quality] = useState<QualityKey>(
-    () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
+  const graphics = useQuality(true);
   const [session, setSession] = useState(() => new TacticsSession(newSeed()));
   const [round, setRound] = useState(0);
   const [begun, setBegun] = useState(false);
@@ -100,7 +99,7 @@ export default function TacticsScreen() {
   if (fight) {
     const over = !fight.running && fight.view.timeS > 0;
     return (
-      <Fight session={fight} quality={quality} light="day" shipName={shipName}
+      <Fight session={fight} graphics={graphics} light="day" shipName={shipName}
         visible={visible} ready={ready} onBack={back} audio={audio} onReady={() => {
           setReady(true);
           if (fight.view.timeS === 0) fight.start(false);
@@ -140,7 +139,8 @@ export default function TacticsScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <TacticsMap key={round} session={session} quality={quality} margins={margins} onMoved={setMoved}
+        <TacticsMap key={`${round} ${graphics.picture}`} session={session} quality={graphics.quality} margins={margins} onMoved={setMoved}
+          onLost={graphics.lost}
           onFrame={() => {
             const now = performance.now();
             if (now - shown.current < 200) return;

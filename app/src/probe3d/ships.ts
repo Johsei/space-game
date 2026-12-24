@@ -39,6 +39,8 @@ export interface ShipLook {
   back: number;
   /** How big its end is. */
   blast: number;
+  /** Behind the windows of the bridge, in the ship's axes: from here one sees out, over the own bow. */
+  seat: THREE.Vector3;
 }
 
 const BACK = new THREE.Vector3(0, -1, 0);
@@ -64,7 +66,7 @@ const KESTREL = {
   name: "Kestrel", build: (m: Materials) => buildShip(m, "Kestrel"),
   engines: [{ at: new THREE.Vector3(0, SHIP_NOZZLE_Y + 1, 0), blow: BACK }], flame: 1,
   jets: shipNozzles(), jet: 1, arm: 13, wounds: WOUND_PLACES, hole: 1,
-  guns: [new THREE.Vector3(6, 6, 0), new THREE.Vector3(6, -6, 0)] as const, back: 1, blast: 1,
+  guns: [new THREE.Vector3(6, 6, 0), new THREE.Vector3(6, -6, 0)] as const, back: 1, blast: 1, seat: new THREE.Vector3(24.6, 3.6, 0),
 };
 
 const HERON = {
@@ -75,7 +77,7 @@ const HERON = {
     onSide(BODY, -4, 5, 1), onSide(SAIL, 6, 11, -1), onSide(KEEL, 9, -5.6, -1), onSide(BODY, -36, 5, -1),
     onSide(SAIL, -14, 12, 1), onSide(BODY, 18, 4.6, -1), onSide(KEEL, -20, -8, 1), onSide(SAIL, 24, 7, 1),
   ],
-  hole: 1.5, guns: [new THREE.Vector3(-11.4, 20.5, 0), new THREE.Vector3(-13, -15, 0)] as const, back: 1.85, blast: 1.7,
+  hole: 1.5, guns: [new THREE.Vector3(-11.4, 20.5, 0), new THREE.Vector3(-13, -15, 0)] as const, back: 1.85, blast: 1.7, seat: new THREE.Vector3(28, 10.6, 0),
 };
 
 const ALBATROSS = {
@@ -86,7 +88,7 @@ const ALBATROSS = {
     onSide(BRIDGE, 30, 20, 1), onSide(BLADE, -20, 11, -1), onSide(FREIGHT, 2, -23, -1), onSide(HOUSE, -30, 19, 1),
     onSide(CHIN, 50, 3, -1), onSide(BLADE, 40, 10.6, 1), onSide(FREIGHT, -18, -20, 1), onSide(HOUSE, -16, 22, -1),
   ],
-  hole: 1.9, guns: [new THREE.Vector3(60, 15, -13), new THREE.Vector3(14, -21, -12)] as const, back: 2.6, blast: 2.3,
+  hole: 1.9, guns: [new THREE.Vector3(60, 15, -13), new THREE.Vector3(14, -21, -12)] as const, back: 2.6, blast: 2.3, seat: new THREE.Vector3(50, 28.4, 0),
 };
 
 const LOOKS = { [ShipModel.Kestrel]: KESTREL, [ShipModel.Heron]: HERON, [ShipModel.Albatross]: ALBATROSS };

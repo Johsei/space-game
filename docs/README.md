@@ -11,7 +11,7 @@ Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erl
 | `KONZEPT-LANDUNG.md` | Vorschlag für Landungen auf Planeten, noch nicht entschieden | bei Arbeit daran |
 | `KONZEPT-MULTIPLAYER.md` | Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
 | `GRAFIK-EFFEKTE.md` | Gas, Rauch und Explosionen auf dem Handy | vor neuen Effekten |
-| `FORMATE.md` | Binärformat SGEPH, Golden-CSV | bei Ephemeriden |
+| `FORMATE.md` | Ephemeriden, Golden-CSV, Menschen, Spielstand | bei Arbeit an diesen Dateien |
 | `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |
 
 **Archiv** (nur bei Bedarf, mit `grep` suchen): `archiv/ARBEITSPAKETE.md` (was wie gebaut wurde, mit Erkenntnissen), `archiv/HISTORIE.md` (Verlauf), `archiv/KONZEPT-ENTSCHIEDEN.md` (verworfene Alternativen, Überprüfung von v1), `archiv/EINRICHTUNG.md` (Werkzeugvergleich, Einrichtung, Begriffe).

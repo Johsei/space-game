@@ -5,14 +5,15 @@ import {
   time, uniform, uv, vec2, vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { KEEP_NORMALS } from "./normals";
+
+import { ADDED, KEEP_NORMALS } from "./normals";
 
 export const HOLO = {
   line: "#4fb8ff", dim: "#2a6ea8", land: "#7fe0ff", moon: "#cfe6ff", ship: "#7dffb0", burn: "#ffb35c", warn: "#ff6a4a", text: "#bfeaff",
 } as const;
 
 function light(side: THREE.Side = THREE.DoubleSide): THREE.MeshBasicNodeMaterial {
-  return new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
+  return new THREE.MeshBasicNodeMaterial({ ...ADDED, side, mrtNode: KEEP_NORMALS });
 }
 
 /** Fine lines running through everything projected, and a very slight flicker. */

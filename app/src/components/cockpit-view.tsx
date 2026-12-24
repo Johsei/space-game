@@ -20,6 +20,10 @@ export interface CockpitViewProps {
   onReady: (r: CockpitRenderer) => void;
   onInfo: (i: StageInfo) => void;
   onProblem: (text: string, fatal: boolean) => void;
+  /** This level is too much for the device. */
+  onStrain: (hopeless: boolean) => void;
+  /** The graphics chip has dropped the picture; answers whether a new one is on its way. */
+  onLost: () => boolean;
 }
 
 export function CockpitView(_: CockpitViewProps) {

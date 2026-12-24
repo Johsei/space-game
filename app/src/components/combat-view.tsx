@@ -18,6 +18,8 @@ export interface CombatViewProps {
   onFrame: (view: Fight, events: readonly CombatEvent[]) => void;
   onReady: () => void;
   onProblem: (text: string, fatal: boolean) => void;
+  /** The graphics chip has dropped the picture; answers whether a new one is on its way. */
+  onLost: () => boolean;
 }
 
 export function CombatView(_props: CombatViewProps) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AdaptiveScale, frameStats, QUALITY } from "../src/probe3d/quality";
+import { AdaptiveScale, below, bestQuality, frameStats, levelFor, Losses, QUALITY } from "../src/probe3d/quality";
 
 /** Feeds about `seconds` of frames that take `ms` each. */
 function play(a: AdaptiveScale, ms: number, seconds: number) {
@@ -47,6 +47,64 @@ describe("graphics probe", () => {
     const a = new AdaptiveScale();
     assert.equal(a.frame(60_000), false);
     assert.equal(a.scale, 1);
+  });
+
+  it("tells when a level is too much, not when a flight only stutters once", () => {
+    const slow = new AdaptiveScale();
+    play(slow, 40, 10);
+    assert.ok(!slow.strained, "ten seconds are too few to know");
+    play(slow, 40, 12);
+    assert.ok(slow.strained);
+    const quick = new AdaptiveScale();
+    play(quick, 16.7, 60);
+    assert.ok(!quick.strained);
+    // An explosion next to the ship: slow for a moment, then fine again.
+    const busy = new AdaptiveScale();
+    for (let i = 0; i < 5; i++) {
+      play(busy, 35, 5);
+      play(busy, 16.7, 40);
+      assert.ok(!busy.strained, `after ${i + 1} times`);
+    }
+  });
+
+  it("draws at what the player chose, else at the best the device has not failed at", () => {
+    assert.equal(levelFor("low", undefined, "high"), "low");
+    assert.equal(levelFor("high", "low", "medium"), "high");
+    assert.equal(levelFor(undefined, undefined, "high"), "high");
+    assert.equal(levelFor(undefined, "medium", "high"), "medium");
+    assert.equal(levelFor(undefined, "medium", "low"), "low");
+    assert.deepEqual((["high", "medium", "low"] as const).map(below), ["medium", "low", "low"]);
+    assert.deepEqual([[true, false], [false, false], [true, true], [false, true]].map(([gpu, android]) => bestQuality(gpu, android)), ["high", "medium", "medium", "low"]);
+  });
+
+  it("a device that crawls is not taken for one that pauses", () => {
+    for (const ms of [400, 1500]) {
+      const a = new AdaptiveScale();
+      play(a, ms, 12);
+      assert.equal(a.scale, 0.5, `${ms} ms`);
+      assert.ok(a.hopeless && a.strained, `${ms} ms`);
+    }
+    // Coarse, but it can be flown.
+    const slow = new AdaptiveScale();
+    play(slow, 50, 60);
+    assert.ok(slow.strained && !slow.hopeless);
+    // New things to draw: some long pictures in a row, then all is well.
+    const start = new AdaptiveScale();
+    play(start, 600, 3);
+    assert.ok(!start.strained);
+    play(start, 16.7, 40);
+    assert.ok(!start.strained);
+    assert.equal(start.scale, 1);
+  });
+
+  it("builds a lost picture again, then a plainer one, and does not try forever", () => {
+    const l = new Losses();
+    assert.equal(l.add(1_000), "again");
+    // Hours later: the phone had no memory left for a moment.
+    assert.equal(l.add(9_000_000), "again");
+    const after = [5, 10, 15, 20, 25].map((s) => l.add(9_000_000 + s * 1000));
+    assert.deepEqual(after, ["plainer", "plainer", "plainer", "plainer", "enough"]);
+    assert.equal(l.add(20_000_000), "again");
   });
 
   it("each level costs at least as much as the one below", () => {

@@ -15,6 +15,7 @@ Erzeugt mit `tools/make_sky_assets.py` (verkleinert, neu komprimiert).
 | `io.jpg` | ItzImcool, AstroChara, NASA/JPL-Caltech/ASI/USGS, SwRI/MSSS/Gerald Eichstädt/Jason Perry/John Rogers, aus CelestiaContent | CC BY 4.0 |
 | `neptune.jpg` | ItzImcool, NASA/JPL, aus CelestiaContent | CC BY 4.0 |
 | `earth-land.png` | Natural Earth, `tools/make_earth_texture.py` | gemeinfrei |
+| `../people/*` (`tools/make_people.py`) | Menschen: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Uniform umgefärbt, Köpfe und Bewegungen neu gepackt | MIT, Text in `../people/LICENSE.txt` |
 | `../stars.bin` | Yale Bright Star Catalogue, 5. Auflage, über github.com/brettonw/YaleBrightStarCatalog | MIT |
 
 Venus, Europa, Kallisto, Titan und Titania zeichnet die App ohne Bild (`src/scene3d/shaders.ts`).

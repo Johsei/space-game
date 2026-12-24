@@ -6,6 +6,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 
 import { FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles as styles, Row } from "@/components/flight-parts";
+import { GraphicsChoice } from "@/components/graphics-choice";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { LessonStep, SortieAttack, SortiePhase, SortieStart } from "@/core/sortie";
@@ -13,12 +14,11 @@ import { SortieSession } from "@/flight/sortie";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, pace, STATION_NAME } from "@/flight/words";
 import { readCode } from "@/online/link";
-import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
 import { loadSettings, storeSettings } from "@/save";
+import { useQuality } from "@/use-quality";
 
 const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
-const QUALITIES: [QualityKey, string][] = [["low", "Niedrig"], ["medium", "Mittel"], ["high", "Hoch"]];
 const ATTACKS: [SortieAttack, string][] = [
   [SortieAttack.Missiles, "3 Lenkwaffen"], [SortieAttack.Drones, "2 Drohnen"], [SortieAttack.Raid, "Angriff"],
 ];
@@ -30,10 +30,9 @@ const newFlight = (start: SortieStart) =>
 export default function FlightScreen() {
   const { width } = useWindowDimensions();
   const [session, setSession] = useState(() => newFlight(SortieStart.Docked));
-  const [quality, setQuality] = useState<QualityKey>(
-    () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
+  const graphics = useQuality(begun && session.running);
   const [tuning, setTuning] = useState(false);
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
@@ -136,12 +135,7 @@ export default function FlightScreen() {
             ))}
           </Row>
           <Row title="Grafik">
-            {QUALITIES.map(([k, name]) => (
-              <TouchButton key={k} label={name} testID={`graphics-${k}`} height={38} active={quality === k} onTap={() => {
-                setQuality(k);
-                storeSettings({ ...loadSettings(), graphics: k });
-              }} />
-            ))}
+            <GraphicsChoice graphics={graphics} />
           </Row></>}
         </>
       ) : docked ? (
@@ -191,7 +185,7 @@ export default function FlightScreen() {
   );
 
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light={light} sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
       card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/schiff") }}
       items={(open) => lesson ? [{ label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {

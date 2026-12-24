@@ -228,6 +228,83 @@ export function foil(seed: number, n: number): Surface {
   return pack(n, height, tint, rough, metal, occ);
 }
 
+/** Smooth paint indoors: hardly any relief, wiped and touched in places, a few fine scratches. The
+ *  seams come from the parts themselves. */
+export function paintwork(seed: number, n: number): Surface {
+  const rnd = random(seed);
+  const [wide, mid, fine] = [3, 11, 64].map((c) => noise(rnd, c));
+  const height = new Float32Array(n * n);
+  const tint = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const metal = new Float32Array(n * n).fill(0.05);
+  const occ = new Float32Array(n * n).fill(1);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const [u, v] = [x / n, y / n];
+      const used = 0.6 * wide(u, v) + 0.4 * mid(u, v);
+      height[i] = 0.22 * fine(u, v);
+      tint[i] = 0.98 - 0.1 * used;
+      rough[i] = 0.4 + 0.26 * used + 0.05 * (fine(u, v) - 0.5);
+    }
+  }
+  for (let k = 0; k < 40; k++) {
+    let [x, y] = [rnd() * n, rnd() * n];
+    const a = rnd() * Math.PI * 2;
+    for (let s = (0.02 + 0.1 * rnd()) * n; s > 0; s--) {
+      x += Math.cos(a);
+      y += Math.sin(a);
+      const i = (((Math.floor(y) % n) + n) % n) * n + (((Math.floor(x) % n) + n) % n);
+      tint[i] *= 0.95;
+      rough[i] -= 0.1;
+      height[i] -= 0.25;
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
+/** Leather: fine grain of little cushions with creases between them, worn a bit shiny in places. One
+ *  tile is meant for about 25 cm. */
+export function leather(seed: number, n: number): Surface {
+  const rnd = random(seed);
+  const cells = Math.round(n / 7);
+  const pts = Float32Array.from({ length: cells * cells * 2 }, rnd);
+  const height = new Float32Array(n * n);
+  const tint = new Float32Array(n * n);
+  const rough = new Float32Array(n * n);
+  const metal = new Float32Array(n * n);
+  const occ = new Float32Array(n * n);
+  const wear = noise(rnd, 5);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const gx = (x / n) * cells;
+      const gy = (y / n) * cells;
+      let d1 = 9;
+      let d2 = 9;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) {
+          const cx = Math.floor(gx) + i;
+          const cy = Math.floor(gy) + j;
+          const p = 2 * (((cy + cells) % cells) * cells + ((cx + cells) % cells));
+          const d = Math.hypot(cx + pts[p] - gx, cy + pts[p + 1] - gy);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+          } else if (d < d2) d2 = d;
+        }
+      }
+      const i = y * n + x;
+      const crease = Math.max(0, 1 - (d2 - d1) * 3.5);
+      const w = wear(x / n, y / n);
+      height[i] = -0.9 * crease;
+      tint[i] = 0.86 + 0.12 * w - 0.22 * crease;
+      rough[i] = 0.62 - 0.16 * w + 0.2 * crease;
+      occ[i] = 1 - 0.35 * crease;
+    }
+  }
+  return pack(n, height, tint, rough, metal, occ);
+}
+
 /** Solar cells: dark glassy squares between silver conductors; one tile is 2 x 2 m. */
 export function solarCells(n: number): Surface {
   const height = new Float32Array(n * n);

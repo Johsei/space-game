@@ -441,3 +441,26 @@
 - **Tests:** Jede Klasse dockt überall an, Fahrplan auf Abstand zu Wänden, Liegeplätzen und einander geprüft, 3D-Modelle gegen Maße und Docks des Kerns (`app/test/models.test.ts`), im Browser fliegen zwei Handys verschiedene Schiffe im selben Raum
 - **Grenzen:** Zivile Schiffe weichen nicht aus, Schüsse gehen durch sie hindurch. Ob es auf Jojos Handy flüssig läuft, ist nicht gemessen. Waffen und Geschütze an den Modellen sind nur Aussehen
 - **Abnahme:** 🧑 Fliegen sich die Schiffe verschieden genug? Ist genug los? Läuft es flüssig?
+
+## AP-33 Drei Brücken `[x]` bis auf 🧑 (24.12.2026)
+
+- **Brücke statt Außenbild** auf Knopfdruck oder mit Taste C, allein und in Räumen (`probe3d/bridge`, E-050). Einstellbar ist, womit der Flug beginnt
+- **Kestrel:** enges Cockpit für einen, Scheiben ringsum. **Heron:** Gefechtsstand, zwei Piloten vorn, zwei an den Seiten, hinter Panzerglas. **Albatross:** Brücke auf zwei Ebenen, acht Leute, Fenster bis unter die Decke
+- **Vor den Fenstern** liegt das wahre Bild von draußen: Station, Verkehr, Gegner, Erde, Leuchtspuren. Sonne und Erde scheinen von dort herein, wo sie stehen
+- **Anzeigen** mit Geschwindigkeit, Ziel, Tank, Waffen, Schäden, Umgebung und Bahn, gespeist aus demselben Stand wie die Instrumente außen (`flight/bridge-data.ts`). Tippen auf das Hologramm schaltet es um wie den runden Knopf
+- **Bei Alarm** wird das Licht rot, Treffer rütteln an der Kamera
+- **Tests:** Ein Strahl je Grad prüft in jedem Raum, dass vorn nichts als Glas ist, Hologramm und Anzeigen frei liegen, die Leute am Boden sitzen und ihre Tasten erreichen (`app/test/bridge.test.ts`). Im Browser wird das Weltall einmal pink gefärbt: Es darf nur durch die Fenster zu sehen sein (`flight.mjs … bridge`, in der CI)
+- **Grenzen:** Es werden zwei Bilder gezeichnet statt eines, auf Jojos Handy ist das nicht gemessen. In der Kestrel ist der Pilot nicht zu sehen. Das Cockpit der Reise (`/cockpit`) ist noch der ältere Raum, es geht mit AP-36 in die Brücke auf
+- **Abnahme:** 🧑 Gefallen die drei Räume? Läuft es flüssig? Lässt es sich von der Brücke aus fliegen und kämpfen?
+
+## AP-34 Menschen an Bord `[x]` bis auf 🧑 (24.12.2026)
+
+- **Neun Leute** mit fotografierten Gesichtern, eigener Uniform und Streifen je Aufgabe, aus Microsoft Rocketbox (MIT). `tools/make_people.py` zieht ihnen unsere Kleidung an und packt sie, zusammen 3 MB; geladen wird nur, wer an Bord ist
+- **Bewegung:** aufgezeichnete Haltungen mit Atem und Lidschlag, dazu rechnet die App Blicke, Tippen und das Gegenlehnen unter Schub. Hände liegen immer auf Tasten oder im Schoß
+- **Für später gebaut:** Alle Avatare haben dasselbe Skelett, je eines für Frauen und Männer. Jeder Kopf passt auf jede Uniform, jede Bewegung auf jeden Menschen. Gehen, Stehen, Reden und Hinsetzen gibt es in der Bibliothek, sie müssen nur gepackt werden
+- **Grafikstufe:** „Automatisch“, Niedrig, Mittel oder Hoch, wählbar im ☰ während des Flugs, vor dem Flug und in den Einstellungen. Automatisch heißt: erst weniger Auflösung, und wenn das zwölf Sekunden nicht hilft, beim nächsten Flug eine Stufe tiefer. Unter zehn Bildern pro Sekunde wartet sie nicht, sondern wechselt mitten im Flug. Android beginnt eine Stufe tiefer als iPhone und Computer
+- **Behobener Fehler (von Jojo gemeldet):** Im Raum hing bei einem Mitspieler das Bild, Lenken ging nicht. Bilder, die länger als eine Viertelsekunde brauchten, hielt die App für Pausen und senkte die Auflösung nie. Jetzt gilt nur eine einzelne Lücke als Pause. Ob das die Ursache war, ist nicht am Gerät geprüft
+- **Erkenntnisse:** Die sitzenden Aufnahmen setzen einen Tisch voraus, den es hier nicht gibt, deshalb führen wir die Hände immer. Haare mit weichen Rändern müssen nach allem anderen gezeichnet werden, sonst scheint das Weltall durch den Kopf
+- **Tests:** Prüfsummen und Größe der Dateien, keine Sprünge in den Bewegungen, Reichweite der Arme, Grenzen von Hals und Fingern (`app/test/people.test.ts`)
+- **Grenzen:** Lippen bewegen sich nicht, niemand steht auf. Namen haben die Leute nicht 🧑
+- **Abnahme:** 🧑 Wirken sie echt genug?

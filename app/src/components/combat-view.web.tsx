@@ -26,6 +26,7 @@ export function CombatView(props: CombatViewProps) {
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+        onLost: () => latest.current.onLost(),
         onFrame: (v, e) => latest.current.onFrame(v, e),
       });
       renderer.current = r;

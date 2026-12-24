@@ -14,20 +14,19 @@ import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, STATION_NAME, stopwatch } from "@/flight/words";
 import { loadPlayer, storePlayer } from "@/online/link";
 import { board, type Board, today } from "@/online/trial";
-import { bestQuality } from "@/probe3d/quality";
-import { loadSettings } from "@/save";
 import { colors, space } from "@/theme";
+import { useQuality } from "@/use-quality";
 
 const STEPS = 60;
 
 export default function TrialScreen() {
   const { height } = useWindowDimensions();
-  const [quality] = useState(() => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [player, setPlayer] = useState(loadPlayer);
   const [day, setDay] = useState(today);
   const [session, setSession] = useState(() => SortieSession.trial(day));
   const [scene, setScene] = useState(() => trialScene(day));
   const [begun, setBegun] = useState(false);
+  const graphics = useQuality(begun && session.running);
   const [list, setList] = useState<Board>();
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
@@ -135,7 +134,7 @@ export default function TrialScreen() {
   );
 
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
       card={card} panels={{}} leave={{ label: "Aufgabe verlassen", go: () => router.navigate("/schiff") }}
       onFrame={onFrame} notes={[`Zeit ${stopwatch(time, 1)}`]}
       items={() => [{ label: "Neuer Versuch", testID: "trial-restart", onTap: start }]} />
