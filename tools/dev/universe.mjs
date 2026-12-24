@@ -4,8 +4,8 @@
 // and tools/dev/wasm.sh.
 //
 //   node tools/dev/universe.mjs [--size 390x700] [--shots]
-import { grab } from "./browser.mjs";
-import { check, draw, REST, start } from "./phones.mjs";
+import { draw, grab } from "./browser.mjs";
+import { check, REST, start } from "./phones.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
@@ -62,14 +62,40 @@ await run(async () => {
   check(true, "Ben sees from his bridge how Ada leaves the station");
   await a.until(() => S.view.fuel < 0.999);
   await a.page.evaluate((x) => S.setInput("tool", x), REST);
-  await a.page.waitForTimeout(500);
+  await b.tap("flight-menu");
+  await b.tap("flight-map");
+  await b.has("chart-scale", /Ringe/);
+  // Beside each other the two ships are one point at first: come closer until each has its name.
+  const ada = b.page.getByTestId("flight-chart").getByText("Ada", { exact: true });
+  await b.page.mouse.move(width / 2, height / 2);
+  for (let i = 0; i < 40 && !(await ada.isVisible()); i++) {
+    await b.page.mouse.wheel(0, -240);
+    await b.page.waitForTimeout(400);
+  }
+  if (!(await ada.isVisible())) throw new Error("Ada has no name on Ben's map");
+  check(true, "and on the map of his ship, which is still docked");
+  await b.shot("chart");
+  await b.tap("flight-map-close");
 
+  // Letting go brakes the ship, which takes fuel: what counts is the tank once it is still.
+  await a.until(() => { const was = S.lastFuel; S.lastFuel = S.view.fuel; S.calm = was - S.view.fuel < 1e-6 ? (S.calm ?? 0) + 1 : 0; return S.calm > 40; });
   const left = await ship(a);
   await a.tap("flight-menu");
   await a.tap("flight-back");
   await a.has("ship-state", "Tank");
   check(!(await text(a, "ship-where")).includes("Carillon"), `off board: the start page shows the ship on its orbit, "${await text(a, "ship-where")}"`);
   await a.shot("back");
+  // The map of the universe: the ship on its orbit, on the plane one has chosen.
+  await a.tap("open-map");
+  await a.tap("plane-orbit");
+  await a.has("chart-scale", /Umlaufbahn · Ringe alle/);
+  await a.tap("focus-earth");
+  await a.page.waitForTimeout(2500);
+  await a.has("chart-scale", /Ringe alle .*000 km/);
+  check(true, "the map shows her orbit with a plane to measure by");
+  await a.shot("map");
+  await a.tap("map-back");
+  await a.has("ship-class", "Heron");
   // A new page knows nothing but what is stored, and asks the server.
   await a.page.reload();
   await a.has("ship-class", "Heron");

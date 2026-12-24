@@ -19,16 +19,6 @@ export const check = (ok, what) => {
   console.log(`ok  ${what} (${(performance.now() / 1000).toFixed(0)} s)`);
 };
 
-/** Whether the page draws. Without a graphics chip a picture takes a second, and the flight waits for
- *  it; between the pictures the flight alone goes on, as fast as on a phone. */
-export const draw = (page, on) => page.evaluate((on) => {
-  if (!R.pipeline) return;
-  // All of them at once: the bridge has a picture of its own, made when somebody first goes there.
-  const all = Object.getPrototypeOf(R.pipeline);
-  all.paint ??= all.render;
-  all.render = on ? all.paint : () => {};
-}, on);
-
 /** `name` begins the names of the pictures; `pictures`: whether there are any. */
 export async function start({ width, height, graphics, name, pictures }) {
   const dir = path.resolve(import.meta.dirname, "../../server");
@@ -82,7 +72,8 @@ export async function start({ width, height, graphics, name, pictures }) {
       tap: (id) => page.getByTestId(id).click(),
       has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: 45_000 }),
       until: (what, arg) => page.waitForFunction(what, arg, { timeout: 45_000, polling: 100 }),
-      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`) }),
+      // All phones share one graphics process here: a picture can take a while.
+      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`), timeout: 90_000 }),
       cut: (on) => {
         open = !on;
         if (on) for (const l of lines) l.close();

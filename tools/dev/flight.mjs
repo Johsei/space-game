@@ -16,6 +16,8 @@
 //                                      outside (start with --setup '{"view":"bridge"}')
 //         slow                         without a graphics chip the best picture crawls: the app has to notice and go
 //                                      down to a level one can fly with, in the middle of the flight (--graphics auto)
+//         map                          a long press on the hologram opens the map: contacts, planes, zoom from the ship
+//                                      out to the planets, and the flight goes on under it
 //         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
@@ -32,7 +34,7 @@
 // The container has no GPU: a picture takes half a second, so never run two of these at once.
 import path from "node:path";
 
-import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
+import { draw, drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -146,6 +148,113 @@ async function slow() {
     if (performance.now() > end) throw new Error(`still ${x.level} at ${x.ms.toFixed(0)} ms, resolution ${x.scale}`);
   }
   console.log(`too slow: ${seen.join(" > ")}, ${((performance.now() - end) / 1000 + 100).toFixed(0)} s`);
+}
+/** The map over the flight, with real fingers. */
+async function chart() {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const say = (ok, what) => {
+    if (!ok) throw new Error(`map: ${what}`);
+    console.log(`ok  ${what}`);
+  };
+  const b = await page.getByTestId("scope-zoom").boundingBox();
+  const spot = [b.x + b.width / 2, b.y + b.height / 2];
+  const zoom = () => page.evaluate(() => R.scopeSpot()?.zoom);
+  const before = await zoom();
+  // How long a touch lasts must not hang on how long a picture takes.
+  const quick = () => page.evaluate(async () => {
+    for (let n = 0, last = performance.now(); n < 6;) {
+      const now = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+      n = now - last < 60 ? n + 1 : 0;
+      last = now;
+    }
+  });
+  await draw(page, false);
+  await quick();
+  await send("touchStart", [spot]);
+  await send("touchEnd", []);
+  await page.waitForFunction((z) => R.scopeSpot()?.zoom !== z, before, { timeout: 20_000 });
+  say(!await page.getByTestId("flight-chart").count(), "a short tap on the hologram changes its scale");
+  await send("touchStart", [spot]);
+  await page.getByTestId("flight-chart").waitFor({ timeout: 20_000 });
+  await send("touchEnd", []);
+  say(true, "a long one opens the map");
+  await page.getByTestId("chart-scale").filter({ hasText: "Ringe" }).waitFor({ timeout: 60_000 });
+  await grab(page, "chart-scale");
+  await page.waitForFunction(() => globalThis.M?.shown.length > 0 && R.resting, null, { timeout: 60_000 });
+  const look = () => page.evaluate(() => ({
+    km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]").textContent,
+  }));
+  /** Until the camera has arrived. */
+  const calm = () => page.waitForFunction(() => !M.focusAnim, null, { timeout: 30_000 });
+  await calm();
+  const first = await look();
+  await shoot("map");
+  say(first.focus === "own" && ["carillon", "own"].every((k) => first.shown.includes(k)) && first.shown.some((k) => k.startsWith("craft:")),
+    `ship, stations and contacts are there: ${first.shown.join(", ")}`);
+  say(/Umlaufbahn · Ringe alle .*(m|km) · Pfeile: Weg in \d+ s/.test(first.scale), first.scale);
+  // Two fingers apart, and together again
+  const [x, y] = [width / 2, height / 2];
+  const pinch = async (from, to) => {
+    await send("touchStart", [[x - from, y], [x + from, y]]);
+    for (let i = 1; i <= 6; i++) await send("touchMove", [[x - from - ((to - from) * i) / 6, y], [x + from + ((to - from) * i) / 6, y]]);
+    await send("touchEnd", []);
+    await page.waitForTimeout(400);
+  };
+  await pinch(100, 40);
+  const wide = await look();
+  say(wide.km > 1.5 * first.km, `two fingers zoom: ${first.km.toFixed(1)} to ${wide.km.toFixed(1)} km`);
+  await pinch(40, 100);
+  say((await look()).km < 0.7 * wide.km, "and back");
+  await page.getByTestId("focus-own").click();
+  await calm();
+  // A station: what the ship knows of it, and make it the goal
+  const at = await page.evaluate(() => M.shown.find((s) => s.key === "highwatch"));
+  await page.touchscreen.tap(at.x, at.y);
+  await page.getByTestId("chart-contact").filter({ hasText: "Highwatch" }).waitFor({ timeout: 10_000 });
+  await page.getByTestId("chart-goal").click();
+  await page.waitForFunction(() => S.now.goal === 1, null, { timeout: 10_000 });
+  say(true, `tapped: ${(await page.getByTestId("chart-contact").innerText()).replace(/\s+/g, " ")}`);
+  await shoot("map-contact");
+  await page.getByTestId("chart-drop").click();
+  for (const plane of ["ship", "ecliptic"]) {
+    await page.getByTestId(`plane-${plane}`).click();
+    await calm();
+    await page.waitForTimeout(300);
+    await shoot(`map-${plane}`);
+  }
+  await page.getByTestId("focus-earth").click();
+  await calm();
+  await page.waitForTimeout(1500);
+  await shoot("map-earth");
+  await page.getByTestId("focus-overview").click();
+  await calm();
+  const far = await look();
+  say(far.km > 1e8 && ["sun", "earth", "venus"].every((k) => far.shown.includes(k)), `out to the planets: ${far.shown.join(", ")}`);
+  await shoot("map-planets");
+  say(far.time > first.time + 1, "the flight goes on under the map");
+  await page.getByTestId("focus-own").click();
+  await page.getByTestId("map-helm").click();
+  await page.getByTestId("helm-throttle").waitFor();
+  await calm();
+  await shoot("map-helm");
+  await page.getByTestId("flight-map-close").click();
+  await draw(page, true);
+  await page.waitForFunction(() => !R.resting && !document.querySelector("[data-testid=flight-chart]"), null, { timeout: 20_000 });
+  await drawn(page);
+  say(await page.evaluate(() => S.running && S.warp === 1), "closed: the ship is there again");
+  // The hologram on the bridge stands in the room, as part of the picture.
+  await draw(page, false);
+  await page.getByTestId("flight-bridge").click();
+  await page.waitForFunction(() => R.bridge?.now && R.scopeSpot(), null, { timeout: 60_000 });
+  await quick();
+  const holo = await page.evaluate(() => { const { x, y } = R.scopeSpot(); return [x, y]; });
+  await send("touchStart", [holo]);
+  await page.getByTestId("flight-chart").waitFor({ timeout: 20_000 });
+  await send("touchEnd", []);
+  await page.getByTestId("flight-map-close").click();
+  await draw(page, true);
+  say(true, "a long press on the hologram of the bridge opens the map, too");
 }
 /** Once the picture came back only after the page had been loaded again. */
 async function chip() {
@@ -327,6 +436,7 @@ try {
     else if (what === "bridge") await bridge();
     else if (what === "slow") await slow();
     else if (what === "chip") await chip();
+    else if (what === "map") await chart();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {

@@ -3,8 +3,8 @@
 // hand it also takes pictures. Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
 //   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful]
-import { drawn, grab } from "./browser.mjs";
-import { check, draw, REST, start } from "./phones.mjs";
+import { draw, drawn, grab } from "./browser.mjs";
+import { check, REST, start } from "./phones.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
