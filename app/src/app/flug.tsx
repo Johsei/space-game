@@ -1,16 +1,17 @@
 // One flight near the Earth, alone (AP-20, AP-21): leave the station, dock, fight, change the
 // orbit. Practice only: it has nothing to do with the game's save.
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 
 import { FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles as styles, Row } from "@/components/flight-parts";
 import { TouchButton } from "@/components/touch-controls";
-import { SortieAttack, SortiePhase, SortieStart } from "@/core/sortie";
+import { LessonStep, SortieAttack, SortiePhase, SortieStart } from "@/core/sortie";
 import { SortieSession } from "@/flight/sortie";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, pace, PORT_NAME } from "@/flight/words";
+import { readCode } from "@/online/link";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
 import { loadSave, loadSettings, storeSettings } from "@/save";
@@ -32,7 +33,16 @@ export default function FlightScreen() {
     () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
+  const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
+  // Whoever was invited to a room learns to fly first and goes there afterwards.
+  const params = useLocalSearchParams<{ einstieg?: string; raum?: string }>();
+  const room = readCode(params.raum ?? "");
+  useEffect(() => {
+    if (!params.einstieg) return;
+    setSession(newFlight(SortieStart.School));
+    setBegun(false);
+  }, [params.einstieg, params.raum]);
 
   // Tabs stay mounted when left. Without the picture the flight stands still.
   const [visible, setVisible] = useState(true);
@@ -46,15 +56,32 @@ export default function FlightScreen() {
     session.onChange = () => redraw((n) => n + 1);
   }, [session]);
 
-  const { now, docked } = session;
+  const { now, docked, lesson } = session;
+  const done = lesson?.step === LessonStep.Done;
+  useEffect(() => {
+    if (!done) return;
+    storeSettings({ ...loadSettings(), schooled: true });
+    setSchooled(true);
+  }, [done]);
   const begin = (start: SortieStart) => {
     sound.wake();
     setBegun(true);
     // Where the ship lies docked anyway, the flight goes on.
-    if (start === SortieStart.Docked && docked) return session.undock();
+    if (docked && !lesson && start === SortieStart.Docked) return session.undock();
     const s = newFlight(start);
-    if (start === SortieStart.Docked) s.undock();
+    if (start === SortieStart.Docked || start === SortieStart.School) s.undock();
     setSession(s);
+  };
+
+  const toRoom = () => {
+    leaveLesson();
+    router.navigate(room ? { pathname: "/raum", params: { code: room } } : "/raum");
+  };
+  const leaveLesson = () => {
+    router.setParams({ einstieg: undefined, raum: undefined });
+    if (room && !done) router.navigate({ pathname: "/raum", params: { code: room } });
+    setSession(newFlight(SortieStart.Docked));
+    setBegun(false);
   };
 
   const enemies: Panel = {
@@ -78,7 +105,23 @@ export default function FlightScreen() {
 
   const card = (
     <>
-      {!begun ? (
+      {lesson && docked && !done ? (
+        <>
+          <Text style={styles.title}>Einstieg in drei Minuten</Text>
+          <Text style={styles.body} testID="lesson-intro">
+            {begun ? "Schon wieder angedockt. Leg noch einmal ab, dann geht es weiter."
+              : "Ablegen, lenken, Schub geben, anhalten, eine Übungsdrohne abschießen, andocken. Kaputtgehen kann dabei fast nichts."}
+          </Text>
+        </>
+      ) : done && docked ? (
+        <>
+          <Text style={styles.title}>Geschafft</Text>
+          <Text style={styles.body} testID="lesson-done">
+            Mehr brauchst du nicht. Im Gefecht schießen die PDCs von selbst auf anfliegende Lenkwaffen, und „Köder“ lenkt welche ab.
+            Wie sich das Schiff steuert, stellst du unter ☰ ein.
+          </Text>
+        </>
+      ) : !begun ? (
         <>
           <Text style={styles.title}>Flug um die Erde</Text>
           <Text style={styles.body}>
@@ -112,12 +155,28 @@ export default function FlightScreen() {
           <Text style={styles.body} testID="flight-end">{ENDS[now.phase]?.[1]}</Text>
         </>
       )}
+      {lesson && !done ? (
+        <View style={[styles.row, { flexWrap: "wrap" }]}>
+          <TouchButton label={docked ? "Ablegen" : "Noch einmal"} testID="lesson-start" height={48} active onTap={() => {
+            // Docked in between: the lesson goes on where it was.
+            if (docked && begun) session.undock();
+            else begin(SortieStart.School);
+          }} />
+          <TouchButton label="Überspringen" testID="lesson-skip" height={48} onTap={leaveLesson} />
+        </View>
+      ) : (
       <View style={[styles.row, { flexWrap: "wrap" }]}>
-        <TouchButton label={docked ? "Ablegen" : "Neu ab Hochwacht"} testID="flight-start" height={48} active
+        {done && <TouchButton label={room ? `Zum Raum ${room}` : "Zusammen fliegen"} testID="lesson-room" height={48} active onTap={toRoom} />}
+        {!lesson && !schooled && (
+          <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} active onTap={() => begin(SortieStart.School)} />
+        )}
+        <TouchButton label={docked ? "Ablegen" : "Neu ab Hochwacht"} testID="flight-start" height={48} active={!done && (schooled || begun)}
           onTap={() => begin(SortieStart.Docked)} />
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />
+        {!lesson && schooled && <TouchButton label="Einstieg" testID="flight-lesson" height={48} onTap={() => begin(SortieStart.School)} />}
       </View>
+      )}
       {width > 900 && (
         <Text style={styles.small}>
           Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Halt, B Andockhilfe,
@@ -130,7 +189,7 @@ export default function FlightScreen() {
   return (
     <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light={light} shipName={shipName} sound={sound}
       card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/schiff") }}
-      items={(open) => [{
+      items={(open) => lesson ? [{ label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
           session.armed = !session.armed;
           open(session.armed ? "enemies" : undefined);

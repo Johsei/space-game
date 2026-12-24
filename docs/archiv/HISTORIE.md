@@ -33,8 +33,9 @@
 | 23.12.2026 | Feinsteuerung, Gas, Repo | PR #28 gemergt. Jojo: Hologramm ist jetzt immer da. Schiff kreiselte beim Anflug, Drehen schob es weg, Düsengas sah simpel aus. Alles behoben (AP-24, E-039), dazu Regeln und Werkzeuge für KI-Agenten (E-040). |
 | 23.12.2026 | Docs aufgeteilt | PR #29 gemergt. Jojo stimmt zu, die großen Docs in „aktuell“ und „Archiv“ zu teilen. Jede Entscheidung hat jetzt eine eigene Datei, davor ein Register mit einer Zeile je Entscheidung. Nächster Auftrag: Multiplayer-Test, zuerst Optionen und Empfehlung. |
 | 23.12.2026 | Mehrspieler: Weg und Server | Optionen verglichen, Option A auf Cloudflare beschlossen (E-041), Konto von Jojo angelegt, Server mit Räumen und Takt über die CI veröffentlicht |
-| 23.12.2026 | Welt mit mehreren Schiffen | PR #31 gemergt. Auftrag von Jojo für die Nacht: Mehrspieler ganz bauen, dazu Computergegner, Wucht im Gefecht, geführter Einstieg, als Zugabe eine tägliche Aufgabe. Erster Schritt: Kern auf beliebig viele Schiffe umgebaut (AP-25, E-042) |
-| 23.12.2026 | Netzlogik | PR #32 gemergt. Nachrichten, Raum und Vorhersage als eigenes Crate, Regeln für Räume und Wellen im Kern (AP-26, E-043) |
-| 23.12.2026 | Server mit Spielkern | PR #33 gemergt. Der Raum läuft als WASM auf Cloudflare, zwei Clients sehen sich dort fliegen (AP-27, erster Teil) |
-| 23.12.2026 | Mehrspieler in der App | PR #34 gemergt. Räume öffnen und per Link beitreten, fremde Schiffe im Bild, Wiederverbinden, zwei Browser als Test in der CI (AP-27, E-044) |
-| 23.12.2026 | Wucht im Gefecht | PR #35 gemergt. Explosionen, Wracks, sichtbare Schäden, Blick auf den Schützen, neuer Ton, ausgeglichene Wellen (AP-28) |
+| 23.12.2026 | Welt mit mehreren Schiffen | PR #32 gemergt. Auftrag von Jojo für die Nacht: Mehrspieler ganz bauen, dazu Computergegner, Wucht im Gefecht, geführter Einstieg, als Zugabe eine tägliche Aufgabe. Erster Schritt: Kern auf beliebig viele Schiffe umgebaut (AP-25, E-042) |
+| 23.12.2026 | Netzlogik | PR #33 gemergt. Nachrichten, Raum und Vorhersage als eigenes Crate, Regeln für Räume und Wellen im Kern (AP-26, E-043) |
+| 23.12.2026 | Server mit Spielkern | PR #34 gemergt. Der Raum läuft als WASM auf Cloudflare, zwei Clients sehen sich dort fliegen (AP-27, erster Teil) |
+| 23.12.2026 | Mehrspieler in der App | PR #35 gemergt. Räume öffnen und per Link beitreten, fremde Schiffe im Bild, Wiederverbinden, zwei Browser als Test in der CI (AP-27, E-044) |
+| 23.12.2026 | Wucht im Gefecht | PR #36 gemergt. Explosionen, Wracks, sichtbare Schäden, Blick auf den Schützen, neuer Ton, ausgeglichene Wellen (AP-28) |
+| 24.12.2026 | Einstieg in drei Minuten | PR #37 gemergt. Geführter erster Flug, Weg vom Einladungslink über den Einstieg in den Raum, Autopilot fliegt um Stationen herum (AP-29, E-045) |

@@ -5,7 +5,7 @@ import { type Fate, LastWords } from "@/combat/fate";
 import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import {
-  type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, type SortiePort, SortieReference, type SortieScene,
+  type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, type SortiePort, SortieReference, type SortieScene,
   sortieScene, type SortieView,
 } from "@/core/sortie";
 
@@ -24,6 +24,8 @@ export abstract class Flight implements FightSource {
   readonly place: SortieScene = sortieScene();
   now!: SortieView;
   around: Surroundings = { hochwacht: { x: 0, y: 0, z: 0 }, depot: { x: 0, y: 0, z: 0 }, seconds: 0 };
+  /** The guided first flight, in that one only. */
+  lesson?: Lesson;
   /** Nobody else is in this world: time may stand still or run faster. */
   readonly alone: boolean = true;
   /** The menu is open. */

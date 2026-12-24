@@ -8,6 +8,7 @@ import { weapon } from "@/combat/fate";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
+import { LinkRow } from "@/components/controls";
 import { flightStyles } from "@/components/flight-parts";
 import { Invitation, SetupPicker, Table } from "@/components/room-parts";
 import { Screen } from "@/components/screen";
@@ -64,6 +65,7 @@ export default function RoomScreen() {
   }, []);
 
   const name = player.name.trim();
+  const firstTime = !loadSettings().schooled;
   const enter = (code: string) => {
     storePlayer({ ...player, name });
     sound.wake();
@@ -111,6 +113,8 @@ export default function RoomScreen() {
           {nameField}
           <Button title="Beitreten" disabled={name === ""} testID="room-join" onPress={() => enter(invited)} />
         </Card>
+        {firstTime && <LinkRow title="Noch nie geflogen?" hint="Drei Minuten Einstieg, danach geht es in diesen Raum" testID="room-lesson"
+          onPress={() => router.navigate({ pathname: "/flug", params: { einstieg: "1", raum: invited } })} />}
         <Text style={text.note}>
           Du bekommst ein eigenes Schiff in der Umlaufbahn. Ein Konto brauchst du nicht. Bist du der Erste im Raum, legst du die Regeln fest.
         </Text>
@@ -121,6 +125,8 @@ export default function RoomScreen() {
   return (
     <Screen title="Zusammen fliegen" subtitle={`Bis zu ${roomScene().seats} Spieler, jeder an seinem Handy oder Computer`}>
       <Card title="Wie heißt du?">{nameField}</Card>
+      {firstTime && <LinkRow title="Noch nie geflogen?" hint="Drei Minuten Einstieg: lenken, schießen, andocken" testID="room-lesson"
+        onPress={() => router.navigate({ pathname: "/flug", params: { einstieg: "1" } })} />}
       <Card title="Raum öffnen">
         <SetupPicker setup={setup} onChange={setSetup} />
         <Button title="Raum öffnen" disabled={name === ""} testID="room-create" onPress={() => enter(newCode())} />

@@ -11,6 +11,7 @@ paths:
 - Zwei Schiff-Achsen: Der Kern hat die Nase auf x, das 3D-Modell auf y (`MODEL_TURN` in `probe3d/stage.ts`).
 - Flugseiten teilen sich `components/flight-deck.tsx`. Was der Übungsflug und ein Raum verschieden machen, gehört in `flight/sortie.ts` und `online/session.ts`, nicht in Bild oder Anzeigen.
 - Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung.
+- Der Einstieg (`flight/lesson.ts`) nennt Knöpfe und Tasten beim Namen. Wer an der Steuerung etwas umbenennt oder verschiebt, passt die Texte an.
 - Neue Einstellungen brauchen eine Vorgabe in `DEFAULT_SETUP`; gespeicherte alte Stände werden darüber ergänzt.
 
 ## 3D-Bild (`src/probe3d`)

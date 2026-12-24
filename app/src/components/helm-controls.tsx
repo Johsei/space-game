@@ -6,8 +6,9 @@ import { StyleSheet, View } from "react-native";
 import { type CombatInput, thrustThumb } from "@/combat/session";
 import { ThrottleLever, ThumbStick, TouchButton } from "@/components/touch-controls";
 import { STICK } from "@/components/touch-controls-types";
+import type { Shown } from "@/flight/lesson";
 import type { HelmSetup } from "@/flight/setup";
-import { space } from "@/theme";
+import { colors, space } from "@/theme";
 
 /** How long a swipe fires the thrusters, ms. */
 const SWIPE_MS = 700;
@@ -25,13 +26,15 @@ export interface HelmControlsProps {
   note: string;
   /** Close to a station: the left stick asks for speeds. */
   fine?: boolean;
+  /** Ring around the control a pupil needs now. */
+  show?: Shown;
   /** Only what has changed. */
   onInput: (part: Partial<CombatInput>) => void;
   /** Further buttons in the middle. */
   children?: React.ReactNode;
 }
 
-export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, fine, onInput, children }: HelmControlsProps) {
+export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, fine, show, onInput, children }: HelmControlsProps) {
   const lever = setup.control !== "assist";
   const swipe = lever && setup.stick === "swipe";
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -58,19 +61,23 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
   // clear of the lever.
   const middle = lever ? (wide ? 150 : Math.max(136, width / 4 + 26)) : wide ? 110 : width / 4;
   const across = wide ? 110 : width / 4;
+  const ring = (what: Shown) => show === what && <View style={styles.ring} pointerEvents="none" testID={`show-${what}`} />;
   return (
     <View style={styles.controls} pointerEvents="box-none">
       <View style={[styles.stick, { left: middle - STICK / 2, bottom: bottom + 34 }]} pointerEvents="box-none">
         <ThumbStick label={lever ? "Kleine Schubdüsen" : "Schub und Ausweichen"} testID="combat-thrust" words={words}
           onMove={left} onSwipe={swipe ? flick : undefined} />
+        {ring("thrust")}
       </View>
       <View style={[styles.stick, { right: across - STICK / 2, bottom: bottom + (setup.roll ? 56 : 34) }]} pointerEvents="box-none">
         <ThumbStick label="Lenken" testID="combat-steer" words={{ up: "Lenken" }} onMove={(x, y) => onInput({ yaw: x, pitch: y * side })} />
+        {ring("steer")}
       </View>
       {lever && (
         <View style={[styles.lever, { bottom: bottom + 10 }]}>
           <ThrottleLever height={height} value={throttle} note={note} testID="helm-throttle"
             onChange={onThrottle} />
+          {ring("lever")}
         </View>
       )}
       {setup.roll && (
@@ -88,7 +95,7 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
           {!lever && <TouchButton label="Drift" testID="combat-drift" height={50} onHold={(d) => onInput({ drift: d })} />}
         </View>
         <View style={styles.group} pointerEvents="box-none">
-          {lever && <TouchButton label="Halt" testID="helm-halt" height={46} onHold={(d) => {
+          {lever && <TouchButton label="Halt" testID="helm-halt" height={46} lit={show === "halt"} onHold={(d) => {
             if (d) onThrottle(0);
             onInput({ halt: d });
           }} />}
@@ -106,5 +113,6 @@ const styles = StyleSheet.create({
   roll: { position: "absolute", right: 0, width: "50%", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 6 },
   buttons: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: space.s },
   middle: { left: 236, right: 256 },
+  ring: { position: "absolute", inset: -7, borderRadius: 999, borderWidth: 3, borderColor: colors.sun },
   group: { flexDirection: "row", gap: 6 },
 });

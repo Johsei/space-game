@@ -6,8 +6,9 @@ import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
-import { SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning } from "../src/core/sortie";
+import { LessonStep, SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
+import { coach, LESSONS } from "../src/flight/lesson";
 import { alarm, dockHint, duration, metres, pace } from "../src/flight/words";
 
 before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
@@ -155,5 +156,60 @@ describe("ways to give thrust", () => {
     s.setInput("touch", IDLE);
     for (let i = 0; i < 480; i++) s.advance(1 / 60);
     assert.ok(s.view.speedMPerS < 1, String(s.view.speedMPerS));
+  });
+});
+
+describe("the guided first flight", () => {
+  it("whoever does what the words say is through, in every way to fly", () => {
+    for (const [control] of CONTROLS) {
+      const setup = { ...DEFAULT_SETUP, control };
+      const s = new SortieSession(4, SortieStart.School);
+      s.rules = rulesOf(setup);
+      const words = new Set<string>();
+      const seen: number[] = [];
+      const told = () => {
+        const c = coach(s, s.lesson!, setup, false);
+        if (c) {
+          words.add(c.text);
+          if (seen.at(-1) !== c.n) seen.push(c.n);
+        }
+        return c;
+      };
+      told();
+      s.undock();
+      for (let i = 0; i < 300 * 4 && s.lesson!.step !== LessonStep.Done; i++) {
+        const c = told();
+        const input = { ...IDLE };
+        if (c?.show === "steer") {
+          const aim = s.lesson!.aim ?? s.view.drones[0]?.position;
+          const from = s.lesson!.aim ? { x: 0, y: 0, z: 0 } : s.view.position;
+          const q = s.view.attitude;
+          const right = [2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)];
+          const up = [2 * (q.x * q.y - q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z + q.w * q.x)];
+          const d = [aim.x - from.x, aim.y - from.y, aim.z - from.z];
+          const n = Math.hypot(...d);
+          const on = (v: number[]) => Math.max(-1, Math.min(1, (2 * (v[0] * d[0] + v[1] * d[1] + v[2] * d[2])) / n));
+          input.yaw = on(right);
+          input.pitch = on(up);
+        }
+        if (c?.show === "lever") input.throttle = 0.6;
+        if (c?.show === "thrust") Object.assign(input, c.n === 3 ? { boost: true } : { brake: true });
+        if (c?.show === "halt") input.halt = true;
+        s.setInput("touch", input);
+        if (c?.show === "fire") {
+          assert.ok(s.armed);
+          s.fire();
+        }
+        if (c?.autopilot && !s.orders.autopilot) s.order({ autopilot: true });
+        wait(s, 0.25);
+      }
+      assert.equal(s.lesson!.step, LessonStep.Done, `${control}: ${seen}`);
+      assert.deepEqual(seen, [1, 2, 3, 4, 5, 6].slice(0, LESSONS));
+      assert.ok(s.docked && !s.armed && words.size >= 8);
+    }
+  });
+
+  it("no other flight has a lesson", () => {
+    assert.equal(new SortieSession(1, SortieStart.Raid).lesson, undefined);
   });
 });

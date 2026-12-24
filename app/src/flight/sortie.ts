@@ -2,7 +2,7 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent } from "@/core/combat";
-import { Sortie, type SortieAttack, type SortieOrbit, type SortiePort, SortieStart, type SortieView } from "@/core/sortie";
+import { LessonStep, Sortie, type SortieAttack, type SortieOrbit, type SortiePort, SortieStart, type SortieView } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
 import { Flight } from "./flight";
@@ -21,6 +21,7 @@ export class SortieSession extends Flight {
     super();
     this.flight = Sortie.start(seed, start);
     this.now = this.before = this.flight.view();
+    this.lesson = this.flight.lesson();
     this.armed = start === SortieStart.Raid;
   }
 
@@ -93,6 +94,11 @@ export class SortieSession extends Flight {
     const view = next.view();
     this.before = smooth ? this.now : view;
     this.now = view;
+    if (this.lesson) {
+      const step = this.lesson.step;
+      this.lesson = next.lesson();
+      if (this.lesson!.step !== step) this.armed = this.lesson!.step === LessonStep.Shoot;
+    }
     if (!smooth && this.warp === 1) this.onChange();
   }
 }

@@ -1115,6 +1115,29 @@ impl State {
         self.waves.sort_by(|a, b| a.at.total_cmp(&b.at));
     }
 
+    /// Keeps one harmless drone at a place, for practice; a new one if there is none.
+    pub(crate) fn hold_drone(&mut self, after: u32, r: Vec3, v: Vec3) {
+        if self.drones.is_empty() {
+            let id = self.id();
+            self.drones.push(Drone {
+                id,
+                after,
+                r,
+                v,
+                nose: Vec3::new(1.0, 0.0, 0.0),
+                armour: 1.0,
+                away: 0.0,
+                aside: Vec3::ZERO,
+                gun: 0.0,
+                was: (r, v),
+            });
+        }
+        let d = &mut self.drones[0];
+        (d.r, d.v) = (r, v);
+        // Always in the pause between two bursts
+        d.gun = 3.0;
+    }
+
     /// Whether an attack is still to come.
     #[must_use]
     pub fn expected(&self) -> bool {
