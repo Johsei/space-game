@@ -8,10 +8,10 @@ import { WOUND_PLACES } from "./damage";
 import { Kit } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
-type Mat =
+export type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
   | "nozzle" | "window" | "lamp" | "red" | "green"
-  | "shell" | "bay" | "panel" | "garden" | "ember";
+  | "shell" | "bay" | "panel" | "garden" | "ember" | "glass";
 
 export type Materials = Record<Mat, THREE.MeshStandardMaterial>;
 
@@ -63,6 +63,7 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
     bay,
     panel: glow("#dcebff", 3.2),
     garden: glow("#8fc98a", 0.2, "#0d1f16"),
+    glass: new THREE.MeshStandardMaterial({ color: "#101c2b", roughness: 0.06, metalness: 0.9 }),
     ember: glow("#ff5a1a", 2.2, "#120904"),
   };
   // Thin panels: with the default (back faces cast) light would leak through them.
@@ -77,7 +78,7 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
 }
 
 /** Small boxes and pipes around a cylinder, the clutter of a real spacecraft. */
-function clutter(k: Kit<Mat>, seed: number, r: number, y0: number, y1: number, count: number): void {
+export function clutter(k: Kit<Mat>, seed: number, r: number, y0: number, y1: number, count: number): void {
   const rnd = random(seed);
   for (let i = 0; i < count; i++) {
     const a = rnd() * Math.PI * 2;
@@ -93,7 +94,7 @@ function clutter(k: Kit<Mat>, seed: number, r: number, y0: number, y1: number, c
 }
 
 /** Text running along y on both sides (+z and -z) of a cylinder, `size` m high. */
-function decal(text: string, color: string, r: number, size: number): THREE.Mesh {
+export function decal(text: string, color: string, r: number, size: number): THREE.Mesh {
   const angle = size / r;
   const side = (back: boolean) => {
     const g = new THREE.CylinderGeometry(r, r, size * 6.4, 12, 1, true, -angle / 2, angle);
@@ -112,6 +113,16 @@ function decal(text: string, color: string, r: number, size: number): THREE.Mesh
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   const mesh = new THREE.Mesh(g, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Flat text, `size` m high, on a wall that looks along z; it reads along x. */
+export function sign(text: string, color: string, size: number): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * 6.4, size), new THREE.MeshStandardMaterial({
+    map: lettering(text, color), transparent: true, roughness: 0.6, metalness: 0,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
   mesh.receiveShadow = true;
   return mesh;
 }
