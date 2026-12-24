@@ -30,7 +30,7 @@ Den Code in diesem Repo schreiben KI-Agenten ([Claude Code](https://claude.com/c
 Damit das gut geht, hängt viel an automatischen Prüfungen:
 
 - Die Bahnen von Planeten und Mond werden gegen Daten der NASA (JPL Horizons) geprüft.
-- Die CI testet jeden Pull Request auf Linux, macOS und Windows und fliegt das Spiel im Browser durch.
+- Die CI testet jeden Pull Request auf Linux und Windows und fliegt das Spiel im Browser durch. macOS folgt jede Nacht.
 - Sind alle Prüfungen grün, geht die Änderung von selbst online.
 
 Wie die Agenten arbeiten, steht in [`CLAUDE.md`](CLAUDE.md). Warum etwas so ist, wie es ist, steht im [Entscheidungsregister](docs/ENTSCHEIDUNGEN.md).

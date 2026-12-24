@@ -16,7 +16,7 @@ Designfragen und alles mit 🧑 entscheidet Jojo. Was er vor dem Merge sehen sol
 | Ort | Aufgabe |
 |---|---|
 | **Cloud-Session** | Kern, WASM, App, Werkzeuge. Linux ohne Grafikkarte, Netz nur über eine Liste erlaubter Hosts |
-| **GitHub Actions** | Prüfen, mergen, veröffentlichen. Öffentliches Repo, die Minuten sind kostenlos (E-047). Alle Prüfungen laufen einmal je PR, nach dem Merge wird nur noch das Veröffentlichte gebaut und getestet |
+| **GitHub Actions** | Prüfen, mergen, veröffentlichen. Öffentliches Repo, die Minuten sind kostenlos (E-047). Alle Prüfungen laufen einmal je PR, macOS stattdessen jede Nacht (ein Fehler wird zu einem Issue), nach dem Merge wird nur noch das Veröffentlichte gebaut und getestet |
 | **EAS Hosting** | Web-App, je PR eine Vorschau. Nur die CI veröffentlicht, mit dem GitHub-Secret `EXPO_TOKEN` |
 | **iPhone** | Testen im Browser. Eine native App über TestFlight braucht das Apple Developer Program (99 €/Jahr) |
 | **Eigener Rechner** | Derzeit nicht nötig. Später für Godot, Grafikkarte und Windows |

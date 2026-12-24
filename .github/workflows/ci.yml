@@ -1,6 +1,6 @@
 name: CI
 
-# A pull request into main runs every check, once. After the merge only what is published is
+# A pull request into main runs every check, once. Only macOS waits for the night (macos.yml). After the merge only what is published is
 # built and tested again. The repository is public, so the minutes are free (E-047).
 on:
   pull_request:
@@ -11,6 +11,11 @@ on:
   # Started by the automerge job below: a merge by the workflow's own token starts no push
   # run, so the production deployment of main is started this way (E-022).
   workflow_dispatch:
+
+# A newer commit of a pull request stops the run of the older one.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 # Jobs that need more say so themselves.
 permissions:
@@ -27,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -240,7 +245,7 @@ jobs:
       - run: python tools/build_ephemeris.py --selftest
 
   # E-022: pull requests of the agents (branches claude/...) merge themselves once every
-  # check above is green: core on Linux, macOS and Windows, WASM and Node test, app tests and
+  # check above is green: core on Linux and Windows, WASM and Node test, app tests and
   # preview deployment, server tests and preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
   # that is the way to hold a change back for a look first.
   # The app as players see it, in a real browser: a flight alone, and two phones in one room with
