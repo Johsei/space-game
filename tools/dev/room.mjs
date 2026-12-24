@@ -1,8 +1,11 @@
-// Two phones in one room, with the real server on this machine (AP-27). The CI runs this; by
+// Two phones in one room, then the docking task with its board (AP-30), with the real server on
+// this machine (AP-27). The CI runs this; by
 // hand it also takes pictures. Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
 //   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful]
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
@@ -20,7 +23,9 @@ const check = (ok, what) => {
 };
 
 const dir = path.resolve(import.meta.dirname, "../../server");
-const wrangler = spawn(process.execPath, [path.join(dir, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(PORT)],
+const wrangler = spawn(process.execPath, [path.join(dir, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(PORT),
+  // An empty board every time
+  "--persist-to", fs.mkdtempSync(path.join(os.tmpdir(), "space-game-"))],
   { cwd: dir, stdio: "ignore", detached: true });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (process.kill(-wrangler.pid), process.exit(1)));
 for (let i = 0; ; i++) {
@@ -39,9 +44,10 @@ const REST = {
 
 /** A phone whose connection to the published server ends at the one here; `cut` breaks it. */
 async function device() {
-  const page = await phone(browser, { width, height, graphics, onError: (t) => errors.push(t) });
-  const lines = new Set();
   let open = true;
+  // Without a net the browser complains, and rightly so.
+  const page = await phone(browser, { width, height, graphics, onError: (t) => (open || !t.includes("ERR_FAILED")) && errors.push(t) });
+  const lines = new Set();
   await page.routeWebSocket(/\/room\//, (ws) => {
     if (!open) {
       ws.close();
@@ -59,6 +65,12 @@ async function device() {
       lines.delete(ws);
       ws.close().catch(() => {});
     };
+  });
+  await page.route(/\/trial\/\d+$/, async (route) => {
+    if (!open) return route.abort();
+    const { pathname } = new URL(route.request().url());
+    const r = await fetch(`http://localhost:${PORT}${pathname}`, { method: "POST", body: route.request().postData() });
+    await route.fulfill({ status: r.status, headers: { "Access-Control-Allow-Origin": "*" }, body: await r.text() });
   });
   return {
     page,
@@ -137,12 +149,51 @@ try {
   await b.tap("flight-back");
   await b.page.getByTestId("room-join").waitFor();
   check(true, "Ben leaves the room");
+  // The docking task: flown with the docking computer, handed in by itself, on the board.
+  await a.page.close();
+  await b.page.goto(`${origin}/aufgabe`);
+  await b.page.getByTestId("trial-name").fill("Ben");
+  await b.has("trial-board", "Der erste Platz ist frei");
+  await b.shot("trial");
+  await b.tap("trial-start");
+  await b.page.getByTestId("flight-menu").waitFor();
+  await grab(b.page);
+  await b.page.getByTestId("flight-berth").click();
+  // Without a net the time waits on the phone.
+  b.cut(true);
+  const half = await b.page.evaluate((x) => {
+    const limit = (v) => Math.max(-1, Math.min(1, v));
+    const fly = (until) => {
+      for (let i = 0; i < 6000 && S.running && !until(); i++) {
+        const { distanceM: d, rightM, upM } = S.now.approach;
+        const line = Math.hypot(rightM, upM) < 1 + 0.05 * d;
+        S.setInput("tool", { ...x, right: limit(rightM * 0.03), up: limit(upM * 0.03), forward: line ? 1 : limit(0.004 * (d - 150)) });
+        S.advance(0.05);
+      }
+    };
+    fly(() => S.now.approach.distanceM < 60);
+    window.finish = () => fly(() => false);
+    return S.now.approach.distanceM;
+  }, REST);
+  check(half < 61, "Ben is before the port");
+  if (pictures) await drawn(b.page);
+  await b.shot("trial-flight");
+  await b.page.evaluate(() => window.finish());
+  await b.has("trial-problem", "nicht erreichbar");
+  b.cut(false);
+  await b.page.waitForTimeout(2100);
+  await b.tap("trial-again");
+  await b.has("trial-board", "Ben");
+  const time = await b.page.getByTestId("trial-time").innerText();
+  await b.has("trial-board", time);
+  check(/^[1-4]:\d\d,\d\d$/.test(time), `the server has flown it again: ${time}`);
+  await b.shot("trial-board");
   check(errors.length === 0, `no errors in the pages ${errors.join("\n")}`);
 } catch (e) {
   console.log(e.message, errors.join("\n"));
   for (const context of browser.contexts()) {
     // How it stands at that moment
-    console.log(await context.pages()[0].evaluate(() => JSON.stringify({
+    console.log(await context.pages()[0]?.evaluate(() => JSON.stringify({
       phase: S.now.phase, sheltered: S.now.sheltered, speed: S.view.speedMPerS, hull: S.view.hull, targets: S.now.targets, line: S.line,
       ships: S.now.ships.map((x) => Math.round(Math.hypot(x.position.x - S.view.position.x, x.position.y - S.view.position.y, x.position.z - S.view.position.z))),
       hochwacht: Math.round(Math.hypot(...Object.values(S.now.hochwacht))), missiles: S.view.missiles.length,

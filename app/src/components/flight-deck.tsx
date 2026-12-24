@@ -221,11 +221,11 @@ export function FlightDeck({
     title: "Bordcomputer",
     body: (close) => (
       <>
-        <Row title="Ziel">
+        {session.pilot && <Row title="Ziel">
           {[SortiePort.Hochwacht, SortiePort.Depot].map((p) => (
             <TouchButton key={p} label={PORT_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
           ))}
-        </Row>
+        </Row>}
         <Row title="Nase">
           {POINTINGS.map(([p, name]) => (
             <TouchButton key={name} label={name} testID={`point-${p}`} height={40} active={session.orders.pointing === p}
@@ -237,17 +237,19 @@ export function FlightDeck({
             <TouchButton key={k} label={name} testID={`camera-${k}`} height={40} active={camera === k} onTap={() => setCamera(k)} />
           ))}
         </Row>
-        <TouchButton label={session.orders.autopilot ? "Autopilot aus" : "Autopilot"} testID="flight-autopilot" height={44}
-          active={session.orders.autopilot} disabled={!now.canAutopilot}
-          onTap={() => {
-            setLever(0);
-            session.order({ autopilot: !session.orders.autopilot });
-            close();
-          }} />
-        <Text style={styles.small}>
-          {now.canAutopilot ? "Er fliegt das Gefecht oder dockt am Ziel an. Ein Finger auf die Steuerung übernimmt."
-            : "Der Autopilot kann kämpfen und aus acht Kilometern andocken. Hier hat er nichts zu tun."}
-        </Text>
+        {session.pilot && <>
+          <TouchButton label={session.orders.autopilot ? "Autopilot aus" : "Autopilot"} testID="flight-autopilot" height={44}
+            active={session.orders.autopilot} disabled={!now.canAutopilot}
+            onTap={() => {
+              setLever(0);
+              session.order({ autopilot: !session.orders.autopilot });
+              close();
+            }} />
+          <Text style={styles.small}>
+            {now.canAutopilot ? "Er fliegt das Gefecht oder dockt am Ziel an. Ein Finger auf die Steuerung übernimmt."
+              : "Der Autopilot kann kämpfen und aus acht Kilometern andocken. Hier hat er nichts zu tun."}
+          </Text>
+        </>}
       </>
     ),
   };

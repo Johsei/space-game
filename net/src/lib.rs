@@ -8,6 +8,7 @@
 pub mod client;
 pub mod host;
 pub mod message;
+pub mod trial;
 pub mod wire;
 
 /// Both sides must have the same: made from the sources of the rules and the messages.

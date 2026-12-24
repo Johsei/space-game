@@ -6,10 +6,10 @@ import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
-import { LessonStep, SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning } from "../src/core/sortie";
+import { LessonStep, replayTrial, SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning, trialScene } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
 import { coach, LESSONS } from "../src/flight/lesson";
-import { alarm, dockHint, duration, metres, pace } from "../src/flight/words";
+import { alarm, dockHint, duration, metres, pace, stopwatch } from "../src/flight/words";
 
 before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
 
@@ -211,5 +211,50 @@ describe("the guided first flight", () => {
 
   it("no other flight has a lesson", () => {
     assert.equal(new SortieSession(1, SortieStart.Raid).lesson, undefined);
+  });
+});
+
+describe("the docking task of the day", () => {
+  /** Pushes towards the dot, then ahead, as the hints say. */
+  function dock(s: SortieSession, dt: () => number) {
+    const limit = (x: number) => Math.max(-1, Math.min(1, x));
+    s.order({ berth: true });
+    while (s.running && s.trialTime < 290) {
+      const { distanceM: d, rightM, upM } = s.now.approach;
+      const forward = Math.hypot(rightM, upM) < 1 + 0.05 * d ? 1 : limit(0.004 * (d - 150));
+      s.setInput("touch", { ...IDLE, right: limit(rightM * 0.03), up: limit(upM * 0.03), forward });
+      s.advance(dt());
+    }
+  }
+
+  it("the server gets the same time from the tape, whatever the frame rate", () => {
+    for (const [day, dt] of [[20_812, () => 1 / 60], [20_813, () => 1 / 23], [20_814, () => 0.005 + Math.random() * 0.06]] as const) {
+      const s = SortieSession.trial(day);
+      assert.equal(s.now.goal, trialScene(day).goal);
+      dock(s, dt);
+      assert.ok(s.docked, `day ${day}`);
+      const time = s.trialTime;
+      for (let i = 0; i < 100; i++) s.advance(1 / 60);
+      assert.equal(s.trialTime, time, "the clock stops at the dock");
+      assert.equal(replayTrial(day, s.tape()), Math.round(time * 60));
+      assert.equal(replayTrial(day + 1, s.tape()), undefined);
+      assert.ok(trialScene(day).parS! < time + 60);
+    }
+  });
+
+  it("nobody but the player flies", () => {
+    const s = SortieSession.trial(20_812);
+    s.order({ autopilot: true });
+    assert.equal(s.orders.autopilot, false);
+    assert.ok(!s.alone);
+    const before = s.now;
+    s.aimFor(before.goal === SortiePort.Depot ? SortiePort.Hochwacht : SortiePort.Depot);
+    s.call(SortieAttack.Raid);
+    assert.deepEqual([s.now.goal, s.now.threatened, s.now.timeS], [before.goal, false, before.timeS]);
+    assert.equal(new SortieSession(1, SortieStart.Docked).tape().byteLength, 0);
+  });
+
+  it("reads like a stopwatch", () => {
+    assert.deepEqual([stopwatch(0), stopwatch(103.27), stopwatch(59.996), stopwatch(61.04, 1)], ["0:00,00", "1:43,27", "1:00,00", "1:01,0"]);
   });
 });

@@ -28,6 +28,8 @@ export abstract class Flight implements FightSource {
   lesson?: Lesson;
   /** Nobody else is in this world: time may stand still or run faster. */
   readonly alone: boolean = true;
+  /** The ship's own pilot may fly. */
+  readonly pilot: boolean = true;
   /** The menu is open. */
   paused = false;
   rules: HelmRules = rulesOf(DEFAULT_SETUP);
