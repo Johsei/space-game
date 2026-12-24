@@ -14,7 +14,7 @@ done
 echo merged
 sha=$(gh api "repos/$repo/pulls/$n" -q .merge_commit_sha)
 for _ in $(seq 60); do
-  state=$(gh api "repos/$repo/actions/runs?per_page=5&branch=main" -q ".workflow_runs[]|select(.head_sha==\"$sha\")|.status+\" \"+(.conclusion//\"\")" | head -1)
+  state=$(gh api "repos/$repo/actions/runs?per_page=5&branch=main" -q ".workflow_runs[]|select(.name==\"CI\" and .head_sha==\"$sha\")|.status+\" \"+(.conclusion//\"\")" | head -1)
   case "$state" in "completed success") echo published; exit;; completed*) echo "deploy: $state"; exit 1;; esac
   sleep 25
 done
