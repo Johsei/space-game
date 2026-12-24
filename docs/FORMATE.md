@@ -89,6 +89,26 @@ Die App speichert nur das Protokoll, nie den Zustand (Konzept 8.7). Der Kern rec
 - `reportSeenEt`: bis hier hat der Spieler das Logbuch gelesen (Morgenbericht). Reine App-Angabe, der Kern kennt sie nicht.
 - Ein Eintrag, den der Kern ablehnt, macht den Spielstand ungültig. Die App zeigt das an und bietet ein neues Spiel an. Neue Befehle prüft der Kern, bevor sie gespeichert werden.
 
+## Schiff im Universum (AP-35)
+
+Je Spieler eines Universums ein Text aus Zeilen `Name Werte`, geschrieben und gelesen von `net::book::Member`. Er liegt im Durable Object unter `ship <id>` und als letzter bekannter Stand im Browser (`spacegame.universe.v1`).
+
+| Zeile | Inhalt |
+|---|---|
+| `id` | Prüfsumme des Schlüssels: SHA-256 von `ship <Schlüssel>`, die ersten 16 Byte als Hex |
+| `name` | wie ihn die anderen sehen |
+| `seen` | zuletzt an Bord, TDB-Sekunden seit J2000 |
+| `class` | `Kestrel`, `Heron` oder `Albatross` |
+| `fuel` | Treibstoff, kg |
+| `hull` | Hülle, 0 bis 1 |
+| `missiles`, `decoys` | Lenkwaffen und Köder an Bord |
+| `lost` | wie oft der Spieler ein Schiff verloren hat |
+| `at` | Zeitpunkt, für den der Ort gilt, TDB-Sekunden seit J2000 |
+| `docked` | Station und Liegeplatz, wenn angedockt |
+| `place`, `speed`, `attitude`, `goal` | sonst: Ort (m), Geschwindigkeit (m/s) und Lage (Quaternion) im Stationsrahmen (`sim::pilot`), dazu das Ziel |
+
+`GET /universe/<Code>` antwortet mit `{ "ships": [Text, …], "there": [id, …] }`; `there` sind die, die gerade an Bord sind. Texte, die der Kern nicht versteht, lässt er weg.
+
 ## Ereignisse (AP-09)
 
 Eine Datei je Ereignis in `content/events/*.toml`. Das Schema steht in `content/events/README.md`, geprüft wird es mit `cargo run -p lab -- lint`.

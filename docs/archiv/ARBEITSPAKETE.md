@@ -464,3 +464,17 @@
 - **Tests:** Prüfsummen und Größe der Dateien, keine Sprünge in den Bewegungen, Reichweite der Arme, Grenzen von Hals und Fingern (`app/test/people.test.ts`)
 - **Grenzen:** Lippen bewegen sich nicht, niemand steht auf. Namen haben die Leute nicht 🧑
 - **Abnahme:** 🧑 Wirken sie echt genug?
+
+## AP-35 Gemeinsames Universum und Startseite `[x]` bis auf 🧑 (24.12.2026)
+
+- **Ein Universum je Einladungscode** (E-051): Jedes Schiff gibt es darin genau einmal. Klasse, Tank, Hülle, Munition und Ort überstehen Pausen, Neustarts des Servers und einen Gerätewechsel. Wer länger als zwei Minuten weg ist, dessen Schiff liegt an einer nahen Station, zieht auf einer sicheren Bahn weiter oder wartet an Carillon (`sim::universe`)
+- **Der Himmel ist der von jetzt:** Sonne, Sterne und Boden stehen im Flug, wie sie wirklich gerade stehen. Auf der Nachtseite ist es also dunkel
+- **An Bord** (`/universum`): von der Brücke oder von außen, auch angedockt mit laufenden Anzeigen. Ablegen, Versorgen, an Carillon das Schiff wechseln. „Zum Testen“ im ☰ füllt Tank und Hülle und bringt zurück nach Carillon
+- **Kein Beschuss** zwischen Spielern, die Waffen sind im Universum gesperrt
+- **Startseite** als eine Seite: Zustand, Umgebung oder Umlaufbahn in 3D, Türen an Bord, Frachtfahrt, Simulator, Universum. Quer und am Computer steht das Bild links daneben. Andocken und Gefecht beginnen direkt von dort. Die Frachtfahrt liegt jetzt unter `/reise`
+- **Karte:** zeigt das eigene Schiff, die Mitspieler, Carillon, Highwatch und Longshore mit den Modellen aus dem Flug (`scene3d/crafts.ts`), beleuchtet von Sonne und Erde. Auf der Nachtseite hilft ein schwaches Licht neben der Kamera, das es in Wirklichkeit nicht gibt
+- **Einstellungen** nach Themen geordnet, eigene Symbole, Schrift B612
+- **Erkenntnisse:** Der Router stellt den Teil einer Adresse hinter `#` wieder her, auch wenn man ihn mit `history.replaceState` entfernt. Er steckt in den Parametern unter dem Namen `#` und muss dort weg. Der Browser-Test hat das gefunden, sonst wäre der Schlüssel eines Schiffs in der Adresse geblieben
+- **Tests:** Kern und Netz gegen Pausen, Neustart, Ausfall und vertippte Codes (`core/tests/universe.rs`, `net/tests/universe.rs`), der Server mit Speicher (`server/test/universe.test.ts`), die App gegen eine Welt im selben Prozess (`app/test/universe.test.ts`), im Browser drei Handys mit echtem Server (`tools/dev/universe.mjs`, in der CI): einladen, einander sehen, gehen und wiederkommen, Schiff mitnehmen, ohne Netz
+- **Grenzen:** Reisen zum Mond gibt es im Universum noch nicht (AP-36). Den Heimweg eines verlassenen Schiffs sieht niemand, und er kostet keinen Treibstoff. Wer den Browser leert, verliert den Zugang zu seinem Schiff, wenn er den Link nicht gesichert hat
+- **Abnahme:** 🧑 Mit zwei Handys ins selbe Universum, eines geht und kommt wieder. Findet man sich auf der Startseite zurecht?

@@ -1,5 +1,5 @@
 // The start page: how the own ship is right now, the ways on board, and everything else that can
-// be flown (E-050). Whatever happens under "Simulator" does not touch the ship.
+// be flown (E-051). Whatever happens under "Simulator" does not touch the ship.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -23,11 +23,13 @@ import { text } from "@/text-styles";
 import { colors, maxContentWidth, space, typeface } from "@/theme";
 import { hasNews, useGame } from "@/use-game";
 
-/** From this width on the picture stands beside everything else, px. */
+/** From this width on the picture stands beside everything else, px; a phone lying down is wide
+ *  enough earlier, and too low for both in one column. */
 const WIDE = 900;
+const LYING = 640;
 
 export default function StartScreen() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [active, setActive] = useState(true);
   // Tabs stay mounted when left: elsewhere nothing here need move or ask.
@@ -38,7 +40,7 @@ export default function StartScreen() {
   const { universe, now, link, refresh } = useUniverse(active);
   const own = now?.ships.find((s) => s.own);
   const { invited, moving, taken, decline } = useInvitation(universe);
-  const wide = width >= WIDE;
+  const wide = width >= WIDE || (width > height && width >= LYING);
   const openMap = () => router.navigate("/sonnensystem");
   const picture = <ShipPicture ship={own} active={active} onOpen={openMap} tall={wide} />;
   const onBoard = (view: "bridge" | "chase") => {
@@ -92,7 +94,7 @@ export default function StartScreen() {
   return wide ? (
     <View style={styles.wide}>
       <View style={[styles.left, { paddingTop: insets.top + space.m }]}>{picture}</View>
-      <ScrollView style={styles.right} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={[styles.right, { width: Math.min(480, 0.54 * width) }]} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>{column}</View>
       </ScrollView>
     </View>
@@ -200,7 +202,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   wide: { flex: 1, flexDirection: "row", backgroundColor: colors.background },
   left: { flex: 1, padding: space.l, paddingRight: 0 },
-  right: { flexGrow: 0, width: 480 },
+  right: { flexGrow: 0 },
   content: { alignItems: "center", paddingHorizontal: space.l },
   inner: { width: "100%", maxWidth: maxContentWidth, gap: space.l },
   top: { flexDirection: "row", alignItems: "center", gap: space.m },

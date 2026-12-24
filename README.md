@@ -11,6 +11,7 @@ Ein Raumschiffspiel im echten Sonnensystem, in echter Zeit. Die Planeten stehen 
 ## Was es schon gibt
 
 - **Reisen in Echtzeit** zwischen Erde und Mond, mit Aufträgen, Ereignissen und einem Bericht am Morgen
+- **Ein Schiff, das bleibt:** Es wartet, wo du es verlassen hast, im selben Universum wie die Schiffe deiner Freunde
 - **Selbst fliegen** in der Umlaufbahn der Erde, mit echter Bahnmechanik, drei Schiffen zur Wahl und drei Stationen, zwischen denen Fähren und Frachter verkehren
 - **Von außen oder von der Brücke:** Jedes Schiff hat eine eigene, mit Crew an den Pulten und dem wahren Blick nach draußen
 - **Gefechte** gegen Drohnen und andere Schiffe
@@ -46,7 +47,7 @@ Alle Physik und alle Spielregeln stecken in einem Kern in Rust. App und Server r
 | `net/` | Netzlogik für den Mehrspieler (Rust) |
 | `bindings/` | Verbindung vom Kern zu App und Server (WebAssembly) |
 | `app/` | das Spiel im Browser (Expo, three.js) |
-| `server/` | Räume und Bestenliste (Cloudflare Workers) |
+| `server/` | Universen, Räume und Bestenliste (Cloudflare Workers) |
 | `content/` | Ereignisse als Dateien |
 | `lab/`, `apps/` | Zeitraffer-Labor mit Bots, Reiseplaner für die Kommandozeile |
 | `tools/` | Daten und Bilder erzeugen, Werkzeuge für die Entwicklung |

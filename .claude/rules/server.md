@@ -17,4 +17,6 @@ paths:
 - **Aufgabe des Tages** (`net/src/trial.rs`): Auf dem Band steht nur `sortie::Input`. Alles andere, was den Flug ändert, muss in der Aufgabe gesperrt sein (`Sortie::after`), sonst rechnet der Server etwas anderes aus.
 - **Vorhersage** (`net/src/client.rs`): Nur das eigene Schiff geht mit vollen Zahlen über die Leitung. Bekommt `combat::Craft` oder `sortie::Flight` ein Feld, das den Flug beeinflusst, gehört es in `write_own` und `read_own`; sonst schlägt `both_sides_calculate_the_same_to_the_last_bit` an.
 - Orte immer gegen das eigene Schiff oder die Station senden: Ein Schritt mehr oder weniger sind bei 7,7 km/s schon 128 m.
+- **Universum** (`src/universe.ts`, E-051): Jede geschriebene Zeile zählt gegen 100.000 am Tag, auch ein `setAlarm`. Was wann gespeichert wird, sagt Rust (`Host::saves`), der Server fragt nur. `allowUnconfirmed: true`, sonst wartet jede Nachricht auf die Festplatte.
+- Seiten, die nur etwas anzeigen, fragen mit `GET` und halten keine Verbindung: Eine offene Verbindung hält das Universum wach und verbraucht das Tageskontingent.
 - Erste Prüfung: `cargo test -p sim-net` (unter einer Sekunde).

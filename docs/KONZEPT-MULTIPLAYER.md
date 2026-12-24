@@ -93,6 +93,8 @@ Verbindung per WebRTC, sonst wie A.
 
 Ein Schiff wechselt von der Reise in eine Begegnung und zurück, sein Zustand wandert mit. Der Raum im Test ist also schon der spätere Baustein. *EVE Online* teilt sein Universum ähnlich auf: Rechenlast entsteht nur dort, wo Schiffe beieinander sind ([Beschreibung](https://ng.cs.ucl.ac.uk/?p=101)).
 
+**Stand AP-35 (E-051):** Schiff und Begegnung sind vorerst eins: ein Durable Object je Universum, acht Spieler gleichzeitig, 100 insgesamt. Es rechnet nur, solange jemand da ist. Ein Schiff ohne Pilot ist ein kurzer Text, aus dem der Kern jederzeit ausrechnet, wo es ist. Das reicht im Gratis-Plan für rund 28 Spielerstunden am Tag. Das Register kommt mit den Reisen (AP-36), wenn Schiffe so weit voneinander entfernt sind, dass ein Raum nicht mehr passt.
+
 ### Arbeitspakete
 
 | Paket | Inhalt | Abnahme |

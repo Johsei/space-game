@@ -16,6 +16,7 @@ Erzeugt mit `tools/make_sky_assets.py` (verkleinert, neu komprimiert).
 | `neptune.jpg` | ItzImcool, NASA/JPL, aus CelestiaContent | CC BY 4.0 |
 | `earth-land.png` | Natural Earth, `tools/make_earth_texture.py` | gemeinfrei |
 | `../people/*` (`tools/make_people.py`) | Menschen: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Uniform umgefärbt, Köpfe und Bewegungen neu gepackt | MIT, Text in `../people/LICENSE.txt` |
+| `../fonts/b612-*.woff2` | Schrift B612, © 2012 The B612 Project Authors (Airbus, ENAC, Université de Toulouse), über das npm-Paket `@fontsource/b612` | SIL Open Font License 1.1, Text in `../fonts/OFL.txt` |
 | `../stars.bin` | Yale Bright Star Catalogue, 5. Auflage, über github.com/brettonw/YaleBrightStarCatalog | MIT |
 
 Venus, Europa, Kallisto, Titan und Titania zeichnet die App ohne Bild (`src/scene3d/shaders.ts`).
