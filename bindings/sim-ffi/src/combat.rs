@@ -393,12 +393,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         },
         position: ship.r.into(),
         velocity: ship.v.into(),
-        attitude: Quaternion {
-            x: ship.attitude.v.x,
-            y: ship.attitude.v.y,
-            z: ship.attitude.v.z,
-            w: ship.attitude.w,
-        },
+        attitude: ship.attitude.into(),
         up: if craft.rules.manual_roll {
             ship.attitude.apply(sim::Vec3::new(0.0, 1.0, 0.0)).into()
         } else {

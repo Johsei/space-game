@@ -1,0 +1,232 @@
+//! One universe with every ship in it exactly once (E-049, E-051): how the sky stands around a
+//! flight that takes place right now, what is kept of a ship, and what has become of it while
+//! its player was away.
+//!
+//! Being away never costs anything (architecture rule 5). After a short break the ship is where
+//! it was. After a longer one its computer has docked it where it was heading if the stations were
+//! near; on an orbit it simply goes on, unless that leads into the air or out of reach: then it is
+//! home at Carillon.
+//!
+//! **Frame.** A place under way is kept as the stations see it, in the *station frame* of
+//! [`crate::pilot`], which turns with their orbit. Together with the date it is a place among
+//! the stars, see [`axes`].
+//!
+//! **Simplifications**: nobody follows the way of a ship that its computer brings in while
+//! nobody looks: it is under way, and later it is there. Fuel for it is not counted.
+
+use crate::class::Class;
+use crate::combat::{DECOYS, TUBES};
+use crate::constants::OBLIQUITY_J2000;
+use crate::ephemeris::{EphemerisError, solve_kepler};
+use crate::helm::TANK;
+use crate::pilot::Attitude;
+use crate::region::{Place, earth_rotation_angle};
+use crate::scene::earth_state;
+use crate::sortie::{AIR_TOP, Orbit, orbit_radius, station_rate, station_turn};
+use crate::station::{Port, Station};
+use crate::units::{Et, Kilograms, Meters, Radians, Seconds};
+use crate::vec3::Vec3;
+
+/// Away for no longer than this, a player finds the ship just as they left it.
+pub const BREAK: Seconds = Seconds(120.0);
+/// Closer than this to a station the ship's computer docks it when nobody is on board.
+pub const HOMING: Meters = Meters(20_000.0);
+/// Farther from the ground than this no ship is left alone: a quarter of the way to the Moon.
+pub const REACH: Meters = Meters(100_000e3);
+
+/// Axes of a flight that began at `began`, against the stars (geocentric, equatorial,
+/// ICRF/J2000): x along the flight of Highwatch at that moment, y away from the Earth.
+#[must_use]
+pub fn axes(began: Et) -> Attitude {
+    let s = Place::Highwatch.state(began);
+    let y = s.r / s.r.norm();
+    // The orbit is a circle, so this is a right angle already; take care of the last digits.
+    let along = s.v - y * y.dot(s.v);
+    let x = along / along.norm();
+    Attitude::with_axes(x, y, x.cross(y))
+}
+
+/// The sky as it stands in the axes of a flight, see [`crate::sortie`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sky {
+    /// Direction to the Sun, length 1.
+    pub sun: Vec3,
+    /// Turn from the stars (ecliptic of J2000, as in the catalogue and on the map) to the
+    /// flight.
+    pub stars: Attitude,
+    /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator) to the
+    /// flight.
+    pub ground: Attitude,
+}
+
+impl Sky {
+    /// The sky `time` after a flight began at `began`.
+    ///
+    /// # Errors
+    /// [`EphemerisError`] outside 1800–2050.
+    pub fn at(began: Et, time: Seconds) -> Result<Self, EphemerisError> {
+        let et = began + time;
+        let stars = axes(began)
+            .inverse()
+            .times(Attitude::about(Vec3::new(1.0, 0.0, 0.0), OBLIQUITY_J2000));
+        let sun = -earth_state(et)?.r;
+        let turned = Attitude::about(Vec3::new(0.0, 0.0, 1.0), earth_rotation_angle(et).0);
+        Ok(Self {
+            sun: stars.apply(sun / sun.norm()),
+            stars,
+            ground: axes(began).inverse().times(turned),
+        })
+    }
+}
+
+/// Where a ship is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Whereabouts {
+    /// At a port.
+    Docked(Port),
+    /// Under way, as the stations see it.
+    Free {
+        /// Place in the station frame, m.
+        r: Vec3,
+        /// Velocity in it, m/s.
+        v: Vec3,
+        /// How the ship is turned in it.
+        attitude: Attitude,
+        /// The station its player wants to dock at next.
+        goal: Station,
+    },
+}
+
+/// The state of a ship: the only one there is, whoever looks at it and from where.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Record {
+    /// The kind of ship.
+    pub class: Class,
+    /// Fuel left.
+    pub fuel: Kilograms,
+    /// Hull left, from 1 down to 0.
+    pub hull: f64,
+    /// Guided missiles left.
+    pub tubes: u32,
+    /// Decoys left.
+    pub decoys: u32,
+    /// Ships lost so far.
+    pub lost: u32,
+    /// Where it is …
+    pub place: Whereabouts,
+    /// … and when.
+    pub at: Et,
+}
+
+impl Record {
+    /// A new ship, docked at Carillon.
+    #[must_use]
+    pub fn new(class: Class, at: Et) -> Self {
+        Self {
+            class,
+            fuel: TANK,
+            hull: 1.0,
+            tubes: TUBES,
+            decoys: DECOYS,
+            lost: 0,
+            place: Whereabouts::Docked(Port::first(Station::Carillon)),
+            at,
+        }
+    }
+
+    /// What the ship's computer makes of it once nobody is on board. At a station with several
+    /// ports it takes the first; who puts the ship there looks for a free one, see
+    /// [`crate::sortie::State::resume`].
+    #[must_use]
+    pub fn alone(self) -> Self {
+        let place = match self.place {
+            Whereabouts::Free { r, goal, .. } if is_near(r) => {
+                Whereabouts::Docked(Port::first(goal))
+            }
+            Whereabouts::Free { r, v, .. } => {
+                let (r, v) = from_earth(r, v);
+                if is_safe(&Orbit::of(r, v, 1)) {
+                    self.place
+                } else {
+                    Whereabouts::Docked(Port::first(Station::Carillon))
+                }
+            }
+            docked => docked,
+        };
+        Self { place, ..self }
+    }
+
+    /// What has become of the ship by `now` if nobody was on board meanwhile.
+    #[must_use]
+    pub fn by(self, now: Et) -> Self {
+        let away = Seconds(now.0 - self.at.0);
+        if away.0 <= BREAK.0 {
+            return Self { at: now, ..self };
+        }
+        let mut s = self.alone();
+        s.at = now;
+        if let Whereabouts::Free { r, v, attitude, .. } = &mut s.place {
+            let there = from_earth(*r, *v);
+            if let Some(there) = drift(there.0, there.1, away) {
+                // Among the stars the station frame of then and the one of now are two.
+                let back = station_turn(away).inverse();
+                let arm = back.apply(there.0);
+                *r = arm - centre();
+                *v = back.apply(there.1) - station_rate().cross(arm);
+                *attitude = back.times(*attitude);
+            }
+        }
+        s
+    }
+}
+
+/// Place and velocity from the centre of the Earth, of something in the station frame.
+fn from_earth(r: Vec3, v: Vec3) -> (Vec3, Vec3) {
+    let arm = r + centre();
+    (arm, v + station_rate().cross(arm))
+}
+
+/// The middle of the station frame, seen from the centre of the Earth and turned with it.
+fn centre() -> Vec3 {
+    Vec3::new(0.0, orbit_radius().0, 0.0)
+}
+
+/// Whether a place in the station frame is so close to a station that the ship's computer docks.
+#[must_use]
+pub fn is_near(r: Vec3) -> bool {
+    let near = |s: Station| (r - s.centre()).norm() < HOMING.0;
+    Station::ALL.into_iter().any(near)
+}
+
+/// Whether a ship on this orbit can be left alone: it stays out of the air and in reach.
+#[must_use]
+pub fn is_safe(orbit: &Orbit) -> bool {
+    orbit.low.0 > AIR_TOP.0 && orbit.high.is_some_and(|h| h.0 < REACH.0)
+}
+
+/// Where a ship is on its orbit after `time` with all engines off, `None` if the orbit is not
+/// [safe](is_safe). By Kepler's equation, so that weeks cost no more than minutes.
+#[must_use]
+pub fn drift(r: Vec3, v: Vec3, time: Seconds) -> Option<(Vec3, Vec3)> {
+    use crate::constants::{GM_EARTH as MU, PI};
+    let orbit = Orbit::of(r, v, 1);
+    let period = orbit.period.filter(|_| is_safe(&orbit))?.0;
+    let e = orbit.eccentricity;
+    let pace = 2.0 * PI / period;
+    let a = libm::cbrt(MU / (pace * pace));
+    // Towards the lowest point, and at a right angle to it along the flight.
+    let ahead = orbit.low_at / orbit.low_at.norm();
+    let normal = r.cross(v);
+    let side = (normal / normal.norm()).cross(ahead);
+    // Whole turns change nothing.
+    let since = (time.0 - orbit.to_low.0) / period;
+    let mean = (since - since.floor()) * 2.0 * PI;
+    let ecc = solve_kepler(Radians(mean), e).0;
+    let (s, c) = (libm::sin(ecc), libm::cos(ecc));
+    let flat = (1.0 - e * e).sqrt();
+    let fast = (MU / a).sqrt() / (1.0 - e * c);
+    Some((
+        ahead * (a * (c - e)) + side * (a * flat * s),
+        ahead * (-fast * s) + side * (fast * flat * c),
+    ))
+}

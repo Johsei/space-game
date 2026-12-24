@@ -15,6 +15,9 @@
 //! turning rates are not converted between the two frames (0.065 degrees per second), missiles and
 //! rounds fly through stations. The civil traffic ([`crate::civil`]) keeps to its timetable and
 //! gives way to nobody; running into it harms only by the ship's own speed.
+//!
+//! In the universe ([`State::universe`]) the flight takes place at a date, and what happens to a
+//! ship stays: [`State::record`] and [`State::resume`] carry it over, see [`crate::universe`].
 
 use crate::bots;
 use crate::civil::{self, Vessel};
@@ -25,7 +28,8 @@ use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Near, Rules};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
-use crate::units::{Kilograms, Meters, MetersPerSecond, Seconds};
+use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Seconds};
+use crate::universe::{Record, Whereabouts};
 use crate::vec3::Vec3;
 
 /// Where the harbours are respected ([`State::harbours`]) nobody fights closer than this to a
@@ -83,6 +87,8 @@ const WIDE_BERTH: f64 = 70.0;
 const FORESIGHT: f64 = 14.0;
 /// How far the ship backs out after undocking, m.
 const BACK_OUT: f64 = 55.0;
+/// A ship whose port is taken waits this far in front of it, m.
+const WAITING: f64 = 450.0;
 
 /// Air density by height: km, kg/m³ (US Standard Atmosphere 1976). In between, the logarithm
 /// runs straight.
@@ -279,6 +285,17 @@ enum Moved {
     Held,
 }
 
+/// A ship that nobody flies, at a port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parked {
+    /// The kind of ship.
+    pub class: Class,
+    /// Where it lies.
+    pub port: Port,
+    /// The player can change over to it, see [`State::board`].
+    pub own: bool,
+}
+
 /// Everything near the Earth at one moment: any number of ships, one time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
@@ -290,8 +307,8 @@ pub struct State {
     pub flights: Vec<Flight>,
     /// Close to a station nobody attacks and nobody is attacked, see [`HARBOUR`].
     pub harbours: bool,
-    /// Ships that nobody flies: the player's own others.
-    pub parked: Vec<(Class, Port)>,
+    /// Ships that nobody flies.
+    pub parked: Vec<Parked>,
     /// What the timetable of the civil traffic says at the start, see [`civil::vessels`];
     /// `None`: there is none.
     pub traffic: Option<Seconds>,
@@ -300,6 +317,10 @@ pub struct State {
     /// In a [`combat::State::mirror`]: the number of the one ship whose input is known. All
     /// others go on turning and pushing as they did.
     pub own: u32,
+    /// In the universe (E-049): the date at the start. There a ship keeps its state: no port
+    /// fills it up or mends it unless told to ([`State::refit`]). Weapons stay locked, and ships
+    /// that touch push each other without harm.
+    pub universe: Option<Et>,
 }
 
 /// Radius of the station's orbit.
@@ -326,7 +347,7 @@ pub fn gravity(r: Vec3) -> Vec3 {
 }
 
 /// Turn from the station frame to the stars after `time`.
-fn station_turn(time: Seconds) -> Attitude {
+pub(crate) fn station_turn(time: Seconds) -> Attitude {
     let n = pilot::mean_motion();
     let turns = n * time.0 / (2.0 * PI);
     Attitude::about(
@@ -336,7 +357,7 @@ fn station_turn(time: Seconds) -> Attitude {
 }
 
 /// Turning rate of the station frame.
-fn station_rate() -> Vec3 {
+pub(crate) fn station_rate() -> Vec3 {
     Vec3::new(0.0, 0.0, -pilot::mean_motion())
 }
 
@@ -358,6 +379,7 @@ impl State {
             traffic: None,
             vessels: Vec::new(),
             own: 0,
+            universe: None,
         }
     }
 
@@ -380,7 +402,11 @@ impl State {
             if c == class {
                 s.enter(1, class, start.unwrap_or(Start::Docked(port)));
             } else {
-                s.parked.push((c, port));
+                s.parked.push(Parked {
+                    class: c,
+                    port,
+                    own: true,
+                });
             }
         }
         s
@@ -478,13 +504,23 @@ impl State {
     /// A free port of Carillon for somebody who joins.
     #[must_use]
     pub fn guest_berth(&self) -> Port {
-        let all = GUESTS.map(Port::carillon);
-        let free = all.into_iter().find(|&p| !self.occupied(usize::MAX, p));
-        free.unwrap_or(all[0])
+        let first = Port::carillon(GUESTS[0]);
+        self.free_port(usize::MAX, first).unwrap_or(first)
     }
 
-    /// Changes to another kind of ship, docked at Carillon only; in full order again. Alone, the
-    /// player goes over to where that ship lies, and the other one stays behind.
+    /// This port if it is free for ship `i`, else another one of the same station.
+    pub(crate) fn free_port(&self, i: usize, port: Port) -> Option<Port> {
+        let others: Vec<Port> = match port.station {
+            Station::Carillon => GUESTS.map(Port::carillon).to_vec(),
+            station => station.ports().collect(),
+        };
+        let mut all = std::iter::once(port).chain(others);
+        all.find(|&p| !self.occupied(i, p))
+    }
+
+    /// Changes to another kind of ship, docked at Carillon only; in full order again, except in
+    /// the universe. Alone, the player goes over to where that ship lies, and the other one
+    /// stays behind.
     pub fn board(&mut self, i: usize, class: Class) {
         let Phase::Docked(port) = self.flights[i].phase else {
             return;
@@ -494,11 +530,111 @@ impl State {
             return;
         }
         let mut to = port;
-        if let Some(k) = self.parked.iter().position(|p| p.0 == class) {
-            to = std::mem::replace(&mut self.parked[k], (old, port)).1;
+        if let Some(there) = self.parked.iter_mut().find(|p| p.own && p.class == class) {
+            to = std::mem::replace(&mut there.port, port);
+            there.class = old;
         }
+        let before = self.fight.crafts[i];
         self.fight.crafts[i].ship.class = class;
         self.begin(i, Start::Docked(to));
+        if self.universe.is_some() {
+            self.fight.crafts[i].keep(&before);
+        }
+    }
+
+    /// Fills up and mends ship `i`. While the game is being tested this works anywhere, not only
+    /// at a port (E-049).
+    pub fn refit(&mut self, i: usize) {
+        if !matches!(self.flights[i].phase, Phase::Lost(_)) {
+            self.fight.crafts[i].supply();
+        }
+    }
+
+    /// The state of ship `i` to keep, `None` outside of the universe. A lost ship is a new one
+    /// at Carillon.
+    #[must_use]
+    pub fn record(&self, i: usize) -> Option<Record> {
+        let at = self.universe? + self.time;
+        let craft = &self.fight.crafts[i];
+        let p = self.local(i);
+        let place = match self.flights[i].phase {
+            Phase::Lost(_) => return Some(Record::new(craft.ship.class, at)),
+            Phase::Docked(port) => Whereabouts::Docked(port),
+            Phase::Free => Whereabouts::Free {
+                r: p.r,
+                v: p.v,
+                attitude: p.attitude,
+                goal: self.flights[i].goal.station,
+            },
+        };
+        Some(Record {
+            class: craft.ship.class,
+            fuel: craft.ship.fuel,
+            hull: craft.ship.hull,
+            tubes: craft.tubes,
+            decoys: craft.ship.decoys,
+            lost: 0,
+            place,
+            at,
+        })
+    }
+
+    /// Puts ship `i` where its record says, in the state it says. A port that is taken
+    /// meanwhile: at another one of the station, else at rest in front of it.
+    pub fn resume(&mut self, i: usize, record: &Record) {
+        self.fight.crafts[i].ship.class = record.class;
+        let place = match record.place {
+            Whereabouts::Docked(port) => match self.free_port(i, port) {
+                Some(port) => Whereabouts::Docked(port),
+                None => {
+                    let p = pilot::State::docked(record.class, port);
+                    Whereabouts::Free {
+                        r: p.r + port.axis() * WAITING,
+                        v: Vec3::ZERO,
+                        attitude: p.attitude,
+                        goal: port.station,
+                    }
+                }
+            },
+            free => free,
+        };
+        match place {
+            Whereabouts::Docked(port) => self.begin(i, Start::Docked(port)),
+            Whereabouts::Free {
+                r,
+                v,
+                attitude,
+                goal,
+            } => {
+                self.begin(i, Start::Approach);
+                let p = self.local(i);
+                let p = pilot::State {
+                    r,
+                    v,
+                    attitude,
+                    ..p
+                };
+                self.put(i, &p);
+                self.aim_for(i, goal);
+            }
+        }
+        let craft = &mut self.fight.crafts[i];
+        craft.ship.fuel = record.fuel;
+        craft.ship.hull = record.hull;
+        craft.ship.decoys = record.decoys;
+        craft.tubes = record.tubes;
+    }
+
+    /// Brings ship `i` to a free berth of Carillon, as it is. For testing (E-049); outside of the
+    /// universe nothing happens.
+    pub fn home(&mut self, i: usize) {
+        let there =
+            matches!(self.flights[i].phase, Phase::Docked(p) if p.station == Station::Carillon);
+        let lost = matches!(self.flights[i].phase, Phase::Lost(_));
+        if let Some(record) = self.record(i).filter(|_| !there && !lost) {
+            let place = Whereabouts::Docked(self.guest_berth());
+            self.resume(i, &Record { place, ..record });
+        }
     }
 
     /// Puts ship `i` somewhere new, as if it had always been there.
@@ -631,7 +767,8 @@ impl State {
                 Phase::Docked(at) if k != i => Some((self.fight.crafts[k].ship.class, at)),
                 _ => None,
             });
-        for (class, port) in docked.chain(self.parked.iter().copied()) {
+        let parked = self.parked.iter().map(|p| (p.class, p.port));
+        for (class, port) in docked.chain(parked) {
             let there = pilot::State::docked(class, port);
             add(there.r, there.attitude, class.hull(), Vec3::ZERO);
         }
@@ -691,7 +828,7 @@ impl State {
     /// Whether another ship than `i` is in this port.
     #[must_use]
     pub fn occupied(&self, i: usize, port: Port) -> bool {
-        self.parked.iter().any(|p| p.1 == port)
+        self.parked.iter().any(|p| p.port == port)
             || self
                 .flights
                 .iter()
@@ -756,7 +893,7 @@ impl State {
 
     /// Sends a guided missile after a drone or ship, see [`combat::State::can_launch`].
     pub fn launch(&mut self, i: usize, target: u32) {
-        if self.flights[i].phase == Phase::Free {
+        if self.flights[i].phase == Phase::Free && self.universe.is_none() {
             self.fight.launch(i, target);
         }
     }
@@ -774,7 +911,13 @@ impl State {
         let inputs: Vec<Input> = (0..self.flights.len())
             .map(|i| self.decide(i, inputs.get(i).copied().unwrap_or_default()))
             .collect();
-        let controls: Vec<Controls> = inputs.iter().map(|x| x.controls).collect();
+        let armed = self.universe.is_none();
+        let controls = inputs.iter().map(|x| Controls {
+            fire: x.controls.fire && armed,
+            decoy: x.controls.decoy && armed,
+            ..x.controls
+        });
+        let controls: Vec<Controls> = controls.collect();
         let moved: Vec<Moved> = (0..inputs.len())
             .map(|i| self.travel(i, &inputs[i]))
             .collect();
@@ -789,7 +932,7 @@ impl State {
             .iter()
             .map(|f| f.phase == Phase::Free)
             .collect();
-        self.fight.ram(|i| free[i]);
+        self.fight.ram(|i| free[i], self.universe.is_none());
         for i in 0..self.flights.len() {
             self.finish(i);
             self.shelter(i);
@@ -1191,7 +1334,9 @@ impl State {
             pilot::Status::Docked(at) => {
                 f.phase = Phase::Docked(at);
                 f.leaving = None;
-                self.fight.crafts[i].supply();
+                if self.universe.is_none() {
+                    self.fight.crafts[i].supply();
+                }
                 self.aim_for(i, at.station.next());
             }
             pilot::Status::Wrecked => self.lose(i, Cause::Crash),

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use net::client::Client;
 use net::host::Host;
-use net::message::{Ask, Refusal};
+use net::message::{Ask, Hello, Refusal};
 use sim::arena::{Mode, Order, Pilot, Setup};
 use sim::bots::{Skill, duel};
 use sim::class::Class;
@@ -496,13 +496,14 @@ fn the_room_has_a_door() {
     );
 
     // Another version does not get in.
-    let hello = Ask::Hello {
+    let hello = Ask::Hello(Hello {
         version: net::version() ^ 1,
         key: "secret-x".into(),
         name: "X".into(),
         class: CLASS,
         setup: ALONE,
-    };
+        found: false,
+    });
     let mut host = Host::new(1);
     host.receive(1, &hello.encode());
     let letters = host.letters();

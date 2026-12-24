@@ -195,15 +195,15 @@ fn alone_the_other_two_ships_lie_beside_and_can_be_changed_to() {
             panic!("docked");
         };
         assert_eq!(s.flights[0].goal.station, Station::Highwatch);
-        let (other, berth) = s.parked[0];
+        let (other, berth) = (s.parked[0].class, s.parked[0].port);
         s.fight.crafts[0].ship.hull = 0.4;
         s.board(0, other);
         assert_eq!(s.fight.crafts[0].ship.class, other);
         assert_eq!(s.fight.crafts[0].ship.hull, 1.0);
         assert_eq!(s.flights[0].phase, Phase::Docked(berth));
-        assert_eq!(s.parked[0], (class, home));
+        assert_eq!((s.parked[0].class, s.parked[0].port), (class, home));
         // All three ports are taken, whoever sits where.
-        for port in [home, berth, s.parked[1].1] {
+        for port in [home, berth, s.parked[1].port] {
             assert!(s.occupied(usize::MAX, port));
         }
         // Not in flight, and not at another station.

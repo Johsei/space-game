@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 
-use sim::arena::{Order, Setup, fair, obey};
+use sim::arena::{Mode, Order, Setup, fair, obey};
 use sim::class::Class;
 use sim::combat::Event;
 use sim::pilot::{Attitude, STEP};
@@ -16,7 +16,7 @@ use sim::sortie::{Input, Phase, State};
 use sim::{Seconds, Vec3};
 
 use crate::host::{STEPS_PER_TICK, station_middle};
-use crate::message::{Ask, Place, Refusal, Roster, Snapshot, Step, Tell, clean, rounded};
+use crate::message::{Ask, Hello, Place, Refusal, Roster, Snapshot, Step, Tell, clean, rounded};
 
 /// Without answers the own ship flies on alone for this many steps at most.
 const MOST_AHEAD: usize = 120;
@@ -66,6 +66,7 @@ pub struct Client {
     name: String,
     class: Class,
     setup: Setup,
+    found: bool,
     id: Option<u32>,
     refused: Option<Refusal>,
     now: Option<State>,
@@ -96,6 +97,7 @@ impl Client {
             name: clean(name),
             class,
             setup,
+            found: false,
             id: None,
             refused: None,
             now: None,
@@ -116,6 +118,21 @@ impl Client {
         }
     }
 
+    /// A player of a universe before the first connection. `class` is for a new ship; `found`
+    /// starts the universe if there is none yet.
+    #[must_use]
+    pub fn universe(key: &str, name: &str, class: Class, found: bool) -> Self {
+        let mode = Mode::Universe;
+        let setup = Setup {
+            mode,
+            ..Setup::default()
+        };
+        Self {
+            found,
+            ..Self::new(key, name, class, setup)
+        }
+    }
+
     /// A connection is there, the first or a new one.
     pub fn connected(&mut self) {
         self.id = None;
@@ -123,13 +140,14 @@ impl Client {
         self.letters.clear();
         self.silent = 0.0;
         self.letters.push(
-            Ask::Hello {
+            Ask::Hello(Hello {
                 version: crate::version(),
                 key: self.key.clone(),
                 name: self.name.clone(),
                 class: self.class,
                 setup: self.setup,
-            }
+                found: self.found,
+            })
             .encode(),
         );
     }

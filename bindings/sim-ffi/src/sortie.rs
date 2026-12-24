@@ -464,7 +464,8 @@ pub struct SortieView {
     pub targets: Vec<u32>,
     /// The other ships.
     pub ships: Vec<SortieShip>,
-    /// The player's own ships that nobody flies.
+    /// Ships that nobody flies: the player's own others, in a universe those of players who are
+    /// away.
     pub parked: Vec<ParkedShip>,
     /// The civil traffic.
     pub traffic: Vec<SortieVessel>,
@@ -775,15 +776,6 @@ pub(crate) fn events_of(s: &State, i: usize) -> impl Iterator<Item = CombatEvent
     })
 }
 
-fn turned(a: pilot::Attitude) -> Quaternion {
-    Quaternion {
-        x: a.v.x,
-        y: a.v.y,
-        z: a.v.z,
-        w: a.w,
-    }
-}
-
 /// Everything there is to show for ship `i`.
 pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView {
     use pilot::limit;
@@ -800,7 +792,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             friend: c.team == craft.team,
             position: c.ship.r.into(),
             velocity: c.ship.v.into(),
-            attitude: turned(c.ship.attitude),
+            attitude: c.ship.attitude.into(),
             rate: c.ship.rate.into(),
             thrust: c.ship.thrust.into(),
             engine_m_per_s2: c.ship.engine,
@@ -813,12 +805,12 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
     let station = s.station(Station::Highwatch).0 - ship.r;
     let turn = s.station_attitude();
     let place = |r: sim::Vec3| (station + turn.apply(r)).into();
-    let parked = s.parked.iter().map(|&(class, port)| {
-        let there = pilot::State::docked(class, port);
+    let parked = s.parked.iter().map(|p| {
+        let there = pilot::State::docked(p.class, p.port);
         ParkedShip {
-            model: class.into(),
+            model: p.class.into(),
             position: place(there.r),
-            attitude: turned(turn.times(there.attitude)),
+            attitude: turn.times(there.attitude).into(),
         }
     });
     let traffic = s.vessels.iter().map(|x| SortieVessel {
@@ -826,7 +818,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         name: x.name.to_owned(),
         position: place(x.r),
         velocity: turn.apply(x.v).into(),
-        attitude: turned(turn.times(x.attitude)),
+        attitude: turn.times(x.attitude).into(),
         rate: x.rate.into(),
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
@@ -852,7 +844,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         carillon: (s.station(Station::Carillon).0 - ship.r).into(),
         highwatch: station.into(),
         longshore: (s.station(Station::Longshore).0 - ship.r).into(),
-        station_attitude: turned(turn),
+        station_attitude: turn.into(),
         ring_rad: sim::station::ring_angle(s.ring_steps()).0,
         levels_rad: (0..sim::station::LEVELS.len())
             .map(|i| sim::station::level_angle(i, s.ring_steps()).0)
