@@ -26,6 +26,8 @@ export interface HelmControlsProps {
   note: string;
   /** Close to a station: the left stick asks for speeds. */
   fine?: boolean;
+  /** The ship is coming to rest by itself. */
+  stopping: boolean;
   /** Ring around the control a pupil needs now. */
   show?: Shown;
   /** Only what has changed. */
@@ -34,7 +36,7 @@ export interface HelmControlsProps {
   children?: React.ReactNode;
 }
 
-export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, fine, show, onInput, children }: HelmControlsProps) {
+export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle, note, fine, stopping, show, onInput, children }: HelmControlsProps) {
   const lever = setup.control !== "assist";
   const swipe = lever && setup.stick === "swipe";
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -95,10 +97,10 @@ export function HelmControls({ setup, wide, width, bottom, throttle, onThrottle,
           {!lever && <TouchButton label="Drift" testID="combat-drift" height={50} onHold={(d) => onInput({ drift: d })} />}
         </View>
         <View style={styles.group} pointerEvents="box-none">
-          {lever && <TouchButton label="Halt" testID="helm-halt" height={46} lit={show === "halt"} onHold={(d) => {
-            if (d) onThrottle(0);
-            onInput({ halt: d });
-          }} />}
+          <TouchButton label="Stopp" testID="helm-stop" height={46} active={stopping} lit={show === "stop"} onHold={(d) => {
+            if (d && !stopping) onThrottle(0);
+            onInput({ stop: d });
+          }} />
           {children}
         </View>
       </View>

@@ -23,6 +23,7 @@
 
 | Frage | Paket |
 |---|---|
+| Hängt der rechte Stick noch? Fühlt sich „Stopp“ richtig an? | AP-31 |
 | Zu zweit in einem Raum fliegen und kämpfen: Läuft es flüssig, ist es verständlich, macht es Spaß? | AP-27 |
 | Aufgabe des Tages: Macht sie Lust auf einen zweiten Versuch? Sollen Namen in der Bestenliste für alle sichtbar bleiben? | AP-30 |
 | Einstieg: Kommt jemand Neues ohne Hilfe durch? | AP-29 |

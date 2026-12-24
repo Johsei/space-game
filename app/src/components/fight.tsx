@@ -115,7 +115,7 @@ export function Fight({ session, quality, light, shipName, visible, ready, onRea
       )}
       {ready && session.running && !menu && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, view.engineMPerS2)} onInput={thumbs}>
+          note={leverNote(setup, throttle, view.engineMPerS2)} stopping={session.stopping} onInput={thumbs}>
           <TouchButton label={`Köder ${view.decoysLeft}`} testID="combat-decoy" height={lever ? 46 : 50} disabled={view.decoysLeft === 0}
             onHold={(d) => thumbs({ decoy: d })} />
         </HelmControls>

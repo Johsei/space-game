@@ -27,6 +27,8 @@ pub struct CombatControls {
     pub throttle: f64,
     /// Stop turning and moving.
     pub halt: bool,
+    /// Come to rest with the main engine; sticks and lever win over it.
+    pub stop: bool,
     /// Full thrust.
     pub boost: bool,
     /// Slow down.
@@ -50,6 +52,7 @@ impl From<CombatControls> for Controls {
             forward: c.forward,
             throttle: c.throttle,
             halt: c.halt,
+            stop: c.stop,
             right: c.right,
             up: c.up,
             boost: c.boost,

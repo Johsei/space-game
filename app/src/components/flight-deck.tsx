@@ -274,7 +274,7 @@ export function FlightDeck({
 
       {flying && !map && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} show={guide?.show} onInput={thumbs} />
+          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} show={guide?.show} stopping={session.stopping} onInput={thumbs} />
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">

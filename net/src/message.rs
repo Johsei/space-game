@@ -260,7 +260,9 @@ pub(crate) fn write_input(w: &mut Writer, x: &Input) {
     for a in [c.yaw, c.pitch, c.roll, c.right, c.up, c.forward, c.throttle] {
         w.short(a, UNIT);
     }
-    w.byte(bits(&[c.halt, c.boost, c.brake, c.drift, c.decoy, c.fire]));
+    w.byte(bits(&[
+        c.halt, c.boost, c.brake, c.drift, c.decoy, c.fire, c.stop,
+    ]));
     let r = &x.rules;
     w.byte(place(&STEERING, &r.steering) << 3 | bits(&[r.stop_turning, r.manual_roll, r.fine]));
     let o = &x.orders;
@@ -291,6 +293,7 @@ pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
         &mut c.drift,
         &mut c.decoy,
         &mut c.fire,
+        &mut c.stop,
     ]
     .into_iter()
     .enumerate()

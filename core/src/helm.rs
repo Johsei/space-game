@@ -53,6 +53,12 @@ pub const FINE_SPEED: MetersPerSecond = MetersPerSecond(12.0);
 const FINE_TURN: f64 = 0.5;
 /// What the crew bears for good, m/s²; the computer never asks for more on its own.
 const BEARABLE: f64 = 3.6 * G0;
+/// Below this speed [`stop`] leaves the rest to the thrusters, m/s: turning round would take
+/// longer than they do.
+pub const STOP_THRUSTERS: MetersPerSecond = MetersPerSecond(10.0);
+/// Closer to a station than this [`stop`] keeps the exhaust of the main engine away from it, as
+/// long as the thrusters can do it alone.
+pub const STOP_ROOM: Meters = Meters(200.0);
 /// Length of the ship, m, for the moment of inertia of a rod.
 pub const LENGTH: f64 = 66.0;
 /// Distance between the thruster blocks at bow and stern, m.
@@ -200,6 +206,7 @@ pub fn fine(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> bool {
     let engine = rules.steering != Steering::Assist && (c.boost || c.throttle > 0.02);
     rules.fine
         && !engine
+        && !c.stop
         && around.near.is_some_and(|n| n.gap.0 < FINE_ROOM.0)
         && (s.v - around.reference).norm() < FINE_LIMIT.0
 }
@@ -214,8 +221,90 @@ fn allowed(way: Vec3, rules: &Rules, around: &Around) -> f64 {
     }
 }
 
+/// How far yaw and pitch have to be pushed so that the nose goes to `way` (length 1) and stays
+/// there, with [`Rules::stop_turning`]. As fast as the thrusters can still stop in time.
+#[must_use]
+pub fn aim(s: &Ship, rules: &Rules, sky: Vec3, way: Vec3) -> (f64, f64) {
+    let (most, pace) = turning(rules);
+    let nose = s.attitude.nose();
+    let axis = nose.cross(way);
+    let angle = libm::atan2(axis.norm(), nose.dot(way));
+    if angle < 1e-6 {
+        return (0.0, 0.0);
+    }
+    let (up, right) = if rules.manual_roll {
+        (
+            s.attitude.apply(Vec3::new(0.0, 1.0, 0.0)),
+            s.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
+        )
+    } else {
+        level(s.attitude, sky)
+    };
+    let rate = (most * angle).sqrt().min(pace).min(2.0 * angle);
+    let n = axis.norm();
+    // Exactly the wrong way round every way is as good.
+    let turn = if n > 1e-9 { axis / n } else { up } * (rate / pace);
+    (-turn.dot(up), turn.dot(right))
+}
+
+/// Whether a hand is on sticks or lever.
+#[must_use]
+pub fn steered(c: &Controls) -> bool {
+    c.boost
+        || [c.yaw, c.pitch, c.roll, c.right, c.up, c.forward, c.throttle]
+            .iter()
+            .any(|x| x.abs() > 0.05)
+}
+
+/// Coming to rest by itself ([`Controls::stop`]): the ship turns its nose against its motion,
+/// burns the main engine as hard as the crew can bear, and leaves the last metres per second to
+/// the thrusters. Close to a station the thrusters do it alone if they can, because the exhaust
+/// would hit it. While the ship turns, nothing pushes. Answers what a pilot would do now, with
+/// the rules that needs.
+#[must_use]
+pub fn stop(s: &Ship, rules: &Rules, around: &Around) -> (Controls, Rules) {
+    let rules = Rules {
+        steering: Steering::Direct,
+        stop_turning: true,
+        fine: false,
+        ..*rules
+    };
+    let gone = around.reference - s.v;
+    let speed = gone.norm();
+    let room = around.near.is_some_and(|n| {
+        let closing = gone.dot(n.out).max(0.0);
+        n.gap.0 < STOP_ROOM.0 && closing * closing < 1.5 * side_power(s, &rules) * n.gap.0
+    });
+    if room || speed <= STOP_THRUSTERS.0 {
+        let c = Controls {
+            halt: true,
+            ..Controls::default()
+        };
+        return (c, rules);
+    }
+    let way = gone / speed;
+    let (yaw, pitch) = aim(s, &rules, around.up, way);
+    // Three degrees off cost a thousandth of the thrust; the direction is corrected on the way.
+    let throttle = if s.attitude.nose().dot(way) > 0.9986 {
+        BEARABLE / BOOST * mass(s.fuel).0 / mass(TANK).0
+    } else {
+        0.0
+    };
+    let c = Controls {
+        yaw,
+        pitch,
+        throttle,
+        ..Controls::default()
+    };
+    (c, rules)
+}
+
 /// Turns, pushes and moves the ship for one step of [`STEP`].
 pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
+    if c.stop && !steered(c) {
+        let (c, rules) = stop(s, rules, around);
+        return fly(s, &c, &rules, around);
+    }
     let dt = STEP.0;
     let full = mass(TANK).0;
     let light = full / mass(s.fuel).0;

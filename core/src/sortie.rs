@@ -613,11 +613,7 @@ impl State {
 
     /// Whether the player has a hand on anything that moves or turns the ship.
     fn touched(c: &Controls) -> bool {
-        c.halt
-            || c.boost
-            || [c.yaw, c.pitch, c.roll, c.right, c.up, c.forward, c.throttle]
-                .iter()
-                .any(|x| x.abs() > 0.05)
+        c.halt || c.stop || helm::steered(c)
     }
 
     /// One step of [`STEP`] for everybody. One input for every ship, in their order; a ship
@@ -911,36 +907,15 @@ impl State {
     /// Adds what the sticks need to do so that the nose goes where `orders` wants it.
     fn hold(&mut self, i: usize, c: &Controls, orders: &Orders) -> Controls {
         let mut out = *c;
-        if c.yaw.abs() > 0.02 || c.pitch.abs() > 0.02 || c.halt {
+        if c.yaw.abs() > 0.02 || c.pitch.abs() > 0.02 || c.halt || c.stop {
             return out;
         }
         let Some(way) = self.direction(i, orders) else {
             return out;
         };
         let craft = &mut self.fight.crafts[i];
-        let rules = &mut craft.rules;
-        rules.stop_turning = true;
-        let (most, pace) = helm::turning(rules);
-        let ship = &craft.ship;
-        let nose = ship.attitude.nose();
-        let axis = nose.cross(way);
-        let angle = libm::atan2(axis.norm(), nose.dot(way));
-        if angle < 1e-6 {
-            return out;
-        }
-        let (up, right) = if rules.manual_roll {
-            (
-                ship.attitude.apply(Vec3::new(0.0, 1.0, 0.0)),
-                ship.attitude.apply(Vec3::new(0.0, 0.0, 1.0)),
-            )
-        } else {
-            combat::level(ship.attitude, craft.around.up)
-        };
-        // As fast as the thrusters can still stop in time, with a margin.
-        let rate = (2.0 * 0.5 * most * angle).sqrt().min(pace).min(2.0 * angle);
-        let turn = unit(axis, up) * (rate / pace);
-        out.yaw = -turn.dot(up);
-        out.pitch = turn.dot(right);
+        craft.rules.stop_turning = true;
+        (out.yaw, out.pitch) = helm::aim(&craft.ship, &craft.rules, craft.around.up, way);
         out
     }
 

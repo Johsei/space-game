@@ -11,11 +11,11 @@ export type CombatInput = Omit<CombatControls, "autopilot">;
 
 export const IDLE: CombatInput = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0,
-  halt: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
+  halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
 };
 
 const STICKS = ["yaw", "pitch", "roll", "right", "up", "forward", "throttle"] as const;
-const SWITCHES = ["halt", "boost", "brake", "drift", "decoy", "fire"] as const;
+const SWITCHES = ["halt", "stop", "boost", "brake", "drift", "decoy", "fire"] as const;
 
 /** Adds up several sources, each stick at most 1. */
 export function combineInputs(all: readonly CombatInput[]): CombatInput {
@@ -28,6 +28,45 @@ export function combineInputs(all: readonly CombatInput[]): CombatInput {
 }
 
 export const isIdle = (i: CombatInput) => STICKS.every((k) => i[k] === 0) && SWITCHES.every((k) => !i[k]);
+
+/** What one thumb or hand does at a time. */
+const HANDS: readonly (keyof CombatInput)[][] = [
+  ["right", "up", "forward", "boost", "brake"], ["yaw", "pitch"], ["roll"], ["throttle"], ["drift"], ["halt"],
+];
+
+/** Everything that steers at once, and the stop button: it is pressed once, and the ship then
+ *  comes to rest by itself until a hand steers anew. A thumb that was already on a stick does not
+ *  count, so that one can press stop while the other still steers. */
+export class Inputs {
+  private readonly sources = new Map<string, CombatInput>();
+  private on = false;
+
+  get stopping(): boolean {
+    return this.on;
+  }
+
+  release(): void {
+    this.on = false;
+  }
+
+  /** What a source asked for last. */
+  of(source: string): CombatInput {
+    return this.sources.get(source) ?? IDLE;
+  }
+
+  set(source: string, input: CombatInput): void {
+    const before = this.of(source);
+    this.sources.set(source, input);
+    if (input.stop && !before.stop) this.on = !this.on;
+    else if (HANDS.some((hand) => hand.some((k) => input[k]) && !hand.some((k) => before[k]))) this.on = false;
+  }
+
+  /** All sources together. */
+  get all(): CombatInput {
+    const all = combineInputs([...this.sources.values()]);
+    return this.on ? { ...IDLE, stop: true, decoy: all.decoy, fire: all.fire } : { ...all, stop: false };
+  }
+}
 
 /** With the assistant the left thumb does three things: sideways dodges, up is full thrust, down brakes. */
 export function thrustThumb(x: number, y: number): Pick<CombatInput, "right" | "boost" | "brake"> {
@@ -74,7 +113,7 @@ export class CombatSession implements FightSource {
   private rest = 0;
   /** A tap may begin and end between two pictures; it still counts. */
   private decoyAsked = false;
-  private readonly sources = new Map<string, CombatInput>();
+  private readonly inputs = new Inputs();
 
   /** A seed for the trial, or a fight that is under way already. `moving`: at the assistant's
    *  cruising speed from the start, otherwise at rest against the orbit. */
@@ -84,12 +123,17 @@ export class CombatSession implements FightSource {
   }
 
   setInput(source: string, input: CombatInput): void {
-    this.sources.set(source, input);
+    const stopped = this.stopping;
+    this.inputs.set(source, input);
     this.decoyAsked ||= input.decoy;
-    if (this.autopilot && !isIdle(input)) {
-      this.autopilot = false;
-      this.onChange();
-    }
+    const pilot = this.autopilot && !isIdle(input);
+    if (pilot) this.autopilot = false;
+    if (pilot || this.stopping !== stopped) this.onChange();
+  }
+
+  /** The ship is coming to rest by itself. */
+  get stopping(): boolean {
+    return this.inputs.stopping;
   }
 
   start(autopilot: boolean): void {
@@ -99,6 +143,7 @@ export class CombatSession implements FightSource {
   }
 
   setAutopilot(on: boolean): void {
+    if (on) this.inputs.release();
     this.autopilot = on;
     this.onChange();
   }
@@ -111,7 +156,7 @@ export class CombatSession implements FightSource {
       this.rest += dt;
       const steps = Math.floor(this.rest / step);
       this.rest -= steps * step;
-      const controls = { ...combineInputs([...this.sources.values()]), autopilot: this.autopilot };
+      const controls = { ...this.inputs.all, autopilot: this.autopilot };
       controls.decoy ||= this.decoyAsked;
       if (steps > 0) this.decoyAsked = false;
       // The last step separately: the picture lies between it and the one before.

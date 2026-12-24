@@ -9,6 +9,8 @@
 //         frames:20                    a second of flight with everything that moves, but no picture of it
 //         lose                         guns off until the ship is shot down (after `fight`)
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
+//         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
+//                                      free, and "Stopp" must bring the ship to rest until a stick is touched
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
@@ -47,6 +49,63 @@ const shoot = async (what) => {
   await page.screenshot({ path: file });
   pictures.push(file);
 };
+// Phones sometimes swallow the end of a touch. First of all listeners, so that nobody hears of it.
+await page.addInitScript(() => {
+  for (const over of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    window.addEventListener(over, (e) => window.swallow && e.stopImmediatePropagation(), true);
+  }
+});
+/** Two real thumbs, as the browser reports them. */
+async function touch() {
+  const cdp = await page.context().newCDPSession(page);
+  const at = async (id) => {
+    const b = await page.getByTestId(id).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const send = async (type, points) => {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    await page.waitForTimeout(150);
+  };
+  const now = () => page.evaluate(() => {
+    const c = S.controls(false);
+    return { yaw: c.yaw, right: c.right, stop: c.stop };
+  });
+  const expect = async (what, ok) => {
+    const c = await now();
+    if (!ok(c)) throw new Error(`${what}: ${JSON.stringify(c)}`);
+  };
+  const steer = { ...await at("combat-steer"), id: 1 };
+  const thrust = { ...await at("combat-thrust"), id: 2 };
+  const pushed = { ...steer, x: steer.x + 35 };
+  const aside = { ...thrust, x: thrust.x - 35 };
+  await send("touchStart", [steer]);
+  await send("touchMove", [pushed]);
+  await send("touchStart", [pushed, aside]);
+  await expect("both thumbs steer", (c) => c.yaw > 0.5 && c.right < -0.5);
+  // One thumb goes, the other stays; nobody hears that it went.
+  await page.evaluate(() => { window.swallow = true; });
+  await send("touchEnd", [pushed]);
+  await expect("the stick comes free", (c) => c.yaw === 0 && c.right < -0.5);
+  await send("touchEnd", []);
+  await expect("the other one too", (c) => c.yaw === 0 && c.right === 0);
+  await page.evaluate(() => { window.swallow = false; });
+  await send("touchStart", [steer]);
+  await send("touchMove", [pushed]);
+  await expect("and can be used again", (c) => c.yaw > 0.5);
+  const stop = { ...await at("helm-stop"), id: 2 };
+  await send("touchStart", [pushed, stop]);
+  await send("touchEnd", [stop]);
+  await expect("stop wins over a thumb that was there before", (c) => c.stop && c.yaw === 0);
+  await send("touchEnd", []);
+  await page.evaluate(() => { for (let i = 0; i < 600; i++) S.advance(0.05); });
+  const speed = await page.evaluate(() => S.view.speedMPerS);
+  if (speed > 0.01) throw new Error(`still moving after stop: ${speed} m/s`);
+  await shoot("stop");
+  await send("touchStart", [steer]);
+  await send("touchMove", [pushed]);
+  await expect("a new touch takes over", (c) => !c.stop && c.yaw > 0.5);
+  await send("touchEnd", []);
+}
 /** The guided first flight, with real buttons wherever the words name one. */
 async function lesson() {
   await page.goto(`${origin}/flug?einstieg=1&raum=ABCD23`);
@@ -54,7 +113,7 @@ async function lesson() {
   await page.waitForTimeout(700);
   await grab(page);
   const until = (n, input) => page.evaluate(([step, o]) => {
-    const rest = { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: false, brake: false,
+    const rest = { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false,
       drift: false, decoy: false, fire: false };
     const towards = (to) => {
       const q = S.view.attitude;
@@ -90,7 +149,8 @@ async function lesson() {
   await reached(3, { throttle: 0.6 });
   await told(4);
   await shoot("halt");
-  await reached(4, { halt: true });
+  await page.getByTestId("helm-stop").click();
+  await reached(4, {});
   await reached(5, {});
   await told(5);
   await page.waitForTimeout(500);
@@ -124,10 +184,11 @@ try {
       await page.waitForTimeout(700);
       await grab(page);
     } else if (what === "lesson") await lesson();
+    else if (what === "touch") await touch();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {
-      await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false,
+      await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
         boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));
     } else if (what === "look") await page.evaluate((o) => void Object.assign(R.look, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
     else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
