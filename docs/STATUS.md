@@ -10,12 +10,13 @@
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug.
+  - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Wünsche von Jojo, 24.12.2026):** eine Karte für alles (AP-37), Markierungen mit Relativgeschwindigkeit (AP-38), Bedienung im Flug aus einem Guss (AP-39). Danach beginnen Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
+- **Als Nächstes (Wünsche von Jojo, 24.12.2026):** Markierungen mit Relativgeschwindigkeit (AP-38), Bedienung im Flug aus einem Guss (AP-39). Danach beginnen Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Perspektive:** auf Stationen aussteigen und herumlaufen (Konzept 6.4). Die Menschen von AP-34 sind dafür gebaut.
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
@@ -26,6 +27,7 @@
 
 | Frage | Paket |
 |---|---|
+| Karte im Flug: Hologramm gedrückt halten. Liest man ab, wer wohin fliegt? Hilft die Ebene, und welche soll Standard sein? | AP-37 |
 | Startseite: Findet man sich zurecht, stimmt die Reihenfolge? Läuft das Bild flüssig? | AP-35 |
 | Mit zwei Handys ins selbe Universum, eines geht und kommt wieder: Klasse, Tank, Schäden und Ort noch da? | AP-35 |
 | Raum mit einem zweiten Handy, bei dem es hing: Läuft es jetzt? Welches Gerät und welcher Browser ist es? | AP-34 |

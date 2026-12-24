@@ -6,7 +6,7 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-37 (Karte), AP-38 (Markierungen), AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-38 (Markierungen), AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -53,15 +53,6 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
-
-## AP-37 Karte für alles `[ ]` (Wunsch von Jojo, 24.12.2026)
-
-- Langer Druck auf das Hologramm (im Flug, auf der Brücke und in der Ecke) öffnet die Karte, der Flug geht darunter weiter
-- Die Karte zeigt das eigene Schiff mit Bahn und Vektor, alle gemessenen Kontakte mit Ort und Vektor und die nahen Stationen
-- Von dort lässt sich ohne Bruch bis zum ganzen Sonnensystem herauszoomen, mit zwei Fingern statt mit Knöpfen
-- Bezugsebene zur Wahl: Ekliptik, Umlaufbahn oder Schiff
-
-**Abnahme:** 🧑 Aus dem Flug die Karte öffnen, einen Gegner und seine Richtung ablesen, bis zum Mars herauszoomen und zurück ins Schiff.
 
 ## AP-38 Markierungen mit Relativgeschwindigkeit `[ ]` (Wunsch von Jojo, 24.12.2026)
 
