@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AdaptiveScale, below, bestQuality, frameStats, levelFor, Losses, QUALITY } from "../src/probe3d/quality";
+import { AdaptiveScale, below, bestQuality, frameStats, levelFor, LEVELS, Losses, QUALITY, stillHeld } from "../src/probe3d/quality";
 
 /** Feeds about `seconds` of frames that take `ms` each. */
 function play(a: AdaptiveScale, ms: number, seconds: number) {
@@ -53,7 +53,7 @@ describe("graphics probe", () => {
     const slow = new AdaptiveScale();
     play(slow, 40, 10);
     assert.ok(!slow.strained, "ten seconds are too few to know");
-    play(slow, 40, 12);
+    play(slow, 40, 14);
     assert.ok(slow.strained);
     const quick = new AdaptiveScale();
     play(quick, 16.7, 60);
@@ -65,6 +65,41 @@ describe("graphics probe", () => {
       play(busy, 16.7, 40);
       assert.ok(!busy.strained, `after ${i + 1} times`);
     }
+  });
+
+  it("a screen that only shows 30 pictures a second is no slow device", () => {
+    const saving = new AdaptiveScale();
+    play(saving, 33.3, 120);
+    assert.ok(!saving.strained);
+    assert.equal(saving.scale, 1, "and gets all its pixels back");
+    // Too much for the chip: a quarter of the pixels takes a third of the time.
+    const weak = new AdaptiveScale();
+    for (let t = 0; t < 120_000;) {
+      const ms = 6 + 40 * weak.scale ** 2;
+      weak.frame(ms);
+      t += ms;
+    }
+    assert.ok(!weak.strained && weak.scale > 0.5 && weak.scale < 0.75, `${weak.scale}`);
+    // The chip has too much to do whatever the size of the picture.
+    const crowded = new AdaptiveScale();
+    play(crowded, 45, 40);
+    assert.ok(crowded.strained);
+  });
+
+  it("building something new now and then is no slowness either", () => {
+    const a = new AdaptiveScale();
+    for (let i = 0; i < 20; i++) {
+      a.frame(240);
+      play(a, 16.7, 0.7);
+    }
+    assert.equal(a.scale, 1);
+  });
+
+  it("asks a device again after some days", () => {
+    const held = { level: "low", at: 1_000 } as const;
+    assert.equal(stillHeld(held, 86_400_000), "low");
+    assert.equal(stillHeld(held, 4 * 86_400_000), undefined);
+    assert.equal(stillHeld(undefined, 5), undefined);
   });
 
   it("draws at what the player chose, else at the best the device has not failed at", () => {
@@ -108,9 +143,8 @@ describe("graphics probe", () => {
   });
 
   it("each level costs at least as much as the one below", () => {
-    const { low, medium, high } = QUALITY;
-    for (const key of ["maxPixelRatio", "shadowMap", "debris"] as const) {
-      assert.ok(low[key] <= medium[key] && medium[key] <= high[key]);
+    for (const key of ["maxPixelRatio", "shadowMap", "debris", "detail", "texels"] as const) {
+      LEVELS.slice(1).forEach((q, i) => assert.ok(QUALITY[LEVELS[i]][key] <= QUALITY[q][key], `${key} of ${q}`));
     }
   });
 });

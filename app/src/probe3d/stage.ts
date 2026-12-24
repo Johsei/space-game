@@ -13,6 +13,7 @@ import * as THREE from "three/webgpu";
 import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
+import { cinema } from "./lens";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
 import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
@@ -106,6 +107,9 @@ export interface Inner {
   readonly contactRadius: number;
 }
 
+/** Parts of a room that are prepared in one picture. */
+const PARTS_AT_ONCE = 3;
+
 /** Renderer, effects, the loop and frame statistics, without a scene of its own. */
 export abstract class View {
   protected readonly gl: THREE.WebGPURenderer;
@@ -119,8 +123,9 @@ export abstract class View {
   private scenePass?: ReturnType<typeof pass>;
   /** The room the camera sits in, and the picture with it. */
   private inner?: Inner;
-  private innerPicture?: { of: Inner; pipeline: THREE.RenderPipeline };
+  private innerPicture?: { of: Inner; room: ReturnType<typeof pass>; pipeline: THREE.RenderPipeline };
   private readonly innerPower = uniform(1);
+  private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number };
   private readonly passes: { dispose(): void }[] = [];
   private readonly adaptive = new AdaptiveScale();
   private told = 0;
@@ -138,10 +143,9 @@ export abstract class View {
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
-    const q = QUALITY[opt.quality];
     this.gl = new THREE.WebGPURenderer({
-      // With effects the scene is drawn into a texture that has its own anti-aliasing.
-      antialias: !q.bloom,
+      // The scene is drawn into a texture that has its own anti-aliasing.
+      antialias: false,
       forceWebGL: opt.forceWebGL,
       powerPreference: "high-performance",
       alpha: false,
@@ -214,7 +218,9 @@ export abstract class View {
   /** Soft shadows where surfaces meet: how much light is left. */
   private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number) {
     const contact = ao(of.getTextureNode("depth"), of.getTextureNode("normal"), camera);
-    contact.resolutionScale = 0.5;
+    const { cinema: fine } = QUALITY[this.opt.quality];
+    contact.resolutionScale = fine ? 1 : 0.5;
+    if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
     this.passes.push(contact);
     return mix(0.25, 1, contact.getTextureNode().r);
@@ -228,6 +234,7 @@ export abstract class View {
       const glow = bloom(image, 0.32, 0.55, 1.6);
       this.passes.push(glow);
       sum = vec4(picture.rgb.add(glow.rgb), 1);
+      if (QUALITY[this.opt.quality].cinema) sum = cinema(sum, glow, this.passes);
     }
     if (shadows) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
@@ -241,8 +248,8 @@ export abstract class View {
 
   private buildPipeline(): void {
     const q = QUALITY[this.opt.quality];
-    if (!q.bloom) return; // drawn straight to the screen
     const shadows = q.ambientOcclusion && this.surfaces;
+    // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
     const scenePass = this.sceneTexture();
     const image = scenePass.getTextureNode("output");
     const picture = shadows ? vec4(image.rgb.mul(this.contact(scenePass, this.camera, this.contactRadius)), 1) : image;
@@ -252,7 +259,40 @@ export abstract class View {
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
   protected setInner(inner: Inner | undefined): void {
     this.inner = inner;
-    if (!inner || this.innerPicture?.of === inner) return;
+    if (inner) this.furnish(inner);
+  }
+
+  /** Compiles what a room needs while nobody waits for it: a few of its parts at a time are drawn under the running
+   *  picture. Also what comes later, like the crew, until somebody goes in. */
+  protected rehearse(inner: Inner): void {
+    this.furnish(inner);
+    this.rehearsal = { inner, known: new WeakSet(), at: 0 };
+  }
+
+  private rehearseSome(): void {
+    const r = this.rehearsal;
+    if (!r || this.inner || this.time < r.at) return;
+    const parts: THREE.Mesh[] = [];
+    r.inner.scene.traverseVisible((o) => o instanceof THREE.Mesh && parts.push(o));
+    const next = parts.filter((o) => !r.known.has(o)).slice(0, PARTS_AT_ONCE);
+    if (next.length === 0) {
+      r.at = this.time + 0.5;
+      return;
+    }
+    const culled = next.map((o) => o.frustumCulled);
+    for (const o of parts) o.visible = next.includes(o);
+    for (const o of next) {
+      r.known.add(o);
+      o.frustumCulled = false;
+    }
+    this.innerPicture!.pipeline.render();
+    for (const o of parts) o.visible = true;
+    next.forEach((o, i) => (o.frustumCulled = culled[i]));
+  }
+
+  /** The picture with this room, made once. */
+  private furnish(inner: Inner): ReturnType<typeof pass> {
+    if (this.innerPicture?.of === inner) return this.innerPicture.room;
     this.innerPicture?.pipeline.dispose();
     const shadows = QUALITY[this.opt.quality].ambientOcclusion && this.surfaces;
     const outside = this.sceneTexture().getTextureNode("output");
@@ -275,7 +315,8 @@ export abstract class View {
     const inside = room.getTextureNode("output");
     const own = shadows ? inside.rgb.mul(mix(1, this.contact(room, inner.camera, inner.contactRadius), inside.a)) : inside.rgb;
     const picture = vec4(own.mul(this.innerPower).add(outside.rgb.mul(inside.a.oneMinus())), 1);
-    this.innerPicture = { of: inner, pipeline: this.finish(picture, picture, shadows) };
+    this.innerPicture = { of: inner, room, pipeline: this.finish(picture, picture, shadows) };
+    return room;
   }
 
   /** Measures at full resolution for `seconds`; undefined when interrupted. */
@@ -327,9 +368,8 @@ export abstract class View {
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
-    const pipeline = this.inner ? this.innerPicture!.pipeline : this.pipeline;
-    if (pipeline) pipeline.render();
-    else this.gl.render(this.scene, this.camera);
+    this.rehearseSome();
+    (this.inner ? this.innerPicture!.pipeline : this.pipeline!).render();
   };
 
   private count(ms: number, now: number): void {
@@ -444,7 +484,7 @@ export abstract class Stage extends View {
     this.backdrop = new Backdrop(this.opt.textures, this.opt.starsUrl, q.cloudDetail, (file) =>
       this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.backdrop.group);
-    const { materials, dispose } = buildMaterials(this.opt.quality === "low" ? 512 : 1024);
+    const { materials, dispose } = buildMaterials(q.texels);
     this.materials = materials;
     this.freeMaterials = dispose;
     this.yard = new Shipyard(materials);
@@ -531,7 +571,15 @@ export abstract class Stage extends View {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat);
     room.add(ball);
     const generator = new THREE.PMREMGenerator(this.gl);
-    const next = generator.fromScene(room, 0.01);
+    let next: THREE.RenderTarget;
+    if (QUALITY[this.opt.quality].cinema) {
+      // The true sky with land and clouds, for a moment in a scene of its own
+      const { group } = this.backdrop;
+      const open = new THREE.Scene();
+      open.add(group);
+      next = generator.fromScene(open, 0, 0.4, 14_000);
+      this.scene.add(group);
+    } else next = generator.fromScene(room, 0.01);
     this.environment?.dispose();
     this.environment = next;
     this.scene.environment = next.texture;

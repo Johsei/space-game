@@ -11,7 +11,7 @@ import type { LightKey, ProbeInfo, ProbeRenderer, ViewKey } from "@/probe3d/rend
 import { loadSave } from "@/save";
 import { colors, space } from "@/theme";
 
-const QUALITIES: [QualityKey, string][] = [["low", "Niedrig"], ["medium", "Mittel"], ["high", "Hoch"]];
+const QUALITIES: [QualityKey, string][] = [["low", "Niedrig"], ["medium", "Mittel"], ["high", "Hoch"], ["ultra", "Ultra"]];
 const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
 const VIEWS: [ViewKey, string][] = [["ship", "Schiff"], ["close", "Nah"], ["station", "Station"]];
 const MEASURE_S = 12;

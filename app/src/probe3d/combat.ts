@@ -76,7 +76,7 @@ interface Spark {
 }
 
 export class CombatRenderer extends Stage {
-  private puffs?: Puffs;
+  protected puffs?: Puffs;
   protected readonly glows = new Glows(1500);
   protected readonly streaks = new Streaks(1100);
   private readonly dust = new Streaks(DUST_COUNT);

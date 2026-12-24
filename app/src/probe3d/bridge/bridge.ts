@@ -11,7 +11,7 @@ import { buildCabinMaterials, type CabinMat, cabinReflections } from "../cabin";
 import { Display } from "../display";
 import { holoCone } from "../holo";
 import { People } from "../people/person";
-import type { QualityKey } from "../quality";
+import { QUALITY, type QualityKey } from "../quality";
 import type { ShipLook } from "../ships";
 import type { Inner } from "../stage";
 import { albatross } from "./albatross";
@@ -48,7 +48,7 @@ const STYLES: Record<ShipModel, Style> = {
 /** How often a display is drawn anew, s. */
 const EVERY: Record<ScreenKey, number> = { flight: 0.12, scope: 0.2, lamps: 0.2, ship: 0.4, near: 0.8, orbit: 1.5 };
 const KEYS = Object.keys(EVERY) as ScreenKey[];
-const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.6, high: 0.75 };
+const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.6, high: 0.75, ultra: 1 };
 const RED_ALERT = new THREE.Color("#ff3a22");
 
 /** From the room's axes (x starboard, y up, z aft) to the ship's (x nose, y up, z starboard). */
@@ -101,7 +101,7 @@ export class Bridge implements Inner {
 
   constructor(gl: THREE.WebGPURenderer, private readonly quality: QualityKey) {
     this.reflections = cabinReflections(gl);
-    this.people = new People(quality === "low" ? 512 : 1024);
+    this.people = new People(QUALITY[quality].texels);
     this.scene.environment = this.reflections.texture;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
@@ -126,7 +126,7 @@ export class Bridge implements Inner {
     let own = this.rooms.get(model);
     if (!own) {
       const { build, tint, ink, cloth } = STYLES[model];
-      const { materials, dispose } = buildCabinMaterials(this.quality === "low" ? 512 : 1024, tint);
+      const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint);
       const room = build(materials);
       const k = SHARP[this.quality];
       const displays = new Map<ScreenKey, Display>();
