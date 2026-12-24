@@ -239,7 +239,7 @@ fn docking_within_the_limits_only() {
     let none = Controls::default();
     let ok = run(at_the_door(2.0, 0.3, 0.4), &none, 6.0);
     assert_eq!(ok.status, Status::Docked(Port::LONGSHORE));
-    assert_eq!(ok.target, Port::HIGHWATCH);
+    assert_eq!(ok.target.station, Station::Carillon, "the round goes on");
     // Too fast: it bounces off and keeps flying.
     let fast = run(at_the_door(2.0, 0.0, limit::SPEED.0 + 0.4), &none, 6.0);
     assert_eq!(fast.status, Status::Free);

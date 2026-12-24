@@ -19,7 +19,7 @@ const pictures = args.includes("--shots");
 const PORT = 8790;
 const check = (ok, what) => {
   if (!ok) throw new Error(`FAILED: ${what}`);
-  console.log(`ok  ${what}`);
+  console.log(`ok  ${what} (${(performance.now() / 1000).toFixed(0)} s)`);
 };
 
 const dir = path.resolve(import.meta.dirname, "../../server");
@@ -85,6 +85,14 @@ async function device() {
   };
 }
 
+/** Whether the page draws. Without a graphics chip a picture takes a second, and the flight waits for
+ *  it; between the pictures the flight alone goes on, as fast as on a phone. */
+const draw = (page, on) => page.evaluate((on) => {
+  if (!R.pipeline) return;
+  R.paint ??= R.pipeline.render.bind(R.pipeline);
+  R.pipeline.render = on ? R.paint : () => {};
+}, on);
+
 /** Turns the camera towards the first of the other ships. */
 const look = (page, zoom = 1) => pictures && page.evaluate((zoom) => {
   const [p, q] = [S.now.ships[0].position, S.view.position];
@@ -92,7 +100,7 @@ const look = (page, zoom = 1) => pictures && page.evaluate((zoom) => {
   const on = (v) => d[0] * v.x + d[1] * v.y + d[2] * v.z;
   const right = R.dir.clone().cross(R.up);
   R.gaze = { yaw: Math.atan2(-on(right), on(R.dir)), pitch: Math.atan2(on(R.up), Math.hypot(on(R.dir), on(right))), zoom };
-}, zoom).then(() => page.waitForTimeout(500)).then(() => drawn(page));
+}, zoom).then(() => draw(page, true)).then(() => page.waitForTimeout(500)).then(() => drawn(page));
 
 try {
   const [a, b] = [await device(), await device()];
@@ -107,35 +115,47 @@ try {
   check(a.page.url().endsWith(`/raum?code=${code}`), "the address of the page is the invitation");
   await b.page.goto(`${origin}/raum?code=${code}`);
   await b.page.getByTestId("room-name").fill("Ben");
+  await b.tap("ship-Heron");
   await b.shot("invited");
   await b.tap("room-join");
   await b.has("room-table", "Ada");
   await a.has("room-table", "Ben");
   check(true, "both are in the table of the other");
+  // Ada takes another ship while she is still docked; Ben brought his.
+  await a.tap("ship-Albatross");
+  await a.has("ship-facts", "214 m");
   await a.shot("lobby");
   for (const x of [a, b]) {
     await x.tap("room-start");
     await x.page.getByTestId("flight-menu").waitFor();
     await grab(x.page);
+    await draw(x.page, false);
   }
   await b.until(() => S.now.ships.length === 1 && S.nameOf(S.now.ships[0].id) === "Ada");
   const far = () => b.page.evaluate(() => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); });
+  await b.until(() => S.now.model === 1 && S.now.ships[0].model === 2 && S.now.traffic.length > 8 && S.running);
+  check(true, "Ben flies a Heron and sees Ada in an Albatross, with traffic around both");
   const start = await far();
   check(start < 700, `they start close to each other (${start.toFixed(0)} m)`);
   await look(b.page, 0.5);
   await b.shot("near");
-  await a.page.evaluate((x) => S.setInput("tool", { ...x, boost: true }), REST);
-  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.abs(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - d) > 60; }, start);
+  await draw(b.page, false);
+  // Backwards: the station is right ahead.
+  await a.page.evaluate((x) => S.setInput("tool", { ...x, forward: -1 }), REST);
+  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.abs(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - d) > 30; }, start);
   check(true, "Ben sees Ada fly away");
   await look(b.page);
   await b.shot("seen");
+  await draw(b.page, false);
   // Ada's connection breaks: Ben is told, Ada sees it and comes back by herself to the same ship.
   const id = await a.page.evaluate(() => S.room.me);
   a.cut(true);
   await a.has("flight-alarm", "Verbindung weg");
   await b.until(() => S.room.entries.some((e) => S.nameOf(e.id) === "Ada" && e.pilot === 1));
   check(true, "a broken connection shows on both sides");
+  if (pictures) await draw(a.page, true);
   await a.shot("lost");
+  await draw(a.page, false);
   a.cut(false);
   await a.until((me) => S.line === "on" && S.room.me === me, id);
   await b.until(() => S.room.entries.every((e) => e.pilot === 0));

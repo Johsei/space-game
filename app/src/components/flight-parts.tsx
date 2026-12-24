@@ -108,6 +108,7 @@ export const flightStyles = StyleSheet.create({
     backgroundColor: "rgba(12, 18, 38, 0.93)", borderWidth: 1, borderColor: colors.cardBorder,
   },
   cardBox: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space.m },
+  cardAside: { top: 0, alignItems: "flex-end", justifyContent: "center", paddingBottom: 0 },
   card: {
     width: "100%", maxWidth: 460, gap: space.m, padding: space.l, borderRadius: 16,
     backgroundColor: "rgba(12, 18, 38, 0.86)", borderWidth: 1, borderColor: colors.cardBorder,

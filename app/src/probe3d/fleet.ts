@@ -10,6 +10,7 @@ import type { Glows } from "./effects";
 import { detail } from "./kit";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
+import type { Quality } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, type Shipyard } from "./ships";
 import { MODEL_TURN } from "./stage";
 import { leakPlumes, Wounds } from "./wounds";
@@ -66,7 +67,7 @@ export class Fleet {
   private readonly parked = new Map<ShipModel, THREE.Group>();
   private readonly flames: Flames[];
 
-  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, look: ShipLook) {
+  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, look: ShipLook, private readonly quality: Quality) {
     this.flames = Array.from({ length: WITH_GAS }, () => new Flames(look));
     for (const f of this.flames) scene.add(f.group);
   }
@@ -103,11 +104,12 @@ export class Fleet {
       if (!g) {
         this.parked.set(s.model, g = this.yard.hull(lookOf(s.model)));
         this.scene.add(g);
+        if (!this.quality.parkedShadows) g.traverse((x) => (x.castShadow = false));
       }
       const p = vec(s.position);
       place(g, p);
       g.quaternion.copy(turnOf(s.attitude)).multiply(MODEL_TURN);
-      detail(g, p.length() < DETAIL_NEAR);
+      detail(g, p.length() < DETAIL_NEAR * this.quality.detail);
     }
   }
 
@@ -126,7 +128,7 @@ export class Fleet {
       const g = h.group;
       const d = p.length();
       place(g, p);
-      detail(g, d < DETAIL_NEAR);
+      detail(g, d < DETAIL_NEAR * this.quality.detail);
       const q = turnOf(s.attitude);
       g.quaternion.copy(q).multiply(MODEL_TURN);
       h.turn.copy(q);

@@ -17,6 +17,8 @@ paths:
 
 ## 3D-Bild (`src/probe3d`)
 
+- **Schiffsklassen:** Alles, was vom Schiff abhängt (Triebwerke, Düsen, Wunden, Kameraabstand), steht in `ShipLook` (`probe3d/ships.ts`). `Stage.dress` zieht dem eigenen Schiff eine Klasse an, `Fleet` den anderen. Nie Maße der Kestrel fest eintragen.
+- **Modelle** baut `Kit`. `new Kit(true)` nimmt grobe Rundungen, `build(…, fine)` legt Kleinteile in eigene Netze, die `detail()` in der Ferne ausblendet. `node tools/dev/model.mjs heron,ferry three` zeigt ein Modell allein, `app/test/models.test.ts` prüft Maße und Docks gegen den Kern.
 - `View` (Renderer, Nachbearbeitung) → `Stage` (Schiff, Erde, Licht) → `CombatRenderer` → `SortieRenderer`. Markierungen und Hologramm liegen auf einer 2D-Zeichenfläche darüber.
 - Gas, Rauch, Explosionen: `docs/GRAFIK-EFFEKTE.md` lesen, `Plumes` und `Glows` wiederverwenden, neues Gas in `Stage.gases` eintragen.
 - Der Szenendurchgang schreibt auch Normalen für die Kontaktschatten. Durchsichtige Materialien mit eigener Überblendung setzen `mrtNode = mrt({ normal: vec4(0) })`.

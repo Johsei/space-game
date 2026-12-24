@@ -12,14 +12,17 @@ export interface Quality {
   bloom: boolean;
   /** Soft contact shadows, costs a normal buffer and gives up hardware anti-aliasing. */
   ambientOcclusion: boolean;
+  /** Ships in the other berths throw shadows, and small parts are drawn from this share of the usual distance on. */
+  parkedShadows: boolean;
+  detail: number;
   /** Fine cloud structure and cloud shadows on the Earth. */
   cloudDetail: boolean;
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, cloudDetail: false },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, cloudDetail: true },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, cloudDetail: true },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, cloudDetail: false },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, cloudDetail: true },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, cloudDetail: true },
 };
 
 /** Level to start with. An iPhone with WebGPU holds 60 frames per second at the highest one

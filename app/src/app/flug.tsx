@@ -34,6 +34,7 @@ export default function FlightScreen() {
     () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
+  const [tuning, setTuning] = useState(false);
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
   // Whoever was invited to a room learns to fly first and goes there afterwards.
@@ -126,11 +127,10 @@ export default function FlightScreen() {
         <>
           <Text style={styles.title}>Flug um die Erde</Text>
           <Text style={styles.body}>
-            Du liegst an Carillon, 400 Kilometer über der Erde. Flieg nach Highwatch oder Longshore, ruf dir Gegner oder
-            ändere die Umlaufbahn. Unter 100 Kilometern verglüht das Schiff.
+            Du liegst an Carillon, 400 Kilometer über der Erde. Such dir ein Schiff aus.
           </Text>
           <ShipPicker model={now.model} onPick={(m) => session.board(m)} />
-          <Row title="Licht">
+          {tuning && <><Row title="Licht">
             {LIGHTS.map(([k, name]) => (
               <TouchButton key={k} label={name} testID={`light-${k}`} height={38} active={light === k} onTap={() => setLight(k)} />
             ))}
@@ -142,7 +142,7 @@ export default function FlightScreen() {
                 storeSettings({ ...loadSettings(), graphics: k });
               }} />
             ))}
-          </Row>
+          </Row></>}
         </>
       ) : docked ? (
         <>
@@ -177,6 +177,7 @@ export default function FlightScreen() {
           onTap={() => begin(SortieStart.Docked)} />
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />
+        {!begun && !lesson && !tuning && <TouchButton label="Bild" testID="flight-tuning" height={48} onTap={() => setTuning(true)} />}
         {!lesson && schooled && <TouchButton label="Einstieg" testID="flight-lesson" height={48} onTap={() => begin(SortieStart.School)} />}
       </View>
       )}

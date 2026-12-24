@@ -17,6 +17,7 @@ import { detail } from "./kit";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
 import { drawOrbit } from "./orbit-map";
+import { QUALITY } from "./quality";
 import type { Scope } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
@@ -40,7 +41,7 @@ const STATIONS = [MAIN, WATCH, SHORE] as const;
 /** From here on, m, the small parts of a station are left out. */
 const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000 };
 /** Names of civil vessels are shown from the one distance to the other, m, and how many. */
-const NAMED: readonly [number, number, number] = [70, 2500, 4];
+const NAMED: readonly [number, number, number] = [70, 1800, 3];
 /** What the camera must not get into at Carillon: drums about the axis, from, to and radius in m.
  *  Only for the picture; contacts are the core's (sim::station, `solids`). */
 const CARILLON_DRUMS: readonly (readonly [number, number, number])[] = [
@@ -74,6 +75,14 @@ export function mixLight(height: number): Light {
   };
 }
 
+const SHOW_FOV = 42;
+
+/** What a card hides at the right and at the bottom, px. */
+export interface Cover {
+  right: number;
+  bottom: number;
+}
+
 export class SortieRenderer extends CombatRenderer {
   private fleet!: Fleet;
   private traffic!: Traffic;
@@ -82,6 +91,13 @@ export class SortieRenderer extends CombatRenderer {
   /** The stations in the station frame's axes. */
   private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group() };
   private cam: CameraKey = "chase";
+  /** Beside this the docked or lost ship is shown; the last one while the picture moves back. */
+  private cover: Cover = { right: 0, bottom: 0 };
+  private covered = false;
+  /** Share by which the picture has moved out from under the card. */
+  private shifted = 0;
+  /** How far the camera is at that: 0 = behind the ship as in flight. */
+  private aside = 0;
   private gaze: Look = { ...STRAIGHT };
   private mapLook: Look = { ...MAP_START };
   /** Axes of the map: towards the ship when it was opened, and the orbit's pole. */
@@ -122,8 +138,8 @@ export class SortieRenderer extends CombatRenderer {
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     super.build();
-    this.fleet = new Fleet(this.scene, this.yard, this.look);
-    this.traffic = new Traffic(this.scene, m);
+    this.fleet = new Fleet(this.scene, this.yard, this.look, QUALITY[this.opt.quality]);
+    this.traffic = new Traffic(this.scene, m, QUALITY[this.opt.quality]);
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.litAt = this.time;
     this.litUp.copy(this.sky.up);
@@ -161,12 +177,46 @@ export class SortieRenderer extends CombatRenderer {
     this.mapLook = { ...MAP_START };
     this.opt.onLook(false);
     if (on) {
+      this.shifted = this.aside = 0;
+      this.camera.clearViewOffset();
       const { position, velocity } = this.opt.session.now;
       const out = vec(position).normalize();
       this.map = { out, pole: out.clone().cross(vec(velocity)).normalize() };
     } else {
       this.map = undefined;
     }
+  }
+
+  setCover(cover: Cover | undefined): void {
+    this.covered = cover !== undefined;
+    if (cover) this.cover = cover;
+  }
+
+  /** The docked ship as a whole, from behind and the side, where no card hides it. */
+  private showShip(dt: number): void {
+    // At once when the page opens, softly when the ship docks or casts off.
+    const near = (x: number, on: boolean) => (on && this.time < 1 ? 1 : THREE.MathUtils.damp(x, on ? 1 : 0, 3.2, dt));
+    this.shifted = near(this.shifted, this.covered);
+    this.aside = near(this.aside, this.covered && this.opt.session.docked);
+    const { clientWidth: w, clientHeight: h } = this.host;
+    const { right, bottom } = this.cover;
+    if (this.shifted > 0.003) this.camera.setViewOffset(w, h, (right / 2) * this.shifted, (bottom / 2) * this.shifted, w, h);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    if (this.aside < 0.003) return;
+    const [free, high] = [w - right, h - bottom];
+    const { camera, dir, up } = this;
+    const k = THREE.MathUtils.smoothstep(this.aside, 0, 1);
+    const [from, turned] = [camera.position.clone(), camera.quaternion.clone()];
+    const half = Math.tan(THREE.MathUtils.degToRad(SHOW_FOV / 2));
+    const d = (2.4 * this.look.port * h) / (2 * half) / Math.min(free * 0.94, high * 1.5);
+    const to = dir.clone().multiplyScalar(-0.62).addScaledVector(dir.clone().cross(up), 0.7).addScaledVector(up, 0.36).normalize().multiplyScalar(d);
+    camera.position.copy(to);
+    camera.up.copy(up);
+    camera.lookAt(0, 0, 0);
+    camera.quaternion.slerpQuaternions(turned, camera.quaternion.clone(), k);
+    camera.position.lerpVectors(from, to, k);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, SHOW_FOV, k);
+    camera.updateProjectionMatrix();
   }
 
   /** Brings the map nearer (below 1) or takes it farther away. */
@@ -217,7 +267,7 @@ export class SortieRenderer extends CombatRenderer {
       g.visible = d < SEEN;
       g.quaternion.copy(turn);
       this.place(g, p);
-      detail(g, d < DETAIL[s]);
+      detail(g, d < DETAIL[s] * QUALITY[this.opt.quality].detail);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     this.station.spin.rotation.y = now.ringRad;
@@ -328,6 +378,7 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
     super.moveCamera(view, nose, thrust, dt);
+    this.showShip(dt);
     const { yaw, pitch, zoom } = this.gaze;
     const turned = new THREE.Quaternion();
     if (yaw || pitch) {
@@ -425,13 +476,16 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     const here = vec(session.view.position);
     // Names only while there is time to read them.
-    if (!now.threatened && !session.lesson) {
+    if (session.running && !now.threatened && !session.lesson) {
       const [from, to, most] = NAMED;
       data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
-        .sort((a, b) => a.p.length() - b.p.length()).slice(0, most).map(({ v, p }) => {
+        .filter(({ v }) => !v.docked).sort((a, b) => a.p.length() - b.p.length()).map(({ v, p }) => {
           const mark = this.mark(p);
           return { mark: { ...mark, y: mark.y + 22 + Math.min(30, 9000 / p.length()) }, text: `${v.name} · ${VESSEL_KIND[v.kind]}` };
-        }).filter(({ mark }) => mark.inside);
+        }).filter(({ mark }) => mark.inside)
+        // Never one name over another
+        .filter(({ mark }, i, all) => !all.slice(0, i).some((o) => Math.abs(o.mark.x - mark.x) < 150 && Math.abs(o.mark.y - mark.y) < 16))
+        .slice(0, most);
     }
     // After the loss only the ship that did it
     const known = (id: number) => session.running || id === session.fate?.by;

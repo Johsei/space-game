@@ -4,14 +4,14 @@
 
 Ein Raumschiffspiel im echten Sonnensystem, in echter Zeit. Die Planeten stehen dort, wo sie heute wirklich stehen. Eine Reise zum Mars dauert Tage, und dein Schiff fliegt weiter, während du schläfst. Vor Ort fliegst du selbst: ablegen, andocken, kämpfen, die Umlaufbahn ändern. Das Spiel läuft im Browser, vor allem auf dem Handy.
 
-![Anflug auf die Station Highwatch, 400 Kilometer über der Erde](docs/bilder/andocken.jpg)
+![Die Albatross liegt an der Station Carillon, 400 Kilometer über der Erde](docs/bilder/carillon.jpg)
 
 ![Gefecht in der Umlaufbahn, zwei Drohnen kommen näher](docs/bilder/gefecht.jpg)
 
 ## Was es schon gibt
 
 - **Reisen in Echtzeit** zwischen Erde und Mond, mit Aufträgen, Ereignissen und einem Bericht am Morgen
-- **Selbst fliegen** in der Umlaufbahn der Erde, mit echter Bahnmechanik und zwei Stationen zum Andocken
+- **Selbst fliegen** in der Umlaufbahn der Erde, mit echter Bahnmechanik, drei Schiffen zur Wahl und drei Stationen, zwischen denen Fähren und Frachter verkehren
 - **Gefechte** gegen Drohnen und andere Schiffe
 - **Zusammen fliegen:** bis zu acht Spieler in einem Raum, gegeneinander oder gemeinsam gegen Wellen
 - **Aufgabe des Tages:** Andocken auf Zeit, mit Bestenliste

@@ -206,7 +206,8 @@ export class Backdrop {
         .mul(smoothstep(-0.14, 0.25, ndl)).mul(1.05);
       return mix(lit.add(vec3(1, 0.68, 0.36).mul(city).mul(sparkle).mul(1.5)).add(moonlit), sky, air);
     })();
-    this.earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 360, 180), ground);
+    // From 100 km up the edge of these corners is off by less than half a pixel.
+    this.earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 216, 108), ground);
 
     const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending });
     airMat.colorNode = Fn(() => {
@@ -226,7 +227,7 @@ export class Backdrop {
       const glow = vec3(0.05, 0.1, 0.05).mul(exp(h.sub(90).div(7).pow(2).negate())).mul(0.35).mul(smoothstep(0, -0.2, s));
       return day.add(glow);
     })();
-    const air = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 256, 128), airMat);
+    const air = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
 
     const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending });
     discMat.colorNode = Fn(() => {

@@ -284,8 +284,6 @@ function core(k: Kit<Mat>): void {
     });
   }
   for (let i = 0; i < 4; i++) k.within([0, 0, 0], [0, (i * TAU) / 4 + 0.4, 0], () => pointDefence(k, [72, 547, 0], [0.2, 1, 0], 4));
-
-  harbour(k);
 }
 
 /** The foot that does not turn: rooms, eight arms with ports, a bay for boats underneath. */
@@ -344,9 +342,12 @@ export interface Carillon {
 
 export function buildCarillon(m: Materials): Carillon {
   const group = new THREE.Group();
-  const k = new Kit<Mat>(true);
-  core(k);
-  group.add(k.build(m, true, FINE.carillon));
+  // Apart, so that whatever is out of the picture or of the shadow's reach costs nothing.
+  for (const part of [core, harbour]) {
+    const k = new Kit<Mat>(true);
+    part(k);
+    group.add(k.build(m, true, FINE.carillon));
+  }
   const levels = CARILLON_LEVELS.map(({ y, r }, i) => {
     const g = level(m, r, i === CARILLON_LEVELS.length - 1, i * 3);
     g.position.y = y;

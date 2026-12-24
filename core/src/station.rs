@@ -87,8 +87,9 @@ impl Station {
     #[must_use]
     pub const fn next(self) -> Self {
         match self {
-            Self::Carillon | Self::Longshore => Self::Highwatch,
+            Self::Carillon => Self::Highwatch,
             Self::Highwatch => Self::Longshore,
+            Self::Longshore => Self::Carillon,
         }
     }
 

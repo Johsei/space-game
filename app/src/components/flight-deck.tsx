@@ -80,6 +80,7 @@ export function FlightDeck({
   const [ended, setEnded] = useState(false);
   const [panel, setPanel] = useState<string>();
   const [fold, setFold] = useState(false);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [orbit, setOrbit] = useState<SortieOrbit>();
   const [banner, setBanner] = useState<Banner>();
   const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
@@ -252,13 +253,16 @@ export function FlightDeck({
       </>
     ),
   };
+  const carded = ready && !menu && (!begun || (lost ? ended : !free));
+  const cover = !carded || size.height === 0 ? undefined
+    : wide ? { right: size.width + insets.right + 2 * space.m, bottom: 0 } : { right: 0, bottom: size.height + insets.bottom + space.l };
   const shown = panel === "computer" ? computer : panel === undefined ? undefined : panels[panel];
 
   return (
     <View style={styles.root}>
       {visible && (
         <SortieView key={quality} session={session} quality={quality} light={light} camera={camera} map={map}
-          scope={spot} onLook={setLooked} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })}
+          scope={spot} cover={cover} onLook={setLooked} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);
@@ -400,9 +404,13 @@ export function FlightDeck({
           maxHeight={height - besideTop - insets.bottom - 12} />
       )}
 
-      {ready && !menu && (!begun || (lost ? ended : !free)) && (
-        <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.l }]} pointerEvents="box-none">
-          <View style={styles.card} testID="flight-card">{card}</View>
+      {carded && (
+        <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.l }, wide && [styles.cardAside, { paddingRight: insets.right + space.m }]]}
+          pointerEvents="box-none">
+          <View style={styles.card} testID="flight-card" onLayout={(e) => {
+            const l = e.nativeEvent.layout;
+            setSize({ width: Math.round(l.width), height: Math.round(l.height) });
+          }}>{card}</View>
         </View>
       )}
       {menu && <HelmMenu setup={setup} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
