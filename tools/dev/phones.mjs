@@ -23,8 +23,10 @@ export const check = (ok, what) => {
  *  it; between the pictures the flight alone goes on, as fast as on a phone. */
 export const draw = (page, on) => page.evaluate((on) => {
   if (!R.pipeline) return;
-  R.paint ??= R.pipeline.render.bind(R.pipeline);
-  R.pipeline.render = on ? R.paint : () => {};
+  // All of them at once: the bridge has a picture of its own, made when somebody first goes there.
+  const all = Object.getPrototypeOf(R.pipeline);
+  all.paint ??= all.render;
+  all.render = on ? all.paint : () => {};
 }, on);
 
 /** `name` begins the names of the pictures; `pictures`: whether there are any. */

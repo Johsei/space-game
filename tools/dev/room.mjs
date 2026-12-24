@@ -67,10 +67,11 @@ await run(async () => {
   check(true, "Ben sees Ada fly away");
   await look(b.page);
   await b.shot("seen");
+  await draw(b.page, false);
   await b.tap("flight-bridge");
   await b.until(() => R.bridge?.now?.model === 1 && R.bridge.now.crew.members.length === R.bridge.now.room.crew.length);
   check(true, "Ben sits on the bridge of his Heron, with his crew");
-  if (pictures) await drawn(b.page);
+  if (pictures) await draw(b.page, true).then(() => drawn(b.page));
   await b.shot("bridge");
   await b.tap("flight-bridge");
   await draw(b.page, false);
