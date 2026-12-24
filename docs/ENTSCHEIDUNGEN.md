@@ -43,6 +43,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-039](entscheidungen/E-039.md) Feinsteuerung an Stationen; Gas wird gerechnet statt gestapelt
 - [E-048](entscheidungen/E-048.md) Hauptstation Carillon, drei Schiffe, ziviler Verkehr nach Fahrplan, englische Namen
 - [E-049](entscheidungen/E-049.md) Ein Schiff, ein Stand: ein persistentes Universum und ein Simulator an Bord
+- [E-051](entscheidungen/E-051.md) Das Universum auf dem Server, die Startseite als Eingang, eigene Symbole
 
 ## Bild
 

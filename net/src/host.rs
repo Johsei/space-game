@@ -1,12 +1,20 @@
-//! The room: calculates the world and tells every player about it.
+//! The room or the universe: calculates the world and tells every player about it.
+//!
+//! In a universe the ships come from the [`Book`] and go back into it. Whoever carries the bytes
+//! asks for [`Host::saves`] after every [`Host::tick`] and [`Host::hang_up`] and keeps them. A host
+//! lives as long as somebody is there; the next one starts from what was kept.
 
 use std::collections::VecDeque;
 
-use sim::arena::{Arena, Order, Pilot, SEATS, Setup};
-use sim::class::Class;
-use sim::sortie::Input;
+use sim::Et;
+use sim::arena::{Arena, Mode, Order, Pilot, SEATS, Setup};
+use sim::sortie::{Input, Phase};
+use sim::universe::{Whereabouts, is_near};
 
-use crate::message::{Ask, Entry, News, Place, Progress, Refusal, Roster, Step, Tell, snapshot};
+use crate::book::{Book, Member, identity};
+use crate::message::{
+    Absent, Ask, Entry, Hello, News, Place, Progress, Refusal, Roster, Step, Tell, snapshot,
+};
 
 /// Steps of the world per [`Host::tick`]: twenty ticks a second.
 pub const STEPS_PER_TICK: u32 = 3;
@@ -16,8 +24,13 @@ const LONGEST_QUEUE: usize = 20;
 const HOLD: u32 = 20;
 /// Without new steps the ship's computer takes over after this many.
 const SILENT: u32 = 3 * 60;
-/// After this many steps without its player a ship leaves the room: two minutes.
+/// After this many steps without its player a ship leaves the room: two minutes, as long as
+/// [`sim::universe::BREAK`].
 const AWAY: u32 = 2 * 60 * 60;
+/// In a universe the others see how the ship's computer docks a ship; so many steps at most.
+const DOCKING: u32 = 10 * 60 * 60;
+/// Every so many ticks a universe is written down with every small change: 15 s.
+const NOTE: u32 = 15 * 20;
 
 /// A connection, numbered by whoever carries the bytes.
 pub type Line = u32;
@@ -36,7 +49,8 @@ pub struct Letter {
 /// A player and the ship.
 #[derive(Clone, Debug)]
 struct Guest {
-    key: String,
+    /// See [`identity`].
+    who: String,
     name: String,
     id: u32,
     line: Option<Line>,
@@ -47,15 +61,19 @@ struct Guest {
     silent: u32,
 }
 
-/// A room.
+/// A room or a universe.
 #[derive(Debug)]
 pub struct Host {
     arena: Arena,
     guests: Vec<Guest>,
     letters: Vec<Letter>,
     roster: Roster,
-    /// Nobody has chosen yet.
+    /// Nobody has chosen yet what is played in the room.
     fresh: bool,
+    /// Of a universe.
+    book: Option<Book>,
+    away: Vec<Absent>,
+    ticks: u32,
 }
 
 impl Host {
@@ -68,7 +86,22 @@ impl Host {
             letters: Vec::new(),
             roster: Roster::default(),
             fresh: true,
+            book: None,
+            away: Vec::new(),
+            ticks: 0,
         }
+    }
+
+    /// The universe at a date with everybody who belongs to it, nobody of them there yet.
+    #[must_use]
+    pub fn universe(seed: u32, now: Et, members: Vec<Member>) -> Self {
+        let mut host = Self {
+            arena: Arena::universe(seed, now),
+            book: Some(Book::new(members)),
+            ..Self::new(seed)
+        };
+        host.park();
+        host
     }
 
     /// The world, to look at.
@@ -88,9 +121,43 @@ impl Host {
         self.guests.iter().all(|g| g.line.is_none())
     }
 
+    /// Those who are connected, by [`Member::id`].
+    #[must_use]
+    pub fn present(&self) -> Vec<String> {
+        let there = self.guests.iter().filter(|g| g.line.is_some());
+        there.map(|g| g.who.clone()).collect()
+    }
+
+    /// Everybody who belongs to a universe, with the ships as they are at this moment.
+    #[must_use]
+    pub fn members(&self) -> Vec<Member> {
+        let all = self.book.iter().flat_map(Book::members);
+        let now = |m: &Member| {
+            let guest = self.guests.iter().find(|g| g.who == m.id);
+            guest
+                .and_then(|g| self.arena.record(g.id))
+                .unwrap_or(m.ship)
+        };
+        all.map(|m| Member {
+            ship: now(m),
+            ..m.clone()
+        })
+        .collect()
+    }
+
     /// Takes the letters to send.
     pub fn letters(&mut self) -> Vec<Letter> {
         std::mem::take(&mut self.letters)
+    }
+
+    /// Takes what has changed in a universe and has to be kept.
+    pub fn saves(&mut self) -> Vec<Member> {
+        self.book.as_mut().map(Book::saves).unwrap_or_default()
+    }
+
+    /// The date in a universe.
+    fn now(&self) -> Et {
+        self.arena.world.universe.unwrap_or(Et(0.0)) + self.arena.world.time
     }
 
     fn send(&mut self, line: Line, tell: &Tell) {
@@ -112,18 +179,9 @@ impl Host {
         };
         let known = self.guests.iter().position(|g| g.line == Some(line));
         match (ask, known) {
-            (
-                Ask::Hello {
-                    version,
-                    key,
-                    name,
-                    class,
-                    setup,
-                },
-                None,
-            ) => {
-                if version == crate::version() {
-                    self.welcome(line, key, name, class, setup);
+            (Ask::Hello(hello), None) => {
+                if hello.version == crate::version() {
+                    self.welcome(line, hello);
                 } else {
                     self.send(line, &Tell::Refused(Refusal::Version));
                 }
@@ -143,47 +201,38 @@ impl Host {
             }
             (Ask::Restart(setup), Some(i)) => {
                 if self.captain() == self.guests[i].id {
-                    self.arena.restart(setup);
+                    self.arena.restart(playable(setup));
                 }
                 true
             }
             // The rest of a connection that somebody else has taken over.
             (Ask::Steps(_) | Ask::Restart(_), None) => true,
-            (Ask::Hello { .. }, Some(_)) => false,
+            (Ask::Hello(_), Some(_)) => false,
         }
     }
 
-    fn welcome(&mut self, line: Line, key: String, name: String, class: Class, setup: Setup) {
-        let i = if let Some(i) = self.guests.iter().position(|g| g.key == key) {
+    fn welcome(&mut self, line: Line, hello: Hello) {
+        let who = identity(&hello.key);
+        let i = if let Some(i) = self.guests.iter().position(|g| g.who == who) {
             if let Some(old) = self.guests[i].line {
                 self.send(old, &Tell::Refused(Refusal::Elsewhere));
             }
-            // Has thought better of it meanwhile.
-            self.arena.obey(self.guests[i].id, Order::Board(class));
+            if self.book.is_none() {
+                // Has thought better of it meanwhile.
+                self.arena
+                    .obey(self.guests[i].id, Order::Board(hello.class));
+            }
             i
         } else {
-            if self.guests.len() >= SEATS {
-                self.send(line, &Tell::Refused(Refusal::Full));
+            if let Err(why) = self.make_room(&who, hello.found) {
+                self.send(line, &Tell::Refused(why));
                 return;
             }
-            if self.fresh {
-                self.arena.restart(setup);
-                self.fresh = false;
-            }
-            self.guests.push(Guest {
-                key,
-                name: String::new(),
-                id: self.arena.enter(Pilot::Player, class),
-                line: None,
-                queue: VecDeque::new(),
-                progress: Progress::default(),
-                input: Input::default(),
-                silent: 0,
-            });
+            self.admit(who, &hello);
             self.guests.len() - 1
         };
         let g = &mut self.guests[i];
-        g.name = name;
+        g.name = hello.name;
         g.line = Some(line);
         g.queue.clear();
         g.progress = Progress::default();
@@ -195,19 +244,134 @@ impl Host {
         self.roster = Roster::default();
     }
 
-    /// The connection is gone: the ship's computer takes over at once.
-    pub fn hang_up(&mut self, line: Line) {
-        if let Some(g) = self.guests.iter_mut().find(|g| g.line == Some(line)) {
-            g.line = None;
-            g.queue.clear();
-            g.silent = SILENT;
+    /// Whether there is a seat for this player, and one is found if possible.
+    fn make_room(&mut self, who: &str, found: bool) -> Result<(), Refusal> {
+        if let Some(book) = &self.book {
+            book.admits(who, found)?;
+        }
+        if self.guests.len() < SEATS {
+            return Ok(());
+        }
+        // In a universe a ship is not lost with its seat: whoever has been away longest makes
+        // room.
+        let gone = |i: &usize| self.book.is_some() && self.guests[*i].line.is_none();
+        let away = (0..self.guests.len()).filter(gone);
+        let longest = away.max_by_key(|&i| self.guests[i].silent);
+        self.part(longest.ok_or(Refusal::Full)?);
+        Ok(())
+    }
+
+    /// Puts a player's ship into the world, last in the list.
+    fn admit(&mut self, who: String, hello: &Hello) {
+        let now = self.now();
+        let ship = self
+            .book
+            .as_mut()
+            .map(|b| b.enter(&who, &hello.name, hello.class, now));
+        if self.fresh && ship.is_none() {
+            self.arena.restart(playable(hello.setup));
+            self.fresh = false;
+        }
+        self.guests.push(Guest {
+            who,
+            name: String::new(),
+            id: 0,
+            line: None,
+            queue: VecDeque::new(),
+            progress: Progress::default(),
+            input: Input::default(),
+            silent: 0,
+        });
+        // The ship no longer lies in its berth as one of those whose players are away.
+        self.park();
+        let id = match ship {
+            Some(ship) => self.arena.bring(&ship),
+            None => self.arena.enter(Pilot::Player, hello.class),
+        };
+        if let Some(g) = self.guests.last_mut() {
+            g.id = id;
+        }
+        self.park();
+    }
+
+    /// Takes a player's ship out of the world; in a universe it goes on in the book.
+    fn part(&mut self, i: usize) {
+        let g = self.guests.remove(i);
+        if let (Some(book), Some(ship)) = (&mut self.book, self.arena.record(g.id)) {
+            let short = g.silent < AWAY + SILENT;
+            book.note(&g.who, if short { ship } else { ship.alone() }, true);
+        }
+        self.arena.leave(g.id);
+        self.park();
+    }
+
+    /// Shows the ships of everybody of a universe who is away. Where they lie is where their
+    /// players will find them.
+    fn park(&mut self) {
+        let now = self.now();
+        let Some(book) = &mut self.book else {
+            return;
+        };
+        let guests = &self.guests;
+        let mut away = book.away(|id| guests.iter().any(|g| g.who == id), now);
+        let ships: Vec<_> = away.iter().map(|m| m.ship).collect();
+        for (m, port) in away.iter_mut().zip(self.arena.park(&ships)) {
+            if let Some(port) = port {
+                m.ship.place = Whereabouts::Docked(port);
+                book.note(&m.id, m.ship, false);
+            }
+        }
+        self.away = away
+            .into_iter()
+            .map(|m| Absent {
+                name: m.name,
+                class: m.ship.class,
+                port: match m.ship.place {
+                    Whereabouts::Docked(port) => Some(port),
+                    Whereabouts::Free { .. } => None,
+                },
+                seen: m.seen,
+            })
+            .collect();
+    }
+
+    /// Keeps the book of a universe up to date, now and then with every small change.
+    fn note(&mut self, all: bool) {
+        let now = self.now();
+        let Some(book) = &mut self.book else {
+            return;
+        };
+        for g in &self.guests {
+            if let Some(ship) = self.arena.record(g.id) {
+                book.note(&g.who, ship, all);
+            }
+            if g.line.is_some() {
+                book.see(&g.who, now, false);
+            }
         }
     }
 
-    /// The first player who is there may choose.
+    /// The connection is gone: the ship's computer takes over at once.
+    pub fn hang_up(&mut self, line: Line) {
+        let Some(i) = self.guests.iter().position(|g| g.line == Some(line)) else {
+            return;
+        };
+        // Perhaps this was the last one, and nothing more happens in this world.
+        self.note(true);
+        let now = self.now();
+        let g = &mut self.guests[i];
+        if let Some(book) = &mut self.book {
+            book.see(&g.who, now, true);
+        }
+        g.line = None;
+        g.queue.clear();
+        g.silent = SILENT;
+    }
+
+    /// The first player who is there may choose; in a universe there is nothing to choose.
     fn captain(&self) -> u32 {
         let first = self.guests.iter().find(|g| g.line.is_some());
-        first.map_or(0, |g| g.id)
+        first.filter(|_| self.book.is_none()).map_or(0, |g| g.id)
     }
 
     /// Twenty times a second: the world goes on, everybody hears about it.
@@ -218,6 +382,12 @@ impl Host {
             self.gather(&mut news);
         }
         self.say_goodbye();
+        self.ticks = self.ticks.wrapping_add(1);
+        let all = self.ticks.is_multiple_of(NOTE);
+        self.note(all);
+        if all {
+            self.park();
+        }
         let roster = self.roster();
         if roster != self.roster {
             self.roster = roster.clone();
@@ -289,14 +459,20 @@ impl Host {
 
     /// Players who have been away for too long leave with their ships.
     fn say_goodbye(&mut self) {
-        let arena = &mut self.arena;
-        self.guests.retain(|g| {
-            let stays = g.silent < AWAY + SILENT;
-            if !stays {
-                arena.leave(g.id);
+        for i in (0..self.guests.len()).rev() {
+            let g = &self.guests[i];
+            let away = g.silent.saturating_sub(SILENT);
+            if away >= AWAY && (away >= DOCKING || !self.is_docking(g.id)) {
+                self.part(i);
             }
-            stays
-        });
+        }
+    }
+
+    /// Whether a ship of a universe is about to dock.
+    fn is_docking(&self, id: u32) -> bool {
+        let world = &self.arena.world;
+        let near = |i: usize| world.flights[i].phase == Phase::Free && is_near(world.local(i).r);
+        self.book.is_some() && self.arena.index(id).is_some_and(near)
     }
 
     /// Remembers what happened in the step so that it can be shown in the right place later.
@@ -336,8 +512,17 @@ impl Host {
             captain: self.captain(),
             setup: a.setup,
             best: a.best,
+            away: self.away.clone(),
         }
     }
+}
+
+/// What can be played in a room: a universe is something else.
+fn playable(setup: Setup) -> Setup {
+    if setup.mode == Mode::Universe {
+        return Setup::default();
+    }
+    setup
 }
 
 /// The middle of the station frame, seen from the centre of the Earth and turned with it.

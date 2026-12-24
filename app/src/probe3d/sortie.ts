@@ -5,12 +5,13 @@ import * as THREE from "three/webgpu";
 
 import { BRIDGE_RIM, type HudData } from "@/combat/hud";
 import type { CombatView } from "@/core/combat";
-import type { Vector } from "@/core/pilot";
+import type { Quaternion, Vector } from "@/core/pilot";
 import { type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { metres, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
+import type { Sky } from "./backdrop";
 import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
@@ -116,6 +117,9 @@ export class SortieRenderer extends CombatRenderer {
   private litHeight = 0;
   private litPower = 0;
   private litAt = -99;
+  private readonly litSun = new THREE.Vector3();
+  /** Of the session: how often the ship was suddenly somewhere else. */
+  private jumps = 0;
   /** When the ship was lost, s of the picture's clock. */
   private lostAt = 0;
 
@@ -150,8 +154,17 @@ export class SortieRenderer extends CombatRenderer {
     this.fleet = new Fleet(this.scene, this.yard, this.look, QUALITY[this.opt.quality]);
     this.traffic = new Traffic(this.scene, m, QUALITY[this.opt.quality]);
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
-    this.litAt = this.time;
+    this.lit(this.opt.light);
+  }
+
+  /** The light of the start is there. Under a real sky it is the wrong one and gives way at once. */
+  private lit(light: LightKey): void {
     this.litUp.copy(this.sky.up);
+    this.litSun.copy(LIGHTS[light].sun).normalize();
+    this.litHeight = 400;
+    this.litPower = LIGHTS[light].earthPower;
+    this.litAt = this.opt.session.sky ? -99 : this.time;
+    this.jumps = this.opt.session.jumps;
   }
 
   /** Another flight in the same scene. */
@@ -163,10 +176,8 @@ export class SortieRenderer extends CombatRenderer {
     this.sky.up.set(0, 1, 0);
     this.sky.height = 400;
     this.setLight(light);
-    this.litUp.copy(this.sky.up);
-    this.litHeight = 400;
-    this.litPower = LIGHTS[light].earthPower;
-    this.litAt = this.time;
+    this.placed = false;
+    this.lit(light);
   }
 
   setCamera(key: CameraKey): void {
@@ -249,6 +260,10 @@ export class SortieRenderer extends CombatRenderer {
     const spot = this.aboard ? this.scopeSpot() : undefined;
     if (!best && spot && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2) this.opt.onScope();
     return best !== undefined;
+  }
+
+  protected override get manned(): boolean {
+    return this.opt.session.manned;
   }
 
   /** Also while the ship lies docked. */
@@ -337,8 +352,11 @@ export class SortieRenderer extends CombatRenderer {
     flood.target.position.copy(at).addScaledVector(out, 60 * this.look.back);
     head.position.set(port - 4, 3.6, 0).applyQuaternion(q);
     head.target.position.set(port + 62, 0, 0).applyQuaternion(q);
-    // Dimmed close to a wall, or it would only dazzle.
-    head.intensity *= THREE.MathUtils.clamp((goal.at.distanceTo(head.position) / 45) ** 1.3, 0.035, 1);
+    // Dimmed close to a wall, or it would only dazzle. At the pier it is off, and whoever stands on
+    // the bridge has the wall right before the windows.
+    const { docked } = this.opt.session;
+    head.intensity *= docked ? 0 : THREE.MathUtils.clamp((goal.at.distanceTo(head.position) / 45) ** 1.3, 0.035, 1);
+    if (docked && this.aboard) flood.intensity *= 0.02;
   }
 
   /** The Earth below, and the light that belongs to this place on the orbit. */
@@ -347,23 +365,34 @@ export class SortieRenderer extends CombatRenderer {
     const height = (far - this.opt.session.place.earthRadiusM) / 1000;
     this.sky.up.copy(position).divideScalar(far);
     this.sky.height = height;
-    this.backdrop.place = { up: this.sky.up, height, seconds };
+    const real = this.realSky();
+    const sun = real ? this.backdrop.sun.value.copy(real.sun) : this.backdrop.sun.value;
+    this.backdrop.place = { up: this.sky.up, height, seconds, sky: real };
     const way = vec(this.opt.session.now.velocity);
     const right = way.cross(this.sky.up).normalize();
     this.orbitAxes.setFromRotationMatrix(new THREE.Matrix4()
       .makeBasis(this.sky.up.clone().cross(right), this.sky.up, right));
-    const l = mixLight(sunHeight(this.backdrop.sun.value, this.sky.up, height));
+    const l = mixLight(sunHeight(sun, this.sky.up, height));
     this.shades(l);
     // What metal reflects is costly to build: only when it would look different.
-    const moved = this.litUp.angleTo(this.sky.up) > 0.2 || Math.abs(Math.log((height + 50) / (this.litHeight + 50))) > 0.25
+    const moved = this.litUp.angleTo(this.sky.up) > 0.2 || this.litSun.angleTo(sun) > 0.2 || Math.abs(Math.log((height + 50) / (this.litHeight + 50))) > 0.25
       || Math.abs(l.earthPower - this.litPower) > 0.12;
     if (moved && this.time - this.litAt > (this.opt.session.warp > 1 ? 4 : 0.5)) {
       this.litUp.copy(this.sky.up);
+      this.litSun.copy(sun);
       this.litHeight = height;
       this.litPower = l.earthPower;
       this.litAt = this.time;
-      this.buildEnvironment(l, this.backdrop.sun.value.clone().normalize());
+      this.buildEnvironment(l, sun.clone().normalize());
     }
+  }
+
+  /** Sun, stars and ground at the date of the flight, if it has one. */
+  private realSky(): Sky | undefined {
+    const now = this.opt.session.sky;
+    if (!now) return undefined;
+    const turn = (q: Quaternion) => new THREE.Quaternion(q.x, q.y, q.z, q.w);
+    return { sun: vec(now.sun), stars: turn(now.stars), ground: turn(now.ground) };
   }
 
   /** Air as hot as a flame: a cap before the ship and streaks along its flanks. */
@@ -392,6 +421,12 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   protected override moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
+    const { jumps } = this.opt.session;
+    if (jumps !== this.jumps) {
+      this.jumps = jumps;
+      this.placed = false;
+      this.clearSparks();
+    }
     super.moveCamera(view, nose, thrust, dt);
     if (this.onBridge !== this.aboard) {
       this.aboard = !this.aboard;
@@ -432,9 +467,9 @@ export class SortieRenderer extends CombatRenderer {
     this.camera.updateMatrixWorld();
   }
 
-  /** Whether the player looks out of the bridge: in flight, not at the dock, the wreck or the map. */
+  /** Whether the player looks out of the bridge: not at the wreck or the map, nor while choosing a ship. */
   private get onBridge(): boolean {
-    return this.cam === "bridge" && !this.map && this.opt.session.running;
+    return this.cam === "bridge" && !this.map && this.manned;
   }
 
   /** The camera behind the windows of the bridge, and the room around it. */
@@ -547,7 +582,7 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     const here = vec(session.view.position);
     // Names only while there is time to read them.
-    if (session.running && !now.threatened && !session.lesson) {
+    if (session.manned && !now.threatened && !session.lesson) {
       const [from, to, most] = NAMED;
       data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
         .filter(({ v }) => !v.docked).sort((a, b) => a.p.length() - b.p.length()).map(({ v, p }) => {
@@ -559,7 +594,7 @@ export class SortieRenderer extends CombatRenderer {
         .slice(0, most);
     }
     // After the loss only the ship that did it
-    const known = (id: number) => session.running || id === session.fate?.by;
+    const known = (id: number) => session.manned || id === session.fate?.by;
     data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free && known(s.id)).map((s) => {
       const p = vec(s.position).sub(here);
       return {
@@ -664,7 +699,7 @@ export class SortieRenderer extends CombatRenderer {
     if (this.camera.aspect < 1) this.camera.rotateX(-0.1);
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
-    this.backdrop.place = { up: above, height: (eye.length() - earthRadiusM) / 1000, seconds: session.around.seconds };
+    this.backdrop.place = { up: above, height: (eye.length() - earthRadiusM) / 1000, seconds: session.around.seconds, sky: this.realSky() };
     this.shades({ ...LIGHTS.day, stars: 0.35 });
     const [w, h] = this.readyInk();
     drawOrbit(this.ink, w, h, { camera: this.camera, at: eye, scale: 1e-3, radius: earthRadiusM }, {

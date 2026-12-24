@@ -26,6 +26,15 @@ export const REFUSED: Record<RoomRefusal, [title: string, text: string]> = {
   [RoomRefusal.Version]: ["Neue Fassung", "Deine App und der Server haben verschiedene Fassungen. Lade die Seite neu, dann passt es wieder."],
   [RoomRefusal.Full]: ["Der Raum ist voll", "Alle acht Plätze sind besetzt."],
   [RoomRefusal.Elsewhere]: ["Du fliegst schon woanders", "Dieser Browser ist in einem anderen Fenster im Raum. Hol dir das Schiff hierher, oder öffne für einen zweiten Spieler ein privates Fenster."],
+  [RoomRefusal.Unknown]: ["Diesen Raum gibt es nicht", "Vielleicht ein Tippfehler im Code?"],
+};
+
+/** The same for the universe, where it means something else. */
+export const TURNED_AWAY: Record<RoomRefusal, [title: string, text: string]> = {
+  ...REFUSED,
+  [RoomRefusal.Full]: ["Gerade ist kein Platz frei", "Acht Spieler können zugleich fliegen, hundert Schiffe gehören höchstens zu einem Universum. Deinem Schiff passiert solange nichts."],
+  [RoomRefusal.Elsewhere]: ["Du bist schon an Bord", "Dein Schiff wird in einem anderen Fenster oder auf einem anderen Gerät geflogen. Hol es dir hierher, oder lass es dort weiterfliegen."],
+  [RoomRefusal.Unknown]: ["Dieses Universum gibt es nicht", "Unter diesem Code ist keins zu finden. Vielleicht ein Tippfehler?"],
 };
 
 /** Who joined, left or lost the connection between two moments. */

@@ -129,7 +129,7 @@ export default function CockpitScreen() {
     return (
       <View style={[styles.root, styles.centre]}>
         <Text style={text.body}>Übernimm zuerst auf der Brücke ein Schiff.</Text>
-        <Chip label="Zur Brücke" onPress={() => router.navigate("/")} />
+        <Chip label="Zur Reise" onPress={() => router.navigate("/reise")} />
       </View>
     );
   }
@@ -193,7 +193,7 @@ export default function CockpitScreen() {
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <Chip label="‹" testID="cockpit-back" name="Zurück" onPress={() => router.navigate("/")} />
+        <Chip label="‹" testID="cockpit-back" name="Zurück" onPress={() => router.navigate("/reise")} />
         <View style={styles.grow} pointerEvents="none" />
         <Chip label={dimmed ? "☾" : "☀"} name="Kabinenlicht" testID="cockpit-light" active={dimmed} onPress={() => setDimmed(!dimmed)} />
         <Chip label="♪" name="Ton" testID="cockpit-sound" active={sound !== undefined} onPress={() => {

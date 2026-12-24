@@ -8,8 +8,8 @@ use sim::combat::{
 };
 use sim::helm::{Around, Rules, Steering};
 use sim::pilot::{Attitude, Port, Station};
-use sim::sortie::{Cause, Flight, Input, Phase, Pointing, Reference, State, Warning};
-use sim::{Kilograms, MetersPerSecond, Seconds, Vec3};
+use sim::sortie::{Cause, Flight, Input, Parked, Phase, Pointing, Reference, State, Warning};
+use sim::{Et, Kilograms, MetersPerSecond, Seconds, Vec3};
 
 use crate::wire::{Reader, UNIT, Writer};
 
@@ -31,22 +31,28 @@ pub struct Step {
     pub orders: Vec<Order>,
 }
 
+/// Who wants to come in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hello {
+    /// See [`crate::version`].
+    pub version: u32,
+    /// Only this player knows it; whoever has it gets the seat back.
+    pub key: String,
+    /// To show to the others.
+    pub name: String,
+    /// The ship to fly; in a universe only for the first time.
+    pub class: Class,
+    /// For the first player of a room.
+    pub setup: Setup,
+    /// Start a new universe if there is none yet. Otherwise a wrong code is told apart.
+    pub found: bool,
+}
+
 /// From a player.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// The first message on every connection.
-    Hello {
-        /// See [`crate::version`].
-        version: u32,
-        /// Only this player knows it; whoever has it gets the seat back.
-        key: String,
-        /// To show to the others.
-        name: String,
-        /// The ship to fly.
-        class: Class,
-        /// For the first player of a room.
-        setup: Setup,
-    },
+    Hello(Hello),
     /// What the player did.
     Steps(Vec<Step>),
     /// Start all over; only from the captain.
@@ -62,6 +68,8 @@ pub enum Refusal {
     Full,
     /// The same player is here on another device.
     Elsewhere,
+    /// There is no universe with this code.
+    Unknown,
 }
 
 /// Somebody in the room.
@@ -81,6 +89,19 @@ pub struct Entry {
     pub lost: u32,
 }
 
+/// Somebody of the universe who is not there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Absent {
+    /// Name.
+    pub name: String,
+    /// The kind of ship.
+    pub class: Class,
+    /// Where it is docked; `None` on its way or on an orbit.
+    pub port: Option<Port>,
+    /// When the player was last there.
+    pub seen: Et,
+}
+
 /// Everybody in the room; sent when it changes.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Roster {
@@ -92,6 +113,8 @@ pub struct Roster {
     pub setup: Setup,
     /// Most waves held out.
     pub best: u32,
+    /// Who else belongs to the universe.
+    pub away: Vec<Absent>,
 }
 
 /// Where something happened, so that it is in the right place a moment later.
@@ -177,8 +200,13 @@ const POINTINGS: [Pointing; 7] = [
 ];
 const WARNINGS: [Warning; 3] = [Warning::None, Warning::Avoiding, Warning::Collision];
 const SKILLS: [Skill; 3] = [Skill::Easy, Skill::Medium, Skill::Hard];
-const MODES: [Mode; 2] = [Mode::Everyone, Mode::Together];
-const REFUSALS: [Refusal; 3] = [Refusal::Version, Refusal::Full, Refusal::Elsewhere];
+const MODES: [Mode; 3] = [Mode::Everyone, Mode::Together, Mode::Universe];
+const REFUSALS: [Refusal; 4] = [
+    Refusal::Version,
+    Refusal::Full,
+    Refusal::Elsewhere,
+    Refusal::Unknown,
+];
 const PILOTS: [Pilot; 5] = [
     Pilot::Player,
     Pilot::Computer,
@@ -268,6 +296,8 @@ fn write_order(w: &mut Writer, o: Order) {
         }
         Order::AimFor(s) => w.byte(2 + place(&Station::ALL, &s)),
         Order::Board(c) => w.byte(5 + place(&Class::ALL, &c)),
+        Order::Refit => w.byte(8),
+        Order::Home => w.byte(9),
     }
 }
 
@@ -276,6 +306,8 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         0 => Order::Undock,
         1 => Order::Launch(r.count()?),
         n @ 2..=4 => Order::AimFor(pick(&Station::ALL, n - 2)?),
+        8 => Order::Refit,
+        9 => Order::Home,
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
@@ -356,19 +388,14 @@ impl Ask {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = Writer::default();
         match self {
-            Self::Hello {
-                version,
-                key,
-                name,
-                class,
-                setup,
-            } => {
+            Self::Hello(h) => {
                 w.byte(0);
-                w.count(*version);
-                w.text(key);
-                w.text(name);
-                w.byte(place(&Class::ALL, class));
-                write_setup(&mut w, *setup);
+                w.count(h.version);
+                w.text(&h.key);
+                w.text(&h.name);
+                w.byte(place(&Class::ALL, &h.class));
+                write_setup(&mut w, h.setup);
+                w.byte(u8::from(h.found));
             }
             Self::Steps(steps) => {
                 w.byte(1);
@@ -395,13 +422,14 @@ impl Ask {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let r = &mut Reader(bytes);
         Some(match r.byte()? {
-            0 => Self::Hello {
+            0 => Self::Hello(Hello {
                 version: r.count()?,
                 key: r.text().filter(|k| (8..=KEY).contains(&k.len()))?,
                 name: clean(&r.text()?),
                 class: pick(&Class::ALL, r.byte()?)?,
                 setup: read_setup(r)?,
-            },
+                found: r.byte()? != 0,
+            }),
             1 => {
                 let first = r.count()?;
                 let n = r.count().filter(|&n| n <= MOST_STEPS)?;
@@ -803,6 +831,14 @@ pub fn snapshot(a: &Arena, me: usize, p: Progress, news: &[News]) -> Vec<u8> {
     w.count(s.fight.steps);
     w.exact(s.time.0);
     w.exact(s.traffic.map_or(f64::NAN, |t| t.0));
+    w.byte(u8::from(s.universe.is_some()));
+    if let Some(began) = s.universe {
+        w.exact(began.0);
+    }
+    w.count(s.parked.len() as u32);
+    for p in &s.parked {
+        w.byte(write_port(p.port) | place(&Class::ALL, &p.class) << 4);
+    }
     let own = &s.fight.crafts[me];
     w.byte(u8::from(s.fight.expected()));
     write_own(&mut w, own, &s.flights[me]);
@@ -842,6 +878,18 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
     world.harbours = true;
     world.fight.mirror = true;
     world.fight.reload = sim::arena::RELOAD;
+    if rd.byte()? != 0 {
+        world.universe = Some(Et(rd.exact()?));
+        world.fight.reload = Seconds(f64::INFINITY);
+    }
+    for _ in 0..rd.count()? {
+        let b = rd.byte()?;
+        world.parked.push(Parked {
+            class: pick(&Class::ALL, b >> 4)?,
+            port: read_port(b & 15)?,
+            own: false,
+        });
+    }
     let expected = rd.byte()? != 0;
     let (own, flight) = read_own(rd)?;
     world.own = own.id;
@@ -912,6 +960,13 @@ impl Tell {
                     w.count(e.drones);
                     w.count(e.lost);
                 }
+                w.count(x.away.len() as u32);
+                for a in &x.away {
+                    w.text(&a.name);
+                    w.byte(place(&Class::ALL, &a.class));
+                    w.byte(a.port.map_or(0, |p| 1 + write_port(p)));
+                    w.exact(a.seen.0);
+                }
             }
             Self::Snapshot(_) => {}
         }
@@ -938,11 +993,24 @@ impl Tell {
                         lost: r.count()?,
                     });
                 }
+                let mut away = Vec::new();
+                for _ in 0..r.count()? {
+                    away.push(Absent {
+                        name: r.text()?,
+                        class: pick(&Class::ALL, r.byte()?)?,
+                        port: match r.byte()? {
+                            0 => None,
+                            n => Some(read_port(n - 1)?),
+                        },
+                        seen: Et(r.exact()?),
+                    });
+                }
                 Self::Roster(Roster {
                     entries,
                     captain,
                     setup,
                     best,
+                    away,
                 })
             }
             3 => Self::Snapshot(Box::new(read_snapshot(r)?)),

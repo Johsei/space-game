@@ -1,18 +1,22 @@
-//! Bindings of the net logic (AP-27, E-043). Translation only: bytes, players and what they see.
-//! Unlike everything else here these two change in place; each belongs to one connection or
-//! room.
+//! Bindings of the net logic (AP-27, E-043) and of the universe (AP-35, E-051). Translation only:
+//! bytes, players and what they see. Unlike everything else here these two change in place; each
+//! belongs to one connection or room.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use net::book::Member;
 use net::client::Client;
 use net::host::Host;
 use net::message::Refusal;
 use sim::arena::{self, Mode, Order, Pilot, SEATS, Setup};
 use sim::bots::Skill;
 use sim::sortie::Input;
-use sim::units::Seconds;
+use sim::time::{et_to_unix, unix_to_et};
+use sim::units::{Seconds, UnixTime};
+use sim::universe::Sky;
 
 use crate::combat::{CombatControls, HelmRules};
+use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
 
 /// Who fights whom.
@@ -22,6 +26,8 @@ pub enum RoomMode {
     Everyone,
     /// All players together against wave after wave.
     Together,
+    /// Not a room but a universe: nobody fights, and every ship stays as it is.
+    Universe,
 }
 
 /// How good computer opponents are.
@@ -52,6 +58,7 @@ impl From<RoomSetup> for Setup {
             mode: match s.mode {
                 RoomMode::Everyone => Mode::Everyone,
                 RoomMode::Together => Mode::Together,
+                RoomMode::Universe => Mode::Universe,
             },
             bots: s.bots,
             skill: match s.skill {
@@ -79,6 +86,7 @@ impl From<Setup> for RoomSetup {
             mode: match s.mode {
                 Mode::Everyone => RoomMode::Everyone,
                 Mode::Together => RoomMode::Together,
+                Mode::Universe => RoomMode::Universe,
             },
             bots: s.bots,
             skill: s.skill.into(),
@@ -125,7 +133,16 @@ pub struct RoomLetter {
     pub last: bool,
 }
 
-/// A room on the server.
+/// What is kept of a player of a universe: a text for the server to put away and to give back.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Keepsake {
+    /// Whose it is; a new one replaces the old one.
+    pub id: String,
+    /// See `docs/FORMATE.md`.
+    pub text: String,
+}
+
+/// A room or a universe on the server.
 #[derive(uniffi::Object)]
 pub struct RoomHost(Mutex<Host>);
 
@@ -141,6 +158,32 @@ impl RoomHost {
     #[must_use]
     pub fn open(seed: u32) -> Arc<Self> {
         Arc::new(Self(Mutex::new(Host::new(seed))))
+    }
+
+    /// A universe right now, with everybody who belongs to it: the texts from
+    /// [`RoomHost::saves`] in any order. What cannot be read is left out.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn universe(seed: u32, unix_s: f64, kept: Vec<String>) -> Arc<Self> {
+        let members = kept.iter().filter_map(|text| Member::decode(text));
+        let now = unix_to_et(UnixTime(unix_s));
+        Arc::new(Self(Mutex::new(Host::universe(
+            seed,
+            now,
+            members.collect(),
+        ))))
+    }
+
+    /// Takes what has to be kept of a universe since the last call: ask after every tick and
+    /// every hang-up.
+    #[must_use]
+    pub fn saves(&self) -> Vec<Keepsake> {
+        let members = open(&self.0).saves();
+        let keep = |m: Member| Keepsake {
+            text: m.encode(),
+            id: m.id,
+        };
+        members.into_iter().map(keep).collect()
     }
 
     /// A message has come; `false`: nonsense, better hang up.
@@ -173,6 +216,20 @@ impl RoomHost {
             .collect()
     }
 
+    /// Those who are connected: [`Keepsake::id`] of each.
+    #[must_use]
+    pub fn present(&self) -> Vec<String> {
+        open(&self.0).present()
+    }
+
+    /// Everybody who belongs to a universe as they are at this moment, for
+    /// [`crate::glance::glance`]: texts like those from [`Self::saves`], but nothing has to be
+    /// put away because of them.
+    #[must_use]
+    pub fn members(&self) -> Vec<String> {
+        open(&self.0).members().iter().map(Member::encode).collect()
+    }
+
     /// Nobody is connected.
     #[must_use]
     pub fn idle(&self) -> bool {
@@ -189,6 +246,8 @@ pub enum RoomRefusal {
     Full,
     /// The same player has joined on another device.
     Elsewhere,
+    /// There is no universe with this code.
+    Unknown,
 }
 
 /// Who flies a ship.
@@ -219,6 +278,33 @@ pub struct RoomEntry {
     pub lost: u32,
 }
 
+/// Somebody of a universe who is not there.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AbsentPlayer {
+    /// Name.
+    pub name: String,
+    /// The kind of ship.
+    pub model: ShipModel,
+    /// Where it is docked; unset on its way or on an orbit.
+    pub docked_at: Option<SortieStation>,
+    /// When the player was last there, Unix time in seconds.
+    pub seen_unix_s: f64,
+}
+
+/// The sky around a flight in a universe, in the axes of its positions.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct RoomSky {
+    /// The date, Unix time in seconds.
+    pub unix_s: f64,
+    /// Direction to the Sun, length 1.
+    pub sun: Vector,
+    /// Turn from the stars (ecliptic of J2000, as in the catalogue) to the flight.
+    pub stars: Quaternion,
+    /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator) to the
+    /// flight.
+    pub ground: Quaternion,
+}
+
 /// How it stands in the room.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct RoomView {
@@ -232,6 +318,8 @@ pub struct RoomView {
     pub setup: RoomSetup,
     /// Everybody.
     pub entries: Vec<RoomEntry>,
+    /// Who else belongs to the universe, the last to leave first.
+    pub away: Vec<AbsentPlayer>,
     /// The wave that is on or was last.
     pub wave: u32,
     /// Most waves held out in one go.
@@ -246,7 +334,7 @@ pub struct RoomView {
     pub ahead_s: f64,
 }
 
-/// A player in a room.
+/// A player in a room or a universe.
 #[derive(uniffi::Object)]
 pub struct RoomClient(Mutex<Client>);
 
@@ -262,6 +350,16 @@ impl RoomClient {
             model.into(),
             setup.into(),
         ))))
+    }
+
+    /// A player of a universe. The key is the way to the own ship, on any device. `model` is for
+    /// a new ship; `found` starts the universe if there is none yet, otherwise a mistyped code is
+    /// told apart ([`RoomRefusal::Unknown`]).
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn universe(key: String, name: String, model: ShipModel, found: bool) -> Arc<Self> {
+        let client = Client::universe(&key, &name, model.into(), found);
+        Arc::new(Self(Mutex::new(client)))
     }
 
     /// A connection is there, the first or a new one.
@@ -297,6 +395,12 @@ impl RoomClient {
         open(&self.0).advance(Seconds(seconds), &input);
     }
 
+    /// Time goes on, the player is there but not at the sticks yet: the ship's computer does what
+    /// it does without them.
+    pub fn rest(&self, seconds: f64) {
+        open(&self.0).rest(Seconds(seconds));
+    }
+
     /// Opens the latches.
     pub fn undock(&self) {
         open(&self.0).order(Order::Undock);
@@ -315,6 +419,16 @@ impl RoomClient {
     /// Sends a guided missile.
     pub fn launch(&self, target: u32) {
         open(&self.0).order(Order::Launch(target));
+    }
+
+    /// Fills up and mends the ship; in a universe only.
+    pub fn refit(&self) {
+        open(&self.0).order(Order::Refit);
+    }
+
+    /// Brings the ship to Carillon, for testing; in a universe only.
+    pub fn home(&self) {
+        open(&self.0).order(Order::Home);
     }
 
     /// Asks to start all over; only the captain is heard.
@@ -342,6 +456,28 @@ impl RoomClient {
         Some(sortie::orbit(s, s.fight.index(s.own)?, points))
     }
 
+    /// The sky of a universe as it is now; unset in a room.
+    #[must_use]
+    pub fn sky(&self) -> Option<RoomSky> {
+        let c = open(&self.0);
+        let s = c.world()?;
+        let began = s.universe?;
+        let sky = Sky::at(began, s.time).ok()?;
+        Some(RoomSky {
+            unix_s: et_to_unix(began + s.time).0,
+            sun: sky.sun.into(),
+            stars: sky.stars.into(),
+            ground: sky.ground.into(),
+        })
+    }
+
+    /// The own ship as the server is going to tell it to those outside, for
+    /// [`crate::glance::glance`]; unset in a room.
+    #[must_use]
+    pub fn member(&self) -> Option<String> {
+        open(&self.0).member().map(|m| m.encode())
+    }
+
     /// How it stands in the room.
     #[must_use]
     pub fn room(&self) -> RoomView {
@@ -354,6 +490,7 @@ impl RoomClient {
                 Refusal::Version => RoomRefusal::Version,
                 Refusal::Full => RoomRefusal::Full,
                 Refusal::Elsewhere => RoomRefusal::Elsewhere,
+                Refusal::Unknown => RoomRefusal::Unknown,
             }),
             captain: c.id().is_some_and(|id| id == r.captain),
             setup: r.setup.into(),
@@ -371,6 +508,16 @@ impl RoomClient {
                     ships: e.ships,
                     drones: e.drones,
                     lost: e.lost,
+                })
+                .collect(),
+            away: r
+                .away
+                .iter()
+                .map(|a| AbsentPlayer {
+                    name: a.name.clone(),
+                    model: a.class.into(),
+                    docked_at: a.port.map(|p| p.station.into()),
+                    seen_unix_s: et_to_unix(a.seen).0,
                 })
                 .collect(),
             wave: seen.map_or(0, |s| s.wave),

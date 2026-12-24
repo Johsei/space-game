@@ -2,11 +2,11 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-37.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-40.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-35 (gemeinsames Universum), AP-36 (Reisen darin), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-37 (Karte), AP-38 (Markierungen), AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -54,17 +54,30 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
-## AP-35 Gemeinsames Universum `[ ]` (E-049)
+## AP-37 Karte für alles `[ ]` (Wunsch von Jojo, 24.12.2026)
 
-Ein Raum um die Erde, der nie endet. Jedes Schiff gibt es darin genau einmal.
+- Langer Druck auf das Hologramm (im Flug, auf der Brücke und in der Ecke) öffnet die Karte, der Flug geht darunter weiter
+- Die Karte zeigt das eigene Schiff mit Bahn und Vektor, alle gemessenen Kontakte mit Ort und Vektor und die nahen Stationen
+- Von dort lässt sich ohne Bruch bis zum ganzen Sonnensystem herauszoomen, mit zwei Fingern statt mit Knöpfen
+- Bezugsebene zur Wahl: Ekliptik, Umlaufbahn oder Schiff
 
-- **Kern und Netz:** Stand eines Schiffs speichern und laden (Klasse, Tank, Schäden, Ort oder Liegeplatz). Spieler können einander nicht treffen. Wer weg ist, dessen Schiff fliegt der Autopilot sicher an einen Liegeplatz, dann belegt es keinen Platz mehr. Verlorene Schiffe kommen vorerst an Carillon wieder
-- **Zum Testen:** Tank und Ort zurücksetzen
-- **Server:** ein Durable Object je Universum mit Speicher. Ohne Spieler steht es still und kostet nichts, beim nächsten Besuch rechnet es die Zeit nach
-- **Zugang:** Einladungscode, kein Konto. Ein persönlicher Code nimmt das Schiff auf ein anderes Gerät mit
-- **App:** zwei Türen, *Universum* und *Simulator* (Einstieg, Aufgabe des Tages, Übungsflug, Gefechtsräume, Lagebild)
+**Abnahme:** 🧑 Aus dem Flug die Karte öffnen, einen Gegner und seine Richtung ablesen, bis zum Mars herauszoomen und zurück ins Schiff.
 
-**Abnahme:** Zwei Browser im selben Universum sehen einander. Einer geht und kommt wieder: Klasse, Tank, Schäden und Ort sind noch da. 🧑 Jojo macht dasselbe mit zwei Handys.
+## AP-38 Markierungen mit Relativgeschwindigkeit `[ ]` (Wunsch von Jojo, 24.12.2026)
+
+- Unter der Entfernung ein Balken von der Mitte aus: grün, wenn der Abstand wächst, blau, wenn er schrumpft, ohne Länge bei 0
+- Vorschläge dazu 🧑: kleinster Abstand und wann er erreicht ist, Warnfarbe auf Kollisionskurs, Pfeil am Bildrand für alles außerhalb des Blicks, eigene flache Form je Art (Station, Mitspieler, Gegner, Zivilschiff), Antippen für Einzelheiten oder als Ziel
+
+**Abnahme:** 🧑 Beim Anflug ohne Zahlen sehen, ob man näher kommt und wie schnell.
+
+## AP-39 Bedienung im Flug aus einem Guss `[ ]` (Wunsch von Jojo, 24.12.2026)
+
+- Konzept für das Bild im Flug und die ganze App, als eigenes Doc: Farben, Schrift, Symbole, Abstände, Anordnung
+- Im Stopp geht der Gashebel sichtbar mit. Wer ihn anfasst, beendet den Stopp. Der Knopf „Stopp“ sitzt unter dem Hebel
+- Der Hebel wird von Orange nach Rot, je mehr Gas anliegt
+- Knöpfe im Flug tragen Symbole statt Text, kurze Wörter wie „Stopp“ dürfen bleiben. Symbole nur aus dem eigenen flachen Satz (E-051)
+
+**Abnahme:** 🧑 Gefällt es, und findet man ohne Text jeden Knopf?
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
@@ -76,7 +89,7 @@ Ein Raum um die Erde, der nie endet. Jedes Schiff gibt es darin genau einmal.
 
 ## AP-08 Spielstand und Synchronisation `[ ]`
 
-- 🆕 Speicher und Gerätewechsel kommen mit AP-35. Hier bleibt, was die Reisen betrifft (AP-36).
+- 🆕 Speicher und Gerätewechsel gibt es seit AP-35. Hier bleibt, was die Reisen betrifft (AP-36).
 
 - Cloud-Save mit Event-Log, eindeutigen Befehls-IDs und Zustandsversionen (Konzept 8.7)
 - Plattform-Entscheidung 🧑: Akteur pro Schiff auf Durable Objects (Empfehlung E-011), kleiner Rust-Server auf VPS oder zunächst Datei-Sync
@@ -89,6 +102,6 @@ Ein Raum um die Erde, der nie endet. Jedes Schiff gibt es darin genau einmal.
 - 5–10 Testspieler, je mindestens drei Reisen über mehrere Tage
 - Messen: Wie oft wird die App ohne Benachrichtigung geöffnet? Welche Ereignisse werden als Pflicht empfunden?
 - 🆕 Zusätzlich: Wird der Morgenbericht gelesen? Erzählt jemand ungefragt von seiner Reise (Erfolgskriterium 4)?
-- 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App *(vorhanden: Schiff → Einstellungen → Testbericht)*
+- 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App *(vorhanden: Einstellungen → Testbericht)*
 
 **Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.

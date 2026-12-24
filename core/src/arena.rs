@@ -3,14 +3,19 @@
 //!
 //! The rules are the same for everybody and for the computer opponents. Nobody loses anything
 //! outside of the room.
+//!
+//! The universe (E-049, [`Mode::Universe`]) is the one that never ends: there nobody fights, and
+//! every ship comes and goes with its [`Record`].
 
 use crate::bots::{Skill, duel};
 use crate::civil;
 use crate::class::Class;
 use crate::helm::{Jets, Rules, Steering};
-use crate::pilot::{STEP, Station};
-use crate::sortie::{Input, Phase, Pointing, Start, State};
-use crate::units::Seconds;
+use crate::pilot::{Port, STEP, Station};
+use crate::sortie::{Input, Parked, Phase, Pointing, Start, State};
+use crate::time::et_to_unix;
+use crate::units::{Et, Seconds};
+use crate::universe::{self, Record, Whereabouts};
 
 /// Most players in one room.
 pub const SEATS: usize = 8;
@@ -22,6 +27,11 @@ pub const BACK_AFTER: Seconds = Seconds(10.0);
 pub const RELOAD: Seconds = Seconds(12.0);
 /// Time between two waves.
 pub const BREAK: Seconds = Seconds(12.0);
+/// In the universe at least so many of Carillon's berths stay free of ships whose players are
+/// away.
+const OPEN_BERTHS: usize = 3;
+/// After this time the civil traffic of the universe is the same again: a week.
+const TIMETABLE: f64 = 7.0 * 86_400.0;
 /// Most enemy ships in a wave.
 const MOST_ENEMIES: u32 = 4;
 /// Teams of [`Mode::Together`].
@@ -36,6 +46,8 @@ pub enum Mode {
     Everyone,
     /// All players together against wave after wave.
     Together,
+    /// In the universe: nobody fights, and what happens to a ship stays.
+    Universe,
 }
 
 /// What the creator of a room chooses.
@@ -71,6 +83,10 @@ pub enum Order {
     Board(Class),
     /// Send a guided missile after this drone or ship.
     Launch(u32),
+    /// Fill up and mend the ship; in the universe only.
+    Refit,
+    /// Bring the ship to Carillon, for testing; in the universe only.
+    Home,
 }
 
 /// Who flies a ship and how it goes. In the order of the ships in the world.
@@ -124,7 +140,43 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::AimFor(station) => world.aim_for(i, station),
         Order::Board(class) => world.board(i, class),
         Order::Launch(target) => world.launch(i, target),
+        Order::Refit if world.universe.is_some() => world.refit(i),
+        Order::Refit => {}
+        Order::Home => world.home(i),
     }
+}
+
+/// The sticks of ship `i` when nobody holds them.
+fn let_go(world: &State, i: usize) -> Input {
+    let rules = Rules {
+        steering: Steering::Direct,
+        stop_turning: true,
+        ..world.fight.crafts[i].rules
+    };
+    let mut x = Input {
+        rules,
+        ..Input::default()
+    };
+    x.orders.pointing = Pointing::Free;
+    x
+}
+
+/// What the ship's computer does with ship `i` as long as its player is away.
+#[must_use]
+pub fn alone(world: &State, i: usize) -> Input {
+    let mut x = let_go(world, i);
+    x.orders.defence = true;
+    if world.universe.is_some() {
+        // As in `Record::by`: near the stations it docks, on an orbit it goes on, unless that
+        // ends badly.
+        x.orders.autopilot = universe::is_near(world.local(i).r);
+        x.controls.halt = !x.orders.autopilot && !universe::is_safe(&world.orbit(i, 1));
+    } else {
+        x.controls.halt = true;
+        // Where nobody can harm it the ship waits; outside it fights or goes there.
+        x.orders.autopilot = !world.fight.crafts[i].shelter;
+    }
+    x
 }
 
 impl Arena {
@@ -145,6 +197,70 @@ impl Arena {
         a.world.open(civil::opening(seed));
         a.restart(setup);
         a
+    }
+
+    /// The universe at a date, with nobody in it yet. The civil traffic follows the calendar.
+    #[must_use]
+    pub fn universe(seed: u32, now: Et) -> Self {
+        let mode = Mode::Universe;
+        let mut a = Self::new(
+            seed,
+            Setup {
+                mode,
+                ..Setup::default()
+            },
+        );
+        a.world.universe = Some(now);
+        // What is fired is gone until the next port.
+        a.world.fight.reload = Seconds(f64::INFINITY);
+        a.world
+            .open(Seconds(libm::fmod(et_to_unix(now).0, TIMETABLE)));
+        a
+    }
+
+    /// Brings a player's ship into the universe as it was kept; answers its number.
+    pub fn bring(&mut self, record: &Record) -> u32 {
+        let id = self.enter(Pilot::Player, record.class);
+        let i = self.seats.len() - 1;
+        self.world.resume(i, record);
+        self.seats[i].lost = record.lost;
+        id
+    }
+
+    /// Shows the ships of players who are away in their berths at Carillon, the first ones as
+    /// long as there is room, and answers where each of them lies: for everybody who is there and
+    /// for whoever comes next a berth stays free, and at least [`OPEN_BERTHS`]. The others are in
+    /// the hangar, out of sight. So are those at stations with a single port, which would be
+    /// blocked for everybody else.
+    pub fn park(&mut self, away: &[Record]) -> Vec<Option<Port>> {
+        self.world.parked.clear();
+        let taken = (self.seats.len() + 1).max(OPEN_BERTHS);
+        let mut room = usize::from(Station::Carillon.berths()).saturating_sub(taken);
+        let mut lie = |r: &Record| {
+            let Whereabouts::Docked(port) = r.place else {
+                return None;
+            };
+            if room == 0 || port.station != Station::Carillon {
+                return None;
+            }
+            let port = self.world.free_port(usize::MAX, port)?;
+            self.world.parked.push(Parked {
+                class: r.class,
+                port,
+                own: false,
+            });
+            room -= 1;
+            Some(port)
+        };
+        away.iter().map(&mut lie).collect()
+    }
+
+    /// The state of a ship of the universe, to keep.
+    #[must_use]
+    pub fn record(&self, id: u32) -> Option<Record> {
+        let i = self.index(id)?;
+        let lost = self.seats[i].lost;
+        self.world.record(i).map(|r| Record { lost, ..r })
     }
 
     /// Starts all over with the same players.
@@ -186,7 +302,7 @@ impl Arena {
     fn team(&self, id: u32) -> u32 {
         match self.setup.mode {
             Mode::Everyone => id,
-            Mode::Together => PLAYERS,
+            Mode::Together | Mode::Universe => PLAYERS,
         }
     }
 
@@ -214,11 +330,13 @@ impl Arena {
         id
     }
 
-    /// A new ship: players start in the shelter of the station, computer opponents where the fight is.
+    /// A new ship: players start in the shelter of the station, in the universe at its docks,
+    /// computer opponents where the fight is.
     fn start(&mut self, i: usize) {
         self.started += 1;
         let start = match self.seats[i].pilot {
             Pilot::Bot(_) => Start::Meeting(self.started),
+            _ if self.setup.mode == Mode::Universe => Start::Docked(self.world.guest_berth()),
             _ => Start::Harbour(self.started),
         };
         self.world.fight.crafts[i].ship.class = self.seats[i].class;
@@ -257,6 +375,10 @@ impl Arena {
                 self.seats[i].class = class;
             }
             obey(&mut self.world, i, order);
+            if self.setup.mode == Mode::Universe {
+                // There it is the same ship until the change at Carillon.
+                self.seats[i].class = self.world.fight.crafts[i].ship.class;
+            }
         }
     }
 
@@ -268,16 +390,9 @@ impl Arena {
             inputs.push(match s.pilot {
                 Pilot::Player => {
                     let own = given.iter().find(|g| g.0 == s.id);
-                    fair(own.map_or_else(|| self.let_go(i), |g| g.1))
+                    fair(own.map_or_else(|| let_go(&self.world, i), |g| g.1))
                 }
-                Pilot::Computer => {
-                    let mut x = self.let_go(i);
-                    x.controls.halt = true;
-                    // Where nobody can harm it the ship waits; outside it fights or goes there.
-                    x.orders.autopilot = !self.world.fight.crafts[i].shelter;
-                    x.orders.defence = true;
-                    fair(x)
-                }
+                Pilot::Computer => fair(alone(&self.world, i)),
                 Pilot::Bot(skill) => {
                     let (x, shot) = duel(&self.world, i, skill);
                     shots.extend(shot.map(|target| (i, target)));
@@ -293,21 +408,6 @@ impl Arena {
         if self.setup.mode == Mode::Together {
             self.waves();
         }
-    }
-
-    /// Nobody at the sticks.
-    fn let_go(&self, i: usize) -> Input {
-        let rules = Rules {
-            steering: Steering::Direct,
-            stop_turning: true,
-            ..self.world.fight.crafts[i].rules
-        };
-        let mut x = Input {
-            rules,
-            ..Input::default()
-        };
-        x.orders.pointing = Pointing::Free;
-        x
     }
 
     /// Lost ships start again after a while.

@@ -23,6 +23,9 @@ const ATTACKS: [SortieAttack, string][] = [
   [SortieAttack.Missiles, "3 Lenkwaffen"], [SortieAttack.Drones, "2 Drohnen"], [SortieAttack.Raid, "Angriff"],
 ];
 
+/** What the start page may ask for in the address. */
+const STARTS: Record<string, SortieStart | undefined> = { andocken: SortieStart.Approach, gefecht: SortieStart.Raid };
+
 /** Any number will do as a seed; the core turns it into the course of the attacks. */
 const newFlight = (start: SortieStart) =>
   new SortieSession(Math.floor(Math.random() * 2 ** 31), start, start === SortieStart.School ? undefined : lastShip());
@@ -37,7 +40,7 @@ export default function FlightScreen() {
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
   // Whoever was invited to a room learns to fly first and goes there afterwards.
-  const params = useLocalSearchParams<{ einstieg?: string; raum?: string }>();
+  const params = useLocalSearchParams<{ einstieg?: string; raum?: string; start?: string }>();
   const room = readCode(params.raum ?? "");
   useEffect(() => {
     if (!params.einstieg) return;
@@ -52,6 +55,15 @@ export default function FlightScreen() {
     return () => setVisible(false);
   }, []));
   const sound = useFlightSound(visible);
+
+  // From the start page straight into it. Once: coming back is not beginning again.
+  useEffect(() => {
+    const start = params.start && STARTS[params.start];
+    if (!start) return;
+    setSession(newFlight(start));
+    setBegun(true);
+    router.setParams({ start: undefined });
+  }, [params.start]);
 
   useEffect(() => {
     session.onChange = () => redraw((n) => n + 1);
@@ -186,7 +198,7 @@ export default function FlightScreen() {
 
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
-      card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/schiff") }}
+      card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
       items={(open) => lesson ? [{ label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
           session.armed = !session.armed;

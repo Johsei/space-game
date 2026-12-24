@@ -2,7 +2,7 @@
 // the core knows (`Kind::hull`), so that nobody touches what cannot be seen. Built with y ahead,
 // x up and z to port like the big ships; `buildVessel` turns them to the axes of the game's
 // models. Docking port at the nose.
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import { VesselKind } from "@/core/sortie";
 

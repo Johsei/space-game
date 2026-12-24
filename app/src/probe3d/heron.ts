@@ -5,7 +5,7 @@
 // magnetic nozzle: the coils hold the plasma off the plug it flows along. What a side view cannot
 // show: the ship is broad, with armoured shoulders, three engines side by side and radiators like
 // swept wings (Jojo, 24.12.2026: much broader, more of a warship).
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import { pointDefence, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";

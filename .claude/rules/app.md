@@ -14,6 +14,9 @@ paths:
 - Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung. Der Knopf „Stopp“ ist `stop`: Er wird gedrückt, nicht gehalten, siehe `Inputs`.
 - **Auf `pointerup` ist kein Verlass:** Browser auf dem Handy verschlucken es. Neue Bedienelemente nehmen `useFinger` in `touch-controls.web.tsx`, nie eigene Pointer-Handler.
 - Der Einstieg (`flight/lesson.ts`) nennt Knöpfe und Tasten beim Namen. Wer an der Steuerung etwas umbenennt oder verschiebt, passt die Texte an.
+- **Symbole nur aus `components/icon.tsx`** (E-051): flach, ein Strich, 24er-Raster. Nie Emojis oder Zeichen aus der Schrift des Geräts, sie sehen auf jedem Handy anders aus. Neue kommen dort dazu.
+- **Neue oder umbenannte Seite:** `EXPO_OFFLINE=1 npx expo customize tsconfig.json` in `app/`, sonst kennt `tsc` die Adresse nicht. Jede Seite braucht einen Eintrag in `_layout.tsx`. Seiten bleiben nach dem Verlassen bestehen: Wer etwas bewegt oder fragt, hört mit `useFocusEffect` auf.
+- Was in der Adresse hinter `#` steht, hält der Router in den Parametern unter dem Namen `#` und schreibt es von dort zurück. Entfernen: `router.setParams({ "#": undefined })`.
 - Neue Einstellungen brauchen eine Vorgabe in `DEFAULT_SETUP`; gespeicherte alte Stände werden darüber ergänzt.
 
 ## 3D-Bild (`src/probe3d`)
@@ -31,4 +34,5 @@ paths:
 - Gas, Rauch, Explosionen: `docs/GRAFIK-EFFEKTE.md` lesen, `Plumes` und `Glows` wiederverwenden, neues Gas in `Stage.gases` eintragen.
 - Der Szenendurchgang schreibt auch Normalen für die Kontaktschatten (`probe3d/normals.ts`). Jedes Material aus Licht, Gas oder Glas braucht `mrtNode: KEEP_NORMALS`, sonst wird schwarz, was dahinter liegt. three.js mischt Normalen nur, weil `sceneOutputs` es verlangt; von sich aus überschreibt es sie. Prüfung: `flight.mjs --graphics high … gas`.
 - Text ist überall unmarkierbar (`public/index.html`), Ausnahme: `selectable` und Eingabefelder.
-- **Immer ansehen:** `cd app && npx expo export -p web`, dann `node tools/dev/flight.mjs …` (Hochformat und `--size 760x350`). Ohne Grafikkarte dauert ein Bild eine halbe Sekunde, nie zwei Läufe zugleich. Zwei Spieler: `node tools/dev/room.mjs --shots`.
+- **Immer ansehen:** `cd app && npx expo export -p web`, dann `node tools/dev/flight.mjs …` (Hochformat und `--size 760x350`). Ohne Grafikkarte dauert ein Bild eine halbe Sekunde, nie zwei Läufe zugleich. Zwei Spieler: `node tools/dev/room.mjs --shots`, Startseite und Universum: `node tools/dev/universe.mjs --shots`, beide auf `phones.mjs`.
+- **Karte (`src/scene3d`):** zeichnet mit dem einfachen `three` (WebGL), der Flug mit `three/webgpu`. Modelle (`Kit`, `ships.ts`) importieren deshalb nur aus `three` und laufen in beiden. Stoffe und Licht der Karte stehen in `crafts.ts`.

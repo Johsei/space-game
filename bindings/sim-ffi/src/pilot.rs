@@ -1,6 +1,7 @@
 //! Vectors and attitudes at the interface. Translation only.
 
 use sim::Vec3;
+use sim::pilot::Attitude;
 
 /// Plain vector; the unit is given by the field that carries it.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
@@ -29,7 +30,7 @@ impl From<Vector> for Vec3 {
     }
 }
 
-/// Unit quaternion, body to station frame.
+/// Unit quaternion: a turn, mostly from the body of a ship to the frame of its place.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct Quaternion {
     /// x component.
@@ -40,4 +41,15 @@ pub struct Quaternion {
     pub z: f64,
     /// Scalar part.
     pub w: f64,
+}
+
+impl From<Attitude> for Quaternion {
+    fn from(a: Attitude) -> Self {
+        Self {
+            x: a.v.x,
+            y: a.v.y,
+            z: a.v.z,
+            w: a.w,
+        }
+    }
 }

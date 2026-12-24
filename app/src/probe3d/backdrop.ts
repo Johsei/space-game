@@ -2,9 +2,9 @@
 // node materials (TSL), which three.js translates for WebGPU and WebGL 2 alike.
 //
 // It is drawn at 1:1000 around the camera and before everything else, without depth: one unit
-// is 1 km here and 1 m for ship and station. Nobody can get close enough to notice. A stage set:
-// place and lighting are chosen for the look, not taken from the core. Ground, Sun and stars
-// turn together about +z as the ship goes round the Earth.
+// is 1 km here and 1 m for ship and station. Nobody can get close enough to notice. In practice
+// flights it is a stage set: place and lighting are chosen for the look, not taken from the core.
+// In the universe Sun, stars and ground stand as they do at that moment (`Place.sky`).
 import {
   attribute, cameraPosition, cameraProjectionMatrix, color, cross, dFdx, dFdy, dot, exp, Fn, float,
   length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec2, vec3,
@@ -37,7 +37,22 @@ export interface Place {
   height: number;
   /** Seconds since the start: the Earth turns below. */
   seconds: number;
+  /** The sky of a real date. Without one Sun, stars and ground start as the light has them. */
+  sky?: Sky;
 }
+
+/** Where everything stands at a date, in the axes of the flight. */
+export interface Sky {
+  /** Towards the Sun, length 1. */
+  sun: THREE.Vector3;
+  /** Turn from the catalogue of the stars (ecliptic, J2000). */
+  stars: THREE.Quaternion;
+  /** Turn from the ground: z to the North Pole, x to longitude 0 on the equator. */
+  ground: THREE.Quaternion;
+}
+
+/** From the ball with the map on it (y to the North Pole, x to longitude 0) to the axes of the ground. */
+const BALL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
 export class Backdrop {
   /** Where the camera is. Unset: 400 km up, y away from the Earth, everything turns with the orbit. */
@@ -277,7 +292,8 @@ export class Backdrop {
     const { place } = this;
     if (place) {
       this.turn.identity();
-      this.earth.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), EARTH_TURN * place.seconds).premultiply(this.start);
+      if (place.sky) this.earth.quaternion.copy(place.sky.ground).multiply(BALL);
+      else this.earth.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), EARTH_TURN * place.seconds).premultiply(this.start);
       const far = EARTH_R + place.height;
       this.down.value.copy(place.up).multiplyScalar(-far);
       this.scale = Math.min(1, 13_000 / (far + EARTH_R + 130));
@@ -286,8 +302,9 @@ export class Backdrop {
       this.earth.quaternion.copy(this.start).premultiply(this.turn);
     }
     this.size.value = this.scale;
-    this.sun.value.copy(this.sunAtStart).applyQuaternion(this.turn);
-    this.stars?.quaternion.copy(this.turn);
+    if (place?.sky) this.sun.value.copy(place.sky.sun);
+    else this.sun.value.copy(this.sunAtStart).applyQuaternion(this.turn);
+    this.stars?.quaternion.copy(place?.sky?.stars ?? this.turn);
     this.pole.value.set(0, 1, 0).applyQuaternion(this.earth.quaternion);
     this.group.position.copy(camera.position);
     for (const ball of [this.earth, this.group.children[1]]) {

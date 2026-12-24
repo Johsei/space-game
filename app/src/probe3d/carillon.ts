@@ -7,7 +7,7 @@
 // Every level is a wheel with three pointed houses. Neighbours turn against each other, so that
 // the station keeps no spin of its own. Weight points outwards, so the floors stand upright in
 // the picture and the ring is the ceiling. The dark fields of the sketch are hangar gates.
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import { pointDefence } from "./arms";
 import { Kit, type V3 } from "./kit";

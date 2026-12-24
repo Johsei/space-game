@@ -1,0 +1,107 @@
+// The start page and two phones in one universe (AP-35), with the real server on this machine:
+// both see each other, one goes and comes back to the ship as it was, also on another device.
+// The CI runs this; by hand it also takes pictures. Needs fresh `npx expo export -p web` in app/
+// and tools/dev/wasm.sh.
+//
+//   node tools/dev/universe.mjs [--size 390x700] [--shots]
+import { grab } from "./browser.mjs";
+import { check, draw, REST, start } from "./phones.mjs";
+
+const args = process.argv.slice(2);
+const at = args.indexOf("--size");
+const [width, height] = (at < 0 ? "390x700" : args[at + 1]).split("x").map(Number);
+const { origin, device, run } = await start({ width, height, graphics: "low", pictures: args.includes("--shots"), name: "universe" });
+
+const text = (d, id) => d.page.getByTestId(id).first().innerText();
+/** Name and ship for somebody new. */
+async function join(d, name, ship) {
+  await d.page.getByTestId("newcomer").waitFor({ timeout: 45_000 });
+  await d.page.getByTestId("player-name").fill(name);
+  await d.tap(`ship-${ship}`);
+  await d.tap("newcomer-go");
+  await d.has("ship-class", ship);
+  await d.has("presence", /online|flieg/);
+}
+/** Goes on board and holds the flight for the test, without pictures. */
+async function board(d, door) {
+  await d.tap(door);
+  await d.page.getByTestId("flight-menu").waitFor({ timeout: 45_000 });
+  await grab(d.page);
+  await draw(d.page, false);
+}
+const ship = (d) => d.page.evaluate(() => ({ model: S.now.model, fuel: S.view.fuel, hull: S.view.hull, docked: S.docked, high: S.now.heightM }));
+
+await run(async () => {
+  const [a, b] = [await device(), await device()];
+  await a.page.goto(origin);
+  await a.page.getByTestId("newcomer").waitFor({ timeout: 45_000 });
+  await a.shot("first");
+  await join(a, "Ada", "Heron");
+  await a.has("ship-where", "Carillon");
+  await a.shot("start");
+  check(true, "a new ship waits at Carillon, and the server knows it");
+  const code = await text(a, "universe-code");
+  await b.page.goto(`${origin}/?universum=${code}`);
+  await b.has("newcomer", code);
+  await b.shot("invited");
+  await join(b, "Ben", "Kestrel");
+  await b.has("universe-crowd", "Ada");
+  check(!b.page.url().includes("universum="), "Ben has come with the invitation and sees Ada's ship");
+
+  await board(a, "board-chase");
+  const before = await ship(a);
+  check(before.docked && before.model === 1 && before.fuel > 0.999, "Ada is on board, docked, with a full tank");
+  await a.tap("universe-undock");
+  await a.until(() => S.running);
+  await a.page.evaluate((x) => S.setInput("tool", { ...x, forward: -1 }), REST);
+  await board(b, "board-bridge");
+  await b.until(() => S.now.ships.length === 1 && S.now.ships[0].model === 1);
+  const far = () => b.page.evaluate(() => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); });
+  const near = await far();
+  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > d + 40; }, near);
+  check(true, "Ben sees from his bridge how Ada leaves the station");
+  await a.until(() => S.view.fuel < 0.999);
+  await a.page.evaluate((x) => S.setInput("tool", x), REST);
+  await a.page.waitForTimeout(500);
+
+  const left = await ship(a);
+  await a.tap("flight-menu");
+  await a.tap("flight-back");
+  await a.has("ship-state", "Tank");
+  check(!(await text(a, "ship-where")).includes("Carillon"), `off board: the start page shows the ship on its orbit, "${await text(a, "ship-where")}"`);
+  await a.shot("back");
+  // A new page knows nothing but what is stored, and asks the server.
+  await a.page.reload();
+  await a.has("ship-class", "Heron");
+  await a.has("presence", /1 fliegt/);
+  await board(a, "board-chase");
+  const again = await ship(a);
+  check(!again.docked && again.model === left.model && again.fuel <= left.fuel + 1e-3 && again.fuel > left.fuel - 0.01 && again.hull === left.hull && Math.abs(again.high - left.high) < 5000,
+    `Ada finds her ship as she left it (tank ${(100 * left.fuel).toFixed(2)} and ${(100 * again.fuel).toFixed(2)} %)`);
+  await a.tap("flight-menu");
+  await a.tap("flight-back");
+
+  // The ship on another device: with the link, without the key staying in the address.
+  await a.tap("universe-more");
+  await a.tap("ship-move");
+  const key = await a.page.evaluate(() => JSON.parse(localStorage.getItem("spacegame.player.v1")).key);
+  const c = await device();
+  await c.page.goto(`${origin}/?universum=${code}#schiff=${key}`);
+  await c.page.getByTestId("ship-taken").waitFor({ timeout: 45_000 });
+  await c.has("ship-class", "Heron");
+  check(!c.page.url().includes(key), "the ship is on another device, and its key not in the address");
+  await c.shot("taken");
+  // On a device that has a ship already the link asks first.
+  await c.page.goto(`${origin}/?universum=${code}#schiff=${"ab".repeat(16)}`);
+  await c.page.getByTestId("ship-arrives").waitFor({ timeout: 45_000 });
+  await c.tap("ship-stay");
+  await c.has("ship-class", "Heron");
+  check((await c.page.evaluate(() => localStorage.getItem("spacegame.player.v1"))).includes(key), "a link with another ship does not take this one away");
+
+  // Without the net the page goes on with what it knows.
+  c.cut(true);
+  await c.page.reload();
+  await c.has("presence", "offline");
+  await c.has("ship-class", "Heron");
+  check(true, "without the net the start page shows the last state");
+});

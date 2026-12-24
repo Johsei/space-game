@@ -5,7 +5,7 @@
 // ribs. At the stern three engines lie side by side; the staggered blades of the sketch became
 // radiators that spread like tail feathers, so that they do not heat each other and the exhaust
 // passes between them.
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import { pointDefence, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";

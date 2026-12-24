@@ -1,0 +1,281 @@
+//! What is kept of a universe: who belongs to it and the ship of each, as a few lines of text
+//! that anybody can read (`docs/FORMATE.md`).
+
+use sha2::{Digest, Sha256};
+use sim::class::Class;
+use sim::helm::TANK;
+use sim::pilot::{Attitude, Port, Station};
+use sim::universe::{Record, Whereabouts};
+use sim::{Et, Kilograms, Vec3};
+
+use crate::message::{Refusal, clean};
+
+/// Most players of a universe.
+pub const MEMBERS: usize = 100;
+
+/// A player of a universe and the ship: they have only this one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Member {
+    /// See [`identity`].
+    pub id: String,
+    /// To show to the others.
+    pub name: String,
+    /// When the player was last there.
+    pub seen: Et,
+    /// The ship.
+    pub ship: Record,
+}
+
+/// Everybody who belongs to a universe, and what has changed since it was last kept.
+#[derive(Clone, Debug, Default)]
+pub struct Book(Vec<Page>);
+
+#[derive(Clone, Debug)]
+struct Page {
+    member: Member,
+    fresh: bool,
+}
+
+impl Book {
+    /// As it was kept, in any order.
+    #[must_use]
+    pub fn new(members: Vec<Member>) -> Self {
+        let page = |member| Page {
+            member,
+            fresh: false,
+        };
+        Self(members.into_iter().map(page).collect())
+    }
+
+    /// Everybody.
+    pub fn members(&self) -> impl Iterator<Item = &Member> {
+        self.0.iter().map(|p| &p.member)
+    }
+
+    fn page(&mut self, id: &str) -> Option<&mut Page> {
+        self.0.iter_mut().find(|p| p.member.id == id)
+    }
+
+    /// Whether this player may come in; `found`: a new universe if there is none yet.
+    ///
+    /// # Errors
+    /// [`Refusal::Unknown`]: there is none. [`Refusal::Full`]: nobody new gets in.
+    pub fn admits(&self, id: &str, found: bool) -> Result<(), Refusal> {
+        if self.0.is_empty() && !found {
+            return Err(Refusal::Unknown);
+        }
+        if self.0.len() >= MEMBERS && self.members().all(|m| m.id != id) {
+            return Err(Refusal::Full);
+        }
+        Ok(())
+    }
+
+    /// Somebody comes in; answers how the ship is by `now`. New members get one of this class.
+    pub fn enter(&mut self, id: &str, name: &str, class: Class, now: Et) -> Record {
+        if let Some(p) = self.page(id) {
+            p.fresh |= p.member.name != name;
+            name.clone_into(&mut p.member.name);
+            return p.member.ship.by(now);
+        }
+        let member = Member::new(id, name, class, now);
+        let ship = member.ship;
+        self.0.push(Page {
+            member,
+            fresh: true,
+        });
+        ship
+    }
+
+    /// Writes down how a ship is. A new place, class or loss counts at once, everything else
+    /// only if `all` is wanted: under way there is something new in every step.
+    pub fn note(&mut self, id: &str, ship: Record, all: bool) {
+        let Some(p) = self.page(id) else {
+            return;
+        };
+        let old = p.member.ship;
+        let port = |s: &Record| match s.place {
+            Whereabouts::Docked(port) => Some(port),
+            Whereabouts::Free { .. } => None,
+        };
+        let turned = (old.class, old.lost, port(&old)) != (ship.class, ship.lost, port(&ship));
+        if turned || all && old != (Record { at: old.at, ..ship }) {
+            p.member.ship = ship;
+            p.fresh = true;
+        }
+    }
+
+    /// The player is there; that alone is not worth keeping before they `leave`.
+    pub fn see(&mut self, id: &str, now: Et, leave: bool) {
+        if let Some(p) = self.page(id) {
+            p.member.seen = now;
+            p.fresh |= leave;
+        }
+    }
+
+    /// Those for whom `there` does not hold, the last to leave first, and how their ships are by
+    /// `now`.
+    #[must_use]
+    pub fn away(&self, there: impl Fn(&str) -> bool, now: Et) -> Vec<Member> {
+        let away = self.members().filter(|m| !there(&m.id));
+        let mut away: Vec<Member> = away
+            .map(|m| Member {
+                ship: m.ship.by(now),
+                ..m.clone()
+            })
+            .collect();
+        away.sort_by(|a, b| b.seen.0.total_cmp(&a.seen.0).then_with(|| a.id.cmp(&b.id)));
+        away
+    }
+
+    /// Whom to keep: everybody who has changed since the last call.
+    pub fn saves(&mut self) -> Vec<Member> {
+        let fresh = self.0.iter_mut().filter(|p| p.fresh);
+        fresh
+            .map(|p| {
+                p.fresh = false;
+                p.member.clone()
+            })
+            .collect()
+    }
+}
+
+/// What a player is called where things are kept: does not lead back to the secret.
+#[must_use]
+pub fn identity(key: &str) -> String {
+    let hash = Sha256::digest(format!("ship {key}").as_bytes());
+    hash.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+const CLASSES: [(&str, Class); 3] = [
+    ("Kestrel", Class::Kestrel),
+    ("Heron", Class::Heron),
+    ("Albatross", Class::Albatross),
+];
+const STATIONS: [(&str, Station); 3] = [
+    ("Carillon", Station::Carillon),
+    ("Highwatch", Station::Highwatch),
+    ("Longshore", Station::Longshore),
+];
+
+fn name<T: PartialEq>(list: &[(&'static str, T)], x: &T) -> &'static str {
+    list.iter().find(|y| y.1 == *x).map_or("", |y| y.0)
+}
+
+fn named<T: Copy>(list: &[(&str, T)], name: &str) -> Option<T> {
+    list.iter().find(|y| y.0 == name).map(|y| y.1)
+}
+
+/// Real numbers separated by blanks, exactly `N` of them.
+fn numbers<const N: usize>(text: &str) -> Option<[f64; N]> {
+    let all: Option<Vec<f64>> = text.split(' ').map(|x| x.parse().ok()).collect();
+    let all: [f64; N] = all?.try_into().ok()?;
+    all.iter().all(|x| x.is_finite()).then_some(all)
+}
+
+impl Member {
+    /// Somebody new, with a new ship.
+    #[must_use]
+    pub fn new(id: &str, name: &str, class: Class, now: Et) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: clean(name),
+            seen: now,
+            ship: Record::new(class, now),
+        }
+    }
+
+    /// One line for each fact: its name, a blank, the value. Numbers are written so that they
+    /// come back to the last bit.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        let s = &self.ship;
+        let three = |v: Vec3| format!("{} {} {}", v.x, v.y, v.z);
+        let mut lines = vec![
+            format!("id {}", self.id),
+            format!("name {}", self.name),
+            format!("seen {}", self.seen.0),
+            format!("class {}", name(&CLASSES, &s.class)),
+            format!("fuel {}", s.fuel.0),
+            format!("hull {}", s.hull),
+            format!("missiles {}", s.tubes),
+            format!("decoys {}", s.decoys),
+            format!("lost {}", s.lost),
+            format!("at {}", s.at.0),
+        ];
+        match s.place {
+            Whereabouts::Docked(p) => {
+                lines.push(format!(
+                    "docked {} {}",
+                    name(&STATIONS, &p.station),
+                    p.berth
+                ));
+            }
+            Whereabouts::Free {
+                r,
+                v,
+                attitude: a,
+                goal,
+            } => lines.extend([
+                format!("place {}", three(r)),
+                format!("speed {}", three(v)),
+                format!("attitude {} {}", a.w, three(a.v)),
+                format!("goal {}", name(&STATIONS, &goal)),
+            ]),
+        }
+        lines.join("\n")
+    }
+
+    /// Reads what [`Member::encode`] has written. Lines nobody knows are skipped, and what is
+    /// missing or makes no sense is as on a new ship: a later version may know more or less.
+    /// `None`: this is no member at all.
+    #[must_use]
+    pub fn decode(text: &str) -> Option<Self> {
+        let get = |key: &str| {
+            let mut all = text.lines().filter_map(|l| l.split_once(' '));
+            all.find(|l| l.0 == key).map(|l| l.1)
+        };
+        let one = |key: &str| get(key).and_then(numbers::<1>).map(|[x]| x);
+        let three = |key: &str| {
+            let v = get(key).and_then(numbers::<3>);
+            v.map(|[x, y, z]| Vec3::new(x, y, z))
+        };
+        let count = |key: &str| get(key).and_then(|x| x.parse::<u32>().ok());
+        let id = get("id").filter(|id| !id.is_empty())?.to_owned();
+        let at = Et(one("at")?);
+        let new = Record::new(named(&CLASSES, get("class")?)?, at);
+        let station = |key: &str| get(key).and_then(|x| named(&STATIONS, x));
+        let docked = get("docked").and_then(|x| {
+            let (station, berth) = x.split_once(' ')?;
+            let (station, berth) = (named(&STATIONS, station)?, berth.parse().ok()?);
+            (berth < station.berths()).then_some(Port { station, berth })
+        });
+        let free = || {
+            let [w, x, y, z] = get("attitude").and_then(numbers::<4>)?;
+            let v = Vec3::new(x, y, z);
+            let n = (w * w + v.dot(v)).sqrt();
+            Some(Whereabouts::Free {
+                r: three("place")?,
+                v: three("speed")?,
+                attitude: (n > 0.5).then(|| Attitude { w: w / n, v: v / n })?,
+                goal: station("goal").unwrap_or(Station::Carillon),
+            })
+        };
+        Some(Self {
+            id,
+            name: clean(get("name").unwrap_or_default()),
+            seen: one("seen").map_or(at, Et),
+            ship: Record {
+                fuel: Kilograms(one("fuel").unwrap_or(TANK.0).clamp(0.0, TANK.0)),
+                hull: one("hull").unwrap_or(1.0).clamp(0.01, 1.0),
+                tubes: count("missiles").unwrap_or(new.tubes).min(new.tubes),
+                decoys: count("decoys").unwrap_or(new.decoys).min(new.decoys),
+                lost: count("lost").unwrap_or(0),
+                place: docked
+                    .map(Whereabouts::Docked)
+                    .or_else(free)
+                    .unwrap_or(new.place),
+                ..new
+            },
+        })
+    }
+}

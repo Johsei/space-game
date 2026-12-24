@@ -35,7 +35,12 @@ export class CombatSound {
     chop.start();
     chop.disconnect();
     this.chop = chop;
-    void this.ctx.resume();
+    this.resume();
+  }
+
+  /** Safari begins only when a finger has been lifted, not when it goes down. */
+  resume(): void {
+    if (this.ctx.state !== "running") void this.ctx.resume();
   }
   private readonly chop: OscillatorNode;
 

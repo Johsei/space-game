@@ -149,6 +149,13 @@ pub fn mass(fuel: Kilograms) -> Kilograms {
     Kilograms(crew::DRY_MASS.0 + fuel.0)
 }
 
+/// Change of velocity that `fuel` is good for in the main engine (rocket equation).
+#[must_use]
+pub fn reserve(fuel: Kilograms) -> MetersPerSecond {
+    let empty = mass(Kilograms(0.0)).0;
+    MetersPerSecond(crew::EXHAUST_VELOCITY.0 * libm::log(mass(fuel).0 / empty))
+}
+
 fn stick(x: f64) -> f64 {
     x.clamp(-1.0, 1.0)
 }

@@ -11,7 +11,21 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <title>Lichtminuten</title>
+    <link rel="preload" href="/fonts/b612-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin />
     <style id="expo-reset">
+      @font-face {
+        font-family: B612;
+        font-weight: 400 599;
+        font-display: swap;
+        src: url(/fonts/b612-400.woff2) format("woff2");
+      }
+      @font-face {
+        font-family: B612;
+        font-weight: 600 900;
+        font-display: swap;
+        src: url(/fonts/b612-700.woff2) format("woff2");
+      }
       html,
       body {
         height: 100%;

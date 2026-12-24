@@ -501,6 +501,13 @@ impl Craft {
         self.tubes = TUBES;
     }
 
+    /// Takes over what another ship has left.
+    pub(crate) fn keep(&mut self, o: &Self) {
+        let (ship, old) = (&mut self.ship, &o.ship);
+        (ship.fuel, ship.hull, ship.decoys) = (old.fuel, old.hull, old.decoys);
+        self.tubes = o.tubes;
+    }
+
     /// The hull as a target: places before and after the step, and the radius of each part.
     fn hull(&self) -> impl Iterator<Item = (Vec3, Vec3, f64)> {
         let put = |&(at, radius): &Ball| {
@@ -1524,9 +1531,9 @@ impl State {
         self.rounds = all;
     }
 
-    /// Ships that touch push each other away; fast, it costs both of them. A third of the speed
-    /// is left, shared out by mass, and nobody starts to turn.
-    pub(crate) fn ram(&mut self, solid: impl Fn(usize) -> bool) {
+    /// Ships that touch push each other away; fast, it costs both of them if it is to `harm`. A
+    /// third of the speed is left, shared out by mass, and nobody starts to turn.
+    pub(crate) fn ram(&mut self, solid: impl Fn(usize) -> bool, harm: bool) {
         for i in 0..self.crafts.len() {
             for j in 0..i {
                 let (a, b) = (&self.crafts[i], &self.crafts[j]);
@@ -1558,7 +1565,7 @@ impl State {
                 let kick = out * (speed * (1.0 + 1.0 / 3.0));
                 self.crafts[i].ship.v = self.crafts[i].ship.v + kick * sa;
                 self.crafts[j].ship.v = self.crafts[j].ship.v - kick * sb;
-                if !self.mirror && speed > RAM_FREE {
+                if harm && !self.mirror && speed > RAM_FREE {
                     let harm = (speed - RAM_FREE) * RAM_DAMAGE;
                     self.hurt(i, harm, ib);
                     self.hurt(j, harm, ia);

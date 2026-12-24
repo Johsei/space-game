@@ -93,7 +93,12 @@ impl Attitude {
         } else {
             side / side.norm()
         };
-        let (x, y) = (nose, z.cross(nose));
+        Self::with_axes(nose, z.cross(nose), z)
+    }
+
+    /// Turn that brings the axes to `x`, `y` and `z`: a right-handed set of unit vectors.
+    #[must_use]
+    pub fn with_axes(x: Vec3, y: Vec3, z: Vec3) -> Self {
         // Rotation matrix with the columns x, y, z to a quaternion, by its largest component.
         let trace = x.x + y.y + z.z;
         let q = if trace > 0.0 {

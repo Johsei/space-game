@@ -8,15 +8,16 @@
 
 use std::collections::VecDeque;
 
-use sim::arena::{Order, Setup, fair, obey};
+use sim::arena::{Mode, Order, Setup, alone, fair, obey};
 use sim::class::Class;
 use sim::combat::Event;
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
 use sim::{Seconds, Vec3};
 
+use crate::book::{Member, identity};
 use crate::host::{STEPS_PER_TICK, station_middle};
-use crate::message::{Ask, Place, Refusal, Roster, Snapshot, Step, Tell, clean, rounded};
+use crate::message::{Ask, Hello, Place, Refusal, Roster, Snapshot, Step, Tell, clean, rounded};
 
 /// Without answers the own ship flies on alone for this many steps at most.
 const MOST_AHEAD: usize = 120;
@@ -66,6 +67,7 @@ pub struct Client {
     name: String,
     class: Class,
     setup: Setup,
+    found: bool,
     id: Option<u32>,
     refused: Option<Refusal>,
     now: Option<State>,
@@ -96,6 +98,7 @@ impl Client {
             name: clean(name),
             class,
             setup,
+            found: false,
             id: None,
             refused: None,
             now: None,
@@ -116,6 +119,21 @@ impl Client {
         }
     }
 
+    /// A player of a universe before the first connection. `class` is for a new ship; `found`
+    /// starts the universe if there is none yet.
+    #[must_use]
+    pub fn universe(key: &str, name: &str, class: Class, found: bool) -> Self {
+        let mode = Mode::Universe;
+        let setup = Setup {
+            mode,
+            ..Setup::default()
+        };
+        Self {
+            found,
+            ..Self::new(key, name, class, setup)
+        }
+    }
+
     /// A connection is there, the first or a new one.
     pub fn connected(&mut self) {
         self.id = None;
@@ -123,13 +141,14 @@ impl Client {
         self.letters.clear();
         self.silent = 0.0;
         self.letters.push(
-            Ask::Hello {
+            Ask::Hello(Hello {
                 version: crate::version(),
                 key: self.key.clone(),
                 name: self.name.clone(),
                 class: self.class,
                 setup: self.setup,
-            }
+                found: self.found,
+            })
             .encode(),
         );
     }
@@ -181,6 +200,19 @@ impl Client {
         self.now.as_ref()
     }
 
+    /// The own ship as a universe keeps it; unset in a room, and until the host has told about it.
+    #[must_use]
+    pub fn member(&self) -> Option<Member> {
+        let now = self.world()?;
+        let ship = now.record(now.fight.index(now.own)?)?;
+        Some(Member {
+            id: identity(&self.key),
+            name: self.name.clone(),
+            seen: ship.at,
+            ship,
+        })
+    }
+
     /// Orders something with the next step.
     pub fn order(&mut self, order: Order) {
         if let Order::Board(class) = order {
@@ -204,6 +236,16 @@ impl Client {
 
     /// Time goes on by `dt` with this input.
     pub fn advance(&mut self, dt: Seconds, input: &Input) {
+        self.go_on(dt, Some(input));
+    }
+
+    /// Time goes on by `dt` and the player is there but not at the sticks: the ship's computer
+    /// does the same as without them.
+    pub fn rest(&mut self, dt: Seconds) {
+        self.go_on(dt, None);
+    }
+
+    fn go_on(&mut self, dt: Seconds, input: Option<&Input>) {
         let dt = if dt.0.is_finite() { dt.0.max(0.0) } else { 0.0 };
         self.silent += dt;
         for o in &mut self.off {
@@ -219,14 +261,20 @@ impl Client {
         while self.rest >= 1.0 && self.open.len() < MOST_AHEAD {
             self.rest -= 1.0;
             self.number += 1;
+            let Some(now) = &mut self.now else {
+                return;
+            };
+            let input = match (input, now.fight.index(now.own)) {
+                (Some(x), _) => *x,
+                (None, Some(me)) => alone(now, me),
+                (None, None) => Input::default(),
+            };
             let step = Step {
                 number: self.number,
-                input: rounded(input),
+                input: rounded(&input),
                 orders: std::mem::take(&mut self.orders),
             };
-            if let Some(now) = &mut self.now {
-                follow(now, &step);
-            }
+            follow(now, &step);
             self.unsent.push(step.clone());
             self.open.push_back(step);
             if self.unsent.len() >= STEPS_PER_TICK as usize {

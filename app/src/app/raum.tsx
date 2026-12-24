@@ -1,7 +1,7 @@
 // Flying with others (AP-27): open a room or join one with its link, then the flight itself.
 // The room on the server decides everything (net::host), this page only asks and shows.
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { weapon } from "@/combat/fate";
@@ -20,6 +20,7 @@ import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
 import { RoomSession } from "@/online/session";
+import { useSession } from "@/online/use-session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
@@ -29,53 +30,26 @@ import { useQuality } from "@/use-quality";
 const START: RoomSetup = { mode: RoomMode.Everyone, bots: 2, skill: RoomSkill.Medium };
 
 export default function RoomScreen() {
-  const params = useLocalSearchParams<{ code?: string }>();
+  // `art`: what the start page was tapped for.
+  const params = useLocalSearchParams<{ code?: string; art?: string }>();
   const invited = readCode(params.code ?? "");
   const [player, setPlayer] = useState(loadPlayer);
   const [setup, setSetup] = useState(START);
+  useEffect(() => {
+    const mode = params.art === "wellen" ? RoomMode.Together : params.art === "duell" ? RoomMode.Everyone : undefined;
+    if (mode !== undefined) setSetup((s) => ({ ...s, mode }));
+  }, [params.art]);
   const [typed, setTyped] = useState("");
   const [model, setModel] = useState(lastShip);
-  const [session, setSession] = useState<RoomSession>();
-  const [, redraw] = useState(0);
-  const open = useRef<RoomSession>(undefined);
-
-  const quit = useCallback(() => {
-    open.current?.leave();
-    open.current = undefined;
-    setSession(undefined);
-  }, []);
-  // Tabs stay mounted when left: whoever goes elsewhere leaves the room.
-  const [visible, setVisible] = useState(true);
-  useFocusEffect(useCallback(() => {
-    setVisible(true);
-    return () => {
-      setVisible(false);
-      quit();
-    };
-  }, [quit]));
+  const { session, visible, enter: open, quit } = useSession<RoomSession>();
   const sound = useFlightSound(visible);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const wake = () => document.visibilityState === "visible" && open.current?.wake();
-    window.addEventListener("online", wake);
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      window.removeEventListener("online", wake);
-      document.removeEventListener("visibilitychange", wake);
-    };
-  }, []);
 
   const name = player.name.trim();
   const firstTime = !loadSettings().schooled;
   const enter = (code: string) => {
     storePlayer({ ...player, name });
     sound.wake();
-    open.current?.leave();
-    const s = new RoomSession(code, roomUrl(code), { ...player, name, model }, setup);
-    s.onChange = () => redraw((n) => n + 1);
-    open.current = s;
-    setSession(s);
+    open(new RoomSession(code, roomUrl(code), { ...player, name, model }, setup));
     router.setParams({ code });
   };
 
@@ -125,23 +99,24 @@ export default function RoomScreen() {
       </Screen>
     );
   }
+  const joins = params.art === "beitreten";
   return (
-    <Screen title="Zusammen fliegen" subtitle={`Bis zu ${roomScene().seats} Spieler, jeder an seinem Handy oder Computer`}>
+    <Screen title={joins ? "Raum beitreten" : "Zusammen fliegen"} subtitle={`Bis zu ${roomScene().seats} Spieler, jeder an seinem Handy oder Computer`}
+      onBack={() => router.navigate("/")}>
       <Card title="Wie heißt du?">{nameField}</Card>
       <Card title="Dein Schiff"><ShipPicker model={model} onPick={setModel} /></Card>
       {firstTime && <LinkRow title="Noch nie geflogen?" hint="Drei Minuten Einstieg: lenken, schießen, andocken" testID="room-lesson"
         onPress={() => router.navigate({ pathname: "/flug", params: { einstieg: "1" } })} />}
-      <Card title="Raum öffnen">
+      {!joins && <Card title="Raum öffnen">
         <SetupPicker setup={setup} onChange={setSetup} />
         <Button title="Raum öffnen" disabled={name === ""} testID="room-create" onPress={() => enter(newCode())} />
         <Text style={text.note}>Du bekommst einen Link zum Verschicken. Allein gegen den Computer geht auch.</Text>
-      </Card>
+      </Card>}
       <Card title="Mit Code beitreten">
         <TextInput value={typed} onChangeText={setTyped} placeholder="Code oder Link" placeholderTextColor={colors.muted}
           style={styles.input} autoCapitalize="characters" autoCorrect={false} testID="room-typed" accessibilityLabel="Code oder Link" />
         <Button title="Beitreten" kind="secondary" disabled={name === "" || !other} testID="room-join" onPress={() => other && enter(other)} />
       </Card>
-      <Button title="Zurück" kind="secondary" onPress={() => router.navigate("/schiff")} />
     </Screen>
   );
 }

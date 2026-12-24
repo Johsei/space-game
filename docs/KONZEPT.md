@@ -374,6 +374,8 @@ Die Waffen sind bei allen gleich. Einstieg und Aufgabe des Tages fliegen alle mi
 
 **Drei Brücken (E-050):** Von außen oder von der Brücke aus fliegen, umschalten geht jederzeit. Die Kestrel hat ein enges Cockpit für einen, die Heron einen Gefechtsstand mit vier Leuten, die Albatross eine Brücke auf zwei Ebenen mit acht. Vor den Fenstern ist zu sehen, was wirklich draußen ist, und alle Anzeigen kommen aus demselben Stand wie das Bild von außen.
 
+**Universum und Simulator (E-049, E-051):** Das eigene Schiff gibt es genau einmal, in einem Universum, das nie endet und in das man mit einem Code kommt. Klasse, Tank, Hülle, Munition und Ort bleiben, wie sie sind. Tag und Nacht, Sterne und der Boden darunter stehen dort, wie sie jetzt gerade stehen. Wer geht, dessen Schiff wartet zwei Minuten an Ort und Stelle. Danach hat der Bordcomputer es angelegt, wenn eine Station näher als 20 km ist, auf einer sicheren Bahn zieht es allein weiter, und sonst wartet es an Carillon. Mitspieler können einander nicht beschießen. Gefechte, Übungen und die Aufgabe des Tages finden im Simulator statt und ändern am Schiff nichts. Solange getestet wird, lassen sich Tank, Hülle und Ort zurücksetzen, und ein verlorenes Schiff kommt nach zehn Sekunden wieder.
+
 **Ziviler Verkehr (E-048):** Zwölf Schiffe fahren nach festem Fahrplan zwischen den Stationen: Fähren, Containerfrachter, Tanker, Schlepper, ein Großfrachter von weit her, zwei Arbeitskapseln und eine Patrouille. Der Fahrplan folgt allein aus der Zeit, deshalb sehen in einem Raum alle dasselbe. Vereinfachung: Sie weichen niemandem aus, und Schüsse gehen durch sie hindurch.
 
 ---
@@ -514,7 +516,7 @@ Eine **Postkarte mit Lichtlaufzeit** geht auch an Nichtspieler: ein Link, der si
 - Schiffsstatus, 2D-/3D-Karte, Reiseplaner, Kurskorrekturen, Ankunft feinjustieren
 - **3D-Ansicht des Sonnensystems** (seit AP-13, Web): echte Positionen von Sonne, Planeten, Mond und sieben großen Monden der Riesenplaneten in Echtzeit, seit AP-13b mit Bildkarten echter Aufnahmen und dem echten Sternhimmel. Das eigene Schiff steht im Fokus, der Zoom reicht vom 60 m langen Rumpf bis zur Neptunbahn. Die Sonne beleuchtet alle Körper. Die Erde hat echte Kontinente und Tag und Nacht nach der echten Uhrzeit, Saturn seine Ringe in der echten Neigung. Bewusst schlicht: Die Oberflächen der übrigen Körper sind prozedural, soweit es keine frei nutzbaren Bilder gibt.
 - **Cockpit (AP-16, E-032):** dieselbe Reise in 3D aus dem Pilotensitz, mit echtem Himmel, Anzeigen, Schaltern und Hologramm
-- **Aufbau (AP-14):** Brücke (das Dringendste zuerst), Karte, Logbuch, Schiff
+- **Startseite (AP-35, E-051):** alles auf einer Seite. Oben der Zustand des Schiffs, darunter seine Umgebung oder Umlaufbahn in 3D (Tippen öffnet die Karte), dann die Türen: Brücke oder Außenansicht. Darunter Frachtfahrt, Simulator (allein oder zusammen) und das Universum mit Einladung. Die Frachtfahrt hat eigene Seiten für Reise, Logbuch und Schiff
 - Morgenbericht (Text und Sprache), Logbuch, Reisebericht
 - Sensor-Lagebild, Radar-Scans beauftragen, Sondenbefehle
 - Funk und Nachrichten (lichtverzögert), Crew-Chat

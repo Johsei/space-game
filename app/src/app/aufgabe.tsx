@@ -135,7 +135,7 @@ export default function TrialScreen() {
 
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
-      card={card} panels={{}} leave={{ label: "Aufgabe verlassen", go: () => router.navigate("/schiff") }}
+      card={card} panels={{}} leave={{ label: "Aufgabe verlassen", go: () => router.navigate("/") }}
       onFrame={onFrame} notes={[`Zeit ${stopwatch(time, 1)}`]}
       items={() => [{ label: "Neuer Versuch", testID: "trial-restart", onTap: start }]} />
   );

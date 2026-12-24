@@ -2,7 +2,7 @@
 // parts of one material end up in one mesh, so a detailed model costs few draw calls.
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import * as THREE from "three/webgpu";
+import * as THREE from "three";
 
 import { TILE_M } from "./textures";
 

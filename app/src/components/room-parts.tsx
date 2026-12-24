@@ -33,7 +33,7 @@ export function SetupPicker({ setup, onChange }: { setup: RoomSetup; onChange: (
   );
 }
 
-function Qr({ text, size }: { text: string; size: number }) {
+export function Qr({ text, size }: { text: string; size: number }) {
   const { path, side } = useMemo(() => {
     const { data, size: n } = encode(text, { border: 2 });
     return { side: n, path: data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("") };

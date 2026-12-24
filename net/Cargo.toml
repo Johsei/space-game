@@ -11,6 +11,8 @@ name = "net"
 
 [dependencies]
 libm = "0.2"
+# Players are kept under a hash of their secret (E-051).
+sha2 = { version = "0.11", default-features = false }
 sim-core = { path = "../core" }
 
 [lints]

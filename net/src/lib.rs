@@ -4,7 +4,11 @@
 //! that sends the sticks and shows the world as it will be when they arrive there: the own ship
 //! by the same rules, everything else by going on as it did. Bytes go in and come out; who
 //! carries them is not decided here.
+//!
+//! A universe (E-049) is a room that never ends: its host starts with a [`book::Member`] for
+//! everybody who belongs to it and says which of them have changed.
 
+pub mod book;
 pub mod client;
 pub mod host;
 pub mod message;

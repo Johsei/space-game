@@ -17,7 +17,7 @@ export default function LogScreen() {
   if (!result?.ok) {
     return (
       <Screen title="Logbuch">
-        <Text style={text.body}>Noch leer. Übernimm auf der Brücke ein Schiff.</Text>
+        <Text style={text.body}>Noch leer. Übernimm unter „Reise“ einen Frachter.</Text>
       </Screen>
     );
   }

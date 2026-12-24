@@ -41,6 +41,7 @@ pub mod traffic;
 pub mod trial;
 pub mod trip;
 pub mod units;
+pub mod universe;
 pub mod vec3;
 pub mod voyage;
 
