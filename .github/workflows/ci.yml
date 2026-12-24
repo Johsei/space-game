@@ -1,15 +1,25 @@
 name: CI
 
-# Linux runs on every push. macOS and Windows run only for pull requests
-# into main: in a private repo their minutes count 10x and 2x against the
-# free monthly quota (docs/ARBEITSWEISE.md).
+# A pull request into main runs every check, once. Only macOS waits for the night (macos.yml). After the merge only what is published is
+# built and tested again. The repository is public, so the minutes are free (E-047).
 on:
-  push:
   pull_request:
+    branches: [main]
+  # Somebody merged by hand or pushed to main: every check, then the production deployment.
+  push:
     branches: [main]
   # Started by the automerge job below: a merge by the workflow's own token starts no push
   # run, so the production deployment of main is started this way (E-022).
   workflow_dispatch:
+
+# A newer commit of a pull request stops the run of the older one.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# Jobs that need more say so themselves.
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,12 +28,11 @@ env:
 
 jobs:
   core:
-    # On push: Linux only. On a pull request into main: macOS and Windows
-    # (Linux is already covered by the push of the PR branch).
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +73,7 @@ jobs:
   # AP-06a: the core as WASM for web and Node. Builds the bindings with
   # uniffi-bindgen-react-native (wasm2) and checks in Node that the numbers equal native
   # simplan and the determinism fingerprint equals the native reference.
-  # Runs on pushes and on PRs into main, because the app job below needs its package.
+  # Always runs, because the app and server jobs below need its package.
   wasm:
     runs-on: ubuntu-latest
     defaults:
@@ -104,7 +113,6 @@ jobs:
   # package of the wasm job, then publishes it with EAS Hosting (needs the EXPO_TOKEN secret):
   # - pull request into main: preview deployment, link as PR comment
   # - push to main: production deployment (spacegame.expo.app)
-  # - push to any other branch: test and export only
   app:
     needs: wasm
     runs-on: ubuntu-latest
@@ -118,7 +126,8 @@ jobs:
       run:
         working-directory: app
     env:
-      DEPLOY: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
+      # Never for a pull request from a fork: it gets no secrets.
+      DEPLOY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -225,7 +234,7 @@ jobs:
           npm run -s measure -- "wss://$host" 5 | tee -a "$GITHUB_STEP_SUMMARY"
 
   tools:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -236,12 +245,13 @@ jobs:
       - run: python tools/build_ephemeris.py --selftest
 
   # E-022: pull requests of the agents (branches claude/...) merge themselves once every
-  # check above is green: core on macOS and Windows, WASM and Node test, app tests and
+  # check above is green: core on Linux and Windows, WASM and Node test, app tests and
   # preview deployment, server tests and preview deployment. Jojo no longer clicks "Merge". A draft pull request is never merged:
   # that is the way to hold a change back for a look first.
   # The app as players see it, in a real browser: a flight alone, and two phones in one room with
   # the server on the same machine. No graphics chip: the pictures come slowly, the rules do not.
   browser:
+    if: github.event_name != 'workflow_dispatch'
     needs: wasm
     runs-on: ubuntu-latest
     steps:
@@ -270,7 +280,7 @@ jobs:
           path: target/shots/
 
   automerge:
-    needs: [core, wasm, app, server, browser]
+    needs: [core, wasm, app, server, tools, browser]
     if: >-
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'claude/') &&

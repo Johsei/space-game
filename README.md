@@ -1,55 +1,88 @@
-# Lichtminuten (Arbeitstitel)
+# Lichtminuten 🚀
 
-Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem, in Echtzeit und mit dem echten Planetenstand von heute. Du fliegst selbst im Cockpit, dein Schiff reist offline weiter, und ein Bordcomputer auf dem Handy hält dich verbunden.
+*Arbeitstitel*
 
-- Vision, Physik, Architektur, Roadmap: [`docs/KONZEPT.md`](docs/KONZEPT.md)
-- Aktueller Arbeitsplan: [`docs/STUFE-1.md`](docs/STUFE-1.md)
-- Regeln für KI-Agenten: [`CLAUDE.md`](CLAUDE.md)
+Ein Raumschiffspiel im echten Sonnensystem, in echter Zeit. Die Planeten stehen dort, wo sie heute wirklich stehen. Eine Reise zum Mars dauert Tage, und dein Schiff fliegt weiter, während du schläfst. Vor Ort fliegst du selbst: ablegen, andocken, kämpfen, die Umlaufbahn ändern. Das Spiel läuft im Browser, vor allem auf dem Handy.
 
-## Schnellstart
+![Anflug auf die Station Hochwacht, 400 Kilometer über der Erde](docs/bilder/andocken.jpg)
 
-Voraussetzungen: [rustup](https://rustup.rs) (installiert die in `rust-toolchain.toml` festgelegte Rust-Version beim ersten Aufruf selbst), optional Python 3.10+ mit `numpy`.
+![Gefecht in der Umlaufbahn, zwei Drohnen kommen näher](docs/bilder/gefecht.jpg)
+
+## Was es schon gibt
+
+- **Reisen in Echtzeit** zwischen Erde und Mond, mit Aufträgen, Ereignissen und einem Bericht am Morgen
+- **Selbst fliegen** in der Umlaufbahn der Erde, mit echter Bahnmechanik und zwei Stationen zum Andocken
+- **Gefechte** gegen Drohnen und andere Schiffe
+- **Zusammen fliegen:** bis zu acht Spieler in einem Raum, gegeneinander oder gemeinsam gegen Wellen
+- **Aufgabe des Tages:** Andocken auf Zeit, mit Bestenliste
+- **Einstieg in drei Minuten** für alle, die noch nie geflogen sind
+
+Das Spiel ist früh in der Entwicklung, vieles ändert sich noch. Der Weg dorthin steht im [Konzept](docs/KONZEPT.md), der aktuelle Stand im [Status](docs/STATUS.md).
+
+## Mitspielen
+
+Es gibt eine spielbare Fassung im Browser. Sie läuft auf einem kleinen Server, deshalb steht der Link hier nicht. **Wer sie testen möchte, fragt Jojo ([@Johsei](https://github.com/Johsei)) danach.** Auf dem eigenen Rechner läuft das Spiel auch ohne Link, siehe unten.
+
+## 100 % vibecoded 🤖
+
+Den Code in diesem Repo schreiben KI-Agenten ([Claude Code](https://claude.com/claude-code)), auch Tests und Dokumentation. Jojo gibt die Richtung vor, trifft die Designentscheidungen und testet das Spiel.
+
+Damit das gut geht, hängt viel an automatischen Prüfungen:
+
+- Die Bahnen von Planeten und Mond werden gegen Daten der NASA (JPL Horizons) geprüft.
+- Die CI testet jeden Pull Request auf Linux und Windows und fliegt das Spiel im Browser durch. macOS folgt jede Nacht.
+- Sind alle Prüfungen grün, geht die Änderung von selbst online.
+
+Wie die Agenten arbeiten, steht in [`CLAUDE.md`](CLAUDE.md). Warum etwas so ist, wie es ist, steht im [Entscheidungsregister](docs/ENTSCHEIDUNGEN.md).
+
+## Technik
+
+Alle Physik und alle Spielregeln stecken in einem Kern in Rust. App und Server rechnen mit demselben Kern, übersetzt nach WebAssembly. So kommt überall bis aufs letzte Bit dasselbe heraus.
+
+| Ordner | Inhalt |
+|---|---|
+| `core/` | Spielkern: Physik, Bahnen, Regeln (Rust) |
+| `net/` | Netzlogik für den Mehrspieler (Rust) |
+| `bindings/` | Verbindung vom Kern zu App und Server (WebAssembly) |
+| `app/` | das Spiel im Browser (Expo, three.js) |
+| `server/` | Räume und Bestenliste (Cloudflare Workers) |
+| `content/` | Ereignisse als Dateien |
+| `lab/`, `apps/` | Zeitraffer-Labor mit Bots, Reiseplaner für die Kommandozeile |
+| `tools/` | Daten und Bilder erzeugen, Werkzeuge für die Entwicklung |
+| `docs/` | Konzept, Status, Entscheidungen |
+
+Konzept, Doku und Spieltexte sind auf Deutsch, Code und Kommentare auf Englisch.
+
+## Selbst starten
+
+Du brauchst [rustup](https://rustup.rs) und Node ab 22.18. Die passende Rust-Version installiert sich beim ersten Aufruf selbst.
+
+Abhängigkeiten installieren und den Kern bauen:
 
 ```bash
-cargo test --workspace
-
-# Reise zur Mars-Opposition 2027, Ankunft nach 72 h, höchstens 1 g
-cargo run --release -p simplan -- --from earth --to mars --depart 2027-02-19T19:30Z --arrive-in-h 72 --max-g 1
-
-# Ab jetzt, mit fester Ankunftszeit
-cargo run --release -p simplan -- --from earth --to venus --arrive 2026-10-20T19:30Z --max-g 2
+(cd bindings/sim-ffi/js && npm ci) && (cd app && npm ci) && (cd server && npm ci) && tools/dev/wasm.sh
 ```
 
-Vor einem Push zusätzlich:
+Den Server für den Mehrspieler starten:
 
 ```bash
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+cd server && npm run dev
 ```
 
-## Golden-Daten neu erzeugen
-
-Die Daten sind eingecheckt. Neu laden nur bei Bedarf:
+In einem zweiten Terminal das Spiel starten, verbunden mit dem eigenen Server:
 
 ```bash
-python3 tools/fetch_horizons.py        # schreibt tests/golden/horizons_planets.csv
-cargo test -p sim-core --test golden -- --nocapture
+cd app && EXPO_PUBLIC_SERVER=ws://localhost:8787 npm start
 ```
 
-## C++-Fassung
+Nur eine Reise durchrechnen, ganz ohne Browser, hier in 72 Stunden zum Mars mit höchstens 1 g:
 
-Bis AP-00b war der Kern in C++ geschrieben. Dieser Stand liegt im Branch `archive/cpp-kern`. `tools/compare_simplan.sh` baut ihn und vergleicht die Ausgaben von `simplan` mit der Rust-Fassung (braucht CMake und einen C++20-Compiler).
-
-## Struktur
-
+```bash
+cargo run --release -p simplan -- --from earth --to mars --arrive-in-h 72 --max-g 1
 ```
-core/      Sim-Kern (Rust, nur std und libm) – autoritativ für alle Physik
-apps/      Kommandozeilen-Werkzeuge (simplan)
-bindings/  Anbindung des Kerns (UniFFI), WASM-Paket für Web und Node mit Node-Test
-app/       Companion-App (Expo), Web-Version: spacegame.expo.app
-tests/     Golden-Daten (JPL Horizons); die Tests selbst liegen in core/tests/
-tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter, Vergleich mit der C++-Fassung
-docs/      Konzept, Arbeitsplan, Entscheidungen, Datenformate
-client/    Godot-4-Client (Stufe 2)
-server/    Backend (ab AP-08)
-```
+
+Alle Prüfungen laufen mit `tools/dev/check.sh`.
+
+## Nutzung
+
+Das Projekt ist öffentlich einsehbar, steht aber derzeit unter keiner Lizenz. Alle Rechte bleiben vorbehalten. Die Bilder von Erde, Mond und Planeten haben eigene Quellen und Lizenzen, siehe [`CREDITS.md`](app/public/textures/CREDITS.md).

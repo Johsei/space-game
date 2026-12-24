@@ -6,7 +6,7 @@
 
 1. Jojo schreibt vom Handy oder Browser in das Claude-Code-Projekt „Spacegame“ (E-019).
 2. Eine Cloud-Session arbeitet auf einem `claude/`-Branch, prüft mit `tools/dev/check.sh` und öffnet einen PR.
-3. Die CI prüft Kern, WASM und App. Ist alles grün, mergt sie selbst und veröffentlicht `spacegame.expo.app` (E-022).
+3. Die CI prüft Kern, WASM und App. Ist alles grün, mergt sie selbst und veröffentlicht die Web-App (E-022).
 4. Jojo testet am iPhone und schreibt eine Rückmeldung, gern mit Screenshot.
 
 Designfragen und alles mit 🧑 entscheidet Jojo. Was er vor dem Merge sehen soll, bleibt ein PR im Entwurf.
@@ -16,7 +16,7 @@ Designfragen und alles mit 🧑 entscheidet Jojo. Was er vor dem Merge sehen sol
 | Ort | Aufgabe |
 |---|---|
 | **Cloud-Session** | Kern, WASM, App, Werkzeuge. Linux ohne Grafikkarte, Netz nur über eine Liste erlaubter Hosts |
-| **GitHub Actions** | Prüfen, mergen, veröffentlichen. Privates Repo: 2.000 freie Minuten im Monat, macOS zählt zehnfach, Windows doppelt. Deshalb laufen die beiden nur bei PRs auf `main` |
+| **GitHub Actions** | Prüfen, mergen, veröffentlichen. Öffentliches Repo, die Minuten sind kostenlos (E-047). Alle Prüfungen laufen einmal je PR, macOS stattdessen jede Nacht (ein Fehler wird zu einem Issue), nach dem Merge wird nur noch das Veröffentlichte gebaut und getestet |
 | **EAS Hosting** | Web-App, je PR eine Vorschau. Nur die CI veröffentlicht, mit dem GitHub-Secret `EXPO_TOKEN` |
 | **iPhone** | Testen im Browser. Eine native App über TestFlight braucht das Apple Developer Program (99 €/Jahr) |
 | **Eigener Rechner** | Derzeit nicht nötig. Später für Godot, Grafikkarte und Windows |

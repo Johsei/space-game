@@ -29,6 +29,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-044](entscheidungen/E-044.md) Räume in der App: Beitritt per Link ohne Konto, ein Unterbau für alle Flüge, zwei Browser in der CI
 - [E-045](entscheidungen/E-045.md) Der Kern führt durch den ersten Flug: sechs Schritte, keine eigene Übungswelt
 - [E-046](entscheidungen/E-046.md) Bestenliste nur mit nachgeflogenen Zeiten: Die App schickt Eingaben, der Server rechnet
+- [E-047](entscheidungen/E-047.md) Das Repo ist öffentlich, alle Prüfungen laufen einmal je PR, vorerst keine Lizenz
 - [E-012](entscheidungen/E-012.md) KI im Spiel in vier Stufen, die unterste ohne Sprachmodell
 
 ## Spiel
