@@ -87,8 +87,14 @@ await run(async () => {
   // Letting go brakes the ship, which takes fuel: what counts is the tank once it is still.
   await a.until(() => { const was = S.lastFuel; S.lastFuel = S.view.fuel; S.calm = was - S.view.fuel < 1e-6 ? (S.calm ?? 0) + 1 : 0; return S.calm > 40; });
   const left = await ship(a);
-  await a.tap("flight-menu");
-  await a.tap("flight-back");
+  if (quick) {
+    // Without a graphics chip the pictures of the flight still wait to be worked off for a minute, in which
+    // the page answers nothing. Leaving for a new page is one thing less to wait for.
+    await a.page.goto(origin);
+  } else {
+    await a.tap("flight-menu");
+    await a.tap("flight-back");
+  }
   await a.has("ship-state", "Tank");
   check(!(await text(a, "ship-where")).includes("Carillon"), `off board: the start page shows the ship on its orbit, "${await text(a, "ship-where")}"`);
   await a.shot("back");
@@ -107,17 +113,17 @@ await run(async () => {
   }
   // A new page knows nothing but what is stored, and asks the server. Meanwhile the computer steers, which
   // takes a little fuel, more on a slow machine.
-  await a.page.reload();
+  if (!quick) await a.page.reload();
   await a.has("ship-class", "Heron");
   await a.has("presence", /1 fliegt/);
   await board(a, "board-chase");
   const again = await ship(a);
   check(!again.docked && again.model === left.model && again.fuel <= left.fuel + 1e-3 && again.fuel > left.fuel - 0.02 && again.hull === left.hull && Math.abs(again.high - left.high) < 5000,
     `Ada finds her ship as she left it (tank ${(100 * left.fuel).toFixed(2)} and ${(100 * again.fuel).toFixed(2)} %)`);
+  if (quick) return;
   await a.tap("flight-menu");
   await a.tap("flight-back");
 
-  if (quick) return;
   // The ship on another device: with the link, without the key staying in the address.
   await a.tap("universe-more");
   await a.tap("ship-move");
