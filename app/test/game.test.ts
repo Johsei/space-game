@@ -214,6 +214,14 @@ describe("game gateway", () => {
     for (const c of all) assert.ok(Math.abs(c.distanceM / 299_792_458 - c.ageS) < 0.01);
   });
 
+  it("places in older logs get their English names", () => {
+    const save = { version: 3, rules: 3, setup: { seed: 1, shipName: "Hochwacht 2", startEt: 0 }, reportSeenEt: 0,
+      entries: ["ankerring", "waage", "hochwacht", "selene"].map((to) => ({ to })) };
+    const s = parseSave(JSON.stringify(save))!;
+    assert.deepEqual(s.entries, ["moorings", "fulcrum", "highwatch", "selene"].map((to) => ({ to })));
+    assert.equal(s.setup.shipName, "Hochwacht 2", "the ship keeps the name it was given");
+  });
+
   it("junk is no save game", () => {
     for (const t of ["", "{}", "null", "[1]", '{"version":3}']) assert.equal(parseSave(t), undefined);
   });

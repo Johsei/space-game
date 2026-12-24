@@ -13,7 +13,6 @@ export interface SortieViewProps {
   session: Flight;
   quality: QualityKey;
   light: LightKey;
-  shipName: string;
   camera: CameraKey;
   /** The orbit map instead of the ship. */
   map: boolean;

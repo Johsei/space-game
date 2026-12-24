@@ -13,13 +13,13 @@ import { HelmMenu } from "@/components/helm-menu";
 import { SortieView } from "@/components/sortie-view";
 import { ThrottleLever, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, SortieReference } from "@/core/sortie";
+import { type SortieOrbit, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
 import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
-import { alarm, dockHint, metres, pace, POINTINGS, PORT_NAME } from "@/flight/words";
+import { alarm, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
 import type { QualityKey } from "@/probe3d/quality";
 import type { CameraKey, SortieRenderer } from "@/probe3d/sortie";
 import type { LightKey } from "@/probe3d/stage";
@@ -46,7 +46,6 @@ export interface FlightDeckProps {
   visible: boolean;
   quality: QualityKey;
   light: LightKey;
-  shipName: string;
   sound: FlightSound;
   /** At the bottom instead of the controls, while the ship does not fly. */
   card: ReactNode;
@@ -67,7 +66,7 @@ export interface FlightDeckProps {
 const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
 
 export function FlightDeck({
-  session, begun, visible, quality, light, shipName, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
+  session, begun, visible, quality, light, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
 }: FlightDeckProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -222,8 +221,8 @@ export function FlightDeck({
     body: (close) => (
       <>
         {session.pilot && <Row title="Ziel">
-          {[SortiePort.Highwatch, SortiePort.Depot].map((p) => (
-            <TouchButton key={p} label={PORT_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
+          {[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((p) => (
+            <TouchButton key={p} label={STATION_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
           ))}
         </Row>}
         <Row title="Nase">
@@ -247,7 +246,7 @@ export function FlightDeck({
             }} />
           <Text style={styles.small}>
             {now.canAutopilot ? "Er fliegt das Gefecht oder dockt am Ziel an. Ein Finger auf die Steuerung übernimmt."
-              : "Der Autopilot kann kämpfen und aus acht Kilometern andocken, unter 80 m/s. Hier hat er nichts zu tun."}
+              : "Der Autopilot kann kämpfen und aus zwölf Kilometern andocken, unter 80 m/s. Hier hat er nichts zu tun."}
           </Text>
         </>}
       </>
@@ -258,7 +257,7 @@ export function FlightDeck({
   return (
     <View style={styles.root}>
       {visible && (
-        <SortieView key={quality} session={session} quality={quality} light={light} shipName={shipName} camera={camera} map={map}
+        <SortieView key={quality} session={session} quality={quality} light={light} camera={camera} map={map}
           scope={spot} onLook={setLooked} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })}
           onReady={(r) => {
             renderer.current = r;

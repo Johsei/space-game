@@ -10,22 +10,22 @@ import * as THREE from "three/webgpu";
 import { pointDefence, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";
 import { Kit, type V3 } from "./kit";
-import { clutter, type Mat, type Materials, sign } from "./models";
+import { clutter, FINE, type Mat, type Materials, sign } from "./models";
 
 /** Bridge and cabins. */
-const SAIL: Section[] = [
+export const SAIL: Section[] = [
   [38, 4.2, 4.9, 0.7, 0.4, 0.2], [30, 3.9, 9.3, 3.6, 1.1], [22, 3.9, 12.8, 6.4, 1.9], [12.5, 4, 16.9, 8.6, 3], [9, 4, 18.4, 9, 3.4],
   [-17, 4, 18.4, 9.6, 3.8], [-19.5, 4, 17.2, 9.4, 3.8], [-22, 4, 12.8, 9, 4.2], [-27, 4, 9.4, 8, 5], [-34, 4, 7.9, 6.6, 5], [-47, 4, 7.4, 5, 4],
 ];
 /** The broad main hull under it; in the side view it is the foot of the sail. */
-const BODY: Section[] = [
+export const BODY: Section[] = [
   [41, 3, 3.9, 0.9, 0.6, 0.2], [31, 2.4, 5.8, 6, 3.6, 0.9], [14, 1.9, 7.8, 15.4, 10, 1.3], [3, 1.8, 8.3, 20.4, 14.4, 1.6], [-15, 1.8, 8.3, 21.6, 15.4, 1.6],
   [-22, 1.9, 7.8, 19.4, 14.4, 1.4], [-34, 2, 7.2, 18.4, 14.6, 1.2], [-47, 2, 7, 20.4, 16.6, 1.2],
 ];
 /** Around tubes and keel. */
 const CUFF: Section[] = [[-1, -3.4, 2.4, 14.6, 15.4, 1], [-3.4, -3.8, 2.6, 16, 17, 1.2], [-18.4, -3.8, 2.6, 16, 17, 1.2], [-20.8, -3.4, 2.4, 14.6, 15.4, 1]];
 /** The hold. */
-const KEEL: Section[] = [
+export const KEEL: Section[] = [
   [23, -5, -4.2, 0.9, 3, 0.2], [12, -8, -3.2, 4.4, 10.4], [1, -12.4, -2.6, 7, 15.4, 1.2], [-17, -12.6, -2.6, 7.4, 16, 1.2], [-21.5, -11.4, -2.8, 6.8, 14.6, 1.2],
   [-35, -4.7, -3.2, 1.4, 7, 0.3],
 ];
@@ -236,7 +236,7 @@ function engine(k: Kit<Mat>, z: number, f: number): void {
       const t = i / 12;
       return [(0.35 + 5.1 * Math.pow(1 - t, 1.5)) * f, (-12 - 12 * t) * f] as const;
     }));
-    for (const [r, y] of COILS) k.torus(r > 8 ? "gun" : "steel", r * f, (0.24 + r * 0.026) * f, [0, -y * f, 0], FLAT, 10, 56);
+    for (const [r, y] of COILS) k.torus(r > 8 ? "gun" : "steel", r * f, (0.24 + r * 0.026) * f, [0, -y * f, 0], FLAT, 8, 40);
     for (let i = 0; i < 6; i++) {
       k.within([0, 0, 0], [0, (i * Math.PI) / 3, 0], () => {
         k.rod("dark", [0, -10.8 * f, 7 * f], [0, -COILS[0][1] * f, COILS[0][0] * f], 0.24 * f, 8);
@@ -247,10 +247,10 @@ function engine(k: Kit<Mat>, z: number, f: number): void {
 }
 
 /** Middle of the thruster blocks. */
-const BLOCKS: V3[] = [[3.4, 47, 4.2], [3.4, 47, -4.2], [-3.6, 42, 3.6], [-3.6, 42, -3.6], [8, -31, 13], [8, -31, -13], [1, -30, 16], [1, -30, -16]];
+export const HERON_BLOCKS: readonly V3[] = [[3.4, 47, 4.2], [3.4, 47, -4.2], [-3.6, 42, 3.6], [-3.6, 42, -3.6], [8, -31, 13], [8, -31, -13], [1, -30, 16], [1, -30, -16]];
 
 function thrusters(k: Kit<Mat>): void {
-  for (const [x, y, z] of BLOCKS) {
+  for (const [x, y, z] of HERON_BLOCKS) {
     k.within([x, y, z], [0, 0, 0], () => {
       k.box("gun", 1.3, 1.6, 1.3, [0, 0, 0], [0, 0, 0], 0.15);
       k.rod("steel", [0, 0, 0], [-x * 0.35, 0, -z * 0.35], 0.2, 8);
@@ -264,9 +264,9 @@ function thrusters(k: Kit<Mat>): void {
 }
 
 export function buildHeron(m: Materials, name: string): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   parts(k);
-  const inner = k.build(m);
+  const inner = k.build(m, true, FINE.ship);
   for (const s of [1, -1]) {
     const label = sign(name.toUpperCase(), "#232a33", 2.5);
     const { z, out } = side(SAIL, -3, 11.8);

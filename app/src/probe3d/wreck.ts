@@ -4,8 +4,11 @@
 // left out.
 import * as THREE from "three/webgpu";
 
+import type { ShipModel } from "@/core/sortie";
+
 import type { Glows } from "./effects";
-import { buildWreck, type Materials } from "./models";
+import type { Materials } from "./models";
+import type { ShipLook, Shipyard } from "./ships";
 import { MODEL_TURN } from "./stage";
 import { random } from "./textures";
 
@@ -27,6 +30,7 @@ interface Part {
 }
 
 interface Wreck {
+  look: ShipLook;
   parts: Part[];
   age: number;
   /** When and at which part something else blows up. */
@@ -47,18 +51,30 @@ const CHIPS = 220;
 
 export class Wrecks {
   readonly group = new THREE.Group();
-  private readonly free: Wreck[];
+  private readonly free = new Map<ShipModel, Wreck[]>();
   private readonly busy: Wreck[] = [];
   private readonly rnd = random(90210);
   private readonly chips: Chip[] = [];
   private readonly metal: THREE.InstancedMesh;
   private shown = 0;
 
-  /** `count`: how many ships can lie in pieces at once. */
-  constructor(materials: Materials, count: number) {
-    const model = buildWreck(materials);
-    this.free = Array.from({ length: count }, () => ({
-      age: 0, pops: [],
+  /** `count`: how many ships of a class can lie in pieces at once. */
+  constructor(materials: Materials, private readonly yard: Shipyard, private readonly count: number) {
+    // A torn plate
+    const plate = new THREE.TetrahedronGeometry(1).scale(1, 0.25, 0.7);
+    this.metal = new THREE.InstancedMesh(plate, materials.steel, CHIPS);
+    this.metal.frustumCulled = false;
+    this.metal.count = 0;
+    this.group.add(this.metal);
+  }
+
+  /** Builds the pieces of this class, better before the first one is lost. */
+  prepare(look: ShipLook): Wreck[] {
+    const there = this.free.get(look.model);
+    if (there) return there;
+    const model = this.yard.wreck(look);
+    const all = Array.from({ length: this.count }, () => ({
+      look, age: 0, pops: [],
       parts: model.map(({ group, middle }) => {
         const mesh = group.clone();
         mesh.visible = false;
@@ -68,12 +84,8 @@ export class Wrecks {
         };
       }),
     }));
-    // A torn plate
-    const plate = new THREE.TetrahedronGeometry(1).scale(1, 0.25, 0.7);
-    this.metal = new THREE.InstancedMesh(plate, materials.steel, CHIPS);
-    this.metal.frustumCulled = false;
-    this.metal.count = 0;
-    this.group.add(this.metal);
+    this.free.set(look.model, all);
+    return all;
   }
 
   private any(): THREE.Vector3 {
@@ -94,8 +106,10 @@ export class Wrecks {
   }
 
   /** The ship at `at` (fight's frame) falls apart. */
-  begin(at: THREE.Vector3, v: THREE.Vector3, q: THREE.Quaternion, rate: THREE.Vector3): void {
-    const w = this.free.pop() ?? this.busy.shift()!;
+  begin(look: ShipLook, at: THREE.Vector3, v: THREE.Vector3, q: THREE.Quaternion, rate: THREE.Vector3): void {
+    const free = this.prepare(look);
+    if (free.length === 0) this.put(this.busy.find((b) => b.look === look)!);
+    const w = free.pop()!;
     this.busy.push(w);
     w.age = 0;
     const turn = q.clone().multiply(MODEL_TURN);
@@ -110,7 +124,7 @@ export class Wrecks {
       p.mesh.visible = true;
     }
     w.pops = [0.35, 0.8, 1.5].map((t) => ({ at: t + 0.25 * this.rnd(), part: Math.floor(this.rnd() * w.parts.length) }));
-    this.shed(at, v, 70, 42, 1.5);
+    this.shed(at, v, 70, 42 * Math.sqrt(look.blast), 1.5 * look.hole);
   }
 
   /** `pop`: something blows up there. `place` puts a thing into the picture, however far. */
@@ -139,8 +153,8 @@ export class Wrecks {
         if (heat < 0.03) return;
         const beat = 0.8 + 0.2 * Math.sin(time * 11 + i * 1.7) * Math.sin(time * 27 + i);
         const torn = X.clone().applyQuaternion(p.turn).multiplyScalar(1.6);
-        glows.dot(at.clone().add(torn), 6, EMBER, 2.2 * heat * beat, camera);
-        glows.dot(at.sub(torn), 3.5, EMBER, 3 * heat * beat, camera);
+        glows.dot(at.clone().add(torn), 6 * w.look.hole, EMBER, 2.2 * heat * beat, camera);
+        glows.dot(at.sub(torn), 3.5 * w.look.hole, EMBER, 3 * heat * beat, camera);
       });
     }
     this.drawChips(here, dt);
@@ -166,7 +180,7 @@ export class Wrecks {
   private put(w: Wreck): void {
     for (const p of w.parts) p.mesh.visible = false;
     this.busy.splice(this.busy.indexOf(w), 1);
-    this.free.push(w);
+    this.free.get(w.look.model)!.push(w);
   }
 
   clear(): void {

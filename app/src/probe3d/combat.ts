@@ -5,6 +5,7 @@ import * as THREE from "three/webgpu";
 
 import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
+import { ShipModel } from "@/core/sortie";
 import { drawHud, type HudData, type HudMark, markFor } from "@/combat/hud";
 import type { FightSource } from "@/combat/session";
 
@@ -15,6 +16,7 @@ import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
 import { Scope, type ScopeSpot } from "./scope";
 import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
+import { lookOf, type ShipLook } from "./ships";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
 import { leakPlumes, Wounds } from "./wounds";
@@ -35,6 +37,7 @@ export interface Body {
   velocity: Vector;
   attitude: { x: number; y: number; z: number; w: number };
   rate: Vector;
+  model?: ShipModel;
 }
 
 /** Ships that can lie in pieces at once. */
@@ -83,10 +86,8 @@ export class CombatRenderer extends Stage {
   private readonly dustAt: THREE.Vector3[] = [];
   private readonly blasts = new Blasts();
   private wrecks!: Wrecks;
-  /** Holes to copy for every ship. */
-  protected holes!: THREE.Group;
-  private wounds!: Wounds;
-  private leaks!: ReturnType<typeof leakPlumes>;
+  private wounds?: Wounds;
+  private leaks?: ReturnType<typeof leakPlumes>;
   /** Hull of the ship in the last picture. */
   private hull?: number;
   private readonly sparks: Spark[] = [];
@@ -122,12 +123,12 @@ export class CombatRenderer extends Stage {
   protected build(): void {
     this.missileModel = buildMissile(this.materials);
     this.droneModel = buildDrone(this.materials);
-    this.puffs = new Puffs();
+    this.puffs = new Puffs(this.look);
     this.ship.add(this.puffs.plumes.mesh);
-    this.wrecks = new Wrecks(this.materials, WRECKS);
-    this.holes = Wounds.template(this.materials);
-    this.wounds = new Wounds(this.holes);
-    this.leaks = leakPlumes();
+    this.wrecks = new Wrecks(this.materials, this.yard, WRECKS);
+    this.wrecks.prepare(this.look);
+    this.wounds = new Wounds(this.look, this.yard.wounds(this.look));
+    this.leaks = leakPlumes(this.look);
     this.ship.add(this.wounds.group, this.leaks.mesh);
     this.gases.push(this.puffs.plumes, this.leaks, this.blasts);
     this.scene.add(this.blasts.mesh, this.wrecks.group);
@@ -137,6 +138,15 @@ export class CombatRenderer extends Stage {
     }
     this.scene.add(this.glows.mesh, this.streaks.mesh, this.dust.mesh, this.flash);
     this.light(LIGHTS[this.opt.light]);
+  }
+
+  protected override dress(look: ShipLook): void {
+    super.dress(look);
+    this.puffs?.dress(look);
+    this.wounds?.dress(look, this.yard.wounds(look));
+    if (this.wounds) this.ship.add(this.wounds.group);
+    this.leaks?.place(look.leaks, look.hole);
+    this.hull = undefined;
   }
 
   /** Where the hologram map stands; undefined switches it off. */
@@ -196,6 +206,11 @@ export class CombatRenderer extends Stage {
     if (this.started) this.light(LIGHTS[key]);
   }
 
+  /** Whether time passes for everybody else. */
+  protected get flowing(): boolean {
+    return this.opt.session.running;
+  }
+
   protected frame(dt: number): void {
     const now = this.opt.session.advance(dt);
     const { view } = now;
@@ -204,20 +219,21 @@ export class CombatRenderer extends Stage {
     const nose = X.clone().applyQuaternion(q);
     const v = vec(view.velocity);
     const lost = view.hull <= 0;
-    const live = this.opt.session.running ? dt : 0;
+    const live = this.flowing ? dt : 0;
     this.ship.visible = !lost;
     this.ship.quaternion.copy(q).multiply(MODEL_TURN);
     const thrust = vec(view.thrust);
-    this.thrustGoal = view.engineMPerS2 / 50;
-    this.puffs?.update(new THREE.Vector3(thrust.x - view.engineMPerS2, thrust.y, thrust.z).divideScalar(25), vec(view.rate),
+    this.thrustGoal = view.engineMPerS2 / this.look.enginePush;
+    this.puffs?.update(new THREE.Vector3(thrust.x - view.engineMPerS2, thrust.y, thrust.z), vec(view.rate),
       this.opt.session.running, dt);
 
     for (const e of now.events) this.happen(e, view);
-    if (lost && this.hull !== undefined && this.hull > 0) this.fallApart(view);
+    if (lost && this.hull !== undefined && this.hull > 0) this.fallApart(view, this.look);
     // Another ship, somewhere else
     if (!lost && this.hull === 0) this.clearSparks();
-    this.wounds.fit(view.hull, live, this.hull !== undefined);
-    this.leaks.update((i) => (lost ? 0 : this.wounds.leak(i)), dt);
+    const wounds = this.wounds!;
+    wounds.fit(view.hull, live, this.hull !== undefined);
+    this.leaks!.update((i) => (lost ? 0 : wounds.leak(i)), dt);
     this.hull = Math.max(0, view.hull);
     this.moveCamera(view, nose, thrust, dt);
 
@@ -240,9 +256,9 @@ export class CombatRenderer extends Stage {
       if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
     }
     this.drawOwn(view, rel);
-    if (!lost) this.wounds.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
+    if (!lost) wounds.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
     // What burns goes on burning when the clock stands after the end.
-    const after = live || (this.opt.session.running ? 0 : Math.min(dt, 0.05));
+    const after = live || Math.min(dt, 0.05);
     this.wrecks.update(here, after, this.time, this.glows, this.camera, (g, p) => this.place(g, p),
       (at, w) => this.explode(at, w, 1.3));
     this.blasts.update(here, this.camera, after);
@@ -362,10 +378,10 @@ export class CombatRenderer extends Stage {
   }
 
   /** The tracers of the point defence of a ship at `at`: a stream from the turret to the target. */
-  protected defend(at: THREE.Vector3, q: THREE.Quaternion, target: THREE.Vector3, live: number): void {
+  protected defend(at: THREE.Vector3, q: THREE.Quaternion, target: THREE.Vector3, live: number, look = this.look): void {
     if (!live) return;
     const above = target.clone().sub(at).applyQuaternion(q.clone().invert()).y > 0;
-    const turret = new THREE.Vector3(6, above ? 6 : -6, 0).applyQuaternion(q).add(at);
+    const turret = look.guns[above ? 0 : 1].clone().applyQuaternion(q).add(at);
     const way = target.clone().sub(turret);
     const d = way.length();
     way.divideScalar(d);
@@ -404,14 +420,15 @@ export class CombatRenderer extends Stage {
   }
 
   /** A ship is lost: the reactor goes, a fast thin shell and a slow thick one, and its parts drift off. */
-  protected fallApart(ship: Body): void {
+  protected fallApart(ship: Body, look: ShipLook): void {
     const at = vec(ship.position);
     const v = vec(ship.velocity);
     const q = new THREE.Quaternion(ship.attitude.x, ship.attitude.y, ship.attitude.z, ship.attitude.w);
-    this.explode(at, v, 3);
-    this.blasts.add(at, v, 240, 2.2, 1.1, this.rnd());
-    this.blasts.add(at, v, 34, 6, 2.2, this.rnd());
-    this.wrecks.begin(at, v, q, vec(ship.rate));
+    const big = look.blast;
+    this.explode(at, v, 3 * Math.sqrt(big));
+    this.blasts.add(at, v, 240 * big, 2.2 * Math.sqrt(big), 1.1, this.rnd());
+    this.blasts.add(at, v, 34 * big, 6, 2.2, this.rnd());
+    this.wrecks.begin(look, at, v, q, vec(ship.rate));
   }
 
   /** Another ship by its number. */
@@ -430,7 +447,7 @@ export class CombatRenderer extends Stage {
     const spot = ship && at.clone().sub(vec(ship.position));
     if (spot && (e.what === CombatHappening.MissileHit || e.what === CombatHappening.RoundHit || e.what === CombatHappening.Rammed)) {
       const a = view.attitude;
-      if (ours) this.wounds.hit(spot, new THREE.Quaternion(a.x, a.y, a.z, a.w));
+      if (ours) this.wounds!.hit(spot, new THREE.Quaternion(a.x, a.y, a.z, a.w));
       else this.wound(e.to, spot);
     }
     switch (e.what) {
@@ -462,7 +479,7 @@ export class CombatRenderer extends Stage {
         break;
       case CombatHappening.ShipDown:
         // The own one falls apart once its hull is gone in the picture.
-        if (!ours && ship) this.fallApart(ship);
+        if (!ours && ship) this.fallApart(ship, lookOf("model" in ship && ship.model !== undefined ? ship.model : ShipModel.Kestrel));
         break;
       case CombatHappening.DroneDown:
         this.explode(at, v, 1.8);
@@ -483,7 +500,7 @@ export class CombatRenderer extends Stage {
 
   private drawSparks(here: THREE.Vector3, v: THREE.Vector3, live: number): void {
     // The last blast burns out even though the clock stands.
-    const dt = live || (this.opt.session.running ? 0 : 1 / 60);
+    const dt = live || 1 / 60;
     let keep = 0;
     for (const s of this.sparks) {
       s.age += dt;
@@ -533,15 +550,16 @@ export class CombatRenderer extends Stage {
     const far = 1 + 0.4 * Math.max(0, 1 - wide);
     const lag = new THREE.Vector3(Math.max(0, thrust.x) * 0.5, thrust.y * 0.34, thrust.z * 0.34);
     this.lag.lerp(lag, 1 - Math.exp(-dt * 3));
+    const { back } = this.look;
     this.camera.position.copy(this.dir).multiplyScalar(-(74 * far + this.lag.x))
-      .addScaledVector(this.up, 25 * far - this.lag.y).addScaledVector(right, -this.lag.z);
-    const jolt = this.shake * this.shake * 5 + (thrust.length() / 50) ** 2 * 0.22;
+      .addScaledVector(this.up, 25 * far - this.lag.y).addScaledVector(right, -this.lag.z).multiplyScalar(back);
+    const jolt = back * (this.shake * this.shake * 5 + (thrust.length() / 50) ** 2 * 0.22);
     const t = this.time;
     this.camera.position.addScaledVector(this.up, jolt * Math.sin(t * 61 + 1) * Math.sin(t * 37))
       .addScaledVector(right, jolt * Math.sin(t * 53) * Math.sin(t * 41 + 2));
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.camera.up.copy(this.up);
-    this.camera.lookAt(this.dir.clone().multiplyScalar(400).addScaledVector(this.up, wide < 1 ? -135 : -35));
+    this.camera.lookAt(this.dir.clone().multiplyScalar(400).addScaledVector(this.up, wide < 1 ? -135 : -35).multiplyScalar(back));
     const fov = (wide < 1 ? 66 : 56) + 12 * Math.max(0, thrust.x - 25) / 25;
     this.fov += (fov - this.fov) * (1 - Math.exp(-dt * 3.5));
     this.camera.fov = this.fov;
@@ -603,7 +621,7 @@ export class CombatRenderer extends Stage {
   }
 
   protected shadowArea() {
-    return { at: this.ship.position, half: 60 };
+    return { at: this.ship.position, half: 60 * this.look.back };
   }
 
   override dispose(): void {

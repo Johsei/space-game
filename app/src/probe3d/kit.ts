@@ -23,8 +23,18 @@ export class Kit<M extends string> {
   private readonly parts = new Map<M, THREE.BufferGeometry[]>();
   private readonly stack = [new THREE.Matrix4()];
 
-  add(material: M, g: THREE.BufferGeometry, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): void {
-    const flat = g.index ? g.toNonIndexed() : g;
+  /** `afar`: nobody gets nearer than some metres, so thin round parts need fewer corners. */
+  constructor(private readonly afar = false) {}
+
+  /** Corners around something of radius `r` when nobody says how many; `most` for big ones. */
+  private corners(r: number, most: number): number {
+    return this.afar ? Math.min(most, Math.round(14 + 6 * r)) : most;
+  }
+
+  add(material: M, flat: THREE.BufferGeometry, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): void {
+    // All parts of a mesh need an index or none. With one, a corner that several triangles share
+    // is worked out once: a third of the work for everything round.
+    if (!flat.index) flat.setIndex(Array.from({ length: flat.getAttribute("position").count }, (_, i) => i));
     flat.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at));
     flat.applyMatrix4(this.stack.at(-1)!);
     for (const name of Object.keys(flat.attributes)) {
@@ -132,25 +142,20 @@ export class Kit<M extends string> {
     }
   }
 
-  /** A row of `n` flat parts from `a` to `b` on a wall that looks towards `out`. */
-  row(material: M, a: V3, b: V3, out: V3, n: number, w: number, h: number, deep = 0.12): void {
-    const x: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    for (let i = 0; i < n; i++) {
-      const t = n > 1 ? i / (n - 1) : 0.5;
-      this.frame([a[0] + x[0] * t, a[1] + x[1] * t, a[2] + x[2] * t], x, out, () => this.box(material, w, h, deep));
-    }
+  /** Only the front of a flat box: for windows and lights in a wall, of which nobody sees more. */
+  pane(material: M, w: number, h: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): void {
+    this.add(material, metric(new THREE.PlaneGeometry(w, h), w, h), at, rot);
   }
 
   /** Cylinder or cone along y. */
-  tube(material: M, bottom: number, top: number, h: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = 48, open = false): void {
+  tube(material: M, bottom: number, top: number, h: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = this.corners(Math.max(bottom, top), 48), open = false): void {
     const g = new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
     this.add(material, metric(g, 2 * Math.PI * Math.max(bottom, top), h, true), at, rot);
   }
 
   box(material: M, w: number, h: number, d: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], round = 0): void {
-    const g: THREE.BufferGeometry = round > 0 ? new RoundedBoxGeometry(w, h, d, 2, round) : new THREE.BoxGeometry(w, h, d);
-    const flat = g.index ? g.toNonIndexed() : g;
-    const uv = flat.getAttribute("uv");
+    const g: THREE.BufferGeometry = round > 0 ? new RoundedBoxGeometry(w, h, d, 1, round) : new THREE.BoxGeometry(w, h, d);
+    const uv = g.getAttribute("uv");
     const per = uv.count / 6; // six sides: +x -x +y -y +z -z
     const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
     for (let i = 0; i < uv.count; i++) {
@@ -158,7 +163,7 @@ export class Kit<M extends string> {
       // Each side starts elsewhere on the tile, so boxes in a row do not look alike.
       uv.setXY(i, (uv.getX(i) * size[s][0] + s * 1.7 + at[0] * 0.37) / TILE_M, (uv.getY(i) * size[s][1] + at[1] * 0.41) / TILE_M);
     }
-    this.add(material, flat, at, rot);
+    this.add(material, g, at, rot);
   }
 
   /** Straight rod between two points. */
@@ -188,7 +193,8 @@ export class Kit<M extends string> {
 
   /** Body of revolution around y; `profile` are pairs of radius and height from one end to the
    *  other. */
-  lathe(material: M, profile: readonly (readonly [number, number])[], at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = 56): void {
+  lathe(material: M, profile: readonly (readonly [number, number])[], at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0],
+    seg = this.corners(Math.max(...profile.map(([r]) => r)), 56)): void {
     const pts = profile.map(([r, y]) => new THREE.Vector2(r, y));
     // The faces look outwards only when the outline runs upwards.
     if (pts[0].y > pts.at(-1)!.y) pts.reverse();
@@ -196,20 +202,42 @@ export class Kit<M extends string> {
     this.add(material, metric(new THREE.LatheGeometry(pts, seg), 2 * Math.PI * Math.max(...pts.map((p) => p.x)), length, true), at, rot);
   }
 
-  torus(material: M, radius: number, tube: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 12, seg = 64): void {
+  torus(material: M, radius: number, tube: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 12, seg = this.corners(radius, 64)): void {
     this.add(material, metric(new THREE.TorusGeometry(radius, tube, sides, seg), 2 * Math.PI * radius, 2 * Math.PI * tube, true), at, rot);
   }
 
-  build(materials: Record<M, THREE.Material>, shadows = true): THREE.Group {
+  /** One mesh for every material. Parts smaller than `fine` m across go into meshes of their own,
+   *  which cast no shadow and which [`detail`] can hide from afar. */
+  build(materials: Record<M, THREE.Material>, shadows = true, fine = 0): THREE.Group {
     const group = new THREE.Group();
     for (const [name, list] of this.parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), materials[name]);
-      list.forEach((g) => g.dispose());
-      const solid = !materials[name].transparent;
-      mesh.castShadow = shadows && solid;
-      mesh.receiveShadow = solid;
-      group.add(mesh);
+      const small = (g: THREE.BufferGeometry) => {
+        if (fine === 0) return false;
+        g.computeBoundingBox();
+        return g.boundingBox!.getSize(new THREE.Vector3()).length() < fine;
+      };
+      const [big, little]: THREE.BufferGeometry[][] = [[], []];
+      for (const g of list) (small(g) ? little : big).push(g);
+      for (const parts of [big, little]) {
+        if (parts.length === 0) continue;
+        const mesh = new THREE.Mesh(mergeGeometries(parts), materials[name]);
+        parts.forEach((g) => g.dispose());
+        const solid = !materials[name].transparent;
+        mesh.castShadow = shadows && solid && parts === big;
+        mesh.receiveShadow = solid;
+        mesh.userData.fine = parts === little;
+        group.add(mesh);
+      }
     }
     return group;
   }
+}
+
+/** Shows or hides the small parts of a model. */
+export function detail(model: THREE.Object3D, on: boolean): void {
+  if (model.userData.detail === on) return;
+  model.userData.detail = on;
+  model.traverse((o) => {
+    if (o.userData.fine) o.visible = on;
+  });
 }

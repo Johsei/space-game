@@ -26,6 +26,8 @@ export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
   drones: { mark: HudMark; distance: number; armour: number; marked?: boolean }[];
   ships?: ShipMark[];
+  /** Civil vessels near by: only their names. */
+  vessels?: { mark: HudMark; text: string }[];
   /** Named places, such as the port to dock at. */
   places?: { mark: HudMark; text: string }[];
   sight?: HudMark;
@@ -58,6 +60,13 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
   c.shadowBlur = 3;
   c.textAlign = "center";
   c.font = "600 12px system-ui, -apple-system, sans-serif";
+  if (d.vessels?.length) {
+    c.save();
+    c.font = "500 11px system-ui, -apple-system, sans-serif";
+    c.fillStyle = "rgba(210, 226, 250, 0.72)";
+    for (const { mark, text } of d.vessels) c.fillText(text, mark.x, mark.y);
+    c.restore();
+  }
   if (d.sight?.inside) {
     const { x, y } = d.sight;
     c.strokeStyle = BLUE;

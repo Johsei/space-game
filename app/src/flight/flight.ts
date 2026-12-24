@@ -5,25 +5,42 @@ import { type Fate, LastWords } from "@/combat/fate";
 import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import {
-  type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, type SortiePort, SortieReference, type SortieScene,
-  sortieScene, type SortieView,
+  type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  sortieScene, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
+import { blend } from "./blend";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
-/** What the picture needs besides the fight. */
+/** What the picture needs besides the fight: where things are at this very moment, from the ship, m. */
 export interface Surroundings {
-  /** Centres of the two stations from the ship, m. */
-  highwatch: Vector;
-  depot: Vector;
+  /** Centres of the stations. */
+  stations: Record<SortieStation, Vector>;
+  /** The civil vessels and the player's ships that lie docked, in the order of the view. */
+  traffic: readonly Vector[];
+  parked: readonly Vector[];
   seconds: number;
+}
+
+/** The surroundings the share `t` of the way from one step to the next. */
+export function surroundings(a: SortieView, b: SortieView, t: number): Surroundings {
+  const between = (p: Vector, q: Vector) => (t === 1 ? q : blend(p, q, t));
+  return {
+    stations: {
+      [SortieStation.Carillon]: between(a.carillon, b.carillon), [SortieStation.Highwatch]: between(a.highwatch, b.highwatch),
+      [SortieStation.Longshore]: between(a.longshore, b.longshore),
+    },
+    traffic: b.traffic.map(({ name, position }, i) => (a.traffic[i]?.name === name ? between(a.traffic[i].position, position) : position)),
+    parked: b.parked.map(({ model, position }, i) => (a.parked[i]?.model === model ? between(a.parked[i].position, position) : position)),
+    seconds: b.timeS,
+  };
 }
 
 export abstract class Flight implements FightSource {
   readonly scene: CombatScene = combatScene();
   readonly place: SortieScene = sortieScene();
   now!: SortieView;
-  around: Surroundings = { highwatch: { x: 0, y: 0, z: 0 }, depot: { x: 0, y: 0, z: 0 }, seconds: 0 };
+  around!: Surroundings;
   /** The guided first flight, in that one only. */
   lesson?: Lesson;
   /** Nobody else is in this world: time may stand still or run faster. */
@@ -49,7 +66,10 @@ export abstract class Flight implements FightSource {
   private readonly inputs = new Inputs();
 
   abstract undock(): void;
-  abstract aimFor(port: SortiePort): void;
+  /** Chooses the station to dock at. */
+  abstract aimFor(station: SortieStation): void;
+  /** Goes over to another ship; only docked at Carillon. */
+  abstract board(model: ShipModel): void;
   abstract orbit(points: number): SortieOrbit;
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
@@ -83,6 +103,11 @@ export abstract class Flight implements FightSource {
 
   get docked(): boolean {
     return this.now.phase === SortiePhase.Docked;
+  }
+
+  /** Docked where the other ships are, so that the player may take another one. */
+  get mayBoard(): boolean {
+    return this.now.dockedAt === SortieStation.Carillon;
   }
 
   /** The ship is coming to rest by itself. */

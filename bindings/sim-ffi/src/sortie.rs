@@ -186,6 +186,8 @@ pub struct ShipFacts {
     pub model: ShipModel,
     /// From nose to tail, m.
     pub length_m: f64,
+    /// From the middle to the port at the nose, m.
+    pub port_m: f64,
     /// Main engine at its most, m/s².
     pub engine_m_per_s2: f64,
     /// Side engines, m/s².
@@ -203,6 +205,7 @@ pub fn ship_facts() -> Vec<ShipFacts> {
     let facts = |c: Class| ShipFacts {
         model: c.into(),
         length_m: c.length(),
+        port_m: c.port(),
         engine_m_per_s2: sim::combat::BOOST * c.thrust().0,
         side_m_per_s2: sim::combat::SIDE * c.thrust().1,
         turn_rad_per_s: sim::helm::turning(c, &sim::helm::Rules::default()).1,

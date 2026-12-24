@@ -54,7 +54,10 @@ export function onHull(k: Kit<Mat>, m: Mat, hull: readonly Section[], s: 1 | -1,
     // Where the hull is lower than that there is nothing to lie on.
     if (x + 0.6 > top(hull, y)) continue;
     const { z, out } = side(hull, y, x);
-    k.frame([x, y, s * (z + up)], [0, 1, 0], [out[0], out[1], s], () => k.box(m, w, h, deep));
+    k.frame([x, y, s * (z + up)], [0, 1, 0], [out[0], out[1], s], () => {
+      if (m === "window") k.pane(m, w, h, [0, 0, deep / 2]);
+      else k.box(m, w, h, deep);
+    });
   }
 }
 

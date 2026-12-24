@@ -1,22 +1,26 @@
-// The picture of the one flight near the Earth (AP-20, AP-21): the fight's picture plus the two
-// stations, the Earth at its true place below, hot air when the ship is too low, and the orbit
+// The picture of the one flight near the Earth (AP-20, AP-21, AP-32): the fight's picture plus the
+// three stations with their traffic, the Earth at its true place below, hot air when the ship is too low, and the orbit
 // map. Everything is drawn relative to the ship. Positions come from the core.
 import * as THREE from "three/webgpu";
 
 import type { HudData } from "@/combat/hud";
 import type { CombatView } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
-import { type SortieOrbit, SortiePhase, SortiePort } from "@/core/sortie";
+import { type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
-import { metres, PORT_NAME } from "@/flight/words";
+import { metres, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 
+import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import { Fleet, FOE, FRIEND } from "./fleet";
+import { detail } from "./kit";
 import { type Look, STRAIGHT, watchFingers } from "./look";
-import { buildDepot, buildStation, HOCHWACHT_DRUMS, RING_M, type Station } from "./models";
+import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
 import { drawOrbit } from "./orbit-map";
 import type { Scope } from "./scope";
+import { lookOf, type ShipLook } from "./ships";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
+import { buildPiers, Traffic } from "./traffic";
 
 export type CameraKey = "chase" | "nose";
 
@@ -31,10 +35,17 @@ const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 /** Beyond this a station is a dot of light. */
 const SEEN = 60_000;
-const PORT_AT: Record<SortiePort, THREE.Vector3> = {
-  [SortiePort.Highwatch]: new THREE.Vector3(-114.6, 0, 0),
-  [SortiePort.Depot]: new THREE.Vector3(36.6, 0, 0),
-};
+const { Carillon: MAIN, Highwatch: WATCH, Longshore: SHORE } = SortieStation;
+const STATIONS = [MAIN, WATCH, SHORE] as const;
+/** From here on, m, the small parts of a station are left out. */
+const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000 };
+/** Names of civil vessels are shown from the one distance to the other, m, and how many. */
+const NAMED: readonly [number, number, number] = [70, 2500, 4];
+/** What the camera must not get into at Carillon: drums about the axis, from, to and radius in m.
+ *  Only for the picture; contacts are the core's (sim::station, `solids`). */
+const CARILLON_DRUMS: readonly (readonly [number, number, number])[] = [
+  [-667, -633, 98], [-633, -576, 86], [-576, -498, 60], [-498, 420, 21], [420, 502, 64], [502, 548, 80], [548, 668, 60],
+];
 /** The map opens close enough to see where the ship is over the ground. */
 const MAP_START: Look = { yaw: 0, pitch: 0, zoom: 0.8 };
 /** Nearest and farthest view of the map, as shares of the distance that shows the whole orbit. */
@@ -44,6 +55,7 @@ const WHITE_HOT = new THREE.Color(1, 0.8, 0.62);
 const BEACON = new THREE.Color(1, 0.92, 0.75);
 const GOAL = new THREE.Color("#ffd76a");
 const LINE = new THREE.Color("#7fc8ff");
+const CIVIL = new THREE.Color("#b9c6d8");
 const LOST = [SortiePhase.BurntUp, SortiePhase.Ground, SortiePhase.Crash, SortiePhase.Shot];
 /** Points of the path on the map. */
 const POINTS = 240;
@@ -64,11 +76,13 @@ export function mixLight(height: number): Light {
 
 export class SortieRenderer extends CombatRenderer {
   private fleet!: Fleet;
+  private traffic!: Traffic;
   private station!: Station;
-  /** Holds Highwatch in the station frame's axes; the other one the depot. */
-  private readonly near = { [SortiePort.Highwatch]: new THREE.Group(), [SortiePort.Depot]: new THREE.Group() };
+  private carillon!: Carillon;
+  /** The stations in the station frame's axes. */
+  private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group() };
   private cam: CameraKey = "chase";
-  private look: Look = { ...STRAIGHT };
+  private gaze: Look = { ...STRAIGHT };
   private mapLook: Look = { ...MAP_START };
   /** Axes of the map: towards the ship when it was opened, and the orbit's pole. */
   private map?: { out: THREE.Vector3; pole: THREE.Vector3 };
@@ -83,28 +97,34 @@ export class SortieRenderer extends CombatRenderer {
   constructor(host: HTMLElement, protected override readonly opt: SortieOptions) {
     super(host, opt);
     this.sighted = false;
-    watchFingers(this.gl.domElement, () => (this.map ? this.mapLook : this.look), () => (this.map ? MAP_ZOOM : [0.5, 6]),
+    watchFingers(this.gl.domElement, () => (this.map ? this.mapLook : this.gaze), () => (this.map ? MAP_ZOOM : [0.5, 6]),
       () => this.opt.onLook(true), (x, y) => this.tap(x, y));
   }
 
+  protected override firstLook(): ShipLook {
+    return lookOf(this.opt.session.now.model);
+  }
+
   protected override build(): void {
-    this.station = buildStation(this.materials);
+    const m = this.materials;
+    this.station = buildStation(m);
     this.station.group.rotation.z = Math.PI / 2; // port along -x
-    const depot = buildDepot(this.materials);
-    depot.rotation.z = -Math.PI / 2; // port along +x
-    const { [SortiePort.Highwatch]: a, [SortiePort.Depot]: b } = this.near;
-    a.add(this.station.group);
-    b.add(depot);
-    this.scene.add(a, b);
-    // One floodlight at each station shines on whoever comes to dock, the third is the headlight.
-    this.addLamp(new THREE.Vector3(-109, 7, 9), new THREE.Vector3(-162, 0, 0));
-    this.addLamp(new THREE.Vector3(31, 6, 7), new THREE.Vector3(80, 0, 0));
+    const longshore = buildLongshore(m);
+    longshore.rotation.z = -Math.PI / 2; // port along +x
+    this.carillon = buildCarillon(m);
+    const models = { [MAIN]: this.carillon.group, [WATCH]: this.station.group, [SHORE]: longshore };
+    const { piers } = this.opt.session.place;
+    for (const s of STATIONS) {
+      this.near[s].add(models[s], buildPiers(m, piers.filter((p) => p.station === s)));
+      this.scene.add(this.near[s]);
+    }
+    // The first lamp is the floodlight at the port ahead, the second the headlight.
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
-    a.add(this.lamps[0], this.lamps[0].target);
-    b.add(this.lamps[1], this.lamps[1].target);
+    this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     super.build();
-    this.fleet = new Fleet(this.scene, this.materials, this.holes);
-    this.gases.push(...this.fleet.gases);
+    this.fleet = new Fleet(this.scene, this.yard, this.look);
+    this.traffic = new Traffic(this.scene, m);
+    this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.litAt = this.time;
     this.litUp.copy(this.sky.up);
   }
@@ -130,7 +150,7 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   resetLook(): void {
-    this.look = { ...STRAIGHT };
+    this.gaze = { ...STRAIGHT };
     this.mapLook = { ...MAP_START };
     this.opt.onLook(false);
   }
@@ -170,7 +190,14 @@ export class SortieRenderer extends CombatRenderer {
     return best !== undefined;
   }
 
+  /** Also while the ship lies docked. */
+  protected override get flowing(): boolean {
+    return !this.opt.session.paused;
+  }
+
   protected override frame(dt: number): void {
+    const { model } = this.opt.session.now;
+    if (model !== this.look.model) this.dress(lookOf(model));
     if (this.map) this.mapFrame(dt, this.map);
     else super.frame(dt);
     for (const g of [this.glows.mesh, this.streaks.mesh]) g.visible = !this.map;
@@ -183,30 +210,30 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     this.settle(vec(now.position), around.seconds);
     const turn = this.stationTurn();
-    const places = [[SortiePort.Highwatch, around.highwatch], [SortiePort.Depot, around.depot]] as const;
-    for (const [port, at] of places) {
-      const g = this.near[port];
-      const p = vec(at);
+    for (const s of STATIONS) {
+      const g = this.near[s];
+      const p = vec(around.stations[s]);
       const d = p.length();
       g.visible = d < SEEN;
       g.quaternion.copy(turn);
       this.place(g, p);
+      detail(g, d < DETAIL[s]);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     this.station.spin.rotation.y = now.ringRad;
-    this.station.traffic(around.seconds);
-    const lamp = this.lamps[2];
-    lamp.position.set(24, 3.6, 0).applyQuaternion(q);
-    lamp.target.position.set(90, 0, 0).applyQuaternion(q);
-    // Dimmed close to a wall, or it would only dazzle.
-    const wall = Math.min(...places.map(([port, at]) => this.port(port, vec(at)).distanceTo(lamp.position)));
-    lamp.intensity *= THREE.MathUtils.clamp((wall / 45) ** 1.3, 0.035, 1);
+    this.carillon.levels.forEach((g, i) => {
+      g.rotation.y = now.levelsRad[i];
+    });
+    this.shineLamps(q);
     const here = vec(session.view.position);
     const rel = (p: Vector) => vec(p).sub(here);
-    this.fleet.draw(now.ships, rel, (g, p) => this.place(g, p), this.glows, this.camera, this.time, live);
+    const put = (g: THREE.Object3D, p: THREE.Vector3) => this.place(g, p);
+    this.fleet.draw(now.ships, rel, put, this.glows, this.camera, this.time, live);
+    this.fleet.berths(now.parked.map((s, i) => ({ ...s, position: around.parked[i] })), put);
+    this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
     for (const s of now.ships) {
       if (s.phase !== SortiePhase.Free || !s.defending) continue;
-      this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live);
+      this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live, lookOf(s.model));
     }
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
   }
@@ -224,9 +251,29 @@ export class SortieRenderer extends CombatRenderer {
     return new THREE.Quaternion(a.x, a.y, a.z, a.w);
   }
 
-  /** Docking port of a station whose centre is at `at`. */
-  private port(port: SortiePort, at: THREE.Vector3): THREE.Vector3 {
-    return PORT_AT[port].clone().applyQuaternion(this.stationTurn()).add(at);
+  /** The port the ship is to dock at, from the ship, and the way it looks. */
+  private goal(): { at: THREE.Vector3; out: THREE.Vector3 } {
+    const { now, around, place } = this.opt.session;
+    const port = place.ports.filter((p) => p.station === now.goal)[now.berth];
+    const turn = this.stationTurn();
+    return { at: vec(port.at).applyQuaternion(turn).add(vec(around.stations[now.goal])), out: vec(port.out).applyQuaternion(turn) };
+  }
+
+  /** The floodlight beside the port, and the headlight. */
+  private shineLamps(q: THREE.Quaternion): void {
+    const { port } = this.look;
+    const goal = this.goal();
+    const ahead = X.clone().applyQuaternion(q);
+    const { at, out } = this.opt.session.docked ? { at: ahead.clone().multiplyScalar(port), out: ahead.clone().negate() } : goal;
+    const up = Y.clone().applyQuaternion(this.stationTurn());
+    const beside = up.clone().cross(out).normalize();
+    const [flood, head] = this.lamps;
+    flood.position.copy(at).addScaledVector(up, 9).addScaledVector(beside, 11).addScaledVector(out, 1);
+    flood.target.position.copy(at).addScaledVector(out, 60 * this.look.back);
+    head.position.set(port - 4, 3.6, 0).applyQuaternion(q);
+    head.target.position.set(port + 62, 0, 0).applyQuaternion(q);
+    // Dimmed close to a wall, or it would only dazzle.
+    head.intensity *= THREE.MathUtils.clamp((goal.at.distanceTo(head.position) / 45) ** 1.3, 0.035, 1);
   }
 
   /** The Earth below, and the light that belongs to this place on the orbit. */
@@ -281,7 +328,7 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
     super.moveCamera(view, nose, thrust, dt);
-    const { yaw, pitch, zoom } = this.look;
+    const { yaw, pitch, zoom } = this.gaze;
     const turned = new THREE.Quaternion();
     if (yaw || pitch) {
       turned.setFromAxisAngle(this.up, yaw)
@@ -290,7 +337,7 @@ export class SortieRenderer extends CombatRenderer {
     if (this.cam === "nose") {
       const a = view.attitude;
       const q = new THREE.Quaternion(a.x, a.y, a.z, a.w);
-      this.camera.position.set(27.1, 0, 0).applyQuaternion(q);
+      this.camera.position.set(this.look.port - 1.1, 0, 0).applyQuaternion(q);
       this.camera.up.copy(Y).applyQuaternion(q);
       this.camera.lookAt(X.clone().applyQuaternion(q).multiplyScalar(200).add(this.camera.position));
       this.camera.quaternion.premultiply(turned);
@@ -314,7 +361,7 @@ export class SortieRenderer extends CombatRenderer {
     const by = session.fate && this.other(session.fate.by);
     const to = by && vec(by.position).sub(vec(session.view.position));
     camera.position.copy(this.dir).multiplyScalar(-90).addScaledVector(this.up, 34)
-      .multiplyScalar(1.15 + 1.5 * (1 - Math.exp(-t / 2.5)));
+      .multiplyScalar(this.look.back * (1.15 + 1.5 * (1 - Math.exp(-t / 2.5))));
     camera.up.copy(this.up);
     camera.lookAt(0, 0, 0);
     let fov = 58;
@@ -334,21 +381,35 @@ export class SortieRenderer extends CombatRenderer {
     camera.updateProjectionMatrix();
   }
 
-  /** Brings the camera closer to the ship when it would be inside Highwatch. */
+  /** Whether a point in the station's own axes (axis along y) is inside. Longshore is too small to matter. */
+  private inside(s: SortieStation, p: THREE.Vector3): boolean {
+    const flat = Math.hypot(p.x, p.z);
+    if (s === WATCH) {
+      const along = -p.x;
+      const off = Math.hypot(p.y, p.z);
+      return (Math.abs(along) < 19 && Math.abs(off - RING_M) < 12) || HIGHWATCH_DRUMS.some(([from, to, r]) => along > from && along < to && off < r);
+    }
+    if (s === SHORE) return false;
+    if (CARILLON_DRUMS.some(([from, to, r]) => p.y > from && p.y < to && flat < r)) return true;
+    return CARILLON_LEVELS.some(({ y, r }, i) => {
+      const high = 26 + 0.075 * r;
+      if (p.y < y - high * 0.7 || p.y > y + high * 1.3 || flat > r) return false;
+      if (Math.abs(flat - 0.52 * r) < 14) return true;
+      const third = (2 * Math.PI) / 3;
+      const a = THREE.MathUtils.euclideanModulo(Math.atan2(-p.z, p.x) - this.opt.session.now.levelsRad[i] + third / 2, third) - third / 2;
+      return flat > 0.45 * r && Math.abs(a) < 0.66 * Math.min(1, (r - flat) / (0.38 * r) + 0.05);
+    });
+  }
+
+  /** Brings the camera closer to the ship when it would be inside a station. */
   private keepOut(): void {
-    const centre = vec(this.opt.session.around.highwatch);
-    if (centre.length() > 700) return;
     const back = this.stationTurn().invert();
     const eye = this.camera.position;
-    const inside = (part: number) => {
-      const p = eye.clone().multiplyScalar(part).sub(centre).applyQuaternion(back);
-      const along = -p.x;
-      const flat = Math.hypot(p.y, p.z);
-      return (Math.abs(along) < 19 && Math.abs(flat - RING_M) < 12)
-        || HOCHWACHT_DRUMS.some(([from, to, r]) => along > from && along < to && flat < r);
-    };
-    for (let i = 6; i <= 20; i++) {
-      if (inside(i / 20)) {
+    for (const s of STATIONS) {
+      const centre = vec(this.opt.session.around.stations[s]);
+      if (centre.length() > 1400) continue;
+      for (let i = 6; i <= 20; i++) {
+        if (!this.inside(s, eye.clone().multiplyScalar(i / 20).sub(centre).applyQuaternion(back))) continue;
         eye.multiplyScalar((i - 1) / 20);
         return;
       }
@@ -363,6 +424,15 @@ export class SortieRenderer extends CombatRenderer {
     const { session } = this.opt;
     const { now, around } = session;
     const here = vec(session.view.position);
+    // Names only while there is time to read them.
+    if (!now.threatened && !session.lesson) {
+      const [from, to, most] = NAMED;
+      data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
+        .sort((a, b) => a.p.length() - b.p.length()).slice(0, most).map(({ v, p }) => {
+          const mark = this.mark(p);
+          return { mark: { ...mark, y: mark.y + 22 + Math.min(30, 9000 / p.length()) }, text: `${v.name} · ${VESSEL_KIND[v.kind]}` };
+        }).filter(({ mark }) => mark.inside);
+    }
     // After the loss only the ship that did it
     const known = (id: number) => session.running || id === session.fate?.by;
     data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free && known(s.id)).map((s) => {
@@ -378,40 +448,51 @@ export class SortieRenderer extends CombatRenderer {
       data.places = [{ mark: this.mark(vec(aim).multiplyScalar(2500)), text: "Hierhin" }];
       return;
     }
-    const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.highwatch));
+    const { at } = this.goal();
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.
     if (!now.threatened && d > 12) {
       const far = at.length() > 9000 ? at.setLength(9000) : at;
-      data.places = [{ mark: this.mark(far), text: `${PORT_NAME[now.goal]} ${metres(d)}` }];
+      data.places = [{ mark: this.mark(far), text: `${STATION_NAME[now.goal]} ${metres(d)}` }];
     }
   }
 
   protected override moreScope(s: Scope, map: (p: THREE.Vector3) => THREE.Vector3, turn: (v: THREE.Vector3) => THREE.Vector3,
     range: number): void {
     const { now, around } = this.opt.session;
-    const axis = turn(X.clone().applyQuaternion(this.stationTurn()));
-    for (const [port, centre] of [[SortiePort.Highwatch, around.highwatch], [SortiePort.Depot, around.depot]] as const) {
-      const c = vec(centre);
+    const back = this.stationTurn();
+    /** A circle about an axis of the station frame, seen on the map. */
+    const circle = (centre: THREE.Vector3, r: number, across: THREE.Vector3, other: THREE.Vector3, angle: number, color: THREE.Color, corners = 12) => {
+      let before: THREE.Vector3 | undefined;
+      for (let k = 0; k <= corners; k++) {
+        const a = (k / corners) * 2 * Math.PI + angle;
+        const p = map(centre.clone().addScaledVector(across, Math.cos(a) * r).addScaledVector(other, Math.sin(a) * r));
+        if (before) s.rod(before, p, 0.008, color, 1.4);
+        before = p;
+      }
+    };
+    const [ex, ey, ez] = [X, Y, new THREE.Vector3(0, 0, 1)].map((v) => v.clone().applyQuaternion(back));
+    for (const station of STATIONS) {
+      const c = vec(around.stations[station]);
       if (c.length() > range * 1.02) continue;
-      const color = port === now.goal ? GOAL : LINE;
+      const color = station === now.goal ? GOAL : LINE;
       const at = map(c);
-      const gate = map(this.port(port, c));
       s.stalk(at, color);
-      s.rod(at, gate, 0.03, color, 1.6);
-      if (port === SortiePort.Highwatch) {
-        const side = Y.clone().cross(axis).normalize();
-        const other = axis.clone().cross(side);
-        const big = Math.max(0.09, map(c.clone().add(new THREE.Vector3(0, RING_M, 0))).distanceTo(at));
-        let before: THREE.Vector3 | undefined;
-        for (let k = 0; k <= 12; k++) {
-          const a = (k / 12) * 2 * Math.PI + now.ringRad;
-          const p = at.clone().addScaledVector(side, Math.cos(a) * big).addScaledVector(other, Math.sin(a) * big);
-          if (before) s.rod(before, p, 0.008, color, 1.4);
-          before = p;
-        }
+      if (station === MAIN) {
+        s.rod(map(c.clone().addScaledVector(ey, -660)), map(c.clone().addScaledVector(ey, 660)), 0.02, color, 1.6);
+        // Three corners each, like the houses of a level
+        CARILLON_LEVELS.forEach(({ y, r }, i) => circle(c.clone().addScaledVector(ey, y), r, ex, ez.clone().negate(), now.levelsRad[i], color, 3));
+        circle(c.clone().addScaledVector(ey, -606), 172, ex, ez, 0, color, 8);
+      } else if (station === WATCH) {
+        s.rod(at, map(c.clone().addScaledVector(ex, -114)), 0.03, color, 1.6);
+        circle(c, Math.max(RING_M, range * 0.03), ey, ez, now.ringRad, color);
       } else s.dot(at, 0.05, color, 1.2);
     }
+    now.traffic.forEach((_, i) => {
+      const p = vec(around.traffic[i]);
+      if (p.length() < range) s.dot(map(p), 0.022, CIVIL, 1.1);
+    });
+    if (now.approach.distanceM > 12 && now.approach.distanceM < range) s.dot(map(this.goal().at), 0.03, GOAL, 1.8);
     const here = vec(this.opt.session.view.position);
     for (const x of now.ships) {
       if (x.phase !== SortiePhase.Free) continue;
@@ -462,7 +543,7 @@ export class SortieRenderer extends CombatRenderer {
     this.shades({ ...LIGHTS.day, stars: 0.35 });
     const [w, h] = this.readyInk();
     drawOrbit(this.ink, w, h, { camera: this.camera, at: eye, scale: 1e-3, radius: earthRadiusM }, {
-      orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.highwatch)),
+      orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.carillon)),
       nose: X.clone().applyQuaternion(new THREE.Quaternion(now.attitude.x, now.attitude.y, now.attitude.z, now.attitude.w)),
       burnHeight: HOT_AIR,
     });
@@ -485,7 +566,7 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   protected override shadowArea() {
-    const near = Math.min(vec(this.opt.session.around.highwatch).length(), vec(this.opt.session.around.depot).length());
-    return { at: this.ship.position, half: near < 260 ? 110 : 60 };
+    const { back } = this.look;
+    return { at: this.ship.position, half: this.opt.session.now.fine || this.opt.session.docked ? Math.max(110, 78 * back) : 60 * back };
   }
 }

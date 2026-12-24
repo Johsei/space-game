@@ -10,27 +10,27 @@ import * as THREE from "three/webgpu";
 import { pointDefence, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";
 import { Kit, type V3 } from "./kit";
-import { clutter, type Mat, type Materials, sign } from "./models";
+import { clutter, FINE, type Mat, type Materials, sign } from "./models";
 
-const BLADE: Section[] = [
+export const BLADE: Section[] = [
   [105, 3.2, 3.7, 0.7, 0.5, 0.2], [98, 3.7, 7.2, 4.6, 2.6, 0.6], [90, 4.8, 11.6, 8.6, 5.6, 1], [80, 6, 12.6, 12, 9.4, 1.4], [50, 7.2, 13.8, 16, 13, 1.6],
   [0, 8.6, 14.4, 17.2, 14, 1.6], [-45, 9.8, 14.7, 15.6, 12.6, 1.6], [-60.5, 10.2, 14.7, 13.6, 11.2, 1.4],
 ];
-const BRIDGE: Section[] = [
+export const BRIDGE: Section[] = [
   [66, 13.4, 14.4, 5, 4.4, 0.4], [51, 13.4, 28.6, 7.6, 3.4, 1], [48, 13.4, 29.8, 7.8, 3.6, 1], [19, 13.4, 30.6, 8.4, 4, 1], [16.5, 13.4, 29.4, 8.4, 4, 1],
   [3.6, 13.6, 15, 7.6, 6.8, 0.4],
 ];
-const HOUSE: Section[] = [[-7.5, 14, 18.6, 7.4, 6.4], [-10.8, 14, 25.4, 7.6, 4.6], [-46.8, 14, 24.6, 7.2, 4.4], [-50.2, 14, 15, 6.8, 6.2, 0.4]];
+export const HOUSE: Section[] = [[-7.5, 14, 18.6, 7.4, 6.4], [-10.8, 14, 25.4, 7.6, 4.6], [-46.8, 14, 24.6, 7.2, 4.4], [-50.2, 14, 15, 6.8, 6.2, 0.4]];
 const TAIL: Section[] = [
   [-53.4, 14, 14.9, 6, 5.4, 0.4], [-58.6, 14, 17.4, 6, 4.4], [-60, 14, 23, 6, 3.2], [-84.6, 13.6, 23, 5, 2.6], [-87.4, 13.5, 18, 4.8, 2.8], [-92, 13.5, 15.6, 4.4, 3],
   [-104.6, 13.4, 14, 3.2, 2.6, 0.2],
 ];
 /** Below the bow. */
-const CHIN: Section[] = [
+export const CHIN: Section[] = [
   [80.6, -1.2, 8, 7.8, 9, 1.2], [76, -2, 8, 8.2, 10, 1.2], [26, -3.6, 9, 7.4, 11, 1.2], [20, -0.5, 9, 6, 10, 1], [15, 6.5, 9, 5, 9, 0.4],
 ];
 /** The freight hull, from its neck to the stern. */
-const FREIGHT: Section[] = [
+export const FREIGHT: Section[] = [
   [61, -34.6, -28.8, 3.4, 3.4, 1], [38, -35, -27.8, 5, 4.4, 1.2], [28, -35, -23, 7.6, 5, 1.6], [18, -35, -15.4, 9, 6, 2], [11, -35, -9.4, 9.4, 6.4, 2],
   [-14, -34.6, -9.2, 9.4, 6.4, 2], [-24, -33.6, -9.2, 9, 6.2, 2], [-29.6, -30.4, -9.6, 8, 5.8, 2], [-31.6, -26, -10.6, 7, 5.4, 1.6],
 ];
@@ -239,10 +239,10 @@ function parts(k: Kit<Mat>): void {
 }
 
 /** Middle of the thruster blocks. */
-const BLOCKS: V3[] = [[13.4, 84, 7.4], [13.4, 84, -7.4], [-1.4, 76, 9.4], [-1.4, 76, -9.4], [15.6, -56, 11], [15.6, -56, -11], [-27, -31, 6.6], [-27, -31, -6.6]];
+export const ALBATROSS_BLOCKS: readonly V3[] = [[13.4, 84, 7.4], [13.4, 84, -7.4], [-1.4, 76, 9.4], [-1.4, 76, -9.4], [15.6, -56, 11], [15.6, -56, -11], [-27, -31, 6.6], [-27, -31, -6.6]];
 
 function thrusters(k: Kit<Mat>): void {
-  for (const [x, y, z] of BLOCKS) {
+  for (const [x, y, z] of ALBATROSS_BLOCKS) {
     k.within([x, y, z], [0, 0, 0], () => {
       k.box("gun", 1.9, 2.4, 1.9, [0, 0, 0], [0, 0, 0], 0.2);
       const out = (at: V3, rot: V3) => k.tube("nozzle", 0.2, 0.6, 1, at, rot, 14, true);
@@ -255,9 +255,9 @@ function thrusters(k: Kit<Mat>): void {
 }
 
 export function buildAlbatross(m: Materials, name: string): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   parts(k);
-  const inner = k.build(m);
+  const inner = k.build(m, true, FINE.ship);
   for (const s of [1, -1] as const) {
     const label = sign(name.toUpperCase(), "#232a33", 4);
     const { z, out } = side(BRIDGE, 28, 21.6);

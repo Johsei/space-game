@@ -11,7 +11,7 @@ import * as THREE from "three/webgpu";
 
 import { pointDefence } from "./arms";
 import { Kit, type V3 } from "./kit";
-import { type Mat, type Materials, sign } from "./models";
+import { FINE, type Mat, type Materials, sign } from "./models";
 
 const FLAT: V3 = [Math.PI / 2, 0, 0];
 const TAU = Math.PI * 2;
@@ -77,7 +77,7 @@ function windows(k: Kit<Mat>, low: readonly V3[], high: readonly V3[], decks: nu
         // Three in ten are dark, always the same ones.
         if ((c * 37 + d * 61 + i * 17 + seed * 29) % 10 < 3) continue;
         const at = mid(p, q, (c + 0.5) / count);
-        k.frame(at, [along.x, 0, along.z], o, () => k.box("window", 3.2, 1.5, 0.5));
+        k.frame(at, [along.x, 0, along.z], o, () => k.pane("window", 3.2, 1.5, [0, 0, 0.25]));
       }
     }
     const ribs = Math.max(1, Math.round(Math.hypot(along.x, along.z) / 22));
@@ -174,7 +174,7 @@ function module(k: Kit<Mat>, r: number, last: boolean, seed: number): void {
 
 /** One wheel with its three houses around its own middle. */
 function level(m: Materials, r: number, last: boolean, seed: number): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   const t = 5 + r * 0.017;
   const R = 0.52 * r;
   // Ring with windows, three spokes with lifts, hub
@@ -184,7 +184,7 @@ function level(m: Materials, r: number, last: boolean, seed: number): THREE.Grou
   for (let i = 0; i < n; i++) {
     const a = (i * TAU) / n;
     if ((i * 7) % 10 < 3) continue;
-    for (const f of [1, -1]) k.within([0, 0, 0], [0, a, 0], () => k.box("window", 0.5, 1.6, 4, [R + f * t, f > 0 ? 0 : t * 0.1, 0]));
+    for (const f of [1, -1]) k.within([0, 0, 0], [0, a, 0], () => k.pane("window", 4, 1.6, [R + f * (t + 0.25), f > 0 ? 0 : t * 0.1, 0], [0, (f * Math.PI) / 2, 0]));
   }
   k.lathe("armor", [[MAST + 3, -16], [MAST + 14, -13], [MAST + 16, -8], [MAST + 16, 8], [MAST + 14, 13], [MAST + 3, 16]], [0, 0, 0], [0, 0, 0], 40);
   for (const y of [-14, 14]) k.torus("gold", MAST + 9, 1.3, [0, y, 0], FLAT, 8, 48);
@@ -200,7 +200,7 @@ function level(m: Materials, r: number, last: boolean, seed: number): THREE.Grou
       module(k, r, last, seed + i);
     });
   }
-  return k.build(m);
+  return k.build(m, true, FINE.carillon);
 }
 
 /** Point on the frustum given by two rings (radius, height), `t` from the first to the second. */
@@ -215,7 +215,7 @@ function around(k: Kit<Mat>, [r0, y0, r1, y1]: Band, decks: number, w: number, h
     const n = Math.floor((TAU * r) / (w + gap));
     for (let i = 0; i < n; i++) {
       if ((i * 37 + d * 61) % 10 < skip) continue;
-      k.within([0, y0 + (y1 - y0) * t, 0], [0, (i * TAU) / n, 0], () => k.box("window", w, h, 0.5, [0, 0, r + 0.1], [tilt, 0, 0]));
+      k.within([0, y0 + (y1 - y0) * t, 0], [0, (i * TAU) / n, 0], () => k.pane("window", w, h, [0, 0, r + 0.35], [tilt, 0, 0]));
     }
   }
 }
@@ -344,9 +344,9 @@ export interface Carillon {
 
 export function buildCarillon(m: Materials): Carillon {
   const group = new THREE.Group();
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   core(k);
-  group.add(k.build(m));
+  group.add(k.build(m, true, FINE.carillon));
   const levels = CARILLON_LEVELS.map(({ y, r }, i) => {
     const g = level(m, r, i === CARILLON_LEVELS.length - 1, i * 3);
     g.position.y = y;

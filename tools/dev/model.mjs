@@ -34,10 +34,20 @@ import * as models from "@/probe3d/models";
 import * as heron from "@/probe3d/heron";
 import * as albatross from "@/probe3d/albatross";
 import * as carillon from "@/probe3d/carillon";
+import * as vessels from "@/probe3d/vessels";
+import { VesselKind } from "@/core/sortie";
 const MODELS = {
-  kestrel: (m) => models.buildShip(m, "Kestrel"), highwatch: (m) => models.buildStation(m).group, depot: (m) => models.buildDepot(m),
+  kestrel: (m) => models.buildShip(m, "Kestrel"), highwatch: (m) => models.buildStation(m).group, longshore: (m) => models.buildLongshore(m),
   heron: (m) => heron.buildHeron(m, "Heron"), albatross: (m) => albatross.buildAlbatross(m, "Albatross"),
   carillon: (m) => carillon.buildCarillon(m).group,
+  ...Object.fromEntries(Object.entries({ ferry: "Morning Line 1", hauler: "Long Mary", tanker: "Three Birches", tug: "Beaver", freighter: "Halcyon", pod: "Wren", patrol: "Watch 7" })
+    .map(([kind, name]) => [kind, (m) => {
+      const k = VesselKind[kind[0].toUpperCase() + kind.slice(1)];
+      const group = vessels.buildVessel(m, k);
+      group.add(vessels.vesselName(k, name));
+      return group;
+    }])),
+  pier: (m) => vessels.buildPier(m, 48),
   // The three ships at the docks, and side by side
   harbour: (m) => {
     const all = carillon.buildCarillon(m).group;

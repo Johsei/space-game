@@ -190,7 +190,7 @@ try {
     } else if (what === "hold") {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
         boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));
-    } else if (what === "look") await page.evaluate((o) => void Object.assign(R.look, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
+    } else if (what === "look") await page.evaluate((o) => void Object.assign(R.gaze, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
     else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
     else if (what === "tap") {
       if (!await page.getByTestId(arg).count()) await page.getByTestId("flight-menu").click();

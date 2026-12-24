@@ -4,7 +4,7 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three/webgpu";
 
-import { WOUND_PLACES } from "./damage";
+import type { WoundPlace } from "./damage";
 import { Kit } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
@@ -268,42 +268,54 @@ function shipParts(of: (part: Part) => Kit<Mat>): void {
 }
 
 export function buildShip(m: Materials, name: string): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   shipParts(() => k);
-  const group = k.build(m);
+  const group = k.build(m, true, FINE.ship);
   const label = decal(name.toUpperCase(), "#27303d", 4.03, 0.62);
   label.position.y = 16.75;
   group.add(label);
   return group;
 }
 
-/** The ship's parts one by one, burnt and dark, each around its own middle. */
-export function buildWreck(m: Materials): { group: THREE.Group; middle: THREE.Vector3 }[] {
+/** A part of a lost ship around its own middle, and where that was in the model. */
+export interface WreckPart {
+  group: THREE.Group;
+  middle: THREE.Vector3;
+}
+
+/** Surfaces after a fire, without any light. */
+export function burnt(m: Materials): Materials {
+  const all = { ...m, window: m.dark, lamp: m.dark, red: m.dark, green: m.dark, ember: m.dark };
+  for (const name of ["hull", "orange", "blue", "sand", "foil", "gold", "steel", "shell", "armor"] as const) {
+    all[name] = m[name].clone();
+    all[name].color.multiplyScalar(0.42);
+  }
+  return all;
+}
+
+/** The Kestrel's parts one by one, burnt and dark. */
+export function buildWreck(m: Materials): WreckPart[] {
   const kits = new Map<Part, Kit<Mat>>();
   shipParts((part) => {
     let k = kits.get(part);
-    if (!k) kits.set(part, k = new Kit<Mat>());
+    if (!k) kits.set(part, k = new Kit<Mat>(true));
     return k;
   });
-  const burnt = { ...m, window: m.dark, lamp: m.dark, red: m.dark, green: m.dark };
-  for (const name of ["hull", "orange", "blue", "sand", "foil", "gold", "steel"] as const) {
-    burnt[name] = m[name].clone();
-    burnt[name].color.multiplyScalar(0.42);
-  }
+  const dark = burnt(m);
   return [...kits.values()].map((k) => {
-    const group = k.build(burnt, false);
+    const group = k.build(dark, false);
     const middle = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
     for (const mesh of group.children) (mesh as THREE.Mesh).geometry.translate(-middle.x, -middle.y, -middle.z);
     return { group, middle };
   });
 }
 
-/** One torn hole for every place in damage.ts, in the frame of the ship's model. */
-export function buildWounds(m: Materials): THREE.Group {
+/** One torn hole for every place, `size` times that of a Kestrel, in the frame of the ship's model. */
+export function buildWounds(m: Materials, places: readonly WoundPlace[], size: number): THREE.Group {
   const all = new THREE.Group();
   const rnd = random(5150);
-  for (const { at, out } of WOUND_PLACES) {
-    const k = new Kit<Mat>();
+  for (const { at, out } of places) {
+    const k = new Kit<Mat>(true);
     k.lathe("dark", [[1.75, 0.02], [1.2, 0.12], [0.9, 0.05]], [0, 0, 0], [0, 0, 0], 11);
     k.lathe("ember", [[1.0, 0.07], [0, 0.09]], [0, 0, 0], [0, 0, 0], 9);
     for (let i = 0; i < 13; i++) {
@@ -317,26 +329,28 @@ export function buildWounds(m: Materials): THREE.Group {
     for (let i = 0; i < 4; i++) k.rod("steel", [rnd() - 0.5, 0, rnd() - 0.5], [2 * rnd() - 1, 0.9 + rnd(), 2 * rnd() - 1], 0.04);
     const g = k.build(m, false);
     g.position.set(...at);
+    g.scale.setScalar(size);
     g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...out));
     all.add(g);
   }
   return all;
 }
 
+/** Parts smaller than this across, m, are not worth drawing from afar (kit.ts, `detail`). */
+export const FINE = { ship: 1.8, station: 4.5, carillon: 8 } as const;
+
 export interface Station {
   group: THREE.Group;
   /** The part that turns for artificial gravity. */
   spin: THREE.Group;
-  /** Small craft at work around the station; `time` in s. */
-  traffic: (time: number) => void;
 }
 
-/** Radius of Highwatch's ring, m (sim::pilot, `RING_RADIUS`). */
+/** Radius of Highwatch's ring, m (sim::station, `RING_RADIUS`). */
 export const RING_M = 170;
 
 /** What the camera must not get into: drums about the axis, from, to and radius in m, and the
- *  ring's section. Only for the picture; contacts are the core's (sim::pilot, `solids`). */
-export const HOCHWACHT_DRUMS: readonly (readonly [number, number, number])[] =
+ *  ring's section. Only for the picture; contacts are the core's (sim::station, `solids`). */
+export const HIGHWATCH_DRUMS: readonly (readonly [number, number, number])[] =
   [[48, 93, 34], [26, 48, 53], [-66, 26, 31], [-194, -66, 23]];
 
 /** Shuttle, 9 m long, nose along y. */
@@ -356,8 +370,8 @@ function shuttle(k: Kit<Mat>, at: [number, number, number], stripe: Mat): void {
 /** Highwatch, 310 m long: hangar with docking neck at +y, command deck, turning ring where
  *  people live, tanks, and far behind them the reactor with its radiators. */
 export function buildStation(m: Materials): Station {
-  const spin = buildRing().build(m);
-  const k = new Kit<Mat>();
+  const spin = buildRing().build(m, true, FINE.station);
+  const k = new Kit<Mat>(true);
   const flat: [number, number, number] = [Math.PI / 2, 0, 0];
   const around = (n: number, build: (i: number) => void) => {
     for (let i = 0; i < n; i++) k.within([0, 0, 0], [0, (i * 2 * Math.PI) / n, 0], () => build(i));
@@ -472,18 +486,16 @@ export function buildStation(m: Materials): Station {
   clutter(k, 34, 6, 92, 107, 26);
   clutter(k, 35, 14, -182, -166, 24);
 
-  const group = k.build(m);
-  const label = decal("HOCHWACHT", "#2a3442", 31.08, 5);
+  const group = k.build(m, true, FINE.station);
+  const label = decal("HIGHWATCH", "#2a3442", 31.08, 5);
   label.position.y = 69;
   group.add(label, spin);
-  const traffic = buildTraffic(m);
-  group.add(traffic.group);
-  return { group, spin, traffic: traffic.move };
+  return { group, spin };
 }
 
 /** The ring where people live. Its floor is outside; half of Earth's weight at 1.6 turns a minute. */
 function buildRing(): Kit<Mat> {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   const R = RING_M;
   const flat: [number, number, number] = [Math.PI / 2, 0, 0];
   // Rounded section, 30 m wide and 16 m high
@@ -544,43 +556,10 @@ function buildRing(): Kit<Mat> {
   return k;
 }
 
-/** Shuttles and work pods on fixed rounds, well away from the approach to the port. */
-function buildTraffic(m: Materials): { group: THREE.Group; move: (time: number) => void } {
-  const group = new THREE.Group();
-  // Centre, two half axes in m, period in s
-  const rounds = [
-    { c: [0, -30, 0], a: [235, 0, 40], b: [0, 60, 215], period: 260 },
-    { c: [0, 30, 0], a: [120, 20, 0], b: [0, -30, 105], period: 190 },
-    { c: [40, -60, 0], a: [30, 70, 60], b: [70, 0, -90], period: 230 },
-    { c: [0, -215, 0], a: [150, 0, 0], b: [0, 25, 130], period: 300 },
-    { c: [0, -36, 0], a: [48, 14, 0], b: [0, 6, 50], period: 140 },
-  ].map((r, i) => {
-    const k = new Kit<Mat>();
-    shuttle(k, [0, 0, 0], i % 2 ? "orange" : "blue");
-    k.box("lamp", 0.7, 0.3, 0.7, [0, -5.3, 0]);
-    const craft = k.build(m, false);
-    group.add(craft);
-    return { craft, period: r.period, c: new THREE.Vector3(...r.c), a: new THREE.Vector3(...r.a), b: new THREE.Vector3(...r.b) };
-  });
-  const nose = new THREE.Vector3(0, 1, 0);
-  const way = new THREE.Vector3();
-  return {
-    group,
-    move: (time) => {
-      rounds.forEach((r, i) => {
-        const t = (time / r.period) * 2 * Math.PI + i * 1.9;
-        r.craft.position.copy(r.c).addScaledVector(r.a, Math.cos(t)).addScaledVector(r.b, Math.sin(t));
-        way.copy(r.a).multiplyScalar(-Math.sin(t)).addScaledVector(r.b, Math.cos(t)).normalize();
-        r.craft.quaternion.setFromUnitVectors(nose, way);
-      });
-    },
-  };
-}
-
-/** The freight depot ("Kontor"): tanks and containers along a spine, docking port at +y. Its
- *  outline for contacts is in the core (sim::pilot, `solids`). */
-export function buildDepot(m: Materials): THREE.Group {
-  const k = new Kit<Mat>();
+/** The freight depot Longshore: tanks and containers along a spine, docking port at +y. Its
+ *  outline for contacts is in the core (sim::station, `solids`). */
+export function buildLongshore(m: Materials): THREE.Group {
+  const k = new Kit<Mat>(true);
   k.lathe("steel", [[4.4, 31.6], [3.6, 33.4], [3.2, 34.2], [3.2, 36.4], [2.7, 36.6], [2.2, 36.6], [1.6, 35.4], [0, 35.4]]);
   k.torus("dark", 3.2, 0.24, [0, 36.3, 0], [Math.PI / 2, 0, 0], 8);
   k.torus("orange", 4.45, 0.24, [0, 29.4, 0], [Math.PI / 2, 0, 0], 8);
@@ -626,8 +605,8 @@ export function buildDepot(m: Materials): THREE.Group {
     });
   }
   k.lathe("dark", [[0, -46], [2.4, -46], [2.4, -45], [0, -45]]);
-  const group = k.build(m);
-  const label = decal("KONTOR", "#2a3442", 4.46, 1.3);
+  const group = k.build(m, true, FINE.station);
+  const label = decal("LONGSHORE", "#2a3442", 4.46, 1.3);
   label.position.y = 21;
   group.add(label);
   return group;
@@ -635,7 +614,7 @@ export function buildDepot(m: Materials): THREE.Group {
 
 /** Attack drone, 26 m long, nose along x: a gun with engine, tanks and radiators around it. */
 export function buildDrone(m: Materials): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   k.lathe("dark", [[1.6, -9], [2.6, -8], [2.6, 3], [1.9, 7], [0.9, 8.6], [0, 8.6]], [0, 0, 0], [0, 0, 0], 6);
   k.tube("steel", 0.34, 0.28, 9, [0, 10, 1.3], [0, 0, 0], 12);
   k.tube("dark", 0.6, 0.6, 2.4, [0, 8.2, 1.3], [0, 0, 0], 12);
@@ -657,7 +636,7 @@ export function buildDrone(m: Materials): THREE.Group {
 
 /** Guided missile, 5 m long but drawn twice as big so that it can be seen; nose along x. */
 export function buildMissile(m: Materials): THREE.Group {
-  const k = new Kit<Mat>();
+  const k = new Kit<Mat>(true);
   k.lathe("hull", [[0.42, -4.6], [0.5, -4.4], [0.5, 3.4], [0.34, 4.6], [0, 5.1]], [0, 0, 0], [0, 0, 0], 16);
   k.torus("orange", 0.5, 0.06, [0, 2.8, 0], [Math.PI / 2, 0, 0], 6, 20);
   for (let i = 0; i < 4; i++) {

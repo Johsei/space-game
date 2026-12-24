@@ -12,6 +12,7 @@ import { LinkRow } from "@/components/controls";
 import { flightStyles } from "@/components/flight-parts";
 import { Invitation, SetupPicker, Table } from "@/components/room-parts";
 import { Screen } from "@/components/screen";
+import { lastShip, ShipPicker } from "@/components/ship-picker";
 import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "@/core/room";
 import { SortiePhase } from "@/core/sortie";
@@ -21,7 +22,7 @@ import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from 
 import { RoomSession } from "@/online/session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
 import { bestQuality } from "@/probe3d/quality";
-import { loadSave, loadSettings } from "@/save";
+import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
 
@@ -33,6 +34,7 @@ export default function RoomScreen() {
   const [player, setPlayer] = useState(loadPlayer);
   const [setup, setSetup] = useState(START);
   const [typed, setTyped] = useState("");
+  const [model, setModel] = useState(lastShip);
   const [session, setSession] = useState<RoomSession>();
   const [, redraw] = useState(0);
   const open = useRef<RoomSession>(undefined);
@@ -70,7 +72,7 @@ export default function RoomScreen() {
     storePlayer({ ...player, name });
     sound.wake();
     open.current?.leave();
-    const s = new RoomSession(code, roomUrl(code), { ...player, name }, setup);
+    const s = new RoomSession(code, roomUrl(code), { ...player, name, model }, setup);
     s.onChange = () => redraw((n) => n + 1);
     open.current = s;
     setSession(s);
@@ -111,12 +113,13 @@ export default function RoomScreen() {
       <Screen title={`Raum ${invited}`} subtitle="Du bist eingeladen">
         <Card title="Wie heißt du?">
           {nameField}
+          <ShipPicker model={model} onPick={setModel} />
           <Button title="Beitreten" disabled={name === ""} testID="room-join" onPress={() => enter(invited)} />
         </Card>
         {firstTime && <LinkRow title="Noch nie geflogen?" hint="Drei Minuten Einstieg, danach geht es in diesen Raum" testID="room-lesson"
           onPress={() => router.navigate({ pathname: "/flug", params: { einstieg: "1", raum: invited } })} />}
         <Text style={text.note}>
-          Du bekommst ein eigenes Schiff in der Umlaufbahn. Ein Konto brauchst du nicht. Bist du der Erste im Raum, legst du die Regeln fest.
+          Dein Schiff wartet angedockt an Carillon, in der Umlaufbahn der Erde. Ein Konto brauchst du nicht. Bist du der Erste im Raum, legst du die Regeln fest.
         </Text>
         <Button title="Eigenen Raum öffnen" kind="secondary" testID="room-own" onPress={() => router.setParams({ code: "" })} />
       </Screen>
@@ -125,6 +128,7 @@ export default function RoomScreen() {
   return (
     <Screen title="Zusammen fliegen" subtitle={`Bis zu ${roomScene().seats} Spieler, jeder an seinem Handy oder Computer`}>
       <Card title="Wie heißt du?">{nameField}</Card>
+      <Card title="Dein Schiff"><ShipPicker model={model} onPick={setModel} /></Card>
       {firstTime && <LinkRow title="Noch nie geflogen?" hint="Drei Minuten Einstieg: lenken, schießen, andocken" testID="room-lesson"
         onPress={() => router.navigate({ pathname: "/flug", params: { einstieg: "1" } })} />}
       <Card title="Raum öffnen">
@@ -149,7 +153,6 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   onLeave: () => void;
 }) {
   const { height } = useWindowDimensions();
-  const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
   const [quality] = useState(() => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [begun, setBegun] = useState(false);
   const [draft, setDraft] = useState<RoomSetup>();
@@ -208,15 +211,17 @@ function RoomFlight({ session, visible, sound, onLeave }: {
       <ScrollView style={{ maxHeight: height * 0.72 - 60 }} contentContainerStyle={styles.list}>
         <Text style={flightStyles.title}>{setupText(room.setup)}</Text>
         <Invitation code={session.code} link={link} />
+        {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
         <Table room={room} nameOf={nameOf} />
         {rules}
         <Text style={text.note}>
-          Du startest im Schutz der Station. Ab zweieinhalb Kilometern Abstand wird geschossen. Gegner antippen, dann „Rakete“.
+          Du startest angedockt an Carillon, im Schutz der Station. Ab zweieinhalb Kilometern Abstand wird geschossen. Gegner antippen, dann „Rakete“.
         </Text>
       </ScrollView>
       <Button title="Losfliegen" testID="room-start" onPress={() => {
         sound.wake();
         session.waiting = false;
+        if (session.docked) session.undock();
         setBegun(true);
       }} />
     </>
@@ -232,7 +237,8 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   ) : (
     <>
       <Text style={flightStyles.title}>Angedockt</Text>
-      <Text style={flightStyles.body}>Eingerastet mit {pace(now.bumpMPerS)}. Tank, Hülle und Munition sind wieder voll.</Text>
+      <Text style={flightStyles.body}>{now.bumpMPerS > 0 ? `Eingerastet mit ${pace(now.bumpMPerS)}. ` : ""}Tank, Hülle und Munition sind voll.</Text>
+      {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
       <Button title="Ablegen" testID="room-undock" onPress={() => session.undock()} />
     </>
   );
@@ -240,7 +246,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   const status: Banner | undefined = session.line !== "on"
     ? { text: "Verbindung weg. Der Bordcomputer fliegt, bis du wieder da bist …", bad: true } : undefined;
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" shipName={shipName} sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" sound={sound}
       card={card} panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
       status={status} tell={tell} onFrame={onFrame}
       items={(open) => [{ label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />

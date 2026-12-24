@@ -10,7 +10,11 @@ export interface WoundPlace {
 
 const S = Math.SQRT1_2;
 
-/** Tanks, containers, habitat, radiators; in the order in which they show without a better idea. */
+/** How many wounds a ship can show. */
+export const WOUNDS = 8;
+
+/** The Kestrel's: tanks, containers, habitat, radiators; in the order in which they show without
+ *  a better idea. Those of the other classes lie on their hulls, see ships.ts. */
 export const WOUND_PLACES: readonly WoundPlace[] = [
   { at: [7.24 * S, -5.2, 7.24 * S], out: [S, 0, S] },
   { at: [-6.34, 9.1, 0], out: [-1, 0, 0] },
@@ -25,14 +29,15 @@ export const WOUND_PLACES: readonly WoundPlace[] = [
 /** How many wounds a hull of this strength (1 whole, 0 lost) has. */
 export function woundCount(hull: number): number {
   if (hull > 0.93) return 0;
-  return Math.min(WOUND_PLACES.length, Math.ceil((1 - hull) * WOUND_PLACES.length));
+  return Math.min(WOUNDS, Math.ceil((1 - hull) * WOUNDS));
 }
 
 /** The next place to break open: the free one nearest to the hit, or simply the next. */
-export function nextWound(open: readonly number[], hit?: readonly [number, number, number]): number | undefined {
-  const free = WOUND_PLACES.map((_, i) => i).filter((i) => !open.includes(i));
+export function nextWound(open: readonly number[], hit?: readonly [number, number, number],
+  places: readonly WoundPlace[] = WOUND_PLACES): number | undefined {
+  const free = places.map((_, i) => i).filter((i) => !open.includes(i));
   if (!hit) return free[0];
-  const far = (i: number) => Math.hypot(...WOUND_PLACES[i].at.map((x, k) => x - hit[k]));
+  const far = (i: number) => Math.hypot(...places[i].at.map((x, k) => x - hit[k]));
   return free.sort((a, b) => far(a) - far(b))[0];
 }
 

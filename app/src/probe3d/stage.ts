@@ -10,10 +10,13 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { ShipModel } from "@/core/sortie";
+
 import { Backdrop, SUN_LIGHT } from "./backdrop";
-import { buildMaterials, buildShip, type Materials, SHIP_NOZZLE_Y } from "./models";
+import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
 import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
+import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 
 /** The model has its nose along y, the core along x. */
 export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
@@ -44,7 +47,8 @@ export interface ViewOptions {
 export interface StageOptions extends ViewOptions {
   textures: string;
   starsUrl: string;
-  shipName: string;
+  /** The name on a Kestrel; without one its class. */
+  shipName?: string;
 }
 
 /** Light and place at the start; Sun and ground move on from there with the orbit. */
@@ -282,9 +286,11 @@ export abstract class Stage extends View {
   private freeMaterials?: () => void;
   protected readonly ship = new THREE.Group();
   /** The main engine: hot gas, much narrower than that of the thrusters. */
-  private readonly plume = new Plumes([{ at: new THREE.Vector3(0, SHIP_NOZZLE_Y + 1, 0), blow: new THREE.Vector3(0, -1, 0) }], {
-    length: 90, spread: 0.42, focus: 34, throat: 1.2, power: 11, speed: 260, glow: "#6f9cff", glowPower: 7, glowReach: 5,
-  });
+  private readonly plume = new Plumes([], FLAME, MOST_ENGINES);
+  protected yard!: Shipyard;
+  /** What the ship is. */
+  protected look!: ShipLook;
+  private body?: THREE.Group;
   /** All gas that the Sun lights up. */
   protected readonly gases: Gas[] = [this.plume];
   private thrust = 0;
@@ -304,6 +310,23 @@ export abstract class Stage extends View {
     super(host, opt);
   }
 
+  /** Which class the ship is when the picture starts. */
+  protected firstLook(): ShipLook {
+    return lookOf(ShipModel.Kestrel);
+  }
+
+  /** Makes the ship one of this class. */
+  protected dress(look: ShipLook): void {
+    this.look = look;
+    this.body?.removeFromParent();
+    const { shipName } = this.opt;
+    this.body = shipName !== undefined && look.model === ShipModel.Kestrel ? buildShip(this.materials, shipName) : this.yard.hull(look);
+    this.ship.add(this.body);
+    this.plume.place(look.engines, look.flame);
+    this.engineLight.position.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
+    this.engineLight.distance = 70 * look.flame;
+  }
+
   /** Adds everything but ship, background, Sun and earthshine, and sets the first light. */
   protected abstract build(): void;
   /** Moves the scene and the camera by `dt` seconds. */
@@ -319,8 +342,9 @@ export abstract class Stage extends View {
     const { materials, dispose } = buildMaterials(this.opt.quality === "low" ? 512 : 1024);
     this.materials = materials;
     this.freeMaterials = dispose;
-    this.ship.add(buildShip(materials, this.opt.shipName), this.plume.mesh, this.engineLight);
-    this.engineLight.position.y = SHIP_NOZZLE_Y - 3;
+    this.yard = new Shipyard(materials);
+    this.ship.add(this.plume.mesh, this.engineLight);
+    this.dress(this.firstLook());
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(q.shadowMap);
     this.scene.add(this.ship, this.sun, this.sun.target, this.earthshine);
@@ -331,7 +355,7 @@ export abstract class Stage extends View {
     this.frame(dt);
     this.thrust += (this.thrustGoal - this.thrust) * Math.min(1, dt * 6);
     this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
-    this.engineLight.intensity = 900 * this.thrust;
+    this.engineLight.intensity = 900 * this.look.flame ** 2 * this.thrust;
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
     this.backdrop.update(this.time, this.camera);
     this.shine();

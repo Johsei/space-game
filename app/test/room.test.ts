@@ -7,7 +7,7 @@ import { initCore } from "../src/core";
 import { type CombatEvent, CombatHappening, HelmMode } from "../src/core/combat";
 import { RoomHost } from "../src/core/generated/index";
 import { type RoomEntry, RoomMode, RoomPilot, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "../src/core/room";
-import { SortiePhase } from "../src/core/sortie";
+import { ShipModel, SortiePhase, SortieStation } from "../src/core/sortie";
 import { inviteLink, newCode, readCode } from "../src/online/link";
 import { RoomSession } from "../src/online/session";
 import { botName, changes, setupText, shotDown, standing } from "../src/online/words";
@@ -84,8 +84,8 @@ after(() => sessions.forEach((s) => s.leave()));
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function join(server: Server, name: string, setup = DUEL, key = `secret of ${name}`): Promise<RoomSession> {
-  const s = new RoomSession("TEST", "ws://test", { key, name }, setup, server.open);
+async function join(server: Server, name: string, setup = DUEL, key = `secret of ${name}`, model = ShipModel.Kestrel): Promise<RoomSession> {
+  const s = new RoomSession("TEST", "ws://test", { key, name, model }, setup, server.open);
   sessions.push(s);
   await pause(5);
   server.tick();
@@ -110,20 +110,50 @@ describe("a room", () => {
     const [a, b] = [await join(server, "Ada"), await join(server, "Ben")];
     assert.ok(a.ready && b.ready && a.line === "on");
     // Whatever the player has set: the ship waits for the start.
-    a.rules = { ...a.rules, mode: HelmMode.Assist };
+    a.rules = { ...a.rules, mode: HelmMode.Assist, fine: false };
     pass(server, [a, b], 3);
     assert.ok(a.view.speedMPerS < 0.5, `${a.view.speedMPerS} m/s`);
+    assert.ok(a.docked && b.docked && a.now.dockedAt === SortieStation.Carillon);
     a.waiting = b.waiting = false;
+    for (const s of [a, b]) s.undock();
+    pass(server, [a, b], 1);
+    assert.ok(a.running && b.running);
     const ada = b.now.ships[0];
     assert.equal(b.nameOf(ada.id), "Ada");
     const before = gap(ada.position, b.view.position);
-    a.setInput("keys", { ...IDLE, boost: true });
+    // Backwards, away from the pier
+    a.rules = { ...a.rules, mode: HelmMode.Direct };
+    a.setInput("keys", { ...IDLE, forward: -1 });
     pass(server, [a, b], 5);
     const far = gap(b.now.ships[0].position, b.view.position);
     assert.ok(Math.abs(far - before) > 100, `${before} m, then ${far} m`);
     assert.ok(Math.abs(far - gap(a.now.ships[0].position, a.view.position)) < 3, "both see the same distance");
     assert.equal(a.room.setup.mode, RoomMode.Everyone);
     assert.ok(a.room.captain && !b.room.captain);
+  });
+
+  it("everybody flies what they have chosen, and the others see it, with the same traffic around", async () => {
+    const server = new Server();
+    const a = await join(server, "Ada", DUEL, undefined, ShipModel.Albatross);
+    const b = await join(server, "Ben");
+    pass(server, [a, b], 1);
+    assert.equal(a.now.model, ShipModel.Albatross);
+    assert.equal(b.now.ships[0].model, ShipModel.Albatross);
+    assert.notEqual(a.now.berth, undefined);
+    assert.ok(gap(a.view.position, a.now.ships[0].position) > 60, "each in a berth of their own");
+    b.board(ShipModel.Heron);
+    pass(server, [a, b], 1);
+    assert.deepEqual([b.now.model, a.now.ships[0].model], [ShipModel.Heron, ShipModel.Heron]);
+    a.undock();
+    pass(server, [a, b], 2);
+    a.board(ShipModel.Kestrel);
+    pass(server, [a, b], 1);
+    assert.equal(b.now.ships[0].model, ShipModel.Albatross, "nobody changes ships in flight");
+    assert.ok(a.now.traffic.length >= 10);
+    // Both clocks are within a few steps of each other, and vessels are slow.
+    const near = (s: RoomSession) => s.now.traffic.map((v) => gap(v.position, s.now.carillon));
+    const [mine, theirs] = [near(a), near(b)];
+    mine.forEach((d, i) => assert.ok(Math.abs(d - theirs[i]) < 20, `${a.now.traffic[i].name}: ${d} m and ${theirs[i]} m from Carillon`));
   });
 
   it("comes back to the same ship after a broken connection", async () => {
@@ -179,13 +209,15 @@ describe("a room", () => {
     const both = [await join(server, "Ada"), await join(server, "Ben")];
     const [a, b] = both;
     for (const s of both) {
-      s.rules = { ...s.rules, mode: HelmMode.Direct };
+      s.rules = { ...s.rules, mode: HelmMode.Direct, fine: false };
       s.waiting = false;
+      s.undock();
     }
     b.guns = false;
-    b.setInput("keys", { ...IDLE, boost: true });
-    a.setInput("keys", { ...IDLE, boost: true });
-    pass(server, both, 12);
+    // Backwards, away from the piers
+    b.setInput("keys", { ...IDLE, forward: -1 });
+    a.setInput("keys", { ...IDLE, forward: -1 });
+    pass(server, both, 16);
     a.setInput("keys", { ...IDLE, halt: true });
     pass(server, both, 3);
     b.setInput("keys", { ...IDLE, halt: true });

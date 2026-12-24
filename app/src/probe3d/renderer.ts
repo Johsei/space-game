@@ -78,7 +78,6 @@ export class ProbeRenderer extends Stage {
   protected frame(dt: number): void {
     this.controls!.update(dt);
     this.station!.spin.rotation.y = this.time * 0.17;
-    this.station!.traffic(this.time);
     this.debris!.update(this.time);
   }
 

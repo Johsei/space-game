@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 
 import { type Repaired, repairSave, type SaveGame } from "./core/game";
+import type { ShipModel } from "./core/sortie";
 import type { HelmSetup } from "./flight/setup";
 
 const KEY = "spacegame.save.v3";
@@ -117,6 +118,8 @@ export interface Settings {
   scope?: "off" | "small" | "large";
   /** The guided first flight has been flown to its end. */
   schooled?: boolean;
+  /** The class of ship flown last. */
+  ship?: ShipModel;
   /** How the ship is flown and what the screen shows; missing parts have their defaults. */
   helm?: Partial<HelmSetup>;
 }
