@@ -5,7 +5,7 @@
 ## Aktueller Stand
 
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
-- **Was es gibt:** die Web-App unter `spacegame.expo.app`.
+- **Was es gibt:** die Web-App. Die README nennt die Adresse bewusst nicht, damit der Server nicht überlaufen wird (Jojo, 24.12.2026).
   - *Reisen:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
   - *Einstieg:* geführter erster Flug in drei Minuten.

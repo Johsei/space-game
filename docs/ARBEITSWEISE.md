@@ -6,7 +6,7 @@
 
 1. Jojo schreibt vom Handy oder Browser in das Claude-Code-Projekt „Spacegame“ (E-019).
 2. Eine Cloud-Session arbeitet auf einem `claude/`-Branch, prüft mit `tools/dev/check.sh` und öffnet einen PR.
-3. Die CI prüft Kern, WASM und App. Ist alles grün, mergt sie selbst und veröffentlicht `spacegame.expo.app` (E-022).
+3. Die CI prüft Kern, WASM und App. Ist alles grün, mergt sie selbst und veröffentlicht die Web-App (E-022).
 4. Jojo testet am iPhone und schreibt eine Rückmeldung, gern mit Screenshot.
 
 Designfragen und alles mit 🧑 entscheidet Jojo. Was er vor dem Merge sehen soll, bleibt ein PR im Entwurf.
