@@ -36,7 +36,7 @@
 // The container has no GPU: a picture takes half a second, so never run two of these at once.
 import path from "node:path";
 
-import { draw, drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
+import { draw, drawn, grab, launch, phone, reach, serve, shots } from "./browser.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -147,8 +147,10 @@ async function slow() {
   for (;;) {
     await page.waitForTimeout(500);
     // While a new picture is built the controls are gone.
-    if (performance.now() < end && !await page.getByTestId("flight-menu").count()) continue;
-    await grab(page);
+    if (!await reach(page)) {
+      if (performance.now() > end) throw new Error("the controls have not come back");
+      continue;
+    }
     const x = await look();
     if (x.level !== seen.at(-1)) seen.push(x.level);
     if (x.level === "low" || (x.level !== "high" && x.ms < 100)) {
@@ -338,8 +340,7 @@ async function chip() {
   for (let back = false; !back;) {
     await page.waitForTimeout(300);
     if (performance.now() > end) throw new Error("the picture has not come back");
-    if (!await page.getByTestId("flight-menu").count()) continue;
-    await grab(page);
+    if (!await reach(page)) continue;
     back = await page.evaluate(() => R !== before.picture && R.recent.length > 2 && S.running && S.now.timeS > before.time);
   }
   await drawn(page);

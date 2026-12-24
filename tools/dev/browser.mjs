@@ -166,9 +166,11 @@ export const drawn = (page) => page.evaluate(async () => {
 });
 
 /** Session and renderer live in hooks of the screen: walks up from the menu button to find them.
- *  They become `S` and `R` in the page; from "chart-scale" the renderer of the map becomes `M`. */
-export const grab = (page, from = "flight-menu") => page.evaluate((from) => {
+ *  They become `S` and `R` in the page; from "chart-scale" the renderer of the map becomes `M`.
+ *  Answers false when the button is not there, as while a new picture is built. */
+export const reach = (page, from = "flight-menu") => page.evaluate((from) => {
   const el = document.querySelector(`[data-testid=${from}]`);
+  if (!el) return false;
   let f = el[Object.keys(el).find((k) => k.startsWith("__reactFiber"))];
   for (; f; f = f.return) {
     for (const g of [f, f.alternate]) {
@@ -180,7 +182,12 @@ export const grab = (page, from = "flight-menu") => page.evaluate((from) => {
       }
     }
   }
+  return true;
 }, from);
+/** The same where the button has to be there. */
+export async function grab(page, from = "flight-menu") {
+  if (!await reach(page, from)) throw new Error(`${from} is not on the screen`);
+}
 
 /** Whether the flight is drawn. Without a graphics chip a picture takes a second, and the flight
  *  waits for it; between the pictures the flight alone goes on, as fast as on a phone. Light that is
