@@ -27,6 +27,11 @@ import { lookOf, type ShipLook } from "./ships";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
 import { buildPiers, Traffic } from "./traffic";
 
+/** Share of the side engines' gas one sees from the bridge. */
+const JETS_FROM_INSIDE = 0.22;
+/** So long after the first picture the bridge is prepared, s. */
+const REHEARSE_S = 1.2;
+
 export type CameraKey = "chase" | "bridge" | "nose";
 
 export interface SortieOptions extends CombatOptions {
@@ -96,6 +101,7 @@ export class SortieRenderer extends CombatRenderer {
   /** What can be tapped in the picture, by its name on the map. */
   private contacts: { key: string; mark: HudMark }[] = [];
   private aboard = false;
+  private prepared = false;
   /** The orbit on its displays, and when it was last worked out. */
   private route?: { at: number; path: SortieOrbit; picture: BridgeData["orbit"] };
   /** Beside this the docked or lost ship is shown; the last one while the picture moves back. */
@@ -425,13 +431,22 @@ export class SortieRenderer extends CombatRenderer {
     if (this.onBridge !== this.aboard) {
       this.aboard = !this.aboard;
       if (!this.aboard) this.setInner(undefined);
+      // From the seat the jets beside the windows covered most of the view (Jojo, 24.12.2026).
+      if (this.puffs) this.puffs.plumes.veil.value = this.aboard ? JETS_FROM_INSIDE : 1;
       this.rim = this.aboard ? BRIDGE_RIM : undefined;
       // No swing past the ship on the way in
       this.shifted = this.aside = 0;
       this.camera.clearViewOffset();
     }
-    if (!this.aboard) this.showShip(dt);
-    else {
+    if (!this.aboard) {
+      this.showShip(dt);
+      // Once the picture runs the bridge is made ready, so that going there does not take a second.
+      if (!this.prepared && this.time > REHEARSE_S && this.manned) {
+        this.prepared = true;
+        this.roomAround(view, thrust, dt);
+        this.rehearse(this.bridge!);
+      }
+    } else {
       this.sit(view, thrust, dt);
       this.setInner(this.bridge);
       return;
@@ -468,6 +483,20 @@ export class SortieRenderer extends CombatRenderer {
 
   /** The camera behind the windows of the bridge, and the room around it. */
   private sit(view: CombatView, thrust: THREE.Vector3, dt: number): void {
+    this.roomAround(view, thrust, dt);
+    const { camera, look } = this;
+    const bridge = this.bridge!;
+    const a = view.attitude;
+    const attitude = new THREE.Quaternion(a.x, a.y, a.z, a.w);
+    camera.position.copy(look.seat).applyQuaternion(attitude);
+    camera.quaternion.copy(attitude).multiply(ROOM_TURN).multiply(bridge.camera.quaternion);
+    camera.fov = bridge.camera.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+
+  /** The room as it is now, whether anybody looks at it or not. */
+  private roomAround(view: CombatView, thrust: THREE.Vector3, dt: number): void {
     if (!this.bridge) this.bridge = new Bridge(this.gl, this.opt.quality);
     const { bridge, camera, gaze, look } = this;
     bridge.board(look);
@@ -483,11 +512,6 @@ export class SortieRenderer extends CombatRenderer {
       attitude, sun: this.sun, sunAt: this.backdrop.sun.value, up: this.sky.up, earth: this.earthshine.groundColor,
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
     }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect);
-    camera.position.copy(look.seat).applyQuaternion(attitude);
-    camera.quaternion.copy(attitude).multiply(ROOM_TURN).multiply(bridge.camera.quaternion);
-    camera.fov = bridge.camera.fov;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
   }
 
   protected override scopeSpot(): ScopeSpot | undefined {

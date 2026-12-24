@@ -1,6 +1,6 @@
 # Status
 
-*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 24.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 25.12.2026*
 
 ## Aktueller Stand
 
@@ -16,8 +16,7 @@
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Wünsche von Jojo, 24.12.2026):** Reisen beginnen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
-- **Perspektive:** auf Stationen aussteigen und herumlaufen (Konzept 6.4). Die Menschen von AP-34 sind dafür gebaut.
+- **Als Nächstes (Wünsche von Jojo, 24.12.2026):** Schiffe und Stationen von innen begehen, auch zu mehreren (AP-41), und klären, ob das Spiel auf Dauer im Browser bleibt. Danach beginnen Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -27,6 +26,7 @@
 
 | Frage | Paket |
 |---|---|
+| Bleibt die Grafik auf „Automatisch“ jetzt auf Hoch? War das Handy vorher im Stromsparmodus? Lohnt sich Ultra? | AP-40 |
 | Neue Tasten im Flug: Findet man ohne Text jeden Knopf? Gefallen Form und Farben, fühlt sich der mitfahrende Hebel richtig an? | AP-39 |
 | Balken unter den Entfernungen: Sieht man ohne Zahlen, ob man näher kommt und wie schnell? Kommt „Jetzt bremsen“ zur rechten Zeit? | AP-38 |
 | Karte im Flug: Hologramm gedrückt halten. Liest man ab, wer wohin fliegt? Hilft die Ebene, und welche soll Standard sein? | AP-37 |

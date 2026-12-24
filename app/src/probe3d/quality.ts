@@ -1,6 +1,6 @@
 // Quality levels and frame statistics of flight mode and graphics probe (AP-11a). Plain logic, no three.js.
 
-export type QualityKey = "low" | "medium" | "high";
+export type QualityKey = "low" | "medium" | "high" | "ultra";
 
 export interface Quality {
   /** Upper limit of the device pixel ratio. */
@@ -17,17 +17,23 @@ export interface Quality {
   detail: number;
   /** Fine cloud structure and cloud shadows on the Earth. */
   cloudDetail: boolean;
+  /** Everything a computer with a real graphics card has time for: contact shadows in full resolution, metal that
+   *  mirrors the true Earth, and what a good lens adds. */
+  cinema: boolean;
+  /** Side of the painted surfaces in texels: outside, inside and people. */
+  texels: number;
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, cloudDetail: false },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, cloudDetail: true },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, cloudDetail: true },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, cloudDetail: false, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, cloudDetail: true, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, cloudDetail: true, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, cloudDetail: true, cinema: true, texels: 2048 },
 };
 
-const LEVELS: readonly QualityKey[] = ["low", "medium", "high"];
+export const LEVELS: readonly QualityKey[] = ["low", "medium", "high", "ultra"];
 
-/** Level to start with. An iPhone with WebGPU holds 60 frames per second at the highest one
+/** Level to start with; "ultra" is only for those who choose it. An iPhone with WebGPU holds 60 frames per second at the highest one
  *  (measured in AP-11a); without WebGPU the same picture is much slower, and phones with Android
  *  differ a lot. */
 export function bestQuality(webgpu: boolean, android: boolean): QualityKey {
@@ -62,35 +68,47 @@ export function frameStats(times: readonly number[]): FrameStats | undefined {
 
 const MIN_SCALE = 0.5;
 const PATIENCE_S = 4;
-/** Below this share of the resolution the next level down looks better, and after so many seconds in
- *  which nothing better held the device is taken for too slow. */
-const BLURRED = 0.62;
+/** Slower than this is not smooth, ms: 60 pictures a second with some room. */
+const SMOOTH_MS = 19;
+/** For so many seconds at the coarsest resolution a device has not kept up: then it is taken for too slow. */
 const TRIED_S = 12;
 /** One gap longer than this is a pause: the tab was in the background. More in a row are a device
  *  that is far too slow, ms. */
 const PAUSE_MS = 250;
+/** So many times the usual time is a hiccup: something new was built or loaded. */
+const HICCUP = 3;
 /** Slower than this nobody can steer, ms; after so many seconds of it, coarse as the picture is by
  *  then, there is nothing to wait for. */
 const CRAWL_MS = 100;
 const CRAWL_S = 3;
+/** A quarter of the pixels has to save at least this share of the time, or the pixels are not what is slow. */
+const WORTH = 0.15;
+/** Up to this a steady picture can be flown with: some phones draw only 30 a second to save power, whatever there is to do. */
+const STEADY_MS = 36;
 
 /** Lowers the resolution when frames take too long and raises it again carefully. A phone
  *  never draws faster than its screen, so spare power does not show: going up is a trial, and
- *  each failed trial doubles the wait for the next one. */
+ *  each failed trial doubles the wait for the next one. Where a coarser picture does not come any
+ *  faster, the screen sets the pace, and the picture goes back to all its pixels (24.12.2026: phones
+ *  that save power ended at the lowest level, one flight after the other). */
 export class AdaptiveScale {
   scale = 1;
+  /** What counts as keeping up, ms. */
+  private pace = SMOOTH_MS;
+  private times: number[] = [];
   private sum = 0;
-  private count = 0;
   private calm = 0;
   private patience = PATIENCE_S;
   private raised = false;
-  private blurred = 0;
+  /** Frame time at full resolution, before it went down. */
+  private full = 0;
+  private tried = 0;
   private crawled = 0;
   private long = false;
 
   /** The level asks for more than this device can do for long. */
   get strained(): boolean {
-    return this.blurred >= TRIED_S || this.hopeless;
+    return this.tried >= TRIED_S || this.hopeless;
   }
 
   /** Nobody can fly like this. */
@@ -104,22 +122,30 @@ export class AdaptiveScale {
     this.long = ms > PAUSE_MS;
     if (pause) return false;
     this.sum += ms;
-    this.count++;
+    this.times.push(ms);
     if (this.sum < 1000) return false;
-    const mean = this.sum / this.count;
-    // On the way up again after a moment of stutter the picture is coarse too, but that passes.
-    if (this.scale >= BLURRED) this.blurred = 0;
-    else if (mean > 19 || this.patience > PATIENCE_S) this.blurred += this.sum / 1000;
-    this.crawled = this.scale < BLURRED && mean > CRAWL_MS ? this.crawled + this.sum / 1000 : 0;
+    const usual = [...this.times].sort((a, b) => a - b)[this.times.length >> 1];
+    const kept = this.times.filter((t) => t <= HICCUP * usual);
+    const mean = kept.reduce((a, b) => a + b, 0) / kept.length;
+    const seconds = this.sum / 1000;
     this.sum = 0;
-    this.count = 0;
-    if (mean > 19) {
+    this.times = [];
+    const slow = mean > this.pace;
+    this.tried = slow && this.scale === MIN_SCALE ? this.tried + seconds : 0;
+    this.crawled = this.scale < 0.62 && mean > CRAWL_MS ? this.crawled + seconds : 0;
+    if (slow) {
+      if (this.scale === 1) this.full = mean;
       if (this.raised) this.patience = Math.min(this.patience * 2, 64);
       this.raised = false;
       this.calm = 0;
-      const next = Math.max(MIN_SCALE, this.scale * (mean > 28 ? 0.8 : 0.9));
-      if (next === this.scale) return false;
-      this.scale = next;
+      if (this.scale === MIN_SCALE) {
+        if (mean > STEADY_MS || mean < this.full * (1 - WORTH) || this.tried < 2) return false;
+        this.pace = Math.max(this.pace, mean * 1.12);
+        this.tried = 0;
+        this.scale = 1;
+        return true;
+      }
+      this.scale = Math.max(MIN_SCALE, this.scale * (mean > 1.5 * this.pace ? 0.8 : 0.9));
       return true;
     }
     this.calm++;
@@ -133,6 +159,18 @@ export class AdaptiveScale {
     return true;
   }
 }
+
+/** So long a device that has failed at a level is not asked again, ms: by then there is a newer browser or a newer app. */
+const HELD_MS = 3 * 86_400_000;
+
+export interface Held {
+  level: QualityKey;
+  /** When, ms since 1970. */
+  at: number;
+}
+
+export const stillHeld = (held: Held | undefined, now: number): QualityKey | undefined =>
+  held && now - held.at < HELD_MS ? held.level : undefined;
 
 /** Losses longer ago than this do not count, ms, and so many at most until nothing more is tried. */
 const LOSSES_MS = 120_000;

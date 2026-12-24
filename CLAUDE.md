@@ -40,7 +40,7 @@ python3 tools/dev/outline.py --brief core/src     # eine Zeile je Datei
 ## Bauen und Prüfen
 
 ```bash
-tools/dev/check.sh          # alles, was die CI prüft, etwa zehn Minuten (`core`: nur Rust)
+tools/dev/check.sh          # alles, was die CI prüft, etwa fünf Minuten (`core`: nur Rust, `full`: auch die nächtlichen Tests)
 tools/dev/wasm.sh           # nach Änderungen an core/ oder bindings/, vor dem App-Test
 node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der Datei
 node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container
@@ -53,7 +53,7 @@ Frische Umgebung: `npm ci` in `bindings/sim-ffi/js`, `app/` und `server/`, dann 
 
 **Definition of Done für jede Änderung:**
 1. `tools/dev/check.sh` ist grün, keine neuen Warnungen.
-2. Neue Logik hat Tests. Physik wird mit unabhängig nachgerechneten Werten oder Golden-Daten geprüft, nicht mit Werten, die der Code selbst ausgegeben hat.
+2. Neue Logik hat Tests. Physik wird mit unabhängig nachgerechneten Werten oder Golden-Daten geprüft, nicht mit Werten, die der Code selbst ausgegeben hat. Maß halten: Regeln und alte Fehler testen, nicht jede Einzelheit einer Ansicht (E-054).
 3. Sichtbares wurde angesehen, hoch und quer.
 4. Zahlen in Konzept und Code stimmen überein.
 5. Die Docs sind im selben PR aktualisiert (wie, steht in `.claude/rules/docs.md`): Status, Arbeitspaket, bei Architekturentscheidungen Register und eigene Datei.

@@ -74,6 +74,8 @@ export class Plumes {
   readonly mesh: THREE.Mesh;
   /** Sunlight on the gas, linear; the stage sets it. */
   readonly light = uniform(new THREE.Color(1, 1, 1));
+  /** Share of the gas that shows: whoever sits in the middle of it would see nothing else. */
+  readonly veil = uniform(1);
   private readonly time = uniform(0);
   /** Per nozzle: strength, where the gas ends, where it begins (m), seed. */
   private readonly state: THREE.InstancedBufferAttribute;
@@ -177,7 +179,7 @@ export class Plumes {
         gas.addAssign(streak.mul(1.5).add(0.15).mul(clot.mul(1.3).add(0.3)).mul(pulse).mul(thin).mul(smoothstep(0, 0.12, c)).mul(weight));
       }
       const beam = max(least.pow(look.focus).sub(edge), 0);
-      const column = gas.mul(beam).mul(look.power * Math.sqrt((2 * Math.PI) / look.focus)).div(far.add(look.throat)).mul(vState.x).toVar();
+      const column = gas.mul(beam).mul(look.power * Math.sqrt((2 * Math.PI) / look.focus)).div(far.add(look.throat)).mul(vState.x).mul(this.veil).toVar();
       const cover = exp(column.negate()).oneMinus().toVar();
       const g = new THREE.Color(look.glow);
       const hot = exp(far.div(-look.glowReach)).mul(column).mul(look.glowPower);

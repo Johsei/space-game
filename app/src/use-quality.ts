@@ -2,7 +2,7 @@
 // keeps up with (AP-34).
 import { useEffect, useRef, useState } from "react";
 
-import { below, bestQuality, levelFor, Losses, type QualityKey } from "@/probe3d/quality";
+import { below, bestQuality, levelFor, Losses, type QualityKey, stillHeld } from "@/probe3d/quality";
 import { loadSettings, storeSettings } from "@/save";
 
 export interface Graphics {
@@ -25,8 +25,8 @@ let webgpu = browser.gpu !== undefined;
 const asked = browser.gpu?.requestAdapter().then((chip) => void (webgpu = Boolean(chip)), () => void (webgpu = false));
 
 const now = () => {
-  const { graphics, graphicsHeld } = loadSettings();
-  return { chosen: graphics, level: levelFor(graphics, graphicsHeld, bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
+  const { graphics, graphicsLimit } = loadSettings();
+  return { chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
 };
 
 /** `busy`: a new picture takes a moment to build, so a level that turns out to be too much is only
@@ -43,7 +43,7 @@ export function useQuality(busy: boolean): Graphics {
   const strained = (hopeless: boolean) => {
     const s = loadSettings();
     if (s.graphics !== undefined) return;
-    storeSettings({ ...s, graphicsHeld: below(drawn) });
+    storeSettings({ ...s, graphicsLimit: { level: below(drawn), at: Date.now() } });
     const next = now();
     setState(next);
     if (hopeless) setDrawn(next.level);
@@ -54,7 +54,7 @@ export function useQuality(busy: boolean): Graphics {
     chosen: state.chosen,
     choose: (graphics) => {
       // Whoever asks for "by itself" gets a new try at the best level.
-      storeSettings({ ...loadSettings(), graphics, graphicsHeld: undefined });
+      storeSettings({ ...loadSettings(), graphics, graphicsLimit: undefined });
       const next = now();
       setState(next);
       setDrawn(next.level);

@@ -37,8 +37,8 @@ export interface Scene {
 }
 
 /** Pictures of the crew per second, and how near somebody has to sit to be drawn finely, m. */
-const RATE: Record<QualityKey, number> = { low: 20, medium: 30, high: 60 };
-const NEAR: Record<QualityKey, number> = { low: 0, medium: 0, high: 4.5 };
+const RATE: Record<QualityKey, number> = { low: 20, medium: 30, high: 60, ultra: 60 };
+const NEAR: Record<QualityKey, number> = { low: 0, medium: 0, high: 4.5, ultra: 9 };
 /** How far the fingers bend, thumb first. */
 const CURL = [0.1, 0.16, 0.14, 0.18, 0.24];
 const LOOSE = [0.15, 0.3, 0.34, 0.38, 0.42];

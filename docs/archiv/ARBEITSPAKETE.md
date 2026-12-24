@@ -518,3 +518,15 @@
 **Grenzen:** Im alten Cockpit der Frachtfahrt gilt nur die Form, es geht mit AP-36 in der Brücke auf. Außerhalb des Browsers gibt es statt der Kappen runde Ecken.
 
 **Abnahme:** 🧑 Gefällt es, und findet man ohne Text jeden Knopf?
+
+## AP-40 Grafik: Automatik, Ultra, ruhigere Brücke `[x]` bis auf 🧑 (Wunsch von Jojo, 25.12.2026)
+
+- **„Automatisch“ bleibt oben, wenn es geht.** Bisher zählte jedes langsame Bild als Überlast, auch wenn das Handy den Bildschirm selbst bremst (iPhones im Stromsparmodus zeigen nur 30 Bilder pro Sekunde). Jetzt senkt die App erst probeweise die Auflösung: Hilft das nicht, liegt es nicht an der Grafik, und das Bild wird wieder scharf. Einzelne Ruckler zählen nicht
+- **Eine gesenkte Stufe gilt drei Tage,** danach gibt es einen neuen Versuch. Alte Urteile sind verworfen: Alle beginnen wieder mit der Stufe ihres Geräts
+- **Ultra** als vierte Stufe, nur von Hand wählbar: doppelt so feine Texturen und Schatten, Kontaktschatten in voller Auflösung, echter Himmel als Spiegelung im Metall, Linsenreflexe, Vignette und feines Korn, alle Menschen fein
+- **Brücke und Außenansicht wechseln ohne Pause:** Die Brücke wird im Hintergrund Stück für Stück vorbereitet, sobald der Flug läuft
+- **Düsen und Triebwerk** sind von der Brücke aus viel durchsichtiger, die Sicht bleibt frei
+- **Tests** auf ein gesundes Maß gebracht (E-054)
+- **Tests dazu:** gebremster Bildschirm, Ruckler, Frist (`app/test/probe.test.ts`), im Browser auf langsamer Maschine (`flight.mjs … slow`)
+- **Erkenntnisse:** Schatten aus dem Bildraum (SSS) machten beschattete Flächen fleckig und sind nicht dabei. `renderer.compileAsync` kennt die Tiefe des Zielbildes nicht und scheitert: Vorbereitet wird, indem je Bild drei Teile einmal mitgezeichnet werden
+- **Abnahme:** 🧑 Bleibt „Automatisch“ auf Hoch? War das Handy im Stromsparmodus? Lohnt sich Ultra?
