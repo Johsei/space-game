@@ -1,13 +1,14 @@
 // Albatross, 220 m, after the second ship by CHS (docs/bilder/skizzen/schiff-2.jpg). What is
 // what: the long flat blade is deck and armour at once, everybody lives in the three houses on
 // it. Below the bow hang the ribbed pressure tanks of the bow section with docking port and air
-// lock. The second hull below, on its neck, carries the freight and, ahead, the ribbed loading
-// tube. At the stern three engines lie side by side; the staggered blades of the sketch became
+// lock. The second hull below, on its neck, holds the hangar and, ahead, the heavy gun with its
+// ribs. At the stern three engines lie side by side; the staggered blades of the sketch became
 // radiators that spread like tail feathers, so that they do not heat each other and the exhaust
 // passes between them.
 import * as THREE from "three/webgpu";
 
-import { both, onHull, outline, type Section, side } from "./hulls";
+import { pointDefence, silos, turret } from "./arms";
+import { armour, both, onHull, outline, type Section, side, top } from "./hulls";
 import { Kit, type V3 } from "./kit";
 import { clutter, type Mat, type Materials, sign } from "./models";
 
@@ -36,13 +37,6 @@ const FREIGHT: Section[] = [
 const FLAT: V3 = [Math.PI / 2, 0, 0];
 export const ALBATROSS_ENGINES: readonly V3[] = [[0.6, -94, 0], [0.6, -88, 11], [0.6, -88, -11]];
 
-/** Height of the deck. */
-function deck(y: number): number {
-  const i = BLADE.findIndex((c) => c[0] <= y);
-  const [a, b] = [BLADE[i - 1], BLADE[i]];
-  return b[2] + ((a[2] - b[2]) * (y - b[0])) / (a[0] - b[0]);
-}
-
 /** Tank with ribs along y. */
 function ribbed(k: Kit<Mat>, m: Mat, at: V3, r: number, y0: number, y1: number, every: number): void {
   k.lathe(m, [[0, y1], [r * 0.6, y1 - r * 0.12], [r * 0.92, y1 - r * 0.45], [r, y1 - r], [r, y0 + r], [r * 0.92, y0 + r * 0.45], [r * 0.6, y0 + r * 0.12], [0, y0]], at, [0, 0, 0], 28);
@@ -58,32 +52,46 @@ function bay(k: Kit<Mat>, hull: Section[], s: 1 | -1, x: number, y: number, w: n
 
 function parts(k: Kit<Mat>): void {
   // The blade, with a darker keel strip and plates on deck
-  k.loft("shell", BLADE.map(outline));
+  k.loft("armor", BLADE.map(outline));
   both((s) => {
-    onHull(k, "window", BLADE, s, 10, 84, -56, 46, 1.3, 0.55, 0.03);
-    onHull(k, "hull", BLADE, s, 11.8, 62, -50, 9, 7, 1.4, 0.02);
-    onHull(k, "orange", BLADE, s, 8.6, 84, 88, 1, 6, 0.8, 0.02);
+    // Two layers of armour along the edge, slits between them
+    armour(k, BLADE, s, 12.2, 72, -54, 12, 2, "armor", 0.9);
+    armour(k, BLADE, s, 9.2, 76, -54, 9, 1.5, "gun", 1.7);
+    onHull(k, "window", BLADE, s, 10.7, 70, -52, 40, 1.4, 0.26, 0.05);
+    onHull(k, "orange", BLADE, s, 9.6, 84, 84, 1, 1.4, 2.6, 0.03);
+    turret(k, [13.6, 82, 0], 1.25);
+    turret(k, [14.1, 12, s * 13.4], 1.35);
+    silos(k, [14.7, -39, s * 11.6], [1, 0, 0], 3, 1.15);
+    pointDefence(k, [12.9, 60, s * 13], [1, 0, s * 0.35], 1.4);
+    pointDefence(k, [14.3, -13, s * 13.2], [1, 0, s * 0.35], 1.4);
+    pointDefence(k, [6.4, 86, s * 5], [-0.8, 0, s], 1.2);
     for (let i = 0; i < 9; i++) {
       const y = 74 - i * 15;
-      k.box(i % 3 === 1 ? "dark" : "hull", 0.3, 8, 3.4, [deck(y) + 0.02, y, s * 10.1], [0, 0, 0], 0.1);
+      if (i > 0 && i !== 4 && i < 7) k.box(i % 3 === 1 ? "gun" : "armor", 0.7, 9, 4.4, [top(BLADE, y) + 0.02, y, s * (i < 2 ? 8 : 11.2)], [0, 0, 0], 0.1);
     }
   });
 
   // Three houses on deck, the first one is the bridge
   k.loft("shell", BRIDGE.map(outline));
   k.loft("shell", HOUSE.map(outline));
-  k.loft("shell", TAIL.map(outline));
+  k.loft("armor", TAIL.map(outline));
   both((s) => {
-    onHull(k, "window", BRIDGE, s, 26.4, 47.5, 41, 2, 3, 1.7, 0.03);
-    onHull(k, "dark", BRIDGE, s, 26.4, 26.6, 26.6, 1, 18, 2.6, 0.02);
-    onHull(k, "window", BRIDGE, s, 26.4, 34, 19.4, 12, 1.05, 1.7, 0.08);
-    for (const [x, y0, y1, n] of [[23, 50, 13, 19], [20.4, 54, 10, 23], [17.8, 34, 8, 14]] as const) {
-      for (let i = 0; i < n; i++) if ((i * 5 + n) % 7 > 2) onHull(k, "window", BRIDGE, s, x, y0 + ((y1 - y0) * i) / (n - 1), 0, 1, 0.8, 0.8, 0.02);
+    onHull(k, "gun", BRIDGE, s, 26.2, 47.5, 41, 2, 3.8, 1.9, 0.1, 0.3);
+    onHull(k, "window", BRIDGE, s, 26.2, 47.5, 41, 2, 3, 1.1, 0.24);
+    armour(k, BRIDGE, s, 28.6, 47, 20, 5, 1.6, "armor", 0.6);
+    armour(k, HOUSE, s, 18.6, -12, -26, 2, 2.6, "armor", 0.6);
+    onHull(k, "gun", BRIDGE, s, 26.4, 26.6, 26.6, 1, 18.6, 2.9, 0.1, 0.3);
+    onHull(k, "window", BRIDGE, s, 26.4, 34, 19.4, 12, 1.05, 1.1, 0.24);
+    for (const [x, y0, y1, n] of [[24, 48, 14, 15]] as const) {
+      for (let i = 0; i < n; i++) {
+        const y = y0 + ((y1 - y0) * i) / (n - 1);
+        if ((i * 5 + n) % 7 > 2) onHull(k, "window", BRIDGE, s, x, y, y, 1, 1.1, 0.34, 0.02);
+      }
     }
     onHull(k, "orange", BRIDGE, s, 29, 40, 40, 1, 6, 0.7, 0.03);
     // Low block with rounded shoulder at the foot of the bridge
-    k.loft("hull", ([[74, 13.2, 14.4, 6.6, 6, 0.3], [70.5, 13.2, 17.4, 9.6, 8.8, 1], [40, 13.6, 18.2, 10.4, 9.6, 1.4], [38.6, 13.6, 17, 10.2, 9.6, 0.8]] as Section[]).map(outline));
-    k.loft("hull", ([[2.6, 14, 17.6, 9.6, 8.8, 0.8], [1, 14, 18.4, 10, 9.2, 1.4], [-26.4, 14, 18, 10, 9.2, 1.4], [-28, 14, 15.4, 9.8, 9.2, 0.5]] as Section[]).map(outline));
+    k.loft("armor", ([[74, 13.2, 14.4, 6.6, 6, 0.3], [70.5, 13.2, 17.4, 9.6, 8.8, 1], [40, 13.6, 18.2, 10.4, 9.6, 1.4], [38.6, 13.6, 17, 10.2, 9.6, 0.8]] as Section[]).map(outline));
+    k.loft("armor", ([[2.6, 14, 17.6, 9.6, 8.8, 0.8], [1, 14, 18.4, 10, 9.2, 1.4], [-26.4, 14, 18, 10, 9.2, 1.4], [-28, 14, 15.4, 9.8, 9.2, 0.5]] as Section[]).map(outline));
     // Heat exchangers between the houses, with the pipes from the sketch
     ribbed(k, "steel", [16.1, 0, s * 8.6], 1.9, 23.4, 34.4, 1.5);
     ribbed(k, "steel", [16.1, 0, s * 8.4], 1.9, -46.4, -28.8, 1.7);
@@ -108,7 +116,7 @@ function parts(k: Kit<Mat>): void {
   k.loft("dark", ([[42, 29.4, 30.4, 2, 1.6, 0.2], [38, 29.6, 32, 2.6, 1.8, 0.4], [22, 30, 32.2, 2.6, 1.8, 0.4], [20, 30, 31, 2.2, 1.8, 0.2]] as Section[]).map(outline));
 
   // Bow section below the blade: ribbed tank in front, windows, the docking port on the axis
-  k.loft("hull", CHIN.map(outline));
+  k.loft("gun", CHIN.map(outline));
   k.lathe("foil", Array.from({ length: 19 }, (_, i) => {
     const t = i / 18;
     return [7.8 * Math.sin(Math.PI * Math.pow(t, 0.8)) + 0.05, 66 + 28 * t] as const;
@@ -123,7 +131,8 @@ function parts(k: Kit<Mat>): void {
   for (let i = 0; i < 4; i++) k.within([0, 0, 0], [0, (i * Math.PI) / 2 + Math.PI / 4, 0], () => k.box("orange", 0.5, 1.6, 0.9, [2.6, 106.4, 0], [0, 0, 0], 0.1));
   both((s) => {
     onHull(k, "window", CHIN, s, 4.8, 73.4, 66.6, 2, 3.2, 1.7, 0.03);
-    onHull(k, "window", CHIN, s, 4.8, 60, 30, 16, 0.8, 0.8, 0.02);
+    onHull(k, "window", CHIN, s, 4.8, 60, 30, 12, 1.2, 0.34, 0.02);
+    armour(k, CHIN, s, 6.6, 74, 28, 6, 1.8, "armor", 0.7);
     onHull(k, "dark", CHIN, s, 1.2, 50, 50, 1, 46, 2.6, 0.02);
     ribbed(k, "hull", [-3.4, 0, s * 6.6], 2.5, 25, 66, 3.2);
     ribbed(k, "foil", [-8, 0, s * 3.4], 2.9, 28, 62, 3.4);
@@ -142,28 +151,34 @@ function parts(k: Kit<Mat>): void {
   k.loft("dark", ([[-30, 5.6, 10.4, 8, 9, 0.8], [-59, 7, 10.8, 9, 10, 0.8]] as Section[]).map(outline));
 
   // Neck and freight hull
-  k.loft("shell", FREIGHT.map(outline));
+  k.loft("armor", FREIGHT.map(outline));
   both((s) => {
     for (let i = 0; i < 4; i++) k.rod("steel", [-5.2 - i * 1.15, 12, s * (4.2 + i * 0.35)], [-5.2 - i * 1.15, -27, s * (4.2 + i * 0.35)], 0.5, 12);
     // Pylons up to the blade, curved like in the sketch
-    k.loft("shell", ([[16, -10, 9, 3.4, 5, 0.6], [23, -14, -4, 3, 2.6, 0.6], [30, -16, -10, 2.4, 2, 0.4]] as Section[]).map((c) => outline(c).map(([x, y, z]) => [x, y, z + s * 3] as V3)));
+    k.loft("shell", ([[17.4, 1, 9.4, 1.6, 3, 0.4], [12.4, -11.4, 9.4, 2.4, 4, 0.6], [6, -10.4, 9.4, 3, 4.6, 0.6], [1, -10, 9.4, 1.6, 3, 0.4]] as Section[]).map((c) => outline(c).map(([x, y, z]) => [x, y, z + s * 3] as V3)));
     k.loft("shell", ([[-24, -10, 9.6, 3, 5, 0.6], [-31, -10, 10, 3, 5, 0.6], [-37, -3, 10.2, 2.6, 5, 0.6], [-44, 4, 10.4, 2, 5, 0.6], [-52, 8.6, 10.6, 1.6, 4, 0.3]] as Section[])
       .map((c) => outline(c).map(([x, y, z]) => [x, y, z + s * 4.6] as V3)));
     ribbed(k, "hull", [-15.2, 0, s * 7.4], 2.1, -28, 9, 2.4);
-    k.loft("hull", ([[23, -23, -21.8, 9.4, 9, 0.3], [18, -23.4, -21, 10.8, 10.4, 0.5], [-27, -23.4, -21, 10.4, 10, 0.5]] as Section[]).map(outline));
+    k.loft("gun", ([[23, -23, -21.8, 9.4, 9, 0.3], [18, -23.4, -21, 10.8, 10.4, 0.5], [-27, -23.4, -21, 10.4, 10, 0.5]] as Section[]).map(outline));
     bay(k, FREIGHT, s, -28.4, -8, 28, 4.4, 8);
-    onHull(k, "window", FREIGHT, s, -19, 14, -24, 18, 0.9, 0.7, 0.03);
-    onHull(k, "orange", FREIGHT, s, -32.4, 18, -20, 5, 7.4, 0.8, 0.03);
+    onHull(k, "window", FREIGHT, s, -19.2, 12, -24, 14, 1.2, 0.34, 0.03);
+    armour(k, FREIGHT, s, -32.4, 27, -22, 6, 1.8, "gun", 0.8);
+    armour(k, FREIGHT, s, -30.6, 56, 34, 4, 2.6, "armor", 0.7);
+    pointDefence(k, [-20.6, 14, s * 10], [0.3, 0, s], 1.3);
+    onHull(k, "orange", FREIGHT, s, -28.4, 8.6, 8.6, 1, 1, 5, 0.1);
     k.pipe("dark", [[-13.4, 16, s * 6.6], [-13.4, 20, s * 7], [-15, 21, s * 7.2], [-20.6, 21, s * 8.4]], 0.5, 10);
     onHull(k, "lamp", FREIGHT, s, -25.4, 6.6, -22.6, 2, 0.5, 0.3, 0.3);
     // Pumps beside the loading tube
     for (let i = 0; i < 4; i++) k.pipe("dark", [[-28.6 + i * 1.1, 34 - i * 1.2, s * 4.6], [-28 + i * 1.1, 27, s * (6.6 + i * 0.1)], [-29.6 + i * 0.9, 21 - i, s * 8.4]], 0.4, 8);
   });
-  // Loading tube
-  k.tube("hull", 3.1, 3.1, 34, [-31.7, 47, 0], [0, 0, 0], 32);
-  for (let y = 33; y < 64; y += 3.8) k.torus("dark", 3.15, 0.3, [-31.7, y, 0], FLAT, 8, 32);
-  k.lathe("dark", [[3.1, 63], [3.7, 63.6], [3.7, 65.4], [2.9, 65.8], [2.6, 65]], [-31.7, 0, 0], [0, 0, 0], 32);
-  k.lathe("panel", [[2.6, 64.4], [0, 64.4]], [-31.7, 0, 0], [0, 0, 0], 32);
+  // The heavy gun: ribbed barrel, rails that reach out of it
+  k.tube("gun", 3.3, 2.8, 26, [-31.7, 72, 0], [0, 0, 0], 12);
+  for (let y = 61; y < 85; y += 2.9) k.torus("steel", 3.25 - (y - 61) * 0.018, 0.36, [-31.7, y, 0], FLAT, 8, 12);
+  k.lathe("armor", [[3.4, 57], [4.4, 58], [4.4, 62], [3.6, 63]], [-31.7, 0, 0], [0, 0, 0], 12);
+  for (const x of [-30.3, -33.1]) k.box("gun", 1, 16, 1.5, [x, 90, 0], [0, 0, 0], 0.15);
+  for (const y of [86, 90, 94]) k.box("steel", 4.4, 0.9, 2.4, [-31.7, y, 0], [0, 0, 0], 0.2);
+  k.lathe("ember", [[1.4, 85.1], [0, 85.1]], [-31.7, 0, 0], [0, 0, 0], 12);
+  turret(k, [-34.9, 6, 0], 1.2, -1);
   // Stern of the freight hull: fins and lights
   for (const x of [-15, -19, -23]) k.box("dark", 0.5, 4, 9.6, [x, -31.6, 0], [0, 0, 0], 0.1);
   k.loft("dark", ([[-26, -33, -31.6, 5, 4.4, 0.3], [-38, -31, -30.2, 2.6, 2.2, 0.2]] as Section[]).map(outline));
@@ -229,7 +244,7 @@ const BLOCKS: V3[] = [[13.4, 84, 7.4], [13.4, 84, -7.4], [-1.4, 76, 9.4], [-1.4,
 function thrusters(k: Kit<Mat>): void {
   for (const [x, y, z] of BLOCKS) {
     k.within([x, y, z], [0, 0, 0], () => {
-      k.box("hull", 1.9, 2.4, 1.9, [0, 0, 0], [0, 0, 0], 0.2);
+      k.box("gun", 1.9, 2.4, 1.9, [0, 0, 0], [0, 0, 0], 0.2);
       const out = (at: V3, rot: V3) => k.tube("nozzle", 0.2, 0.6, 1, at, rot, 14, true);
       out([0, 1.6, 0], [0, 0, 0]);
       out([0, -1.6, 0], [Math.PI, 0, 0]);
@@ -244,12 +259,12 @@ export function buildAlbatross(m: Materials, name: string): THREE.Group {
   parts(k);
   const inner = k.build(m);
   for (const s of [1, -1] as const) {
-    const label = sign(name.toUpperCase(), "#3a2d22", 3.4);
-    const { z, out } = side(FREIGHT, 2, -22 + 3.8);
+    const label = sign(name.toUpperCase(), "#232a33", 4);
+    const { z, out } = side(BRIDGE, 28, 21.6);
     const normal = new THREE.Vector3(out[0], out[1], s).normalize();
     const along = new THREE.Vector3(0, -s, 0);
     label.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, new THREE.Vector3().crossVectors(normal, along), normal));
-    label.position.set(-18.2, 2, s * z).addScaledVector(normal, 0.06);
+    label.position.set(21.6, 28, s * z).addScaledVector(normal, 0.06);
     inner.add(label);
   }
   inner.rotation.y = Math.PI;

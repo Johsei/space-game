@@ -37,12 +37,22 @@ export function side(hull: readonly Section[], y: number, x: number): { z: numbe
   return { z, out: [-(at(y, x + d) - z) / d, -(at(y + d, x) - z) / d, 1] };
 }
 
+/** Upper edge of a hull at `y`. */
+export function top(hull: readonly Section[], y: number): number {
+  const sorted = [...hull].sort((a, b) => a[0] - b[0]);
+  const next = sorted.findIndex((s) => s[0] >= y);
+  const [a, b] = next < 1 ? [sorted[next < 0 ? sorted.length - 1 : 0], sorted[next < 0 ? sorted.length - 1 : 0]] : [sorted[next - 1], sorted[next]];
+  return a[2] + (b[2] - a[2]) * (a === b ? 0 : (y - a[0]) / (b[0] - a[0]));
+}
+
 /** `n` flat parts at height `x` from `y0` to `y1`, each lying on the hull; `s` is the side, `up`
  *  how far they stand out. */
 export function onHull(k: Kit<Mat>, m: Mat, hull: readonly Section[], s: 1 | -1, x: number, y0: number, y1: number, n: number,
   w: number, h: number, up = 0, deep = 0.14): void {
   for (let i = 0; i < n; i++) {
     const y = y0 + ((y1 - y0) * (n > 1 ? i : 0.5)) / Math.max(1, n - 1);
+    // Where the hull is lower than that there is nothing to lie on.
+    if (x + 0.6 > top(hull, y)) continue;
     const { z, out } = side(hull, y, x);
     k.frame([x, y, s * (z + up)], [0, 1, 0], [out[0], out[1], s], () => k.box(m, w, h, deep));
   }
@@ -50,3 +60,13 @@ export function onHull(k: Kit<Mat>, m: Mat, hull: readonly Section[], s: 1 | -1,
 
 /** Calls `build` for the port side and mirrored for the other. */
 export const both = (build: (s: 1 | -1) => void) => ([1, -1] as const).forEach(build);
+
+/** Armour: thick plates with gaps between them along a hull, each a little longer than the one
+ *  below stands out. */
+export function armour(k: Kit<Mat>, hull: readonly Section[], s: 1 | -1, x: number, y0: number, y1: number, n: number, h: number, m: Mat = "armor", thick = 0.5): void {
+  const w = Math.abs(y1 - y0) / n;
+  for (let i = 0; i < n; i++) {
+    const y = y0 + ((y1 - y0) * (i + 0.5)) / n;
+    onHull(k, m, hull, s, x, y, y, 1, w - 0.35, h, thick * 0.2, thick * (i % 3 === 1 ? 1.5 : 1));
+  }
+}

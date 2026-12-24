@@ -33,10 +33,28 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import * as models from "@/probe3d/models";
 import * as heron from "@/probe3d/heron";
 import * as albatross from "@/probe3d/albatross";
+import * as carillon from "@/probe3d/carillon";
 const MODELS = {
   kestrel: (m) => models.buildShip(m, "Kestrel"), hochwacht: (m) => models.buildStation(m).group, depot: (m) => models.buildDepot(m),
   heron: (m) => heron.buildHeron(m, "Heron"), albatross: (m) => albatross.buildAlbatross(m, "Albatross"),
-  carillon: (m) => models.buildCarillon(m).group,
+  carillon: (m) => carillon.buildCarillon(m).group,
+  // The three ships at the docks, and side by side
+  harbour: (m) => {
+    const all = carillon.buildCarillon(m).group;
+    for (const [i, nose, ship] of [[7, 70, heron.buildHeron(m, "Heron")], [6, 108.2, albatross.buildAlbatross(m, "Albatross")], [5, 28.2, models.buildShip(m, "Kestrel")]]) {
+      ship.applyMatrix4(carillon.berth(i, nose));
+      all.add(ship);
+    }
+    return all;
+  },
+  fleet: (m) => {
+    const all = new THREE.Group();
+    for (const [x, y, ship] of [[0, -55, albatross.buildAlbatross(m, "Albatross")], [62, -93, heron.buildHeron(m, "Heron")], [92, -128, models.buildShip(m, "Kestrel")]]) {
+      ship.position.set(-x, y, 0);
+      all.add(ship);
+    }
+    return all;
+  },
 };
 // Where the camera looks from, and what is up in the picture, in the model's axes (nose y, top -x, right z).
 const VIEWS = {

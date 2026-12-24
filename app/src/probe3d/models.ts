@@ -11,7 +11,7 @@ import { foil, lettering, plates, plating, random, solarCells, type Surface } fr
 export type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
   | "nozzle" | "window" | "lamp" | "red" | "green"
-  | "shell" | "bay" | "panel" | "garden" | "ember" | "glass";
+  | "shell" | "bay" | "panel" | "garden" | "ember" | "glass" | "armor" | "gun";
 
 export type Materials = Record<Mat, THREE.MeshStandardMaterial>;
 
@@ -63,6 +63,8 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
     bay,
     panel: glow("#dcebff", 3.2),
     garden: glow("#8fc98a", 0.2, "#0d1f16"),
+    armor: painted(calm, "#7f878e", 0.7),
+    gun: painted(calm, "#3a3f46", 0.6),
     glass: new THREE.MeshStandardMaterial({ color: "#101c2b", roughness: 0.06, metalness: 0.9 }),
     ember: glow("#ff5a1a", 2.2, "#120904"),
   };
