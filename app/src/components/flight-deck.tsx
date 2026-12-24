@@ -74,6 +74,7 @@ export function FlightDeck({
   const [map, setMap] = useState(false);
   const [camera, setCamera] = useState<CameraKey>("chase");
   const [looked, setLooked] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [panel, setPanel] = useState<string>();
   const [fold, setFold] = useState(false);
   const [orbit, setOrbit] = useState<SortieOrbit>();
@@ -117,6 +118,17 @@ export function FlightDeck({
     setPanel(undefined);
   }, [free]);
 
+  // The end first belongs to the picture.
+  const lost = !free && phase !== SortiePhase.Docked;
+  useEffect(() => {
+    if (!lost) return;
+    const t = setTimeout(() => setEnded(true), 2600);
+    return () => {
+      clearTimeout(t);
+      setEnded(false);
+    };
+  }, [lost]);
+
   const toggleMap = () => {
     setPanel(undefined);
     if (map) session.setWarp(1);
@@ -127,7 +139,7 @@ export function FlightDeck({
     const t = performance.now();
     helm.poll(t);
     sound.update(session, events);
-    const text = tell?.(events) ?? headline(events);
+    const text = tell?.(events) ?? headline(events, session.view.id);
     if (text) {
       setBanner(text);
       clock.current.banner = t + 1800;
@@ -367,7 +379,7 @@ export function FlightDeck({
           maxHeight={height - besideTop - insets.bottom - 12} />
       )}
 
-      {ready && !menu && (!begun || !free) && (
+      {ready && !menu && (!begun || (lost ? ended : !free)) && (
         <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.l }]} pointerEvents="box-none">
           <View style={styles.card} testID="flight-card">{card}</View>
         </View>

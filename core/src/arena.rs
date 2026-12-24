@@ -389,8 +389,15 @@ impl Arena {
         // player.
         let players = u32::try_from(targets.len()).unwrap_or(1);
         if n >= 3 {
+            // The first ones fly a class worse: good pilots who dodge everything make a wave
+            // drag on for minutes.
+            let skill = match self.setup.skill {
+                Skill::Hard if n < 6 => Skill::Medium,
+                Skill::Medium if n < 6 => Skill::Easy,
+                skill => skill,
+            };
             for _ in 0..((n - 1) / 2 + (players - 1) / 2).min(MOST_ENEMIES) {
-                self.enter(Pilot::Bot(self.setup.skill));
+                self.enter(Pilot::Bot(skill));
             }
         }
     }

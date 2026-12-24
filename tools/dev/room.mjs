@@ -1,7 +1,7 @@
 // Two phones in one room, with the real server on this machine (AP-27). The CI runs this; by
 // hand it also takes pictures. Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
-//   node tools/dev/room.mjs [--size 390x700] [--shots]
+//   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful]
 import { spawn } from "node:child_process";
 import path from "node:path";
 
@@ -10,6 +10,8 @@ import { drawn, grab, launch, phone, serve, shots } from "./browser.mjs";
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
 const [width, height] = (at < 0 ? "390x700" : args[at + 1]).split("x").map(Number);
+/** Quick by default: the lines are the test, the pictures are for people. */
+const graphics = args.includes("--beautiful") ? "high" : "low";
 const pictures = args.includes("--shots");
 const PORT = 8790;
 const check = (ok, what) => {
@@ -29,10 +31,15 @@ for (let i = 0; ; i++) {
 const { origin, close } = await serve();
 const browser = await launch();
 const errors = [];
+/** Nobody at the sticks. */
+const REST = {
+  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: false, brake: false, drift: false,
+  decoy: false, fire: false,
+};
 
 /** A phone whose connection to the published server ends at the one here; `cut` breaks it. */
 async function device() {
-  const page = await phone(browser, { width, height, onError: (t) => errors.push(t) });
+  const page = await phone(browser, { width, height, graphics, onError: (t) => errors.push(t) });
   const lines = new Set();
   let open = true;
   await page.routeWebSocket(/\/room\//, (ws) => {
@@ -105,7 +112,7 @@ try {
   check(start < 700, `they start close to each other (${start.toFixed(0)} m)`);
   await look(b.page, 0.5);
   await b.shot("near");
-  await a.page.evaluate(() => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: true, brake: false, drift: false, decoy: false, fire: false }));
+  await a.page.evaluate((x) => S.setInput("tool", { ...x, boost: true }), REST);
   await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.abs(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) - d) > 60; }, start);
   check(true, "Ben sees Ada fly away");
   await look(b.page);
@@ -133,6 +140,14 @@ try {
   check(errors.length === 0, `no errors in the pages ${errors.join("\n")}`);
 } catch (e) {
   console.log(e.message, errors.join("\n"));
+  for (const context of browser.contexts()) {
+    // How it stands at that moment
+    console.log(await context.pages()[0].evaluate(() => JSON.stringify({
+      phase: S.now.phase, sheltered: S.now.sheltered, speed: S.view.speedMPerS, hull: S.view.hull, targets: S.now.targets, line: S.line,
+      ships: S.now.ships.map((x) => Math.round(Math.hypot(x.position.x - S.view.position.x, x.position.y - S.view.position.y, x.position.z - S.view.position.z))),
+      hochwacht: Math.round(Math.hypot(...Object.values(S.now.hochwacht))), missiles: S.view.missiles.length,
+    }), 0).catch(String));
+  }
   process.exitCode = 1;
 } finally {
   await browser.close();

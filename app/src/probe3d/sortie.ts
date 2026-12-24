@@ -10,7 +10,7 @@ import { type SortieOrbit, SortiePhase, SortiePort } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { metres, PORT_NAME } from "@/flight/words";
 
-import { CombatRenderer, type CombatOptions } from "./combat";
+import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import { Fleet, FOE, FRIEND } from "./fleet";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildDepot, buildStation, HOCHWACHT_DRUMS, RING_M, type Station } from "./models";
@@ -77,7 +77,8 @@ export class SortieRenderer extends CombatRenderer {
   private litHeight = 0;
   private litPower = 0;
   private litAt = -99;
-  private phase = SortiePhase.Docked;
+  /** When the ship was lost, s of the picture's clock. */
+  private lostAt = 0;
 
   constructor(host: HTMLElement, protected override readonly opt: SortieOptions) {
     super(host, opt);
@@ -101,9 +102,9 @@ export class SortieRenderer extends CombatRenderer {
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     a.add(this.lamps[0], this.lamps[0].target);
     b.add(this.lamps[1], this.lamps[1].target);
-    this.fleet = new Fleet(this.scene, this.materials);
-    this.gases.push(...this.fleet.gases);
     super.build();
+    this.fleet = new Fleet(this.scene, this.materials, this.holes);
+    this.gases.push(...this.fleet.gases);
     this.litAt = this.time;
     this.litUp.copy(this.sky.up);
   }
@@ -112,7 +113,6 @@ export class SortieRenderer extends CombatRenderer {
   setSession(session: Flight, light: LightKey): void {
     this.opt.session = session;
     this.opt.light = light;
-    this.phase = session.now.phase;
     this.clearSparks();
     if (!this.started) return;
     this.sky.up.set(0, 1, 0);
@@ -201,10 +201,6 @@ export class SortieRenderer extends CombatRenderer {
     // Dimmed close to a wall, or it would only dazzle.
     const wall = Math.min(...places.map(([port, at]) => this.port(port, vec(at)).distanceTo(lamp.position)));
     lamp.intensity *= THREE.MathUtils.clamp((wall / 45) ** 1.3, 0.035, 1);
-    if (now.phase !== this.phase) {
-      this.phase = now.phase;
-      if (LOST.includes(now.phase)) this.explode(vec(session.view.position), vec(session.view.velocity), 3);
-    }
     const here = vec(session.view.position);
     const rel = (p: Vector) => vec(p).sub(here);
     this.fleet.draw(now.ships, rel, (g, p) => this.place(g, p), this.glows, this.camera, this.time, live);
@@ -213,6 +209,14 @@ export class SortieRenderer extends CombatRenderer {
       this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live);
     }
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
+  }
+
+  protected override other(id: number): Body | undefined {
+    return this.opt.session.now.ships.find((s) => s.id === id);
+  }
+
+  protected override wound(id: number, at: THREE.Vector3): void {
+    this.fleet.hit(id, at);
   }
 
   private stationTurn(): THREE.Quaternion {
@@ -296,8 +300,38 @@ export class SortieRenderer extends CombatRenderer {
       this.camera.position.multiplyScalar(zoom).applyQuaternion(turned);
       this.camera.quaternion.premultiply(turned);
     }
+    if (!LOST.includes(this.opt.session.now.phase)) this.lostAt = this.time;
+    else if (!yaw && !pitch && zoom === 1) this.lastRide();
     if (this.cam === "chase") this.keepOut();
     this.camera.updateMatrixWorld();
+  }
+
+  /** After the loss: back from the wreck, then a look at whoever did it. */
+  private lastRide(): void {
+    const { session } = this.opt;
+    const t = this.time - this.lostAt;
+    const { camera } = this;
+    const by = session.fate && this.other(session.fate.by);
+    const to = by && vec(by.position).sub(vec(session.view.position));
+    camera.position.copy(this.dir).multiplyScalar(-90).addScaledVector(this.up, 34)
+      .multiplyScalar(1.15 + 1.5 * (1 - Math.exp(-t / 2.5)));
+    camera.up.copy(this.up);
+    camera.lookAt(0, 0, 0);
+    let fov = 58;
+    if (to && to.length() > 1) {
+      const turn = THREE.MathUtils.smootherstep(t, 1.8, 3.4);
+      const away = to.length();
+      const past = to.clone().multiplyScalar(-170 / away).addScaledVector(this.up, 40);
+      const now = camera.quaternion.clone();
+      camera.position.lerp(past, turn);
+      camera.lookAt(to);
+      camera.quaternion.slerpQuaternions(now, camera.quaternion.clone(), turn);
+      // Near enough to see who it is
+      const near = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(190 / away)), 6, 58);
+      fov += (near - fov) * THREE.MathUtils.smootherstep(t, 2.4, 4.6);
+    }
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
   }
 
   /** Brings the camera closer to the ship when it would be inside Hochwacht. */
@@ -327,16 +361,18 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moreMarks(data: HudData): void {
     const { session } = this.opt;
-    if (!session.running) return;
     const { now, around } = session;
     const here = vec(session.view.position);
-    data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free).map((s) => {
+    // After the loss only the ship that did it
+    const known = (id: number) => session.running || id === session.fate?.by;
+    data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free && known(s.id)).map((s) => {
       const p = vec(s.position).sub(here);
       return {
         mark: this.mark(p), name: session.nameOf(s.id), distance: p.length(), hull: s.hull, friend: s.friend,
         marked: this.marked(s.id), sheltered: s.sheltered,
       };
     });
+    if (!session.running) return;
     const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.hochwacht));
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.

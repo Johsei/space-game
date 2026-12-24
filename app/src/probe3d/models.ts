@@ -4,13 +4,14 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three/webgpu";
 
+import { WOUND_PLACES } from "./damage";
 import { Kit } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
 type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
   | "nozzle" | "window" | "lamp" | "red" | "green"
-  | "shell" | "bay" | "panel" | "garden";
+  | "shell" | "bay" | "panel" | "garden" | "ember";
 
 export type Materials = Record<Mat, THREE.MeshStandardMaterial>;
 
@@ -62,6 +63,7 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
     bay,
     panel: glow("#dcebff", 3.2),
     garden: glow("#8fc98a", 0.2, "#0d1f16"),
+    ember: glow("#ff5a1a", 2.2, "#120904"),
   };
   // Thin panels: with the default (back faces cast) light would leak through them.
   for (const m of Object.values(materials)) m.shadowSide = THREE.FrontSide;
@@ -116,10 +118,12 @@ function decal(text: string, color: string, r: number, size: number): THREE.Mesh
 
 export const SHIP_NOZZLE_Y = -33;
 
+type Part = "bow" | "front" | "tanks" | "left" | "right" | "drive" | `box${number}`;
+
 /** The freighter: bridge and habitat at the nose, containers and tanks along a lattice spine,
- *  radiators, shadow shield, drive. */
-export function buildShip(m: Materials, name: string): THREE.Group {
-  const k = new Kit<Mat>();
+ *  radiators, shadow shield, drive. `of` answers where a part is built. */
+function shipParts(of: (part: Part) => Kit<Mat>): void {
+  let k = of("bow");
   // Docking port and bridge
   k.lathe("steel", [[0, 28.2], [0.75, 28.2], [0.95, 28], [0.95, 27.4], [1.25, 27.2], [1.25, 26.6]]);
   k.torus("dark", 0.95, 0.1, [0, 28.1, 0], [Math.PI / 2, 0, 0]);
@@ -157,16 +161,23 @@ export function buildShip(m: Materials, name: string): THREE.Group {
     k.rod("steel", [0, 3.4, 0], [0, 4.7, 0], 0.04);
   });
   k.rod("steel", [2.4, 22, -2.2], [3.6, 27.5, -3.2], 0.05);
+  k.box("lamp", 0.2, 0.12, 0.2, [0, 26.2, 2.2]);
+  k.box("lamp", 0.2, 0.12, 0.2, [0, 26.2, -2.2]);
   // Spine
-  k.truss("steel", -22, 13, 1.15, 0.075);
-  k.tube("dark", 0.42, 0.42, 35, [0, -4.5, 0], [0, 0, 0], 16);
-  for (const [x, z] of [[0.75, 0.6], [-0.7, 0.75], [0.6, -0.8]]) k.rod("gold", [x, -21, z], [x, 13, z], 0.13, 10);
-  for (const y of [11.6, 1.4, -11.4]) k.tube("dark", 2, 2, 0.5, [0, y, 0], [0, 0, 0], 8);
+  for (const [part, from, to] of [["front", 1.4, 13], ["tanks", -22, 1.4]] as const) {
+    k = of(part);
+    k.truss("steel", from, to, 1.15, 0.075);
+    k.tube("dark", 0.42, 0.42, to - from, [0, (from + to) / 2, 0], [0, 0, 0], 16);
+    for (const [x, z] of [[0.75, 0.6], [-0.7, 0.75], [0.6, -0.8]]) k.rod("gold", [x, Math.max(from, -21), z], [x, to, z], 0.13, 10);
+  }
+  for (const y of [1.4, -11.4]) k.tube("dark", 2, 2, 0.5, [0, y, 0], [0, 0, 0], 8);
+  of("front").tube("dark", 2, 2, 0.5, [0, 11.6, 0], [0, 0, 0], 8);
   // Containers: two rings of four
   const paint: Mat[] = ["blue", "sand", "hull", "orange", "sand", "hull", "blue", "dark"];
   for (let i = 0; i < 8; i++) {
     const a = ((i % 4) * Math.PI) / 2;
     const y = i < 4 ? 9.1 : 4.1;
+    k = of(`box${i}`);
     k.within([0, y, 0], [0, a, 0], () => {
       k.box(paint[i], 4.4, 4.6, 4.4, [0, 0, 4.1], [0, 0, 0], 0.12);
       for (const sx of [-1, 1]) {
@@ -179,6 +190,7 @@ export function buildShip(m: Materials, name: string): THREE.Group {
     });
   }
   // Tanks in insulation with straps
+  k = of("tanks");
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const at = (y: number): [number, number, number] => [4.5 * Math.cos(a), y, 4.5 * Math.sin(a)];
@@ -193,6 +205,7 @@ export function buildShip(m: Materials, name: string): THREE.Group {
   }
   // Radiators: panels with coolant pipes
   for (const side of [-1, 1]) {
+    k = of(side < 0 ? "left" : "right");
     for (let p = 0; p < 4; p++) {
       const x = side * (3.6 + p * 4);
       k.box("radiator", 3.8, 9.4, 0.14, [x, -16.4, 0], [0, 0, 0], 0.03);
@@ -205,6 +218,7 @@ export function buildShip(m: Materials, name: string): THREE.Group {
     k.rod("steel", [0, -11, -1.1], [side * 12, -11.6, 0], 0.07);
   }
   // Shadow shield, reactor, engine
+  k = of("drive");
   k.lathe("dark", [[0, -22], [4.9, -22], [5.6, -22.4], [5.6, -23.3], [4.4, -23.7], [0, -23.7]]);
   k.torus("steel", 5.62, 0.12, [0, -22.85, 0], [Math.PI / 2, 0, 0], 8);
   k.tube("gold", 2.1, 2.1, 3.2, [0, -25.2, 0]);
@@ -223,6 +237,7 @@ export function buildShip(m: Materials, name: string): THREE.Group {
   // Thruster blocks, navigation lights
   for (const y of [15.6, -10.2]) {
     const r = y > 0 ? 4.1 : 2;
+    k = of(y > 0 ? "bow" : "tanks");
     for (let i = 0; i < 4; i++) {
       k.within([0, y, 0], [0, (i * Math.PI) / 2 + Math.PI / 4, 0], () => {
         if (y < 0) k.rod("steel", [0, 0, 1], [0, 0, 7.6], 0.12, 8);
@@ -235,15 +250,64 @@ export function buildShip(m: Materials, name: string): THREE.Group {
       });
     }
   }
-  k.box("red", 0.18, 0.18, 0.18, [-17.75, -11.6, 0]);
-  k.box("green", 0.18, 0.18, 0.18, [17.75, -11.6, 0]);
-  k.box("lamp", 0.2, 0.12, 0.2, [0, 26.2, 2.2]);
-  k.box("lamp", 0.2, 0.12, 0.2, [0, 26.2, -2.2]);
+  of("left").box("red", 0.18, 0.18, 0.18, [-17.75, -11.6, 0]);
+  of("right").box("green", 0.18, 0.18, 0.18, [17.75, -11.6, 0]);
+}
+
+export function buildShip(m: Materials, name: string): THREE.Group {
+  const k = new Kit<Mat>();
+  shipParts(() => k);
   const group = k.build(m);
   const label = decal(name.toUpperCase(), "#27303d", 4.03, 0.62);
   label.position.y = 16.75;
   group.add(label);
   return group;
+}
+
+/** The ship's parts one by one, burnt and dark, each around its own middle. */
+export function buildWreck(m: Materials): { group: THREE.Group; middle: THREE.Vector3 }[] {
+  const kits = new Map<Part, Kit<Mat>>();
+  shipParts((part) => {
+    let k = kits.get(part);
+    if (!k) kits.set(part, k = new Kit<Mat>());
+    return k;
+  });
+  const burnt = { ...m, window: m.dark, lamp: m.dark, red: m.dark, green: m.dark };
+  for (const name of ["hull", "orange", "blue", "sand", "foil", "gold", "steel"] as const) {
+    burnt[name] = m[name].clone();
+    burnt[name].color.multiplyScalar(0.42);
+  }
+  return [...kits.values()].map((k) => {
+    const group = k.build(burnt, false);
+    const middle = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3());
+    for (const mesh of group.children) (mesh as THREE.Mesh).geometry.translate(-middle.x, -middle.y, -middle.z);
+    return { group, middle };
+  });
+}
+
+/** One torn hole for every place in damage.ts, in the frame of the ship's model. */
+export function buildWounds(m: Materials): THREE.Group {
+  const all = new THREE.Group();
+  const rnd = random(5150);
+  for (const { at, out } of WOUND_PLACES) {
+    const k = new Kit<Mat>();
+    k.lathe("dark", [[1.75, 0.02], [1.2, 0.12], [0.9, 0.05]], [0, 0, 0], [0, 0, 0], 11);
+    k.lathe("ember", [[1.0, 0.07], [0, 0.09]], [0, 0, 0], [0, 0, 0], 9);
+    for (let i = 0; i < 13; i++) {
+      const a = (i / 13) * 2 * Math.PI + 0.3 * rnd();
+      const long = 0.7 + 1.1 * rnd();
+      // Plates bent outwards around the hole
+      k.within([0, 0, 0], [0, a, 0], () => {
+        k.box(i % 3 ? "dark" : "steel", 0.35 + 0.5 * rnd(), 0.05, long, [0, 0.18 + 0.2 * rnd(), 1.0 + long * 0.32], [-0.35 - 0.8 * rnd(), 0, 0.5 * (rnd() - 0.5)]);
+      });
+    }
+    for (let i = 0; i < 4; i++) k.rod("steel", [rnd() - 0.5, 0, rnd() - 0.5], [2 * rnd() - 1, 0.9 + rnd(), 2 * rnd() - 1], 0.04);
+    const g = k.build(m, false);
+    g.position.set(...at);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...out));
+    all.add(g);
+  }
+  return all;
 }
 
 export interface Station {

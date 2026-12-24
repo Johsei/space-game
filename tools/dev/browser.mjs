@@ -42,10 +42,17 @@ export function launch() {
 }
 
 /** A phone of its own, with nothing saved yet. */
-export async function phone(browser, { width = 390, height = 700, onError = (t) => console.log("PAGE ERROR", t) } = {}) {
+export async function phone(browser, { width = 390, height = 700, graphics, onError = (t) => console.log("PAGE ERROR", t) } = {}) {
   const context = await browser.newContext({
     viewport: { width, height }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
+  // Without a graphics chip the best picture takes half a second.
+  if (graphics) {
+    await context.addInitScript((g) => {
+      const key = "spacegame.settings.v1";
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g }));
+    }, graphics);
+  }
   const page = await context.newPage();
   // A picture taken away while its shaders are still being compiled; slow machines see it a lot.
   const report = (t) => !t.includes("Instance dropped in popErrorScope") && onError(t.slice(0, 500));

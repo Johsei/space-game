@@ -11,6 +11,7 @@ import { buildShip, type Materials, SHIP_NOZZLE_Y } from "./models";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
 import { MODEL_TURN } from "./stage";
+import { leakPlumes, Wounds } from "./wounds";
 
 /** Ships with real gas at once, and how near they have to be, m. */
 const WITH_GAS = 3;
@@ -28,27 +29,40 @@ class Flames {
     length: 90, spread: 0.42, focus: 34, throat: 1.2, power: 11, speed: 260, glow: "#6f9cff", glowPower: 7, glowReach: 5,
   });
   readonly puffs = new Puffs();
+  readonly leaks = leakPlumes();
   /** Number of the ship that has them. */
   of?: number;
 
   constructor() {
-    this.group.add(this.main.mesh, this.puffs.plumes.mesh);
+    this.group.add(this.main.mesh, this.puffs.plumes.mesh, this.leaks.mesh);
   }
+}
+
+interface Hull {
+  group: THREE.Group;
+  wounds: Wounds;
+  turn: THREE.Quaternion;
 }
 
 export class Fleet {
   private readonly hull: THREE.Group;
-  private readonly ships = new Map<number, THREE.Group>();
+  private readonly ships = new Map<number, Hull>();
   private readonly flames = Array.from({ length: WITH_GAS }, () => new Flames());
 
-  constructor(private readonly scene: THREE.Scene, materials: Materials) {
+  constructor(private readonly scene: THREE.Scene, materials: Materials, private readonly holes: THREE.Group) {
     this.hull = buildShip(materials, "");
     for (const f of this.flames) scene.add(f.group);
   }
 
   /** Gas that the Sun lights up. */
   get gases(): Plumes[] {
-    return this.flames.flatMap((f) => [f.main, f.puffs.plumes]);
+    return this.flames.flatMap((f) => [f.main, f.puffs.plumes, f.leaks]);
+  }
+
+  /** Something hit ship `id` at this place, seen from its middle. */
+  hit(id: number, at: THREE.Vector3): void {
+    const h = this.ships.get(id);
+    h?.wounds.hit(at, h.turn);
   }
 
   /** `rel`: where something is from the own ship. `place` puts a thing there, however far. */
@@ -59,15 +73,21 @@ export class Fleet {
     const gone = new Set(this.ships.keys());
     for (const { s, p } of near) {
       gone.delete(s.id);
-      let g = this.ships.get(s.id);
-      if (!g) {
-        g = this.hull.clone();
-        this.ships.set(s.id, g);
-        this.scene.add(g);
+      let h = this.ships.get(s.id);
+      const fresh = h !== undefined;
+      if (!h) {
+        h = { group: this.hull.clone(), wounds: new Wounds(this.holes), turn: new THREE.Quaternion() };
+        h.group.add(h.wounds.group);
+        this.ships.set(s.id, h);
+        this.scene.add(h.group);
       }
+      const g = h.group;
       place(g, p);
       const q = new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w);
       g.quaternion.copy(q).multiply(MODEL_TURN);
+      h.turn.copy(q);
+      h.wounds.fit(s.hull, dt, fresh);
+      if (p.length() < GAS_NEAR) h.wounds.glow(p, g.quaternion, glows, camera, time);
       const d = p.length();
       const color = s.friend ? FRIEND : FOE;
       const up = new THREE.Vector3(0, 7, 0).applyQuaternion(q);
@@ -84,7 +104,7 @@ export class Fleet {
       } else if (d > 900) glows.dot(p, d * 0.0035, color, 2.5, camera);
     }
     for (const id of gone) {
-      this.scene.remove(this.ships.get(id)!);
+      this.scene.remove(this.ships.get(id)!.group);
       this.ships.delete(id);
     }
     this.blow(near.filter((x) => x.p.length() < GAS_NEAR).slice(0, WITH_GAS).map((x) => x.s), dt);
@@ -101,9 +121,10 @@ export class Fleet {
       const s = ships.find((x) => x.id === f.of);
       f.group.visible = s !== undefined;
       if (!s) continue;
-      const g = this.ships.get(s.id)!;
+      const { group: g, wounds } = this.ships.get(s.id)!;
       f.group.position.copy(g.position);
       f.group.quaternion.copy(g.quaternion);
+      f.leaks.update((i) => wounds.leak(i), dt);
       const push = s.engineMPerS2 / 50;
       f.main.update(() => (push > 0.01 ? push : 0), dt);
       const side = vec(s.thrust);

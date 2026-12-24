@@ -198,6 +198,8 @@ pub struct CombatBody {
 /// The fight at one moment.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct CombatView {
+    /// Number of the ship this is seen from: `to` and `by` of the events.
+    pub id: u32,
     /// Seconds since the start.
     pub time_s: f64,
     /// How long to hold out, s.
@@ -378,6 +380,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         time_to_go_s: None,
     };
     CombatView {
+        id: craft.id,
         time_s: s.time().0,
         duration_s: s.duration.0,
         outcome: match craft.outcome {

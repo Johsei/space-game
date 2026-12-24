@@ -270,6 +270,12 @@ export abstract class View {
   }
 }
 
+/** Gas in sunlight. */
+export interface Gas {
+  readonly light: { value: THREE.Color };
+  dispose(): void;
+}
+
 export abstract class Stage extends View {
   protected backdrop!: Backdrop;
   protected materials!: Materials;
@@ -280,7 +286,7 @@ export abstract class Stage extends View {
     length: 90, spread: 0.42, focus: 34, throat: 1.2, power: 11, speed: 260, glow: "#6f9cff", glowPower: 7, glowReach: 5,
   });
   /** All gas that the Sun lights up. */
-  protected readonly gases = [this.plume];
+  protected readonly gases: Gas[] = [this.plume];
   private thrust = 0;
   /** 0..1, where the flame of the main engine is going. */
   protected thrustGoal = 0;

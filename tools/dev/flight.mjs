@@ -4,6 +4,8 @@
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
 //         run:12                       12 s of flight at once, without drawing
+//         frames:20                    a second of flight with everything that moves, but no picture of it
+//         lose                         guns off until the ship is shot down (after `fight`)
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
@@ -63,6 +65,16 @@ try {
     else if (what === "tap") {
       if (!await page.getByTestId(arg).count()) await page.getByTestId("flight-menu").click();
       await page.getByTestId(arg).click();
+    } else if (what === "frames") {
+      await page.evaluate((n) => { for (let i = 0; i < n; i++) { R.time += 0.05; R.frame(0.05); } }, Number(arg));
+    } else if (what === "lose") {
+      const end = await page.evaluate(() => {
+        S.guns = false;
+        while (S.running && S.view.hull > 0.5) S.advance(0.05);
+        for (let i = 0; i < 4000 && S.running; i++) { R.time += 0.05; R.frame(0.05); }
+        return S.now.phase;
+      });
+      if (end !== 5) throw new Error(`the ship is not lost: ${end}`);
     } else if (what === "drawn") await drawn(page);
     else if (what === "wait") await page.waitForTimeout(Number(arg));
     else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));

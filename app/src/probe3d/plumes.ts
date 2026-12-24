@@ -42,7 +42,7 @@ const NOISE = 128;
 let shared: THREE.DataTexture | undefined;
 
 /** Soft noise that repeats without a seam. */
-function noise(): THREE.DataTexture {
+export function noise(): THREE.DataTexture {
   if (shared) return shared;
   const rnd = random(77);
   const sum = new Float32Array(NOISE * NOISE);

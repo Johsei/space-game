@@ -258,6 +258,21 @@ fn players_can_hold_out_some_waves_but_not_for_ever() {
 }
 
 #[test]
+fn waves_do_not_drag_on() {
+    // Two good players against the default: about a wave a minute, over several rooms.
+    let mut waves = 0;
+    for seed in 1..=4 {
+        let mut a = room(Mode::Together, 0);
+        a.world.fight.steps = seed * 1009;
+        a.enter(Pilot::Player);
+        a.enter(Pilot::Player);
+        play(&mut a, 300, Skill::Medium);
+        waves += a.best.max(a.wave);
+    }
+    assert!(waves >= 14, "{waves} waves in four times five minutes");
+}
+
+#[test]
 fn a_new_choice_starts_all_over_with_the_same_ships() {
     let mut a = room(Mode::Everyone, 2);
     let me = a.enter(Pilot::Player);

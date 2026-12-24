@@ -81,7 +81,7 @@ export class RoomSession extends Flight {
       this.send();
     };
     s.onmessage = ({ data }) => {
-      if (s === this.socket && data instanceof ArrayBuffer) this.hear(data);
+      if (s === this.socket && data instanceof ArrayBuffer) this.receive(data);
     };
     s.onclose = () => {
       if (s === this.socket) this.lose();
@@ -89,7 +89,7 @@ export class RoomSession extends Flight {
     s.onerror = () => {};
   }
 
-  private hear(data: ArrayBuffer): void {
+  private receive(data: ArrayBuffer): void {
     this.heard = performance.now();
     this.client.receive(data);
     this.room = this.client.room();
@@ -199,6 +199,7 @@ export class RoomSession extends Flight {
     this.delay += (this.room.aheadS - this.delay) * 0.05;
     const fresh = this.take();
     const { fight } = this.now;
+    if (fresh) this.hear(fight.events);
     // The core already shows the very moment of the picture.
     return { view: fight, position: fight.position, attitude: fight.attitude, ahead: 0, events: fresh ? fight.events : [] };
   }
