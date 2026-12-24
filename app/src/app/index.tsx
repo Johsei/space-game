@@ -116,7 +116,7 @@ function NewGame({ onStart }: { onStart: (s: SaveGame) => void }) {
     <Screen title="Lichtminuten" subtitle="Ein Schiff im Erdorbit wartet auf sein Kommando.">
       <Card>
         <Text style={text.body}>
-          Du übernimmst einen kleinen Frachter an der Station Hochwacht, 400 km über der Erde.
+          Du übernimmst einen kleinen Frachter an der Station Highwatch, 400 km über der Erde.
           Drei Leute Crew, volle Tanks, 5.000 Cr in der Kasse.
         </Text>
         <Text style={text.body}>

@@ -31,11 +31,11 @@ use crate::{BodyState, Profile, to_body_state};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Place {
     /// Station in low Earth orbit (400 km).
-    Hochwacht,
+    Highwatch,
     /// Shipyard in geostationary orbit.
-    Ankerring,
+    Moorings,
     /// Depot at Earth–Moon L1.
-    Waage,
+    Fulcrum,
     /// Station in low lunar orbit (100 km).
     Selene,
 }
@@ -43,9 +43,9 @@ pub enum Place {
 impl From<Place> for CorePlace {
     fn from(p: Place) -> Self {
         match p {
-            Place::Hochwacht => Self::Hochwacht,
-            Place::Ankerring => Self::Ankerring,
-            Place::Waage => Self::Waage,
+            Place::Highwatch => Self::Highwatch,
+            Place::Moorings => Self::Moorings,
+            Place::Fulcrum => Self::Fulcrum,
             Place::Selene => Self::Selene,
         }
     }
@@ -54,9 +54,9 @@ impl From<Place> for CorePlace {
 impl From<CorePlace> for Place {
     fn from(p: CorePlace) -> Self {
         match p {
-            CorePlace::Hochwacht => Self::Hochwacht,
-            CorePlace::Ankerring => Self::Ankerring,
-            CorePlace::Waage => Self::Waage,
+            CorePlace::Highwatch => Self::Highwatch,
+            CorePlace::Moorings => Self::Moorings,
+            CorePlace::Fulcrum => Self::Fulcrum,
             CorePlace::Selene => Self::Selene,
         }
     }

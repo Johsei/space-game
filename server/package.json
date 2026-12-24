@@ -10,7 +10,7 @@
   "scripts": {
     "sync-core": "node ../app/scripts/sync-core.mjs",
     "dev": "wrangler dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test": "node --import tsx --test test/*.test.ts",
     "measure": "node --import tsx measure.ts"
   },

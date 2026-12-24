@@ -26,7 +26,7 @@ fn game(seed: u64) -> NewGame {
         seed,
         ship_name: "Kestrel".into(),
         start: start(),
-        home: Place::Hochwacht,
+        home: Place::Highwatch,
         credits: START_CREDITS,
     }
 }
@@ -217,7 +217,7 @@ fn events_do_not_repeat_soon() {
     for _ in 0..3 {
         s.advance(s.arrival().expect("underway"));
         let to = if s.location == Location::Docked(Place::Selene) {
-            Place::Hochwacht
+            Place::Highwatch
         } else {
             Place::Selene
         };
@@ -391,7 +391,7 @@ fn report_sums_up_the_night() {
     }
 }
 
-/// Light time from Hochwacht to a ship on the way to the Moon: at most 407,000 km / c = 1.36 s.
+/// Light time from Highwatch to a ship on the way to the Moon: at most 407,000 km / c = 1.36 s.
 #[test]
 fn messages_travel_at_light_speed() {
     let mut seen = 0;

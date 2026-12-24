@@ -1,9 +1,10 @@
 //! Flying close to a station (E-039): the ship must come to rest before it, turning must be
 //! nothing but turning, and a stick must be a speed.
 
+use sim::class::Class;
 use sim::combat::{Controls, SIDE};
 use sim::helm::{Jets, REAL_SIDE, Rules, Steering, approach_speed};
-use sim::pilot::{STEP, Station};
+use sim::pilot::{Port, STEP, Station};
 use sim::sortie::{Input, Orders, Phase, Pointing, Reference, Start, State};
 use sim::{Meters, Vec3};
 
@@ -50,16 +51,16 @@ fn run(s: &mut State, c: &Controls, rules: &Rules, o: &Orders, seconds: f64) {
     }
 }
 
-fn to_port(s: &State, station: Station) -> f64 {
-    (station.port() - s.local(0).port()).norm()
+fn to_port(s: &State, port: Port) -> f64 {
+    (port.place() - s.local(0).port()).norm()
 }
 
 /// In the station's rest frame: `at` metres from the port of `goal` along its axis, `side` beside
 /// it, with `speed` past it.
 fn passing(at: f64, side: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
-    s.flights[0].goal = Station::Depot;
-    let (centre, moving) = s.station(Station::Depot);
+    s.flights[0].goal = Port::LONGSHORE;
+    let (centre, moving) = s.station(Station::Longshore);
     let turn = s.station_attitude();
     let x = turn.apply(Vec3::new(1.0, 0.0, 0.0));
     let z = turn.apply(Vec3::new(0.0, 0.0, 1.0));
@@ -91,7 +92,7 @@ fn whoever_steers_at_the_station_stops_before_it_instead_of_circling() {
     );
     assert_eq!(s.flights[0].phase, Phase::Free);
     assert!(s.local(0).v.norm() < 0.1, "{:?}", s.local(0).v);
-    assert!(to_port(&s, Station::Depot) < 450.0);
+    assert!(to_port(&s, Port::LONGSHORE) < 450.0);
     assert!(!s.fight.crafts[0].ship.exhausted && s.fight.crafts[0].ship.strain < 0.1);
 }
 
@@ -122,9 +123,9 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
         assert!(fastest > 30.0);
         assert!(s.local(0).v.norm() < 1.5, "{steering:?} {:?}", s.local(0).v);
         assert!(
-            to_port(&s, Station::Depot) < 450.0,
+            to_port(&s, Port::LONGSHORE) < 450.0,
             "{steering:?} {}",
-            to_port(&s, Station::Depot)
+            to_port(&s, Port::LONGSHORE)
         );
     }
 }
@@ -132,7 +133,7 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
 #[test]
 fn after_undocking_turning_is_only_turning() {
     for steering in ALL {
-        let mut s = State::new(1, Start::Docked);
+        let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
         s.undock(0);
         // Turning at once must neither stop the ship in the door nor make it drift.
         let turn = Controls {
@@ -237,7 +238,7 @@ fn the_approach_speed_leaves_room_to_stop() {
         let side = if jets == Jets::Agile { SIDE } else { REAL_SIDE };
         for gap in [5.0, 50.0, 500.0, 5_000.0] {
             // v² / 2a must fit into the gap.
-            let v = approach_speed(Meters(gap), &rules).0;
+            let v = approach_speed(Meters(gap), Class::Kestrel, &rules).0;
             assert!(v * v / (2.0 * side) < gap, "{gap} {v}");
         }
     }
@@ -261,7 +262,7 @@ fn stop_ends_before_the_station_and_keeps_the_exhaust_away_from_it() {
             run(&mut s, &stop, &rules, &ORDERS, STEP.0);
             burning += u32::from(s.fight.crafts[0].ship.engine > 0.0);
             assert_eq!(s.flights[0].phase, Phase::Free);
-            assert!(to_port(&s, Station::Depot) > 400.0);
+            assert!(to_port(&s, Port::LONGSHORE) > 400.0);
         }
         // Ninety of the hundred m/s, give or take what one step of 0.6 m/s does.
         let seconds = f64::from(burning) * STEP.0;

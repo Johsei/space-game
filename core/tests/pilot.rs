@@ -1,16 +1,17 @@
 //! Flying by hand (AP-11). Expected values come from the closed solution of the
 //! Clohessy–Wiltshire equations, from kinematics, or from geometry.
 
+use sim::class::Class;
 use sim::pilot::{
-    Advice, Attitude, Controls, ENGINE_LOCK, MAIN_ACCELERATION, Pointing, STEP, State, Station,
-    Status, THRUSTER_ACCELERATION, TURN_ACCELERATION, TURN_RATE, WRECK_SPEED, advice, approach,
-    autopilot, limit, mean_motion, pace, step,
+    Attitude, Controls, ENGINE_LOCK, MAIN_ACCELERATION, Pointing, Port, STEP, State, Station,
+    Status, THRUSTER_ACCELERATION, TURN_ACCELERATION, TURN_RATE, WRECK_SPEED, approach, autopilot,
+    limit, mean_motion, pace, step,
 };
 use sim::rng::Rng;
-use sim::{MetersPerSecond, Seconds, Vec3, pilot};
+use sim::{MetersPerSecond, Vec3};
 
 fn free(r: Vec3, v: Vec3) -> State {
-    let mut s = State::docked(Station::Hochwacht).undock();
+    let mut s = State::docked(Class::Kestrel, Port::HIGHWATCH).undock();
     s.r = r;
     s.v = v;
     s
@@ -76,7 +77,7 @@ fn engines_accelerate_as_named() {
 
 #[test]
 fn main_engine_is_locked_near_a_port() {
-    let port = Station::Depot.port();
+    let port = Port::LONGSHORE.place();
     let main = Controls {
         main: true,
         ..Controls::default()
@@ -104,7 +105,7 @@ fn assist_stops_the_ship() {
 fn assist_flies_at_the_pace_asked_for() {
     // 100 m from the port the pace is 3 m/s; half the stick asks for half of it.
     let mut s0 = free(Vec3::new(-1_500.0, 0.0, 0.0), Vec3::ZERO);
-    s0.r = Station::Depot.port() + Vec3::new(100.0, 0.0, 0.0) - s0.attitude.nose() * 28.2;
+    s0.r = Port::LONGSHORE.place() + Vec3::new(100.0, 0.0, 0.0) - s0.attitude.nose() * 28.2;
     assert!((pace(&s0).0 - 3.0).abs() < 1e-9);
     let c = Controls {
         push: Vec3::new(0.0, 0.5, 0.0),
@@ -122,7 +123,7 @@ fn assist_flies_at_the_pace_asked_for() {
         ..Controls::default()
     };
     s = run(s, &ahead, 200.0);
-    assert_eq!(s.status, Status::Docked(Station::Depot));
+    assert_eq!(s.status, Status::Docked(Port::LONGSHORE));
     assert_eq!(s.bump, MetersPerSecond::ZERO);
 }
 
@@ -158,62 +159,6 @@ fn engine_held_in_brake_mode_stops_and_does_not_fly_back() {
     assert!((s.spent.0 - 29.0).abs() < 0.2, "{}", s.spent.0);
 }
 
-/// Follows the advice literally, as a beginner on the phone would.
-#[test]
-fn following_the_advice_reaches_the_dock() {
-    let mut s = State::docked(Station::Hochwacht);
-    let mut seen = vec![];
-    while s.status != Status::Docked(Station::Depot) && s.steps < 60 * 900 {
-        let tip = advice(&s).expect("no wreck");
-        if seen.last() != Some(&tip) {
-            seen.push(tip);
-        }
-        let mut c = Controls {
-            assist: true,
-            ..Controls::default()
-        };
-        match tip {
-            Advice::Undock => s = s.undock(),
-            Advice::BackOut => c.push.x = -1.0,
-            Advice::Burn => {
-                c.pointing = Pointing::Target;
-                let to = s.target.port() - s.r;
-                c.main = s.attitude.nose().dot(to / to.norm()) > 0.999;
-            }
-            Advice::Coast => {}
-            Advice::Brake => {
-                c.pointing = Pointing::Brake;
-                c.main = true;
-            }
-            Advice::SlowDown => c.pointing = Pointing::Dock,
-            Advice::Dock => {
-                c.pointing = Pointing::Dock;
-                let a = approach(&s, s.target);
-                c.push = Vec3::new(
-                    if a.offset().0 > 0.3 + 0.1 * a.ahead.0 {
-                        0.0
-                    } else {
-                        1.0
-                    },
-                    (a.up.0 * 0.5).clamp(-1.0, 1.0),
-                    (a.right.0 * 0.5).clamp(-1.0, 1.0),
-                );
-            }
-        }
-        s = step(&s, &c);
-    }
-    let minutes = f64::from(s.steps) * STEP.0 / 60.0;
-    assert_eq!(s.status, Status::Docked(Station::Depot), "{seen:?} {s:?}");
-    assert_eq!(s.bump, MetersPerSecond::ZERO);
-    assert!(minutes < 5.0, "{minutes}");
-    use Advice::{BackOut, Brake, Burn, Coast, Dock, Undock};
-    assert_eq!(
-        seen,
-        [Undock, BackOut, Burn, Coast, Brake, Dock],
-        "{minutes}"
-    );
-}
-
 #[test]
 fn stick_turns_at_the_named_rate_and_letting_go_stops() {
     let s0 = free(Vec3::new(-1_500.0, 0.0, 0.0), Vec3::ZERO);
@@ -235,7 +180,7 @@ fn stick_turns_at_the_named_rate_and_letting_go_stops() {
 #[test]
 fn pointing_modes_find_their_direction() {
     let s0 = free(Vec3::new(-1_500.0, 80.0, -50.0), Vec3::new(-3.0, 1.0, 2.0));
-    let port = Station::Depot.port();
+    let port = Port::LONGSHORE.place();
     for (pointing, seconds) in [
         (Pointing::Target, 20.0),
         (Pointing::Brake, 20.0),
@@ -249,7 +194,7 @@ fn pointing_modes_find_their_direction() {
         let want = match pointing {
             Pointing::Target => port - s.r,
             Pointing::Brake => -s.v,
-            _ => -Station::Depot.axis(),
+            _ => -Port::LONGSHORE.axis(),
         };
         let cos = s.attitude.nose().dot(want / want.norm());
         assert!(cos > 0.99999, "{pointing:?}: {cos}");
@@ -282,8 +227,8 @@ fn facing_gives_a_rotation_for_every_direction() {
 
 /// `distance` in front of the depot's port, in line, moving towards it.
 fn at_the_door(distance: f64, side: f64, speed: f64) -> State {
-    let mut s = State::docked(Station::Depot).undock();
-    s.target = Station::Depot;
+    let mut s = State::docked(Class::Kestrel, Port::LONGSHORE).undock();
+    s.target = Port::LONGSHORE;
     s.r = s.r + Vec3::new(distance - 0.3, 0.0, side);
     s.v = Vec3::new(-speed, 0.0, 0.0);
     s
@@ -293,8 +238,8 @@ fn at_the_door(distance: f64, side: f64, speed: f64) -> State {
 fn docking_within_the_limits_only() {
     let none = Controls::default();
     let ok = run(at_the_door(2.0, 0.3, 0.4), &none, 6.0);
-    assert_eq!(ok.status, Status::Docked(Station::Depot));
-    assert_eq!(ok.target, Station::Hochwacht);
+    assert_eq!(ok.status, Status::Docked(Port::LONGSHORE));
+    assert_eq!(ok.target.station, Station::Carillon, "the round goes on");
     // Too fast: it bounces off and keeps flying.
     let fast = run(at_the_door(2.0, 0.0, limit::SPEED.0 + 0.4), &none, 6.0);
     assert_eq!(fast.status, Status::Free);
@@ -305,7 +250,7 @@ fn docking_within_the_limits_only() {
     // Skewed by more than the limit.
     let mut skew = at_the_door(2.0, 0.0, 0.4);
     skew.attitude = Attitude::about(Vec3::new(0.0, 1.0, 0.0), limit::ANGLE.0 * 1.5)
-        .times(Attitude::facing(-Station::Depot.axis()));
+        .times(Attitude::facing(-Port::LONGSHORE.axis()));
     assert_eq!(run(skew, &none, 6.0).status, Status::Free);
     // Far too fast: wrecked, and it stays wrecked.
     let wreck = run(at_the_door(8.0, 0.0, WRECK_SPEED.0 + 1.0), &none, 6.0);
@@ -317,41 +262,72 @@ fn docking_within_the_limits_only() {
 fn instruments_show_the_offset_as_seen_from_the_ship() {
     // Looking along -x with the top up, right is -z. The ship sits 0.3 m towards +z, so the
     // port is 0.3 m to its right.
-    let a = approach(&at_the_door(10.0, 0.3, 0.2), Station::Depot);
+    let a = approach(&at_the_door(10.0, 0.3, 0.2), Port::LONGSHORE);
     assert!((a.ahead.0 - 10.0).abs() < 1e-9);
     assert!((a.right.0 - 0.3).abs() < 1e-9 && a.up.0.abs() < 1e-9);
     assert!((a.closing.0 - 0.2 * 10.0 / libm::hypot(10.0, 0.3)).abs() < 1e-9);
     assert!(a.angle.0 < 1e-6);
 }
 
-#[test]
-fn undocking_leaves_without_touching() {
-    for station in [Station::Hochwacht, Station::Depot] {
-        let s = run(State::docked(station).undock(), &Controls::default(), 60.0);
-        assert_eq!(s.status, Status::Free);
-        assert_eq!(s.bump, MetersPerSecond::ZERO, "{station:?}");
-        assert!(approach(&s, station).distance.0 > 14.0);
-    }
+/// Ships of every class and the ports they fly between.
+fn everybody() -> impl Iterator<Item = (Class, Port)> {
+    Class::ALL
+        .into_iter()
+        .flat_map(|class| Port::all().map(move |port| (class, port)))
 }
 
 #[test]
-fn autopilot_flies_both_ways_and_docks_softly() {
-    for start in [Station::Hochwacht, Station::Depot] {
-        let mut s = State::docked(start).undock();
-        let mut fastest = 0.0_f64;
-        let mut touch = 0.0;
-        while s.status == Status::Free && s.steps < 60 * 900 {
-            touch = s.v.norm();
-            s = step(&s, &autopilot(&s));
-            fastest = fastest.max(s.v.norm());
-        }
-        let minutes = f64::from(s.steps) * STEP.0 / 60.0;
-        assert_eq!(s.status, Status::Docked(start.other()), "{minutes} {s:?}");
-        assert!(fastest > 50.0, "it uses the main engine: {fastest}");
-        assert_eq!(s.bump, MetersPerSecond::ZERO);
-        assert!(touch < 0.3, "{touch}");
-        assert!(minutes < 5.0, "{minutes}");
+fn undocking_leaves_without_touching() {
+    for (class, port) in everybody() {
+        let s = run(
+            State::docked(class, port).undock(),
+            &Controls::default(),
+            60.0,
+        );
+        assert_eq!(s.status, Status::Free);
+        assert_eq!(s.bump, MetersPerSecond::ZERO, "{class:?} {port:?}");
+        assert!(approach(&s, port).distance.0 > 14.0);
     }
+}
+
+/// Flies on autopilot; answers the state in the end and the fastest and last speed.
+fn alone(mut s: State, minutes: u32) -> (State, f64, f64) {
+    let (mut fastest, mut touch) = (0.0_f64, 0.0);
+    while s.status == Status::Free && s.steps < 3600 * minutes {
+        touch = s.v.norm();
+        s = step(&s, &autopilot(&s));
+        fastest = fastest.max(touch);
+    }
+    (s, fastest, touch)
+}
+
+#[test]
+fn autopilot_flies_every_class_from_every_port_and_docks_softly() {
+    let mut slowest: f64 = 0.0;
+    for (class, from) in everybody() {
+        for station in Station::ALL {
+            if station == from.station {
+                continue;
+            }
+            // Carillon's ports take turns, so that each is flown to as well.
+            let to = match station {
+                Station::Carillon => Port::carillon(from.berth + class.length() as u8),
+                _ => Port::first(station),
+            };
+            let mut s = State::docked(class, from).undock();
+            s.target = to;
+            let (s, fastest, touch) = alone(s, 15);
+            let minutes = f64::from(s.steps) * STEP.0 / 60.0;
+            let what = format!("{class:?} {from:?} {to:?}: {minutes} min");
+            assert_eq!(s.status, Status::Docked(to), "{what} {s:?}");
+            assert!(fastest > 40.0, "{what}: the main engine: {fastest}");
+            assert_eq!(s.bump, MetersPerSecond::ZERO, "{what}");
+            assert!(touch < 0.3, "{what}: {touch}");
+            slowest = slowest.max(minutes);
+        }
+    }
+    println!("slowest {slowest} min");
+    assert!(slowest < 9.0, "{slowest}");
 }
 
 #[test]
@@ -362,11 +338,9 @@ fn autopilot_takes_over_from_odd_places() {
         ((-2_700.0, 60.0, 60.0), (0.0, -1.0, 1.0)),
         ((-1_800.0, 0.0, 0.0), (-45.0, 1.0, 0.0)),
     ] {
-        let mut s = free(Vec3::new(r.0, r.1, r.2), Vec3::new(v.0, v.1, v.2));
-        while s.status == Status::Free && s.steps < 60 * 1200 {
-            s = step(&s, &autopilot(&s));
-        }
-        assert_eq!(s.status, Status::Docked(Station::Depot), "{r:?} {s:?}");
+        let s = free(Vec3::new(r.0, r.1, r.2), Vec3::new(v.0, v.1, v.2));
+        let (s, ..) = alone(s, 20);
+        assert_eq!(s.status, Status::Docked(Port::LONGSHORE), "{r:?} {s:?}");
     }
 }
 
@@ -374,11 +348,12 @@ fn autopilot_takes_over_from_odd_places() {
 fn autopilot_gets_home_from_all_around_without_touching() {
     let mut rng = Rng::new(11, &[]);
     let mut slowest: f64 = 0.0;
-    for n in 0..60 {
-        let target = if n % 2 == 0 {
-            Station::Hochwacht
-        } else {
-            Station::Depot
+    for n in 0..150 {
+        let class = Class::ALL[n / 3 % 3];
+        let target = match n % 3 {
+            0 => Port::HIGHWATCH,
+            1 => Port::LONGSHORE,
+            _ => Port::carillon((n / 3 % 8) as u8),
         };
         let any = |rng: &mut Rng| {
             let z = rng.range(-1.0, 1.0);
@@ -386,55 +361,22 @@ fn autopilot_gets_home_from_all_around_without_touching() {
             let r = libm::sqrt(1.0 - z * z);
             Vec3::new(r * libm::cos(a), r * libm::sin(a), z)
         };
-        let far = rng.range(300.0, 3_000.0);
-        let r = target.centre() + any(&mut rng) * far;
+        // Beyond the outermost parts of the station.
+        let near = target.station.size() + 120.0;
+        let far = rng.range(near, near + 2_700.0);
+        let r = target.station.centre() + any(&mut rng) * far;
         let v = any(&mut rng) * rng.range(0.0, 15.0);
         let mut s = free(r, v);
+        s.class = class;
         s.target = target;
         s.attitude = Attitude::facing(any(&mut rng));
-        while s.status == Status::Free && s.steps < 60 * 900 {
-            s = step(&s, &autopilot(&s));
-        }
+        let (s, ..) = alone(s, 15);
         let time = f64::from(s.steps) * STEP.0;
-        assert_eq!(s.status, Status::Docked(target), "{n}: {r:?} {v:?} {s:?}");
-        assert_eq!(s.bump, MetersPerSecond::ZERO, "{n}: {r:?} {v:?}");
+        let what = format!("{n}: {class:?} {target:?} {r:?} {v:?}");
+        assert_eq!(s.status, Status::Docked(target), "{what} {s:?}");
+        assert_eq!(s.bump, MetersPerSecond::ZERO, "{what}");
         println!("{n}: {far:.0} m, {time:.0} s");
         slowest = slowest.max(time);
     }
-    assert!(slowest < 300.0, "{slowest}");
-}
-
-/// Clohessy-Wiltshire, closed form, for a start at the origin of the orbit with velocity along y:
-/// x = 2v/n (cos nt - 1), y = v/n sin nt.
-#[test]
-fn the_way_ahead_with_engines_off_follows_the_closed_solution() {
-    let n = pilot::mean_motion();
-    let start = Vec3::new(1_500.0, 0.0, 0.0);
-    let s = free(start, Vec3::new(0.0, 2.0, 0.0));
-    let c = pilot::coast(&s, Seconds(10.0), 30);
-    assert_eq!(c.path.len(), 31);
-    assert_eq!(c.end, Status::Free);
-    assert!(!c.touches);
-    let mut t = 0.0;
-    for p in &c.path {
-        let x = 2.0 * 2.0 / n * (libm::cos(n * t) - 1.0);
-        let y = 2.0 / n * libm::sin(n * t);
-        assert!((p.x - start.x - x).abs() < 0.3, "x at {t} s: {p:?}");
-        assert!((p.y - y).abs() < 0.3, "y at {t} s: {p:?}");
-        t += 10.0;
-    }
-}
-
-#[test]
-fn the_way_ahead_ends_at_a_station() {
-    // 100 m before Hochwacht's port, straight at it with 5 m/s: about 14 s to the wall.
-    let port = Station::Hochwacht.port();
-    let axis = Station::Hochwacht.axis();
-    let s = free(port + axis * (100.0 + pilot::SHIP_PORT.0), axis * -5.0);
-    let c = pilot::coast(&s, Seconds(2.0), 60);
-    assert!(c.touches || c.end == Status::Wrecked);
-    assert!(c.path.len() < 14, "{} points", c.path.len());
-    // Docked: nowhere to go.
-    let d = pilot::coast(&State::docked(Station::Hochwacht), Seconds(2.0), 60);
-    assert_eq!(d.path.len(), 2);
+    assert!(slowest < 420.0, "{slowest}");
 }

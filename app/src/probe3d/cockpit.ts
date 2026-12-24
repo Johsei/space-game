@@ -239,7 +239,7 @@ export class CockpitRenderer extends View {
     this.holoTable.add(this.holoShipMark, this.holoPulse, this.holoGoal, this.holoEarth.sprite, this.holoMoon.sprite);
     this.holoEarth.set("Erde");
     this.holoMoon.set("Mond");
-    for (const key of ["hochwacht", "ankerring", "waage", "selene"] as const) {
+    for (const key of ["highwatch", "moorings", "fulcrum", "selene"] as const) {
       const dotMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.0048), this.lines.mark.mat);
       const label = new HoloLabel(0.036);
       label.set(this.opt.placeNames[key]);
@@ -625,10 +625,10 @@ export class CockpitRenderer extends View {
     for (const [key, p] of this.holoPlaces) {
       const pos = at(c.places[key]);
       p.dot.position.copy(pos);
-      p.label.sprite.position.copy(pos).add(key === "selene" ? new THREE.Vector3(0.1, 0, 0) : key === "waage" ? new THREE.Vector3(0.09, 0, 0) : new THREE.Vector3(0, 0, -0.035));
+      p.label.sprite.position.copy(pos).add(key === "selene" ? new THREE.Vector3(0.1, 0, 0) : key === "fulcrum" ? new THREE.Vector3(0.09, 0, 0) : new THREE.Vector3(0, 0, -0.035));
       // In orbit around the Earth the names would lie on each other: only where it matters.
-      p.label.sprite.visible = key !== "hochwacht" || c.destination === key || c.docked === key;
-      const centre = key === "selene" ? at({ x: 0, y: 1 }) : key === "waage" ? undefined : earthAt;
+      p.label.sprite.visible = key !== "highwatch" || c.destination === key || c.docked === key;
+      const centre = key === "selene" ? at({ x: 0, y: 1 }) : key === "fulcrum" ? undefined : earthAt;
       if (!centre || this.orbitRings.has(key)) continue;
       const ring = holoRing(pos.distanceTo(centre), 0.0007, this.lines.dim.mat);
       ring.renderOrder = 10;

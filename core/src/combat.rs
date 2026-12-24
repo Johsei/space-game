@@ -25,6 +25,7 @@
 //!
 //! The same seed and the same controls give the same fight everywhere.
 
+use crate::class::{Ball, Class};
 use crate::constants::PI;
 use crate::helm::{self, Around, Rules};
 use crate::pilot::{Attitude, STEP};
@@ -88,8 +89,19 @@ const DRONE_ARMOUR: f64 = 6.0;
 const DRONE_ROUND_SPEED: f64 = 850.0;
 const DRONE_DAMAGE: f64 = 0.016;
 const DRONE_RADIUS: f64 = 13.0;
-/// Spheres that stand for the hull: place along the nose; all with radius [`HULL_RADIUS`].
-const HULL: [f64; 4] = [20.0, 4.0, -12.0, -28.0];
+/// Guided missiles a new ship of a class stands; the next one is the end.
+#[must_use]
+pub fn stands(class: Class) -> u32 {
+    let mut hull = 1.0 - MISSILE_DAMAGE * class.harm();
+    let mut n = 0;
+    while hull > 0.0 {
+        n += 1;
+        hull -= MISSILE_DAMAGE * class.harm();
+    }
+    n
+}
+
+/// The fuses are made for a hull this thick, m; at a thicker one they go off farther out.
 const HULL_RADIUS: f64 = 9.0;
 
 /// Seconds between two missiles of [`State::intercept`].
@@ -170,6 +182,8 @@ pub struct Controls {
 /// The hull of a ship and everything in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ship {
+    /// What kind it is.
+    pub class: Class,
     /// Position, m.
     pub r: Vec3,
     /// Velocity, m/s.
@@ -196,7 +210,8 @@ pub struct Ship {
     pub thrust: Vec3,
     /// Velocity change spent, m/s.
     pub spent: MetersPerSecond,
-    /// Fuel left, reaction mass for both engines.
+    /// Fuel left, reaction mass for both engines; bigger classes count as a Kestrel here, see
+    /// [`Class::heft`].
     pub fuel: Kilograms,
 }
 
@@ -460,10 +475,11 @@ impl Craft {
         self.outcome == Outcome::Fighting
     }
 
-    /// As good as new, standing still in the origin. Number, team and tally stay.
+    /// As good as new, standing still in the origin. Number, team, class and tally stay.
     pub(crate) fn renew(&mut self) {
         let mut fresh = State::empty(0);
         fresh.enter(self.team);
+        fresh.crafts[0].ship.class = self.ship.class;
         *self = Self {
             id: self.id,
             tally: self.tally,
@@ -485,9 +501,13 @@ impl Craft {
         self.tubes = TUBES;
     }
 
-    fn hull(&self) -> [(Vec3, Vec3); 4] {
-        let nose = self.ship.attitude.nose();
-        HULL.map(|x| (self.was.0 + nose * x, self.ship.r + nose * x))
+    /// The hull as a target: places before and after the step, and the radius of each part.
+    fn hull(&self) -> impl Iterator<Item = (Vec3, Vec3, f64)> {
+        let put = |&(at, radius): &Ball| {
+            let at = self.ship.attitude.apply(at);
+            (self.was.0 + at, self.ship.r + at, radius)
+        };
+        self.ship.class.target().iter().map(put)
     }
 }
 
@@ -576,11 +596,11 @@ fn at_most(v: Vec3, most: f64) -> Vec3 {
 
 /// The way from the plane of the ecliptic to its north in the frame of the fight (x along the
 /// orbit, y away from the Earth, so the orbit's own north is −z). The fight takes place where
-/// Hochwacht's orbit crosses the equator going north: the angle between the two planes is
+/// Highwatch's orbit crosses the equator going north: the angle between the two planes is
 /// inclination minus obliquity.
 #[must_use]
 pub fn ecliptic_north() -> Vec3 {
-    let tilt = crate::region::HOCHWACHT_INCLINATION.0 - crate::constants::OBLIQUITY_J2000;
+    let tilt = crate::region::HIGHWATCH_INCLINATION.0 - crate::constants::OBLIQUITY_J2000;
     Vec3::new(libm::sin(tilt), 0.0, -libm::cos(tilt))
 }
 
@@ -677,6 +697,7 @@ impl State {
             id,
             team,
             ship: Ship {
+                class: Class::Kestrel,
                 r: Vec3::ZERO,
                 v: Vec3::ZERO,
                 attitude: Attitude::facing(Vec3::new(1.0, 0.0, 0.0)),
@@ -819,7 +840,7 @@ impl State {
 
     fn hurt(&mut self, i: usize, damage: f64, by: u32) {
         let c = &mut self.crafts[i];
-        c.ship.hull -= damage;
+        c.ship.hull -= damage * c.ship.class.harm();
         if by != 0 {
             c.struck_by = by;
         }
@@ -1064,8 +1085,10 @@ impl State {
                 let Some(i) = self.index(id) else {
                     return false;
                 };
-                let hull = self.crafts[i].hull();
-                if !hull.iter().any(|&(a, b)| sweeps(before - a, m.r - b, fuse)) {
+                let near = |(a, b, radius): (Vec3, Vec3, f64)| {
+                    sweeps(before - a, m.r - b, fuse + radius - HULL_RADIUS)
+                };
+                if !self.crafts[i].hull().any(near) {
                     return false;
                 }
                 if !self.mirror {
@@ -1476,8 +1499,7 @@ impl State {
                     && c.alive()
                     && !c.shelter
                     && c.hull()
-                        .iter()
-                        .any(|&(a, b)| sweeps(before - a, p.r - b, HULL_RADIUS))
+                        .any(|(a, b, radius)| sweeps(before - a, p.r - b, radius))
             });
             let drone = self
                 .drones
@@ -1502,37 +1524,40 @@ impl State {
         self.rounds = all;
     }
 
-    /// Ships that touch push each other away; fast, it costs both of them. Equal masses, a
-    /// third of the speed is left, and nobody starts to turn.
+    /// Ships that touch push each other away; fast, it costs both of them. A third of the speed
+    /// is left, shared out by mass, and nobody starts to turn.
     pub(crate) fn ram(&mut self, solid: impl Fn(usize) -> bool) {
         for i in 0..self.crafts.len() {
             for j in 0..i {
                 let (a, b) = (&self.crafts[i], &self.crafts[j]);
                 let apart = a.ship.r - b.ship.r;
-                if !(a.alive() && b.alive() && solid(i) && solid(j)) || apart.norm() > 120.0 {
+                let reach = (a.ship.class.length() + b.ship.class.length()) / 2.0 + 60.0;
+                if !(a.alive() && b.alive() && solid(i) && solid(j)) || apart.norm() > reach {
                     continue;
                 }
-                let closest = a
+                let deepest = a
                     .hull()
-                    .iter()
-                    .flat_map(|x| b.hull().map(|y| x.1 - y.1))
-                    .min_by(|x, y| x.norm().total_cmp(&y.norm()));
-                let Some(gap) = closest.filter(|g| g.norm() < 2.0 * HULL_RADIUS) else {
+                    .flat_map(|x| b.hull().map(move |y| (x.1 - y.1, x.2 + y.2)))
+                    .map(|(gap, room)| (gap, room - gap.norm()))
+                    .max_by(|x, y| x.1.total_cmp(&y.1));
+                let Some((gap, deep)) = deepest.filter(|d| d.1 > 0.0) else {
                     continue;
                 };
                 let out = unit(gap);
                 let speed = -(a.ship.v - b.ship.v).dot(out);
-                let room = (2.0 * HULL_RADIUS - gap.norm()) / 2.0;
+                let (ma, mb) = (a.ship.class.heft(), b.ship.class.heft());
+                // The heavy one gives way less.
+                let (sa, sb) = (mb / (ma + mb), ma / (ma + mb));
                 let (ia, ib) = (a.id, b.id);
                 let at = b.ship.r + apart / 2.0;
-                self.crafts[i].ship.r = self.crafts[i].ship.r + out * room;
-                self.crafts[j].ship.r = self.crafts[j].ship.r - out * room;
+                self.crafts[i].ship.r = self.crafts[i].ship.r + out * (deep * sa);
+                self.crafts[j].ship.r = self.crafts[j].ship.r - out * (deep * sb);
                 if speed <= 0.0 {
                     continue;
                 }
-                let kick = out * (speed * (1.0 + 1.0 / 3.0) / 2.0);
-                self.crafts[i].ship.v = self.crafts[i].ship.v + kick;
-                self.crafts[j].ship.v = self.crafts[j].ship.v - kick;
+                let kick = out * (speed * (1.0 + 1.0 / 3.0));
+                self.crafts[i].ship.v = self.crafts[i].ship.v + kick * sa;
+                self.crafts[j].ship.v = self.crafts[j].ship.v - kick * sb;
                 if !self.mirror && speed > RAM_FREE {
                     let harm = (speed - RAM_FREE) * RAM_DAMAGE;
                     self.hurt(i, harm, ib);
@@ -1541,6 +1566,15 @@ impl State {
                     self.note(Happening::Rammed, at, ib, ia);
                 }
             }
+        }
+    }
+
+    /// Ship `i` has run into something at `speed` that gives no way.
+    pub(crate) fn bump(&mut self, i: usize, speed: f64) {
+        if !self.mirror && speed > RAM_FREE {
+            self.hurt(i, (speed - RAM_FREE) * RAM_DAMAGE, 0);
+            let (at, id) = (self.crafts[i].ship.r, self.crafts[i].id);
+            self.note(Happening::Rammed, at, id, 0);
         }
     }
 }

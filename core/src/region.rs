@@ -4,8 +4,8 @@
 //! metres and m/s. All states in this module are in this frame. It differs from the
 //! heliocentric frame of [`crate::ephemeris`] only by the origin.
 //!
-//! Places (names provisional, E-018): Hochwacht (low Earth orbit), Ankerring (geostationary),
-//! Waage (Earth–Moon L1), Selene (low lunar orbit). Their orbits are idealised, see
+//! Places (names provisional, E-018): Highwatch (low Earth orbit), Moorings (geostationary),
+//! Fulcrum (Earth–Moon L1), Selene (low lunar orbit). Their orbits are idealised, see
 //! [`Place::state`].
 //!
 //! Voyages between the places are in [`crate::voyage`].
@@ -19,27 +19,27 @@ use crate::vec3::{StateVector, Vec3};
 /// A place in the Earth–Moon region (names provisional, E-018).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Place {
-    /// Station Hochwacht: circular low Earth orbit, 400 km, inclination 51.6°.
-    Hochwacht,
-    /// Werft Ankerring: geostationary over 10° east.
-    Ankerring,
-    /// Depot Waage: Earth–Moon Lagrange point L1.
-    Waage,
+    /// Station Highwatch: circular low Earth orbit, 400 km, inclination 51.6°.
+    Highwatch,
+    /// Werft Moorings: geostationary over 10° east.
+    Moorings,
+    /// Depot Fulcrum: Earth–Moon Lagrange point L1.
+    Fulcrum,
     /// Station Selene: circular polar lunar orbit, 100 km.
     Selene,
 }
 
 impl Place {
     /// All places, from the Earth outwards.
-    pub const ALL: [Self; 4] = [Self::Hochwacht, Self::Ankerring, Self::Waage, Self::Selene];
+    pub const ALL: [Self; 4] = [Self::Highwatch, Self::Moorings, Self::Fulcrum, Self::Selene];
 
     /// Stable machine key (save games, bindings).
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Hochwacht => "hochwacht",
-            Self::Ankerring => "ankerring",
-            Self::Waage => "waage",
+            Self::Highwatch => "highwatch",
+            Self::Moorings => "moorings",
+            Self::Fulcrum => "fulcrum",
             Self::Selene => "selene",
         }
     }
@@ -54,25 +54,25 @@ impl Place {
     #[must_use]
     pub const fn index(self) -> usize {
         match self {
-            Self::Hochwacht => 0,
-            Self::Ankerring => 1,
-            Self::Waage => 2,
+            Self::Highwatch => 0,
+            Self::Moorings => 1,
+            Self::Fulcrum => 2,
             Self::Selene => 3,
         }
     }
 
     /// State in the region frame at `et`.
     ///
-    /// Idealisations (v0): Hochwacht's node does not regress (no J2), Ankerring uses the Earth
-    /// rotation angle without precession and nutation of the equator (≈0.4° in 2027), Waage
+    /// Idealisations (v0): Highwatch's node does not regress (no J2), Moorings uses the Earth
+    /// rotation angle without precession and nutation of the equator (≈0.4° in 2027), Fulcrum
     /// sits at the L1 ratio of the instantaneous Earth–Moon vector, Selene's orbit plane
     /// contains the ecliptic pole (≈ polar to the lunar equator, which is tilted 1.5°).
     #[must_use]
     pub fn state(self, et: Et) -> StateVector {
         match self {
-            Self::Hochwacht => hochwacht(et),
-            Self::Ankerring => ankerring(et),
-            Self::Waage => {
+            Self::Highwatch => highwatch(et),
+            Self::Moorings => moorings(et),
+            Self::Fulcrum => {
                 let m = moon::geocentric_state(et);
                 let k = 1.0 - l1_gamma();
                 StateVector {
@@ -109,13 +109,13 @@ pub struct PlaceOrbit {
 
 impl Place {
     /// The place's orbit at `et` as a line of `samples` + 1 points, for drawing. `None` for
-    /// Waage: it rides on the line between Earth and Moon and circles neither.
+    /// Fulcrum: it rides on the line between Earth and Moon and circles neither.
     #[must_use]
     pub fn orbit(self, et: Et, samples: usize) -> Option<PlaceOrbit> {
         let around = match self {
-            Self::Hochwacht | Self::Ankerring => Centre::Earth,
+            Self::Highwatch | Self::Moorings => Centre::Earth,
             Self::Selene => Centre::Moon,
-            Self::Waage => return None,
+            Self::Fulcrum => return None,
         };
         let s = self.state(et);
         let (r, v) = match around {
@@ -156,11 +156,11 @@ pub fn height(position: Vec3, et: Et) -> (Centre, Meters) {
     }
 }
 
-/// Altitude of Hochwacht above the equatorial radius.
-pub const HOCHWACHT_ALTITUDE: Meters = Meters(400e3);
-/// Inclination of Hochwacht's orbit.
-pub const HOCHWACHT_INCLINATION: Radians = Radians(51.6 * constants::DEG_TO_RAD);
-/// Geographic longitude of Ankerring.
+/// Altitude of Highwatch above the equatorial radius.
+pub const HIGHWATCH_ALTITUDE: Meters = Meters(400e3);
+/// Inclination of Highwatch's orbit.
+pub const HIGHWATCH_INCLINATION: Radians = Radians(51.6 * constants::DEG_TO_RAD);
+/// Geographic longitude of Moorings.
 pub const ANKERRING_LONGITUDE: Radians = Radians(10.0 * constants::DEG_TO_RAD);
 /// Altitude of Selene above the mean lunar radius.
 pub const SELENE_ALTITUDE: Meters = Meters(100e3);
@@ -182,13 +182,13 @@ fn phase(mean_motion: f64, et: Et) -> f64 {
     libm::fmod(mean_motion * et.0, 2.0 * constants::PI)
 }
 
-/// Hochwacht: node at the J2000 equinox, at the node at J2000 (arbitrary but fixed phase).
-fn hochwacht(et: Et) -> StateVector {
-    let r = R_EARTH + HOCHWACHT_ALTITUDE.0;
+/// Highwatch: node at the J2000 equinox, at the node at J2000 (arbitrary but fixed phase).
+fn highwatch(et: Et) -> StateVector {
+    let r = R_EARTH + HIGHWATCH_ALTITUDE.0;
     let n = (GM_EARTH / (r * r * r)).sqrt();
     let (si, ci) = (
-        libm::sin(HOCHWACHT_INCLINATION.0),
-        libm::cos(HOCHWACHT_INCLINATION.0),
+        libm::sin(HIGHWATCH_INCLINATION.0),
+        libm::cos(HIGHWATCH_INCLINATION.0),
     );
     circular(
         r,
@@ -211,8 +211,8 @@ pub fn earth_rotation_angle(et: Et) -> Radians {
     Radians(libm::fmod(turns, 1.0) * 2.0 * constants::PI)
 }
 
-/// Ankerring: geostationary radius from Kepler's third law, a = (GM / ω²)^(1/3).
-fn ankerring(et: Et) -> StateVector {
+/// Moorings: geostationary radius from Kepler's third law, a = (GM / ω²)^(1/3).
+fn moorings(et: Et) -> StateVector {
     let w = EARTH_ROTATION_RATE;
     let r = libm::cbrt(GM_EARTH / (w * w));
     let u = earth_rotation_angle(et).0 + ANKERRING_LONGITUDE.0;

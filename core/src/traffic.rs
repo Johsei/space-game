@@ -44,7 +44,7 @@ struct Regular {
     silent: bool,
 }
 
-use Place::{Ankerring, Hochwacht, Selene, Waage};
+use Place::{Fulcrum, Highwatch, Moorings, Selene};
 
 const fn regular(
     name: &'static str,
@@ -67,67 +67,67 @@ const fn regular(
 /// The ships (names and timetable provisional).
 static SHIPS: [Regular; 9] = [
     regular(
-        "Morgenlinie 1",
+        "Morning Line 1",
         ShipClass::Liner,
         0.3,
         18.0,
-        &[Hochwacht, Selene],
+        &[Highwatch, Selene],
         false,
     ),
     regular(
-        "Morgenlinie 2",
+        "Morning Line 2",
         ShipClass::Liner,
         0.3,
         18.0,
-        &[Selene, Hochwacht],
+        &[Selene, Highwatch],
         false,
     ),
     regular(
-        "Lange Marie",
+        "Long Mary",
         ShipClass::Freighter,
         0.08,
         34.0,
-        &[Hochwacht, Waage, Selene],
+        &[Highwatch, Fulcrum, Selene],
         false,
     ),
     regular(
-        "Ostwind",
+        "East Wind",
         ShipClass::Freighter,
         0.1,
         30.0,
-        &[Ankerring, Selene],
+        &[Moorings, Selene],
         false,
     ),
     regular(
-        "Drei Birken",
+        "Three Birches",
         ShipClass::Freighter,
         0.1,
         31.0,
-        &[Waage, Hochwacht, Ankerring],
+        &[Fulcrum, Highwatch, Moorings],
         false,
     ),
     regular(
-        "Biber",
+        "Beaver",
         ShipClass::Tug,
         0.2,
         14.0,
-        &[Ankerring, Hochwacht],
+        &[Moorings, Highwatch],
         false,
     ),
     regular(
-        "Kleiner Onkel",
+        "Little Uncle",
         ShipClass::Tug,
         0.2,
         21.0,
-        &[Selene, Waage],
+        &[Selene, Fulcrum],
         false,
     ),
     regular(
-        "Wache 7",
+        "Watch 7",
         ShipClass::Patrol,
         0.4,
         26.0,
-        &[Hochwacht, Ankerring, Waage],
+        &[Highwatch, Moorings, Fulcrum],
         false,
     ),
     regular(
@@ -135,7 +135,7 @@ static SHIPS: [Regular; 9] = [
         ShipClass::Tug,
         0.25,
         29.0,
-        &[Waage, Ankerring, Selene],
+        &[Fulcrum, Moorings, Selene],
         true,
     ),
 ];

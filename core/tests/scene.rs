@@ -186,11 +186,11 @@ fn orbit_lines_work_at_any_time() {
     assert!(scene::position(SceneBody::Neptune, et).is_err());
 }
 
-/// Hochwacht in the scene: 6,778 km from the Earth's centre.
+/// Highwatch in the scene: 6,778 km from the Earth's centre.
 #[test]
 fn region_places_move_into_the_scene() {
     let et = et_of(2027, 2, 20);
-    let local = Place::Hochwacht.state(et).r;
+    let local = Place::Highwatch.state(et).r;
     let p = scene::from_region(local, et).unwrap();
     let e = scene::position(SceneBody::Earth, et).unwrap();
     assert_near((p - e).norm(), 6_778_137.0, 1e-2);

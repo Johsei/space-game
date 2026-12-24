@@ -168,7 +168,8 @@ pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
             STANDOFF
         };
         let way = match prey {
-            _ if home.norm() > LEASH => home,
+            // Nobody fights in a harbour.
+            _ if home.norm() > LEASH || craft.shelter => home,
             // Past it on one side rather than into it.
             Some((_, to)) if to.norm() < room => {
                 nose - to * (nose.dot(to) / to.dot(to)) + up * 0.05

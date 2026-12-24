@@ -6,15 +6,16 @@ import { Text, useWindowDimensions, View } from "react-native";
 
 import { FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles as styles, Row } from "@/components/flight-parts";
+import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { LessonStep, SortieAttack, SortiePhase, SortieStart } from "@/core/sortie";
 import { SortieSession } from "@/flight/sortie";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS, pace, PORT_NAME } from "@/flight/words";
+import { ENDS, pace, STATION_NAME } from "@/flight/words";
 import { readCode } from "@/online/link";
 import { bestQuality, type QualityKey } from "@/probe3d/quality";
 import type { LightKey } from "@/probe3d/stage";
-import { loadSave, loadSettings, storeSettings } from "@/save";
+import { loadSettings, storeSettings } from "@/save";
 
 const LIGHTS: [LightKey, string][] = [["day", "Tag"], ["dawn", "Morgen"], ["night", "Nacht"]];
 const QUALITIES: [QualityKey, string][] = [["low", "Niedrig"], ["medium", "Mittel"], ["high", "Hoch"]];
@@ -23,16 +24,17 @@ const ATTACKS: [SortieAttack, string][] = [
 ];
 
 /** Any number will do as a seed; the core turns it into the course of the attacks. */
-const newFlight = (start: SortieStart) => new SortieSession(Math.floor(Math.random() * 2 ** 31), start);
+const newFlight = (start: SortieStart) =>
+  new SortieSession(Math.floor(Math.random() * 2 ** 31), start, start === SortieStart.School ? undefined : lastShip());
 
 export default function FlightScreen() {
   const { width } = useWindowDimensions();
-  const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
   const [session, setSession] = useState(() => newFlight(SortieStart.Docked));
   const [quality, setQuality] = useState<QualityKey>(
     () => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
+  const [tuning, setTuning] = useState(false);
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
   // Whoever was invited to a room learns to fly first and goes there afterwards.
@@ -125,10 +127,10 @@ export default function FlightScreen() {
         <>
           <Text style={styles.title}>Flug um die Erde</Text>
           <Text style={styles.body}>
-            Du liegst an Hochwacht, 400 Kilometer über der Erde. Flieg zum Kontor, ruf dir Gegner oder ändere die
-            Umlaufbahn. Unter 100 Kilometern verglüht das Schiff.
+            Du liegst an Carillon, 400 Kilometer über der Erde. Such dir ein Schiff aus.
           </Text>
-          <Row title="Licht">
+          <ShipPicker model={now.model} onPick={(m) => session.board(m)} />
+          {tuning && <><Row title="Licht">
             {LIGHTS.map(([k, name]) => (
               <TouchButton key={k} label={name} testID={`light-${k}`} height={38} active={light === k} onTap={() => setLight(k)} />
             ))}
@@ -140,14 +142,15 @@ export default function FlightScreen() {
                 storeSettings({ ...loadSettings(), graphics: k });
               }} />
             ))}
-          </Row>
+          </Row></>}
         </>
       ) : docked ? (
         <>
           <Text style={styles.title}>Angedockt</Text>
           <Text style={styles.body} testID="flight-docked">
-            Eingerastet mit {pace(now.bumpMPerS)}. Tank, Hülle und Munition sind wieder voll. Nächstes Ziel: {PORT_NAME[now.goal]}.
+            Eingerastet mit {pace(now.bumpMPerS)}. Tank, Hülle und Munition sind wieder voll. Nächstes Ziel: {STATION_NAME[now.goal]}.
           </Text>
+          {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
         </>
       ) : (
         <>
@@ -170,10 +173,11 @@ export default function FlightScreen() {
         {!lesson && !schooled && (
           <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} active onTap={() => begin(SortieStart.School)} />
         )}
-        <TouchButton label={docked ? "Ablegen" : "Neu ab Hochwacht"} testID="flight-start" height={48} active={!done && (schooled || begun)}
+        <TouchButton label={docked ? "Ablegen" : "Neu ab Carillon"} testID="flight-start" height={48} active={!done && (schooled || begun)}
           onTap={() => begin(SortieStart.Docked)} />
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />
+        {!begun && !lesson && !tuning && <TouchButton label="Bild" testID="flight-tuning" height={48} onTap={() => setTuning(true)} />}
         {!lesson && schooled && <TouchButton label="Einstieg" testID="flight-lesson" height={48} onTap={() => begin(SortieStart.School)} />}
       </View>
       )}
@@ -187,7 +191,7 @@ export default function FlightScreen() {
   );
 
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light={light} shipName={shipName} sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light={light} sound={sound}
       card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/schiff") }}
       items={(open) => lesson ? [{ label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {

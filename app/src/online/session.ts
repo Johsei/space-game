@@ -3,8 +3,8 @@
 import { IDLE, type Moment } from "@/combat/session";
 import { HelmMode } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomView } from "@/core/room";
-import type { SortieOrbit, SortiePort } from "@/core/sortie";
-import { Flight } from "@/flight/flight";
+import type { ShipModel, SortieOrbit, SortieStation } from "@/core/sortie";
+import { Flight, surroundings } from "@/flight/flight";
 
 import { botName } from "./words";
 
@@ -32,11 +32,11 @@ export class RoomSession extends Flight {
   private left = false;
 
   /** `open` makes the connection; tests put their own there. */
-  constructor(readonly code: string, private readonly url: string, player: { key: string; name: string }, setup: RoomSetup,
+  constructor(readonly code: string, private readonly url: string, player: { key: string; name: string; model: ShipModel }, setup: RoomSetup,
     private readonly open: (url: string) => WebSocket = (u) => new WebSocket(u)) {
     super();
     this.armed = true;
-    this.client = RoomClient.join(player.key, player.name, setup);
+    this.client = RoomClient.join(player.key, player.name, player.model, setup);
     this.room = this.client.room();
     this.watch = setInterval(() => this.look(), 500);
     this.connect();
@@ -161,8 +161,13 @@ export class RoomSession extends Flight {
     this.client.undock();
   }
 
-  aimFor(port: SortiePort): void {
-    this.client.aimFor(port);
+  aimFor(station: SortieStation): void {
+    this.client.aimFor(station);
+    this.onChange();
+  }
+
+  board(model: ShipModel): void {
+    this.client.board(model);
     this.onChange();
   }
 
@@ -185,7 +190,7 @@ export class RoomSession extends Flight {
     if (next === undefined) return false;
     const phase = this.now?.phase;
     this.now = next;
-    this.around = { hochwacht: next.hochwacht, depot: next.depot, seconds: next.timeS };
+    this.around = surroundings(next, next, 1);
     if (phase !== next.phase) this.arrive();
     return true;
   }

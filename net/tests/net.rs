@@ -7,7 +7,9 @@ use net::host::Host;
 use net::message::{Ask, Refusal};
 use sim::arena::{Mode, Order, Pilot, Setup};
 use sim::bots::{Skill, duel};
+use sim::class::Class;
 use sim::combat::{Controls, Happening};
+use sim::pilot::{Port, Station};
 use sim::rng::Rng;
 use sim::sortie::{Input, Phase, Start};
 use sim::{Seconds, Vec3};
@@ -17,6 +19,8 @@ const ALONE: Setup = Setup {
     bots: 0,
     skill: Skill::Medium,
 };
+
+const CLASS: Class = Class::Kestrel;
 
 /// One way of a line: bytes and when they arrive. Like TCP it keeps the order.
 #[derive(Default)]
@@ -56,6 +60,9 @@ struct Net {
     lines: u32,
     bytes: usize,
     snapshots: usize,
+    /// Whoever comes in is out of the docks already.
+    afloat: bool,
+    known: Vec<u32>,
 }
 
 impl Net {
@@ -69,10 +76,12 @@ impl Net {
             lines: 0,
             bytes: 0,
             snapshots: 0,
+            afloat: true,
+            known: Vec::new(),
         };
         for i in 0..n {
             net.players.push(Player {
-                client: Client::new(&format!("secret-{i}"), &format!("Pilot {i}"), setup),
+                client: Client::new(&format!("secret-{i}"), &format!("Pilot {i}"), CLASS, setup),
                 line: 0,
                 up: Way::default(),
                 down: Way::default(),
@@ -127,6 +136,14 @@ impl Net {
             }
             while let Some(b) = p.up.arrived(now) {
                 assert!(self.host.receive(p.line, &b));
+            }
+        }
+        let arena = self.host.arena_mut();
+        for i in 0..arena.seats.len() {
+            let id = arena.seats[i].id;
+            if self.afloat && arena.seats[i].pilot == Pilot::Player && !self.known.contains(&id) {
+                self.known.push(id);
+                arena.world.begin(i, Start::Harbour(i as u32));
             }
         }
         while self.next_tick <= now {
@@ -267,6 +284,13 @@ fn the_other_ship_is_almost_where_it_is() {
 fn a_fight_over_the_line_ends_the_same_for_all() {
     // The computer flies for both players and sees only what their clients show.
     let mut net = Net::new(2, ALONE, 0.075, 0.03);
+    for _ in 0..60 {
+        net.frame(1.0 / 60.0, |_, _| Input::default());
+    }
+    for i in 0..2 {
+        let start = Start::Meeting(3 * i as u32);
+        net.host.arena_mut().world.begin(i, start);
+    }
     let mut heard = [0, 0];
     let mut told = 0;
     // The better one wins at some point; then one more second, so that everybody hears about it.
@@ -277,7 +301,6 @@ fn a_fight_over_the_line_ends_the_same_for_all() {
                 return Input::default();
             };
             let me = s.fight.index(s.own).unwrap();
-            // Out of the harbour first; there is nobody to see yet.
             let (x, shot) = duel(&s, me, [Skill::Hard, Skill::Easy][i]);
             if let Some(target) = shot {
                 c.order(Order::Launch(target));
@@ -423,7 +446,10 @@ fn orders_work_over_the_line() {
     for _ in 0..120 {
         net.frame(1.0 / 60.0, |_, _| Input::default());
     }
-    net.host.arena_mut().world.begin(0, Start::Docked);
+    net.host
+        .arena_mut()
+        .world
+        .begin(0, Start::Docked(Port::HIGHWATCH));
     for _ in 0..60 {
         net.frame(1.0 / 60.0, |_, _| Input::default());
     }
@@ -460,7 +486,7 @@ fn the_room_has_a_door() {
     assert_eq!(net.host.arena().seats.len(), 8);
 
     // The same player on a second device: the first one is told.
-    net.players[8].client = Client::new("secret-3", "Pilot 3", ALONE);
+    net.players[8].client = Client::new("secret-3", "Pilot 3", CLASS, ALONE);
     net.connect(8);
     go(&mut net);
     assert_eq!(net.players[3].client.refused(), Some(Refusal::Elsewhere));
@@ -474,13 +500,14 @@ fn the_room_has_a_door() {
         version: net::version() ^ 1,
         key: "secret-x".into(),
         name: "X".into(),
+        class: CLASS,
         setup: ALONE,
     };
     let mut host = Host::new(1);
     host.receive(1, &hello.encode());
     let letters = host.letters();
     assert!(letters[0].last);
-    let mut c = Client::new("secret-x", "X", ALONE);
+    let mut c = Client::new("secret-x", "X", CLASS, ALONE);
     c.receive(&letters[0].bytes);
     assert_eq!(c.refused(), Some(Refusal::Version));
 }
@@ -520,7 +547,7 @@ fn nonsense_does_no_harm() {
     let line = net.players[0].line;
     let real = net.players[0].client.seen().unwrap().clone();
     let good = net::message::snapshot(net.host.arena(), 0, Default::default(), &[]);
-    let mut c = Client::new("secret-0", "", ALONE);
+    let mut c = Client::new("secret-0", "", CLASS, ALONE);
     c.receive(&net::message::Tell::Welcome(real.world.own).encode());
     for n in 0..20_000_u32 {
         let length = (rng.next_f64() * 80.0) as usize;
@@ -576,7 +603,7 @@ fn packets_are_small() {
 #[test]
 fn a_ship_waits_while_its_player_still_loads() {
     let mut host = Host::new(1);
-    let mut slow = Client::new("secret-slow", "Slow", ALONE);
+    let mut slow = Client::new("secret-slow", "Slow", CLASS, ALONE);
     slow.connected();
     for x in slow.letters() {
         assert!(host.receive(1, &x));
@@ -592,4 +619,106 @@ fn a_ship_waits_while_its_player_still_loads() {
         host.tick();
     }
     assert!((place(&host) - from).norm() < 1.0);
+}
+
+/// Two players at Carillon's docks with different ships: each sees the other's in its berth,
+/// the traffic is in the same place for both, and changing ships works over the line.
+#[test]
+fn ships_and_traffic_are_the_same_for_everybody() {
+    let mut net = Net::new(0, ALONE, 0.05, 0.01);
+    net.afloat = false;
+    for (i, class) in [Class::Heron, Class::Albatross].into_iter().enumerate() {
+        net.players.push(Player {
+            client: Client::new(&format!("secret-{i}"), "Pilot", class, ALONE),
+            line: 0,
+            up: Way::default(),
+            down: Way::default(),
+            connected: false,
+            delay: 0.05,
+            jitter: 0.01,
+            stall: (0.0, 0.0),
+        });
+        net.connect(i);
+    }
+    let go = |net: &mut Net, seconds: u32| {
+        for _ in 0..seconds * 60 {
+            net.frame(1.0 / 60.0, |_, _| Input::default());
+        }
+    };
+    go(&mut net, 2);
+    let ships = |c: &Client| {
+        let w = c.world().expect("in the room");
+        let mut all: Vec<_> = w.fight.crafts.iter().zip(&w.flights).collect();
+        all.sort_by_key(|x| x.0.id);
+        all.iter()
+            .map(|(c, f)| (c.ship.class, f.phase))
+            .collect::<Vec<_>>()
+    };
+    let there = ships(&net.players[0].client);
+    assert_eq!(there, ships(&net.players[1].client));
+    assert_eq!(
+        there.iter().map(|x| x.0).collect::<Vec<_>>(),
+        [Class::Heron, Class::Albatross]
+    );
+    let berths: Vec<Port> = there
+        .iter()
+        .map(|x| match x.1 {
+            Phase::Docked(p) => p,
+            _ => panic!("docked"),
+        })
+        .collect();
+    assert!(berths[0] != berths[1]);
+    assert!(berths.iter().all(|p| p.station == Station::Carillon));
+
+    // The timetable at the same moment.
+    let (a, b) = (&net.players[0].client, &net.players[1].client);
+    let (a, b) = (a.world().unwrap(), b.world().unwrap());
+    assert!(a.vessels.len() >= 10);
+    let at = sim::civil::vessels(a.traffic.unwrap() + a.time);
+    assert_eq!(a.vessels, at);
+    assert_eq!(a.traffic, b.traffic);
+    assert_eq!(a.traffic, net.host.arena().world.traffic);
+
+    net.players[0].client.order(Order::Board(Class::Kestrel));
+    net.players[0]
+        .client
+        .order(Order::AimFor(Station::Longshore));
+    go(&mut net, 1);
+    for p in &net.players {
+        assert_eq!(ships(&p.client)[0], (Class::Kestrel, there[0].1));
+    }
+    let goal = net.host.arena().world.flights[0].goal;
+    assert_eq!(goal, Port::LONGSHORE);
+    // It stays the ship of that player, also after a new connection.
+    net.cut(0);
+    go(&mut net, 1);
+    net.connect(0);
+    go(&mut net, 1);
+    assert_eq!(ships(&net.players[1].client)[0].0, Class::Kestrel);
+    // Undocked and flown on autopilot the picture stays right to the last bit.
+    net.players[0].client.order(Order::Undock);
+    let mut worst: f64 = 0.0;
+    for n in 0..60 * 60 {
+        net.frame(1.0 / 60.0, |_, _| {
+            let mut x = Input::default();
+            x.orders.berth = true;
+            x.orders.autopilot = true;
+            x
+        });
+        let c = &net.players[0].client;
+        let (Some(s), Some(w)) = (c.shown(), c.world()) else {
+            continue;
+        };
+        if n > 60 {
+            let i = s.fight.index(s.own).unwrap();
+            let glide = s.fight.crafts[i].ship.r - w.fight.crafts[i].ship.r;
+            // Less than the way of one step.
+            let step = w.fight.crafts[i].ship.v.norm() / 60.0;
+            worst = worst.max(glide.norm() - step);
+        }
+    }
+    assert!(worst < 0.01, "{worst}");
+    let w = &net.host.arena().world;
+    assert_eq!(w.flights[0].phase, Phase::Free);
+    assert_eq!(w.flights[0].bump.0, 0.0);
 }

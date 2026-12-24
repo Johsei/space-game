@@ -2,10 +2,10 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent } from "@/core/combat";
-import { LessonStep, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, type SortiePort, SortieStart, type SortieView } from "@/core/sortie";
+import { LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
-import { Flight } from "./flight";
+import { Flight, surroundings } from "./flight";
 
 /** Steps of the time-lapse. */
 export const WARPS = [1, 10, 100, 1000] as const;
@@ -20,12 +20,13 @@ export class SortieSession extends Flight {
   override readonly alone: boolean;
   override readonly pilot: boolean;
 
-  /** `start` undefined: the docking task of the day `seed`. */
-  constructor(seed: number, start?: SortieStart) {
+  /** `start` undefined: the docking task of the day `seed`. School and task are for the Kestrel. */
+  constructor(seed: number, start?: SortieStart, model = ShipModel.Kestrel) {
     super();
     this.pilot = this.alone = start !== undefined;
-    this.flight = start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start);
+    this.flight = start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start, model);
     this.now = this.before = this.flight.view();
+    this.around = surroundings(this.now, this.now, 1);
     this.lesson = this.flight.lesson();
     this.armed = start === SortieStart.Raid;
   }
@@ -53,8 +54,12 @@ export class SortieSession extends Flight {
     this.become(this.flight.undock());
   }
 
-  aimFor(port: SortiePort): void {
-    this.become(this.flight.aimFor(port));
+  aimFor(station: SortieStation): void {
+    this.become(this.flight.aimFor(station));
+  }
+
+  board(model: ShipModel): void {
+    this.become(this.flight.board(model));
   }
 
   call(attack: SortieAttack): void {
@@ -100,9 +105,7 @@ export class SortieSession extends Flight {
       }
     }
     const [a, b] = [this.before, this.now];
-    this.around = {
-      hochwacht: blend(a.hochwacht, b.hochwacht, t), depot: blend(a.depot, b.depot, t), seconds: b.timeS,
-    };
+    this.around = surroundings(a, b, t);
     return {
       view: b.fight,
       position: blend(a.fight.position, b.fight.position, t),

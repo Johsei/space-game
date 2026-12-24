@@ -429,3 +429,15 @@
 - **Tests:** Stopp aus sechs Richtungen, mit vollem und leerem Tank und beiden Düsenarten gegen von Hand gerechnete Zeiten und Wege; kein Schub auf die Station. Die CI verschluckt im Browser absichtlich das Ende einer Berührung
 - **Grenze:** Der Fehler ist im Browser nachgestellt, nicht auf Jojos Handy gemessen
 - **Abnahme:** 🧑 Hängt der rechte Stick noch? Fühlt sich Stopp richtig an?
+
+## AP-32 Carillon, drei Schiffe und ziviler Verkehr `[x]` bis auf 🧑 (24.12.2026)
+
+- **Hauptstation Carillon** nach der Skizze von CHS: 1,3 km hoch, vier gegenläufige Ebenen, acht Liegeplätze am Fuß. Highwatch und Longshore liegen 5 und 8 km entfernt. Wände, Ebenen und Arme hält der Kern an denselben Stellen fest wie das Bild (`sim::station`)
+- **Kestrel, Heron, Albatross** (`sim::class`): Wahl vor dem Ablegen und jedes Mal an Carillon, auch im Raum. Die Karte zeigt das gewählte Schiff am Arm, die anderen eigenen liegen daneben. Computergegner fliegen reihum alle drei
+- **Zwölf zivile Schiffe** (`sim::civil`) in sieben Bauarten nach Fahrplan, mit Positionslichtern, Triebwerken und Namen im Bild. Sie benutzen eigene kleine Piere
+- **Englische Ortsnamen,** alte Spielstände werden beim Laden umbenannt (`app/src/save.ts`)
+- **Autopilot:** fliegt längere Strecken mit dem Haupttriebwerk und dockt aus 12 km an jeder Station an. `pilot::advice` und `pilot::coast` hat niemand mehr benutzt, sie sind samt ihren Tests entfernt
+- **Leistung:** Modelle teilen ihre Eckpunkte, Kleinteile fallen in der Ferne weg. Bei Grafik „Mittel“ sind es an Carillon rund 350.000 Dreiecke und 160 Zeichenaufrufe je Bild
+- **Tests:** Jede Klasse dockt überall an, Fahrplan auf Abstand zu Wänden, Liegeplätzen und einander geprüft, 3D-Modelle gegen Maße und Docks des Kerns (`app/test/models.test.ts`), im Browser fliegen zwei Handys verschiedene Schiffe im selben Raum
+- **Grenzen:** Zivile Schiffe weichen nicht aus, Schüsse gehen durch sie hindurch. Ob es auf Jojos Handy flüssig läuft, ist nicht gemessen. Waffen und Geschütze an den Modellen sind nur Aussehen
+- **Abnahme:** 🧑 Fliegen sich die Schiffe verschieden genug? Ist genug los? Läuft es flüssig?

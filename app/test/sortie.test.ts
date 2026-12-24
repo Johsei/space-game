@@ -6,10 +6,10 @@ import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
-import { LessonStep, replayTrial, SortieAttack, SortiePhase, SortiePointing, SortiePort, SortieStart, SortieWarning, trialScene } from "../src/core/sortie";
+import { LessonStep, replayTrial, SortieAttack, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
 import { coach, LESSONS } from "../src/flight/lesson";
-import { alarm, dockHint, duration, metres, pace, stopwatch } from "../src/flight/words";
+import { alarm, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
 
 before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
 
@@ -23,7 +23,7 @@ function wait(s: SortieSession, seconds: number, until: () => boolean = () => fa
 }
 
 describe("one flight", () => {
-  it("undocks, and the autopilot docks at the depot", () => {
+  it("undocks, and the autopilot docks at Highwatch", () => {
     const s = new SortieSession(1, SortieStart.Docked);
     assert.ok(s.docked && !s.running);
     s.undock();
@@ -31,7 +31,8 @@ describe("one flight", () => {
     s.order({ autopilot: true });
     wait(s, 600, () => !s.running);
     assert.equal(s.now.phase, SortiePhase.Docked);
-    assert.equal(s.now.goal, SortiePort.Hochwacht);
+    assert.equal(s.now.dockedAt, SortieStation.Highwatch);
+    assert.equal(s.now.goal, SortieStation.Longshore, "the next one");
     assert.equal(s.orders.autopilot, false);
     assert.ok(s.now.bumpMPerS < 0.7 && s.view.fuel === 1);
   });
@@ -137,6 +138,67 @@ describe("one flight", () => {
     assert.equal(s.view.tubesLeft, s.place.tubes - 1);
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
+  });
+});
+
+describe("three ships and three stations", () => {
+  it("docked at Carillon the player goes over to another ship, and the old one stays there", () => {
+    const s = new SortieSession(1, SortieStart.Docked);
+    assert.ok(s.mayBoard && s.now.model === ShipModel.Kestrel);
+    assert.deepEqual(s.now.parked.map((p) => p.model).sort(), [ShipModel.Heron, ShipModel.Albatross]);
+    s.board(ShipModel.Albatross);
+    assert.equal(s.now.model, ShipModel.Albatross);
+    assert.deepEqual(s.now.parked.map((p) => p.model).sort(), [ShipModel.Kestrel, ShipModel.Heron]);
+    assert.equal(s.around.parked.length, 2);
+    s.undock();
+    s.board(ShipModel.Heron);
+    assert.equal(s.now.model, ShipModel.Albatross, "not in flight");
+    assert.ok(!s.mayBoard);
+  });
+
+  it("any class starts everywhere, except in school", () => {
+    for (const model of [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross]) {
+      for (const start of [SortieStart.Docked, SortieStart.Approach, SortieStart.Raid]) {
+        assert.equal(new SortieSession(2, start, model).now.model, model);
+      }
+    }
+    assert.equal(new SortieSession(2, SortieStart.School).now.model, ShipModel.Kestrel);
+  });
+
+  it("the stations are where the concept says: five and eight kilometres from Carillon", () => {
+    const { stations } = new SortieSession(1, SortieStart.Docked).around;
+    const far = (a: SortieStation, b: SortieStation) => Math.hypot(...(["x", "y", "z"] as const).map((k) => stations[a][k] - stations[b][k]));
+    assert.ok(Math.abs(far(SortieStation.Carillon, SortieStation.Highwatch) - 5000) < 1);
+    assert.ok(Math.abs(far(SortieStation.Highwatch, SortieStation.Longshore) - 3000) < 40);
+  });
+
+  it("vessels move while the player is still docked, smoothly and without ever ending up elsewhere", () => {
+    const s = new SortieSession(1, SortieStart.Docked);
+    const names = s.now.traffic.map((v) => v.name);
+    assert.equal(new Set(names).size, 12);
+    const first = s.around;
+    let moved = 0;
+    for (let i = 0; i < 1200; i++) {
+      const before = s.around;
+      s.advance(1 / 40);
+      s.around.traffic.forEach((p, k) => {
+        const q = before.traffic[k];
+        // The station's frame turns once in 93 minutes: nothing near it is fast.
+        assert.ok(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 4, `${names[k]} jumps`);
+      });
+    }
+    s.around.traffic.forEach((p, k) => {
+      const q = first.traffic[k];
+      if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 5) moved++;
+    });
+    assert.ok(moved >= 3, `${moved} of 12 have moved in 30 s`);
+    assert.ok(s.now.traffic.every((v) => VESSEL_KIND[v.kind] !== undefined && VesselKind[v.kind] !== undefined));
+  });
+
+  it("says what a class can do", () => {
+    const words = shipFacts().map(shipFactsLine);
+    assert.equal(words.length, 3);
+    for (const w of words) assert.match(w, /^\d+ m lang · bis \d(,\d)? g Schub · dreht \d+° pro Sekunde · übersteht \d+ Lenkwaffen$/);
   });
 });
 
@@ -279,7 +341,7 @@ describe("the docking task of the day", () => {
     assert.equal(s.orders.autopilot, false);
     assert.ok(!s.alone);
     const before = s.now;
-    s.aimFor(before.goal === SortiePort.Depot ? SortiePort.Hochwacht : SortiePort.Depot);
+    s.aimFor(before.goal === SortieStation.Longshore ? SortieStation.Highwatch : SortieStation.Longshore);
     s.call(SortieAttack.Raid);
     assert.deepEqual([s.now.goal, s.now.threatened, s.now.timeS], [before.goal, false, before.timeS]);
     assert.equal(new SortieSession(1, SortieStart.Docked).tape().byteLength, 0);

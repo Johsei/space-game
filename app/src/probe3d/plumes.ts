@@ -77,20 +77,16 @@ export class Plumes {
   /** Per nozzle: strength, where the gas ends, where it begins (m), seed. */
   private readonly state: THREE.InstancedBufferAttribute;
 
-  constructor(private readonly nozzles: readonly Nozzle[], private readonly look: PlumeLook) {
-    const n = nozzles.length;
+  /** `most`: how many nozzles [`place`] may bring later. */
+  constructor(private nozzles: readonly Nozzle[], private readonly look: PlumeLook, most = nozzles.length) {
+    const n = most;
     // The space a jet is drawn in, tip at the nozzle.
     const cone = new THREE.ConeGeometry(Math.tan(look.spread), 1, 12, 1).rotateX(Math.PI).translate(0, 0.5, 0);
     const g = new THREE.InstancedBufferGeometry();
     g.index = cone.index;
     g.setAttribute("position", cone.getAttribute("position"));
     g.instanceCount = n;
-    const vectors = (pick: (z: Nozzle) => THREE.Vector3) =>
-      new THREE.InstancedBufferAttribute(new Float32Array(nozzles.flatMap((z) => pick(z).toArray())), 3);
-    const side = (z: Nozzle) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), z.blow));
-    g.setAttribute("nozzleAt", vectors((z) => z.at));
-    g.setAttribute("nozzleWay", vectors((z) => z.blow));
-    g.setAttribute("nozzleSide", vectors(side));
+    for (const name of ["nozzleAt", "nozzleWay", "nozzleSide"]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(3 * n), 3));
     this.state = new THREE.InstancedBufferAttribute(new Float32Array(4 * n), 4);
     for (let i = 0; i < n; i++) this.state.setW(i, (i * 0.618) % 1);
     this.state.setUsage(THREE.DynamicDrawUsage);
@@ -99,6 +95,26 @@ export class Plumes {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 5;
+    this.place(nozzles);
+  }
+
+  /** Other nozzles, for another ship: at rest, and everything `size` times as big. */
+  place(nozzles: readonly Nozzle[], size = 1): void {
+    this.nozzles = nozzles;
+    const g = this.mesh.geometry;
+    const [at, way, side] = ["nozzleAt", "nozzleWay", "nozzleSide"].map((name) => g.getAttribute(name));
+    const up = new THREE.Vector3(0, 1, 0);
+    nozzles.forEach((z, i) => {
+      at.setXYZ(i, z.at.x / size, z.at.y / size, z.at.z / size);
+      way.setXYZ(i, z.blow.x, z.blow.y, z.blow.z);
+      const s = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, z.blow));
+      side.setXYZ(i, s.x, s.y, s.z);
+    });
+    for (const a of [at, way, side]) a.needsUpdate = true;
+    for (let i = 0; i < this.state.count; i++) this.state.setXYZ(i, 0, 0, 0);
+    this.state.needsUpdate = true;
+    this.mesh.scale.setScalar(size);
+    this.mesh.visible = false;
   }
 
   private material(): THREE.Material {

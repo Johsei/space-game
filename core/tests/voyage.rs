@@ -84,7 +84,7 @@ fn all_pairs_arrive_safely() {
 /// recorded start with the recorded thrust ends where the record does.
 #[test]
 fn path_is_what_the_integrator_flies() {
-    let v = fastest(Place::Hochwacht, Place::Selene, depart(), 0.15);
+    let v = fastest(Place::Highwatch, Place::Selene, depart(), 0.15);
     let field = RegionField::new(v.depart, v.arrive + Seconds(3_600.0)).expect("valid");
     // The coast: no thrust, gravity only.
     let s = integrate(
@@ -109,14 +109,14 @@ fn path_is_what_the_integrator_flies() {
     }
 }
 
-/// Hochwacht → Selene at 0.15 g: without gravity between rest points 2 sqrt(d/a) ≈ 9 h. The
+/// Highwatch → Selene at 0.15 g: without gravity between rest points 2 sqrt(d/a) ≈ 9 h. The
 /// climb out of the orbit (7.7 km/s circular speed, at most that much delta-v at 1.5 m/s² ≈
 /// 1.4 h), the descent and the window (≤ 2.7 h) come on top; the orbital velocity can save
 /// at most as much as it costs. Delta-v = a × burn time.
 #[test]
-fn hochwacht_to_selene_takes_a_night() {
+fn highwatch_to_selene_takes_a_night() {
     let v = plan_voyage(
-        Place::Hochwacht,
+        Place::Highwatch,
         Place::Selene,
         depart(),
         VoyageSpec::Fastest {
@@ -125,7 +125,7 @@ fn hochwacht_to_selene_takes_a_night() {
         Some(MetersPerSecond::from_km_per_s(2_000.0)),
     )
     .expect("feasible");
-    let d = Place::Hochwacht
+    let d = Place::Highwatch
         .state(depart())
         .distance_to(&Place::Selene.state(depart()));
     let flat = fastest_duration(d, g(0.15)).as_hours();
@@ -145,7 +145,7 @@ fn hochwacht_to_selene_takes_a_night() {
 
 #[test]
 fn phases_follow_each_other() {
-    let v = fastest(Place::Hochwacht, Place::Ankerring, depart(), 0.15);
+    let v = fastest(Place::Highwatch, Place::Moorings, depart(), 0.15);
     let phase = |t: Et| v.fix(t).phase;
     let e = Seconds(1.0);
     assert_eq!(phase(v.depart - e), Phase::Docked);
@@ -163,7 +163,7 @@ fn phases_follow_each_other() {
     assert_eq!(phase(v.arrive), Phase::Arrived);
     // Holding: the ship is still with the station.
     let h = v.fix(v.ignition - e);
-    assert_eq!(h.state, Place::Hochwacht.state(v.ignition - e));
+    assert_eq!(h.state, Place::Highwatch.state(v.ignition - e));
     assert_eq!(h.flown.0, 0.0);
     // The nose points along the thrust while burning, turns steadily at the flip and is a
     // unit vector always.
@@ -195,8 +195,13 @@ fn phases_follow_each_other() {
 /// an offer stays valid while the player reads it.
 #[test]
 fn plans_are_stable_within_a_slot() {
-    let a = fastest(Place::Selene, Place::Waage, depart(), 0.3);
-    let b = fastest(Place::Selene, Place::Waage, depart() + Seconds(240.0), 0.3);
+    let a = fastest(Place::Selene, Place::Fulcrum, depart(), 0.3);
+    let b = fastest(
+        Place::Selene,
+        Place::Fulcrum,
+        depart() + Seconds(240.0),
+        0.3,
+    );
     assert_eq!(a.ignition, b.ignition);
     assert_eq!(a.path, b.path);
 }
@@ -222,7 +227,7 @@ fn arrive_by_is_cheaper_and_in_time() {
     }
     let early = plan_voyage(
         Place::Selene,
-        Place::Hochwacht,
+        Place::Highwatch,
         depart(),
         VoyageSpec::ArriveBy {
             latest: depart() + Seconds::from_hours(2.0),
@@ -242,14 +247,14 @@ fn arrive_by_is_cheaper_and_in_time() {
 fn invalid_voyages() {
     let plan = |to, a| {
         plan_voyage(
-            Place::Waage,
+            Place::Fulcrum,
             to,
             depart(),
             VoyageSpec::Fastest { acceleration: g(a) },
             None,
         )
     };
-    assert_eq!(plan(Place::Waage, 1.0), Err(VoyageError::SamePlace));
+    assert_eq!(plan(Place::Fulcrum, 1.0), Err(VoyageError::SamePlace));
     for bad in [0.0, -1.0, f64::NAN] {
         assert_eq!(
             plan(Place::Selene, bad),

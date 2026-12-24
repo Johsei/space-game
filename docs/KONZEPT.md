@@ -207,10 +207,10 @@ Spitzengeschwindigkeit Erde → Mars (nah) bei 1 g: ~875 km/s.
 
 | Reise | 0,15 g | 0,6 g |
 |---|---|---|
-| Hochwacht → Selene | 10,2 h, 41 km/s | 5,2 h, 92 km/s |
-| Hochwacht → Waage | 8,7 h, 39 km/s | 4,8 h, 90 km/s |
-| Hochwacht → Ankerring | 5,3 h, 17 km/s | 2,7 h, 40 km/s |
-| Waage → Selene | 4,3 h, 17 km/s | 2,0 h, 23 km/s |
+| Highwatch → Selene | 10,2 h, 41 km/s | 5,2 h, 92 km/s |
+| Highwatch → Fulcrum | 8,7 h, 39 km/s | 4,8 h, 90 km/s |
+| Highwatch → Moorings | 5,3 h, 17 km/s | 2,7 h, 40 km/s |
+| Fulcrum → Selene | 4,3 h, 17 km/s | 2,0 h, 23 km/s |
 
 Erde → Mars in 72 h bei 1 g kostet unter Schwerkraft 981 km/s statt 968 km/s auf gerader Strecke. Zwischen den Planeten zählt der Schub, in Erdnähe die Bahn.
 
@@ -358,7 +358,21 @@ Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah 
 
 **Steuerung (E-035):** Geflogen wird nach Newton: Ein Schubhebel stellt das Haupttriebwerk, kleine Düsen schieben in alle Richtungen, das Tempo bleibt. „Stopp“ dreht das Schiff gegen die Fahrt und bringt es mit 3,6 g zum Stehen. Wie streng echt es sein soll (Drehung ohne Hilfe, schwache Düsen, echter Verbrauch), stellt der Spieler ein. Zwischen reinem Newton und einem Assistenten, bei dem das Schiff der Nase nach fliegt, gibt es zwei halbautomatische Arten (E-038): Der Kurs folgt der Nase, oder der Hebel stellt das Tempo. An Stationen gilt die Feinsteuerung (E-039): Näher als 400 Meter und langsamer als 20 m/s stellen die Sticks das Tempo, und Loslassen heißt stehen bleiben.
 
-**Um die Erde (E-036):** Der freie Flug beginnt an Hochwacht in 400 km Höhe auf einer echten Umlaufbahn. Bremsen senkt die andere Seite der Bahn, Schub in Flugrichtung hebt sie. Rund 90 m/s Bremsen reichen, um die Luft zu berühren, unter etwa 98 km verglüht das Schiff. Langsam an Wände treibende Schiffe fängt der Kollisionsschutz ab.
+**Um die Erde (E-036):** Der freie Flug beginnt an Carillon in 400 km Höhe auf einer echten Umlaufbahn. Bremsen senkt die andere Seite der Bahn, Schub in Flugrichtung hebt sie. Rund 90 m/s Bremsen reichen, um die Luft zu berühren, unter etwa 98 km verglüht das Schiff. Langsam an Wände treibende Schiffe fängt der Kollisionsschutz ab.
+
+**Drei Stationen (E-048):** Carillon ist die Hauptstation: 1,3 km hoch, rund 800 m breit, bewohnte Ebenen drehen sich gegenläufig, am ruhenden Fuß liegen acht Arme zum Andocken. Highwatch liegt 5 km davor auf derselben Bahn, Longshore 8 km. Das Gefecht mit anderen beginnt 15 km entfernt, unter 2,5 km Abstand zu einer Station schießt niemand.
+
+**Drei Schiffe (E-048):** An Carillon wählt der Spieler, welches er fliegt. Vorläufige Startwerte 🧑:
+
+| Schiff | Länge | Vollschub | Drehen | Hält aus |
+|---|---|---|---|---|
+| Kestrel | 66 m | 5,1 g | 63°/s | 2 Lenkwaffen |
+| Heron | 140 m | 4,3 g | 47°/s | 3 Lenkwaffen |
+| Albatross | 214 m | 3,3 g | 32°/s | 3 Lenkwaffen, mehr Reserve |
+
+Die Waffen sind bei allen gleich. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
+
+**Ziviler Verkehr (E-048):** Zwölf Schiffe fahren nach festem Fahrplan zwischen den Stationen: Fähren, Containerfrachter, Tanker, Schlepper, ein Großfrachter von weit her, zwei Arbeitskapseln und eine Patrouille. Der Fahrplan folgt allein aus der Zeit, deshalb sehen in einem Raum alle dasselbe. Vereinfachung: Sie weichen niemandem aus, und Schüsse gehen durch sie hindurch.
 
 ---
 
@@ -819,12 +833,12 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 ## 13. Offene Entscheidungen
 
-Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revier Erde–Mond, Expo, Regisseur, Designregeln 9–12, Arbeitstitel *Lichtminuten* und die Ortsnamen Hochwacht, Ankerring, Waage und Selene (beide vorerst). Startwerte der Orte: Hochwacht 400 km bei 51,6°, Ankerring geostationär über 10° Ost, Waage im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn. Vor einer Veröffentlichung braucht der Titel eine Markenrecherche bei DPMA und EUIPO. Wortlaut und verworfene Alternativen: [`archiv/KONZEPT-ENTSCHIEDEN.md`](archiv/KONZEPT-ENTSCHIEDEN.md), technische Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).
+Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revier Erde–Mond, Expo, Regisseur, Designregeln 9–12, Arbeitstitel *Lichtminuten* und die Ortsnamen Highwatch, Moorings, Fulcrum und Selene (beide vorerst, englisch seit E-048). Startwerte der Orte: Highwatch 400 km bei 51,6°, Moorings geostationär über 10° Ost, Fulcrum im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn. Vor einer Veröffentlichung braucht der Titel eine Markenrecherche bei DPMA und EUIPO. Wortlaut und verworfene Alternativen: [`archiv/KONZEPT-ENTSCHIEDEN.md`](archiv/KONZEPT-ENTSCHIEDEN.md), technische Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).
 
 **Offen:**
 
 - [ ] **Namen der Crew und des Schiffs:** Ilka Brandt, Tomás Reyes und Yuna Sato sind vorläufig. Das Schiff benennt der Spieler beim Start.
-- [ ] **Rolle des Flugmodus im Spiel** (E-029, E-036): bisher ein Übungsflug ohne Folgen. Offen ist, ob man damit Reisen selbst beginnt und beendet, und wie die zweite Station heißt (Arbeitsname „Kontor“).
+- [ ] **Rolle des Flugmodus im Spiel** (E-029, E-036): bisher ein Übungsflug ohne Folgen. Offen ist, ob man damit Reisen selbst beginnt und beendet.
 
 **Später:**
 

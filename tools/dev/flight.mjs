@@ -11,6 +11,7 @@
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
 //                                      free, and "Stopp" must bring the ship to rest until a stick is touched
+//         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
@@ -190,8 +191,24 @@ try {
     } else if (what === "hold") {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
         boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));
-    } else if (what === "look") await page.evaluate((o) => void Object.assign(R.look, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
-    else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
+    } else if (what === "look") await page.evaluate((o) => void Object.assign(R.gaze, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
+    else if (what === "near") {
+      await page.evaluate((name) => {
+        R.spied = name;
+        if (R.usual) return;
+        R.usual = R.moveCamera.bind(R);
+        R.moveCamera = (...a) => {
+          R.usual(...a);
+          const i = S.now.traffic.findIndex((v) => v.name === R.spied);
+          if (i < 0) return;
+          const [at, v] = [R.dir.clone().copy(S.around.traffic[i]), S.now.traffic[i]];
+          const long = [26, 48, 44, 18, 150, 7, 32][v.kind];
+          R.camera.position.set(-0.75, 0.4, 0.6).multiplyScalar(1.5 * long).applyQuaternion(R.camera.quaternion.clone().set(v.attitude.x, v.attitude.y, v.attitude.z, v.attitude.w)).add(at);
+          R.camera.lookAt(at);
+          R.camera.updateMatrixWorld();
+        };
+      }, arg);
+    } else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
     else if (what === "tap") {
       if (!await page.getByTestId(arg).count()) await page.getByTestId("flight-menu").click();
       await page.getByTestId(arg).click();

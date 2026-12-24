@@ -1,6 +1,6 @@
 title = "Nachricht für Tomás"
 category = "people"
-from = "hochwacht"
+from = "highwatch"
 needs = "any"
 window_h = 7
 default = 1

@@ -41,6 +41,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-036](entscheidungen/E-036.md) Ein Flug um die Erde für Umlaufbahn, Andocken und Gefecht (`sim::sortie`)
 - [E-038](entscheidungen/E-038.md) Bedienung im Flug: runde Anzeige, Menü, vier Arten Gas zu geben (Standard offen 🧑)
 - [E-039](entscheidungen/E-039.md) Feinsteuerung an Stationen; Gas wird gerechnet statt gestapelt
+- [E-048](entscheidungen/E-048.md) Hauptstation Carillon, drei Schiffe, ziviler Verkehr nach Fahrplan, englische Namen
 
 ## Bild
 
@@ -50,7 +51,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-028](entscheidungen/E-028.md) Grafikrichtung realistisch, WebGPU, Handy zuerst
 - [E-030](entscheidungen/E-030.md) Scharfe Erde in Kacheln auf der Karte
 - [E-032](entscheidungen/E-032.md) Cockpit zeigt den echten Spielstand
-- [E-037](entscheidungen/E-037.md) Aufbau der Station Hochwacht
+- [E-037](entscheidungen/E-037.md) Aufbau der Station Highwatch (früher Hochwacht)
 
 ## Arbeitsweise
 

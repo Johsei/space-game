@@ -1,7 +1,7 @@
-//! Flying by hand near a station (AP-11, E-027, E-029): undock, cross to a second station and
-//! dock, under real orbital mechanics.
+//! Flying by hand near a station (AP-11, E-027, E-029): undock, cross to another station and
+//! dock, under real orbital mechanics. What the stations are is in [`crate::station`].
 //!
-//! **Frame.** Everything happens in the *station frame*: its origin is the centre of Hochwacht
+//! **Frame.** Everything happens in the *station frame*: its origin is the centre of Highwatch
 //! on its circular orbit, x points along the flight, y away from the Earth, z = x × y. The
 //! frame turns with the orbit, so relative motion follows the Clohessy–Wiltshire equations
 //! (linearised gravity, good to far below a metre over the few kilometres and minutes here).
@@ -16,8 +16,11 @@
 //! The state is a plain value and [`step`] a pure function with a fixed time step: the host
 //! keeps the state, the core keeps nothing. The same inputs give the same flight everywhere.
 
+use crate::class::{Ball, Class};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::region::HOCHWACHT_ALTITUDE;
+use crate::region::HIGHWATCH_ALTITUDE;
+pub use crate::station::{Port, Station};
+use crate::station::{Solid, solids};
 use crate::units::{Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds};
 use crate::vec3::Vec3;
 
@@ -38,17 +41,8 @@ pub const ENGINE_LOCK: Meters = Meters(200.0);
 pub const CRUISING: MetersPerSecond = MetersPerSecond(18.0);
 /// Contact faster than this wrecks the ship.
 pub const WRECK_SPEED: MetersPerSecond = MetersPerSecond(3.0);
-/// Distance of the depot behind Hochwacht on the same orbit.
-pub const DEPOT_DISTANCE: Meters = Meters(3_000.0);
-/// Distance of the ship's docking port from its centre.
-pub const SHIP_PORT: Meters = Meters(28.2);
-/// From here on the ship measures its distance to every part of a station.
-pub const SENSOR_RANGE: Meters = Meters(1_500.0);
-/// Radius of Hochwacht's habitat ring.
-pub const RING_RADIUS: Meters = Meters(170.0);
-/// Turning rate of the ring, rad/s: half of Earth's weight on its floor, 1.6 turns a minute.
-pub const RING_RATE: f64 = 0.17;
-
+/// So close to the outermost parts of a station the ship measures its distance to every part.
+pub const SENSOR_RANGE: Meters = Meters(1_300.0);
 /// Time to allow for turning round before braking, s: half a turn takes 6.5 s, the rest is for
 /// the pilot.
 const TURN_ROUND: f64 = 10.0;
@@ -187,72 +181,6 @@ impl Attitude {
     }
 }
 
-/// The two stations of the flight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Station {
-    /// Hochwacht with its turning ring, at the origin.
-    Hochwacht,
-    /// The freight depot behind it on the same orbit.
-    Depot,
-}
-
-impl Station {
-    /// Centre in the station frame.
-    #[must_use]
-    pub const fn centre(self) -> Vec3 {
-        match self {
-            Self::Hochwacht => Vec3::ZERO,
-            Self::Depot => Vec3::new(-DEPOT_DISTANCE.0, 0.0, 0.0),
-        }
-    }
-
-    /// Direction in which the docking port looks. The two ports face each other.
-    #[must_use]
-    pub const fn axis(self) -> Vec3 {
-        match self {
-            Self::Hochwacht => Vec3::new(-1.0, 0.0, 0.0),
-            Self::Depot => Vec3::new(1.0, 0.0, 0.0),
-        }
-    }
-
-    /// Distance of the port from the centre.
-    #[must_use]
-    pub const fn port_distance(self) -> Meters {
-        match self {
-            Self::Hochwacht => Meters(114.6),
-            Self::Depot => Meters(36.6),
-        }
-    }
-
-    /// Centre of the docking port.
-    #[must_use]
-    pub fn port(self) -> Vec3 {
-        self.centre() + self.axis() * self.port_distance().0
-    }
-
-    /// The other one.
-    #[must_use]
-    pub const fn other(self) -> Self {
-        match self {
-            Self::Hochwacht => Self::Depot,
-            Self::Depot => Self::Hochwacht,
-        }
-    }
-
-    /// Point in the station's own axes: y towards the port, z as in the station frame.
-    fn local(self, p: Vec3) -> Vec3 {
-        let d = p - self.centre();
-        let s = self.axis().x;
-        Vec3::new(-s * d.y, s * d.x, d.z)
-    }
-
-    /// Direction from the station's own axes back to the station frame.
-    fn global(self, d: Vec3) -> Vec3 {
-        let s = self.axis().x;
-        Vec3::new(s * d.y, -s * d.x, d.z)
-    }
-}
-
 /// What the flight assist points the nose at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Pointing {
@@ -265,6 +193,8 @@ pub enum Pointing {
     Brake,
     /// Along the axis of the target's port, ready to dock.
     Dock,
+    /// Along [`Controls::course`].
+    Course,
 }
 
 /// Input for one step. Sticks and thrust run from -1 to 1 and are clamped.
@@ -283,13 +213,15 @@ pub struct Controls {
     pub assist: bool,
     /// Where to point while `turn` is zero.
     pub pointing: Pointing,
+    /// A direction in the station frame, for [`Pointing::Course`].
+    pub course: Vec3,
 }
 
 /// Whether the flight goes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     /// Fixed to a station.
-    Docked(Station),
+    Docked(Port),
     /// Flying freely.
     Free,
     /// Hit something too fast. The flight is over.
@@ -299,12 +231,14 @@ pub enum Status {
 /// Complete state of a flight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct State {
+    /// What kind of ship it is.
+    pub class: Class,
     /// Steps since the start.
     pub steps: u32,
     /// Docked, free or wrecked.
     pub status: Status,
     /// Where the flight goes.
-    pub target: Station,
+    pub target: Port,
     /// Centre of the ship, m.
     pub r: Vec3,
     /// Velocity in the station frame, m/s.
@@ -324,16 +258,17 @@ pub struct State {
 }
 
 impl State {
-    /// Docked at `station`, the other one is the target.
+    /// Docked, on the way to the next station.
     #[must_use]
-    pub fn docked(station: Station) -> Self {
+    pub fn docked(class: Class, port: Port) -> Self {
         Self {
+            class,
             steps: 0,
-            status: Status::Docked(station),
-            target: station.other(),
-            r: station.port() + station.axis() * SHIP_PORT.0,
+            status: Status::Docked(port),
+            target: Port::first(port.station.next()),
+            r: port.place() + port.axis() * class.port(),
             v: Vec3::ZERO,
-            attitude: Attitude::facing(-station.axis()),
+            attitude: Attitude::facing(-port.axis()),
             rate: Vec3::ZERO,
             spent: MetersPerSecond::ZERO,
             bump: MetersPerSecond::ZERO,
@@ -345,11 +280,10 @@ impl State {
     /// Opens the latches; springs push the ship off gently. Does nothing in free flight.
     #[must_use]
     pub fn undock(mut self) -> Self {
-        if let Status::Docked(station) = self.status {
+        if let Status::Docked(port) = self.status {
             self.status = Status::Free;
-            self.target = station.other();
-            self.v = station.axis() * 0.25;
-            self.r = self.r + station.axis() * 0.3;
+            self.v = port.axis() * 0.25;
+            self.r = self.r + port.axis() * 0.3;
         }
         self
     }
@@ -357,15 +291,14 @@ impl State {
     /// The ship's docking port in the station frame.
     #[must_use]
     pub fn port(&self) -> Vec3 {
-        self.r + self.attitude.nose() * SHIP_PORT.0
+        self.r + self.attitude.nose() * self.class.port()
     }
 
     /// Whether the main engine may burn here.
     #[must_use]
     pub fn engine_free(&self) -> bool {
-        [Station::Hochwacht, Station::Depot]
-            .iter()
-            .all(|s| (self.r - s.port()).norm() > ENGINE_LOCK.0)
+        let lock = ENGINE_LOCK.0 + self.class.port() - Class::Kestrel.port();
+        Port::all().all(|p| (self.r - p.place()).norm() > lock)
     }
 }
 
@@ -396,11 +329,11 @@ impl Approach {
     }
 }
 
-/// Reads the instruments for `station`.
+/// Reads the instruments for `port`.
 #[must_use]
-pub fn approach(s: &State, station: Station) -> Approach {
-    let axis = station.axis();
-    let to = station.port() - s.port();
+pub fn approach(s: &State, port: Port) -> Approach {
+    let axis = port.axis();
+    let to = port.place() - s.port();
     let distance = to.norm();
     let ahead = -to.dot(axis);
     let side = to + axis * ahead;
@@ -422,18 +355,11 @@ pub fn approach(s: &State, station: Station) -> Approach {
     }
 }
 
-/// Mean motion of Hochwacht's orbit, rad/s.
+/// Mean motion of the stations' orbit, rad/s.
 #[must_use]
 pub fn mean_motion() -> f64 {
-    let a = R_EARTH + HOCHWACHT_ALTITUDE.0;
+    let a = R_EARTH + HIGHWATCH_ALTITUDE.0;
     (GM_EARTH / (a * a * a)).sqrt()
-}
-
-/// Angle of Hochwacht's ring after `steps`.
-#[must_use]
-pub fn ring_angle(steps: u32) -> Radians {
-    let turn = RING_RATE * f64::from(steps) * STEP.0 / (2.0 * PI);
-    Radians((turn - turn.floor()) * 2.0 * PI)
 }
 
 /// Clohessy–Wiltshire: gravity gradient and Coriolis acceleration in the station frame.
@@ -443,53 +369,6 @@ fn tide(r: Vec3, v: Vec3, n: f64) -> Vec3 {
         3.0 * n * n * r.y + 2.0 * n * v.x,
         -n * n * r.z,
     )
-}
-
-/// Where a flight goes with all engines off.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Coast {
-    /// Centre of the ship at equal intervals, m, starting now.
-    pub path: Vec<Vec3>,
-    /// State at the end: [`Status::Free`] unless the way ends at a station.
-    pub end: Status,
-    /// Whether the ship touches a station on the way without docking.
-    pub touches: bool,
-}
-
-/// Follows the ship for `points` times `every` with all engines off. Ends early at a station.
-#[must_use]
-pub fn coast(s: &State, every: Seconds, points: u32) -> Coast {
-    let off = Controls {
-        assist: false,
-        ..Controls::default()
-    };
-    // At least one step; the rest is cut off, not negative.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let steps = (every.0 / STEP.0).round().clamp(1.0, 36_000.0) as u32;
-    let mut out = Coast {
-        path: vec![s.r],
-        end: s.status,
-        touches: false,
-    };
-    let mut now = State {
-        bump: MetersPerSecond::ZERO,
-        ..*s
-    };
-    for _ in 0..points {
-        for _ in 0..steps {
-            if now.status != Status::Free || now.bump.0 > 0.0 {
-                break;
-            }
-            now = step(&now, &off);
-        }
-        out.path.push(now.r);
-        out.end = now.status;
-        out.touches = now.bump.0 > 0.0 && !matches!(now.status, Status::Docked(_));
-        if now.status != Status::Free || out.touches {
-            break;
-        }
-    }
-    out
 }
 
 /// One step of [`STEP`] seconds.
@@ -551,7 +430,7 @@ fn assisted(s: &State, c: &Controls, push: Vec3, burning: bool) -> Vec3 {
     let to_body = s.attitude.inverse();
     let pull = tide(s.r, s.v, mean_motion());
     let full = THRUSTER_ACCELERATION.0;
-    let near = (s.target.port() - s.port()).norm() <= ENGINE_LOCK.0;
+    let near = (s.target.place() - s.port()).norm() <= ENGINE_LOCK.0;
     if !burning && (near || s.v.norm() <= CRUISING.0) {
         let drift = to_body.apply(s.v / STEP.0 + pull);
         let pace = pace(s).0 / STEP.0;
@@ -560,7 +439,7 @@ fn assisted(s: &State, c: &Controls, push: Vec3, burning: bool) -> Vec3 {
     if burning && matches!(c.pointing, Pointing::Free | Pointing::Dock) {
         return push;
     }
-    let to = s.target.port() - s.r;
+    let to = s.target.place() - s.r;
     let to = to / to.norm();
     // Only what leads off the straight line to the target; the speed along it stays.
     let off = s.v * 0.5 + pull;
@@ -579,65 +458,8 @@ fn braking(s: &State) -> bool {
 /// is within the limit for docking.
 #[must_use]
 pub fn pace(s: &State) -> MetersPerSecond {
-    let distance = (s.target.port() - s.port()).norm();
+    let distance = (s.target.place() - s.port()).norm();
     MetersPerSecond((0.03 * distance).clamp(0.35, 15.0))
-}
-
-/// What a pilot should do next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Advice {
-    /// Docked: open the latches.
-    Undock,
-    /// Too near to the station just left for the main engine: move away.
-    BackOut,
-    /// Point at the target and use the main engine.
-    Burn,
-    /// Fast enough: let it drift.
-    Coast,
-    /// Turn round and brake with the main engine now.
-    Brake,
-    /// Near the target but too fast: slow down.
-    SlowDown,
-    /// Line up with the port and close in.
-    Dock,
-}
-
-/// Advice for the state, `None` for a wreck.
-#[must_use]
-pub fn advice(s: &State) -> Option<Advice> {
-    match s.status {
-        Status::Wrecked => return None,
-        Status::Docked(_) => return Some(Advice::Undock),
-        Status::Free => {}
-    }
-    let a = approach(s, s.target);
-    let room = |v: f64| ENGINE_LOCK.0 + v * TURN_ROUND + v * v / (2.0 * MAIN_ACCELERATION.0);
-    let backwards = s.attitude.nose().dot(s.v) < 0.0;
-    // A burn once begun goes on a little past its threshold, or the advice would flicker.
-    let enough = if s.burning && !backwards {
-        1.5 * GOOD_SPEED
-    } else {
-        GOOD_SPEED
-    };
-    Some(if a.distance.0 <= ENGINE_LOCK.0 {
-        if a.speed.0 > 1.5 * pace(s).0 + 0.2 {
-            Advice::SlowDown
-        } else {
-            Advice::Dock
-        }
-    } else if (s.r - s.target.other().port()).norm() <= ENGINE_LOCK.0 {
-        Advice::BackOut
-    } else if a.closing.0 > SLOW_ENOUGH
-        && (a.distance.0 < room(a.closing.0) || (s.burning && backwards))
-    {
-        Advice::Brake
-    } else if a.closing.0 >= enough {
-        Advice::Coast
-    } else if a.distance.0 > room(GOOD_SPEED) {
-        Advice::Burn
-    } else {
-        Advice::Dock
-    })
 }
 
 /// Turning rate the assist aims at, in body axes.
@@ -648,11 +470,13 @@ fn wanted_rate(s: &State, c: &Controls) -> Vec3 {
     }
     let nose = match c.pointing {
         Pointing::Free => return Vec3::ZERO,
-        Pointing::Target => s.target.port() - s.r,
+        Pointing::Target => s.target.place() - s.r,
         // Below walking pace the direction of motion means nothing.
         Pointing::Brake if s.v.norm() < 0.3 => return Vec3::ZERO,
         Pointing::Brake => -s.v,
         Pointing::Dock => -s.target.axis(),
+        Pointing::Course if c.course == Vec3::ZERO => return Vec3::ZERO,
+        Pointing::Course => c.course,
     };
     let goal = Attitude::facing(nose / nose.norm());
     let error = s.attitude.inverse().times(goal).vector();
@@ -674,16 +498,16 @@ fn map2(a: Vec3, b: Vec3, f: impl Fn(f64, f64) -> f64) -> Vec3 {
 
 /// Closes the latches when a port is reached within the limits.
 pub(crate) fn latch(s: &mut State) -> bool {
-    for station in [Station::Hochwacht, Station::Depot] {
-        let a = approach(s, station);
-        let closing = -s.v.dot(station.axis());
+    for port in Port::all() {
+        let a = approach(s, port);
+        let closing = -s.v.dot(port.axis());
         if a.ahead.0.abs() <= 0.12
             && a.offset().0 <= limit::OFFSET.0
             && a.angle.0 <= limit::ANGLE.0
             && s.v.norm() <= limit::SPEED.0
             && closing > 0.0
         {
-            let mut docked = State::docked(station);
+            let mut docked = State::docked(s.class, port);
             docked.steps = s.steps;
             docked.spent = s.spent;
             docked.bump = s.bump;
@@ -694,172 +518,26 @@ pub(crate) fn latch(s: &mut State) -> bool {
     false
 }
 
-/// Simple solids the stations are made of for collisions, in the station's own axes.
-enum Solid {
-    /// All points within `radius` of the segment.
-    Capsule { a: Vec3, b: Vec3, radius: f64 },
-    /// Ring about the y axis.
-    Ring { radius: f64, tube: f64, y: f64 },
-    /// Upright cylinder about the y axis with flat ends.
-    Drum { from: f64, to: f64, radius: f64 },
-    /// Box with half its size.
-    Slab { centre: Vec3, half: Vec3 },
+/// How long the ship reaches from its middle, m.
+fn reach(class: Class) -> f64 {
+    class.length() / 2.0 + 15.0
 }
-
-impl Solid {
-    /// Nearest point of the core line (or of the box) to `p` and the radius around it.
-    fn nearest(&self, p: Vec3) -> (Vec3, f64) {
-        match *self {
-            Self::Capsule { a, b, radius } => {
-                let d = b - a;
-                let t = ((p - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
-                (a + d * t, radius)
-            }
-            Self::Ring { radius, tube, y } => {
-                let flat = (p.x * p.x + p.z * p.z).sqrt().max(1e-9);
-                (Vec3::new(p.x * radius / flat, y, p.z * radius / flat), tube)
-            }
-            Self::Drum { from, to, radius } => {
-                let flat = (p.x * p.x + p.z * p.z).sqrt();
-                let k = if flat > radius { radius / flat } else { 1.0 };
-                (Vec3::new(p.x * k, p.y.clamp(from, to), p.z * k), 0.0)
-            }
-            Self::Slab { centre, half } => (
-                Vec3::new(
-                    p.x.clamp(centre.x - half.x, centre.x + half.x),
-                    p.y.clamp(centre.y - half.y, centre.y + half.y),
-                    p.z.clamp(centre.z - half.z, centre.z + half.z),
-                ),
-                0.0,
-            ),
-        }
-    }
-}
-
-/// Outline of a station; the sizes follow the models in `app/src/probe3d/models.ts`.
-fn solids(station: Station, steps: u32) -> Vec<Solid> {
-    let along = |from: f64, to: f64, radius: f64| Solid::Capsule {
-        a: Vec3::new(0.0, from + radius, 0.0),
-        b: Vec3::new(0.0, to - radius, 0.0),
-        radius,
-    };
-    match station {
-        Station::Hochwacht => {
-            let port = station.port_distance().0;
-            let drum = |from: f64, to: f64, radius: f64| Solid::Drum { from, to, radius };
-            let mut all = vec![
-                // Docking neck, out of the open hangar
-                along(port - 12.6, port - 0.1, 1.6),
-                along(port - 28.6, port - 2.6, 6.0),
-                drum(48.0, 90.0, 31.0),
-                // Command deck
-                drum(22.0, 48.0, 30.0),
-                drum(28.0, 40.0, 50.0),
-                // Hub, spine with tanks, reactor
-                drum(-14.0, 22.0, 23.0),
-                drum(-64.0, -14.0, 28.0),
-                drum(-192.0, -64.0, 10.0),
-                drum(-190.0, -150.0, 20.0),
-                // The habitat's section is a rounded oblong.
-                Solid::Ring {
-                    radius: RING_RADIUS.0,
-                    tube: 8.0,
-                    y: 7.0,
-                },
-                Solid::Ring {
-                    radius: RING_RADIUS.0,
-                    tube: 8.0,
-                    y: 0.0,
-                },
-                Solid::Ring {
-                    radius: RING_RADIUS.0,
-                    tube: 8.0,
-                    y: -7.0,
-                },
-            ];
-            // Radiators
-            for side in [-1.0, 1.0] {
-                all.push(Solid::Slab {
-                    centre: Vec3::new(side * 62.0, -107.0, 0.0),
-                    half: Vec3::new(50.0, 37.0, 0.6),
-                });
-                all.push(Solid::Slab {
-                    centre: Vec3::new(0.0, -107.0, side * 62.0),
-                    half: Vec3::new(0.6, 37.0, 50.0),
-                });
-            }
-            // Spokes, turning with the ring
-            let turned = ring_angle(steps).0;
-            for i in 0..4 {
-                let a = turned + f64::from(i) * PI / 2.0;
-                let d = Vec3::new(libm::sin(a), 0.0, libm::cos(a));
-                all.push(Solid::Capsule {
-                    a: d * 20.0,
-                    b: d * (RING_RADIUS.0 - 6.0),
-                    radius: 6.2,
-                });
-            }
-            all
-        }
-        Station::Depot => {
-            let mut all = vec![along(24.0, 36.5, 1.6), along(-46.0, 34.0, 4.6)];
-            for (x, z) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-                all.push(Solid::Capsule {
-                    a: Vec3::new(9.5 * x, -22.0, 9.5 * z),
-                    b: Vec3::new(9.5 * x, 6.0, 9.5 * z),
-                    radius: 7.2,
-                });
-            }
-            for side in [-1.0, 1.0] {
-                all.push(Solid::Slab {
-                    centre: Vec3::new(side * 34.0, -38.0, 0.0),
-                    half: Vec3::new(24.0, 0.3, 6.5),
-                });
-            }
-            all
-        }
-    }
-}
-
-/// Spheres that stand for the ship: position in body axes and radius.
-const HULL: [(Vec3, f64); 9] = [
-    (Vec3::new(26.95, 0.0, 0.0), 1.2),
-    (Vec3::new(22.6, 0.0, 0.0), 3.3),
-    (Vec3::new(16.8, 0.0, 0.0), 4.3),
-    (Vec3::new(6.5, 0.0, 0.0), 7.2),
-    (Vec3::new(-5.2, 0.0, 0.0), 7.4),
-    (Vec3::new(-24.0, 0.0, 0.0), 5.7),
-    (Vec3::new(-31.0, 0.0, 0.0), 3.8),
-    // Tips of the radiators, above and below
-    (Vec3::new(-16.4, 15.0, 0.0), 4.0),
-    (Vec3::new(-16.4, -15.0, 0.0), 4.0),
-];
 
 /// Room between the ship and the nearest part of a station: how much, and the direction away
-/// from it, length 1. `None` further than [`SENSOR_RANGE`] from both stations.
+/// from it, length 1. `None` further than [`SENSOR_RANGE`] from all of them.
 #[must_use]
 pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
     let mut best: Option<(f64, Vec3)> = None;
-    for station in [Station::Hochwacht, Station::Depot] {
-        if (s.r - station.centre()).norm() > SENSOR_RANGE.0 {
+    for station in Station::ALL {
+        if (s.r - station.centre()).norm() > SENSOR_RANGE.0 + station.size() {
             continue;
         }
-        for solid in solids(station, s.steps) {
-            for (at, radius) in HULL {
-                let p = station.local(s.r + s.attitude.apply(at));
-                let (q, around) = solid.nearest(p);
-                let away = p - q;
-                let long = away.norm();
-                let gap = long - radius - around;
-                if best.is_none_or(|(b, _)| gap < b) {
-                    let out = if long > 1e-9 {
-                        away / long
-                    } else {
-                        Vec3::new(0.0, 1.0, 0.0)
-                    };
-                    best = Some((gap, station.global(out)));
-                }
-            }
+        let walls = solids(station, s.steps);
+        let hull = s.class.hull().iter();
+        let hull: Vec<Ball> = hull.map(|b| (s.r + s.attitude.apply(b.0), b.1)).collect();
+        let room = station.nearest(&walls, (s.r, reach(s.class)), &hull);
+        if best.is_none_or(|b| room.0 < b.0) {
+            best = Some(room);
         }
     }
     best.map(|(gap, out)| (Meters(gap), out))
@@ -867,54 +545,45 @@ pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
 
 /// Pushes the ship out of anything it touches; too fast, and it is wrecked.
 pub(crate) fn collide(s: &mut State) {
-    for station in [Station::Hochwacht, Station::Depot] {
-        if (s.r - station.centre()).norm() > 280.0 {
+    for station in Station::ALL {
+        let near = station.size() + reach(s.class);
+        if (s.r - station.centre()).norm() > near {
             continue;
         }
-        for solid in solids(station, s.steps) {
-            for (at, radius) in HULL {
-                let p = station.local(s.r + s.attitude.apply(at));
-                let (q, around) = solid.nearest(p);
-                let away = p - q;
-                let gap = away.norm();
-                let deep = radius + around - gap;
-                if deep <= 0.0 {
-                    continue;
-                }
-                let normal = station.global(if gap > 1e-9 {
-                    away / gap
-                } else {
-                    Vec3::new(0.0, 1.0, 0.0)
-                });
-                s.r = s.r + normal * deep;
-                let hit = -s.v.dot(normal);
-                if hit <= 0.0 {
-                    continue;
-                }
-                s.bump = MetersPerSecond(s.bump.0.max(hit));
-                if hit > WRECK_SPEED.0 {
-                    s.status = Status::Wrecked;
-                    s.v = Vec3::ZERO;
-                    s.rate = Vec3::ZERO;
-                    return;
-                }
-                // Mostly inelastic: a tenth of the speed comes back.
-                s.v = s.v + normal * (1.1 * hit);
+        // Only what the ship can reach at all.
+        let mut walls: Vec<Solid> = solids(station, s.steps);
+        station.keep_near(&mut walls, (s.r, reach(s.class)));
+        for &(at, radius) in s.class.hull() {
+            let (gap, out) = station.room(&walls, (s.r + s.attitude.apply(at), radius));
+            if gap < 0.0 && shove(s, -gap, out, Vec3::ZERO) > WRECK_SPEED.0 {
+                s.status = Status::Wrecked;
+                s.v = Vec3::ZERO;
+                s.rate = Vec3::ZERO;
+                return;
             }
         }
     }
 }
 
-/// Speed from which crossing by hand is fast enough.
-const GOOD_SPEED: f64 = 30.0;
+/// Moves the ship `deep` along `out`, away from something that moves with `v`, and takes away
+/// the speed towards it. Answers that speed, m/s.
+pub(crate) fn shove(s: &mut State, deep: f64, out: Vec3, v: Vec3) -> f64 {
+    s.r = s.r + out * deep;
+    let hit = -(s.v - v).dot(out);
+    if hit > 0.0 {
+        s.bump = MetersPerSecond(s.bump.0.max(hit));
+        // Mostly inelastic: a tenth of the speed comes back.
+        s.v = s.v + out * (1.1 * hit);
+    }
+    hit
+}
+
 /// Speed at which the autopilot crosses.
 const CRUISE: f64 = 60.0;
-/// Speed below which the advice no longer asks for the main engine to brake.
-const SLOW_ENOUGH: f64 = 9.0;
 /// Fastest the autopilot goes on thrusters alone.
 const GLIDE: f64 = 30.0;
-/// Radius around a station's axis that is clear of ring and radiators with the whole ship.
-const CLEAR: f64 = 270.0;
+/// Fastest close round a station.
+const BEND: f64 = 20.0;
 /// The autopilot turns in towards the axis only this far before a port.
 const GATE: f64 = 40.0;
 
@@ -925,40 +594,116 @@ fn easy(distance: f64, most: f64) -> f64 {
         .min(most)
 }
 
-/// The way out from beside or behind a station: first away from its axis, then along it until
-/// the ship is before the port. Nothing if it is there already.
-fn round_the_station(s: &State, station: Station) -> Option<Vec3> {
-    let axis = station.axis();
-    let behind = s.port() - station.port();
-    let before = behind.dot(axis);
-    let side = behind - axis * before;
-    let off = side.norm();
-    // Next to the port itself it is enough to back out a little.
-    if before > GATE - 5.0 || (before > -25.0 && off < 60.0) {
-        return None;
+/// Where the autopilot keeps out unless it is before a port: distance from the middle, for
+/// Carillon from its axis. The docks there reach out to 390 m with an Albatross in them.
+fn keep_out(station: Station, class: Class) -> f64 {
+    let more = class.length() / 2.0;
+    more + match station {
+        Station::Carillon => 480.0,
+        Station::Highwatch => 270.0,
+        Station::Longshore => 120.0,
     }
-    let out = if off > 1.0 {
-        side / off
+}
+
+/// Where the approach begins: how far before a port the nose has to be, clear of [`keep_out`].
+fn door(station: Station) -> f64 {
+    match station {
+        Station::Carillon => 370.0,
+        Station::Highwatch | Station::Longshore => 260.0,
+    }
+}
+
+/// From the middle of a station to `p`, as far as [`keep_out`] counts it.
+fn off_centre(station: Station, p: Vec3) -> Vec3 {
+    let d = p - station.centre();
+    match station {
+        Station::Carillon => Vec3::new(d.x, 0.0, d.z),
+        Station::Highwatch | Station::Longshore => d,
+    }
+}
+
+/// The way to `goal` round the stations: the velocity to have now, m/s.
+fn crossing(s: &State, goal: Vec3) -> Vec3 {
+    let whole = goal - s.r;
+    let far = whole.norm().max(1e-9);
+    // The first station in the way, where the straight line comes nearest to it.
+    let mut first: Option<(f64, Station, Vec3)> = None;
+    let mut most = CRUISE;
+    for station in Station::ALL {
+        let from = off_centre(station, s.r);
+        let line = off_centre(station, goal) - from;
+        let room = keep_out(station, s.class);
+        let out = from.norm();
+        // Within reach of one the ship may have to turn sharply.
+        if out < room + 250.0 {
+            most = most.min(BEND + (out - room - 50.0).max(0.0) * 0.2);
+        }
+        let t = (-from.dot(line) / line.dot(line).max(1e-9)).clamp(0.0, 1.0);
+        let near = from + line * t;
+        let inside = out < room - 40.0;
+        if (inside || near.norm() < room - 10.0 && t > 0.0) && first.is_none_or(|f| t < f.0) {
+            first = Some((t, station, near));
+        }
+    }
+    let Some((_, station, near)) = first else {
+        // Slow enough to stop with the main engine after turning round.
+        let brake = MAIN_ACCELERATION.0 / 2.0;
+        let late = brake * TURN_ROUND;
+        let speed = (late * late + 2.0 * brake * far).sqrt() - late;
+        return whole / far * speed.max(easy(far, GLIDE)).min(most);
+    };
+    let from = off_centre(station, s.r);
+    let room = keep_out(station, s.class);
+    let out = from.norm();
+    let away = if out > 1.0 {
+        from / out
     } else {
         Vec3::new(0.0, 0.0, 1.0)
     };
-    // Far behind there is time to get clear on the way.
-    let far = before < -(CLEAR + 400.0);
-    let wall = CLEAR + 30.0;
-    let away = out * (easy(wall - off, GLIDE).max(0.0) - easy(off - wall, GLIDE).max(0.0));
-    let along = axis * easy(GATE - before, GLIDE).max(1.5);
-    Some(if off > CLEAR || far {
-        away + along
+    if out < room - 40.0 {
+        // Too near to turn aside: straight out first, at the same height.
+        return away * easy(room - out + 40.0, BEND).max(2.0);
+    }
+    // Past it on the nearer side, just outside.
+    let aside = if near.norm() > 1.0 {
+        near / near.norm()
     } else {
-        away
-    })
+        let across = whole.cross(Vec3::new(0.0, 1.0, 0.0));
+        if across.norm() > 1.0 {
+            across / across.norm()
+        } else {
+            Vec3::new(0.0, 0.0, 1.0)
+        }
+    };
+    let way = near + aside * (room + 60.0 - near.norm()) - from;
+    // The height goes along with the rest of the way.
+    let way = if station == Station::Carillon {
+        way + Vec3::new(0.0, whole.y * (way.norm() / far).min(1.0), 0.0)
+    } else {
+        way
+    };
+    let way = way / way.norm().max(1e-9);
+    // Close to it only along the edge, not through it.
+    let inward = way.dot(away).min(0.0) * ((room + 100.0 - out) / 100.0).clamp(0.0, 1.0);
+    let edge = away * ((room + 20.0 - out) / 60.0).clamp(0.0, 1.0);
+    let way = way - away * inward + edge;
+    way / way.norm().max(1e-9) * most
+}
+
+/// Whether the ship is before its port, with nothing but open space between.
+fn at_the_door(s: &State, ahead: f64, off: f64) -> bool {
+    match s.target.station {
+        // Other ships lie to the right and left.
+        Station::Carillon => ahead > -5.0 && ahead < 450.0 && off < 30.0 + 0.1 * ahead,
+        _ => ahead < 500.0 && (ahead > GATE - 5.0 && off < 450.0 || ahead > -25.0 && off < 60.0),
+    }
 }
 
 /// The autopilot: controls that bring the ship from anywhere around the stations to the
 /// target's port and dock it. A pure function of the state, so it can take over at any time.
 #[must_use]
 pub fn autopilot(s: &State) -> Controls {
-    let port = s.target.port();
+    let port = s.target.place();
     let axis = s.target.axis();
     let nose = s.port() - port;
     let ahead = nose.dot(axis);
@@ -967,51 +712,59 @@ pub fn autopilot(s: &State) -> Controls {
     let mut c = Controls::default();
 
     // First straight back out of the port just left.
-    let left = s.target.other();
-    let behind = s.port() - left.port();
-    let out = behind.dot(left.axis());
-    if out < 60.0 && (behind - left.axis() * out).norm() < 60.0 && out > -25.0 {
-        steer(&mut c, s, left.axis() * (0.6 + 0.1 * out.max(0.0)).min(6.0));
-        return c;
+    for left in Port::all().filter(|&p| p != s.target) {
+        let behind = s.port() - left.place();
+        let out = behind.dot(left.axis());
+        if out < 60.0 && out > -25.0 && (behind - left.axis() * out).norm() < 60.0 {
+            steer(&mut c, s, left.axis() * (0.6 + 0.1 * out.max(0.0)).min(6.0));
+            return c;
+        }
     }
 
-    let speed = -s.v.dot(axis);
-    let round = round_the_station(s, s.target).or_else(|| round_the_station(s, left));
-    // Room for turning round and braking from cruise, before the engine lock.
-    let zone = ENGINE_LOCK.0 + CRUISE * TURN_ROUND + CRUISE * CRUISE / (2.0 * MAIN_ACCELERATION.0);
-    if round.is_none() && ahead > zone + 200.0 && speed < CRUISE {
-        c.pointing = Pointing::Target;
-        let to = port - s.r;
-        c.main = s.attitude.nose().dot(to / to.norm()) > 0.999;
-        if !s.engine_free() || !c.main {
-            steer(&mut c, s, -axis * 8.0 - side * 0.02);
+    if !at_the_door(s, ahead, off) {
+        let wanted = crossing(s, port + axis * (door(s.target.station) + s.class.port()));
+        let missing = wanted - s.v;
+        // The thrusters do little things, the main engine great ones. Nobody turns round
+        // for the last bit of a burn.
+        let lined = s.attitude.nose().dot(missing) > 0.99 * missing.norm();
+        if missing.norm() > if lined { 1.0 } else { 12.0 } && s.engine_free() {
+            c.pointing = Pointing::Course;
+            c.course = missing;
+            c.main = lined;
+            if !lined {
+                steer(&mut c, s, wanted);
+            }
+        } else {
+            c.pointing = if s.v.norm() > CRUISING.0 {
+                Pointing::Target
+            } else {
+                Pointing::Dock
+            };
+            steer(&mut c, s, wanted);
         }
         return c;
     }
 
     // Final approach along the axis: first get in line, then close in, slower and slower.
-    let wanted = round.unwrap_or_else(|| {
-        let gate = if off > 1.0 + 0.05 * ahead { GATE } else { 0.0 };
-        let gap = ahead - gate;
-        let along = if gate > 0.0 {
-            easy(gap, GLIDE).max(-1.5)
-        } else {
-            (0.05 * gap + 0.12).clamp(0.12, GLIDE.min(easy(gap, GLIDE).max(0.12)))
-        };
-        let aside = if off > 1e-6 {
-            side / off * -easy(off, GLIDE)
-        } else {
-            Vec3::ZERO
-        };
-        aside - axis * along
-    });
+    let gate = if off > 1.0 + 0.05 * ahead { GATE } else { 0.0 };
+    let gap = ahead - gate;
+    let along = if gate > 0.0 {
+        easy(gap, GLIDE).max(-1.5)
+    } else {
+        (0.05 * gap + 0.12).clamp(0.12, GLIDE.min(easy(gap, GLIDE).max(0.12)))
+    };
+    let aside = if off > 1e-6 {
+        side / off * -easy(off, GLIDE)
+    } else {
+        Vec3::ZERO
+    };
+    let wanted = aside - axis * along;
     // Much too fast: the main engine brakes, but only where its exhaust hurts nobody.
     let wrong_way = s.v.dot(wanted) < 0.0 && s.v.norm() > 15.0;
     let much = wrong_way || s.v.norm() > wanted.norm() + 6.0;
     if much && ahead > ENGINE_LOCK.0 && s.engine_free() {
-        let on_the_way = speed > 0.9 * s.v.norm() && ahead > zone;
         c.pointing = Pointing::Brake;
-        c.main = !on_the_way && s.attitude.nose().dot(s.v / s.v.norm()) < -0.999;
+        c.main = s.attitude.nose().dot(s.v / s.v.norm()) < -0.999;
         return c;
     }
     c.pointing = Pointing::Dock;

@@ -28,31 +28,31 @@ import {
 import { credits, distance, duration, gForce, mass, shortTime } from "./format";
 
 export const PLACE_NAMES: Record<Place, string> = {
-  [Place.Hochwacht]: "Station Hochwacht",
-  [Place.Ankerring]: "Werft Ankerring",
-  [Place.Waage]: "Depot Waage",
+  [Place.Highwatch]: "Station Highwatch",
+  [Place.Moorings]: "Werft Moorings",
+  [Place.Fulcrum]: "Depot Fulcrum",
   [Place.Selene]: "Station Selene",
 };
 
 export const PLACE_SHORT: Record<Place, string> = {
-  [Place.Hochwacht]: "Hochwacht",
-  [Place.Ankerring]: "Ankerring",
-  [Place.Waage]: "Waage",
+  [Place.Highwatch]: "Highwatch",
+  [Place.Moorings]: "Moorings",
+  [Place.Fulcrum]: "Fulcrum",
   [Place.Selene]: "Selene",
 };
 
 /** Short place names by key, for the 3D view's labels. */
 export const PLACE_SHORT_BY_KEY: Record<PlaceKey, string> = {
-  hochwacht: PLACE_SHORT[Place.Hochwacht],
-  ankerring: PLACE_SHORT[Place.Ankerring],
-  waage: PLACE_SHORT[Place.Waage],
+  highwatch: PLACE_SHORT[Place.Highwatch],
+  moorings: PLACE_SHORT[Place.Moorings],
+  fulcrum: PLACE_SHORT[Place.Fulcrum],
   selene: PLACE_SHORT[Place.Selene],
 };
 
 export const PLACE_INFO: Record<Place, string> = {
-  [Place.Hochwacht]: "Erdorbit, 400 km",
-  [Place.Ankerring]: "geostationär über 10° Ost",
-  [Place.Waage]: "Lagrange-Punkt L1 zwischen Erde und Mond",
+  [Place.Highwatch]: "Erdorbit, 400 km",
+  [Place.Moorings]: "geostationär über 10° Ost",
+  [Place.Fulcrum]: "Lagrange-Punkt L1 zwischen Erde und Mond",
   [Place.Selene]: "Mondorbit, 100 km",
 };
 

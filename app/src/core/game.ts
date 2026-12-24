@@ -67,15 +67,15 @@ export {
   type VoyageView,
 } from "./generated/index";
 
-export type PlaceKey = "hochwacht" | "ankerring" | "waage" | "selene";
+export type PlaceKey = "highwatch" | "moorings" | "fulcrum" | "selene";
 export type OfferKey = "fast" | "economical" | "gentle";
 
-export const PLACE_KEYS: readonly PlaceKey[] = ["hochwacht", "ankerring", "waage", "selene"];
+export const PLACE_KEYS: readonly PlaceKey[] = ["highwatch", "moorings", "fulcrum", "selene"];
 
 const PLACES: Record<PlaceKey, Place> = {
-  hochwacht: Place.Hochwacht,
-  ankerring: Place.Ankerring,
-  waage: Place.Waage,
+  highwatch: Place.Highwatch,
+  moorings: Place.Moorings,
+  fulcrum: Place.Fulcrum,
   selene: Place.Selene,
 };
 
@@ -123,7 +123,7 @@ export function newSave(shipName: string, seed: number, now: Date): SaveGame {
   return {
     version: 3,
     rules: rulesVersion(),
-    setup: { seed: seed >>> 0, shipName, startEt, home: "hochwacht" },
+    setup: { seed: seed >>> 0, shipName, startEt, home: "highwatch" },
     entries: [],
     reportSeenEt: startEt,
   };

@@ -11,18 +11,17 @@ import { roomScene } from "@/core/room";
 import { trialScene } from "@/core/sortie";
 import { SortieSession } from "@/flight/sortie";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS, PORT_NAME, stopwatch } from "@/flight/words";
+import { ENDS, STATION_NAME, stopwatch } from "@/flight/words";
 import { loadPlayer, storePlayer } from "@/online/link";
 import { board, type Board, today } from "@/online/trial";
 import { bestQuality } from "@/probe3d/quality";
-import { loadSave, loadSettings } from "@/save";
+import { loadSettings } from "@/save";
 import { colors, space } from "@/theme";
 
 const STEPS = 60;
 
 export default function TrialScreen() {
   const { height } = useWindowDimensions();
-  const [shipName] = useState(() => loadSave()?.setup.shipName ?? "Lichtbote");
   const [quality] = useState(() => loadSettings().graphics ?? bestQuality(typeof navigator !== "undefined" && "gpu" in navigator));
   const [player, setPlayer] = useState(loadPlayer);
   const [day, setDay] = useState(today);
@@ -102,7 +101,7 @@ export default function TrialScreen() {
         <>
           <Text style={styles.title}>Aufgabe des Tages</Text>
           <Text style={styles.body}>
-            Ziel ist heute: {PORT_NAME[scene.goal]}. Dock von Hand an, so schnell du kannst. Alle fliegen heute dieselbe Aufgabe,
+            Ziel ist heute: {STATION_NAME[scene.goal]}. Dock von Hand an, so schnell du kannst. Alle fliegen heute dieselbe Aufgabe,
             du darfst es beliebig oft versuchen.{scene.parS !== undefined && ` Der Autopilot braucht ${stopwatch(scene.parS)}.`} Ohne Andockhilfe geht es schneller, ist aber schwerer.
           </Text>
           <TextInput value={player.name} onChangeText={(n) => setPlayer({ ...player, name: n })} placeholder="Dein Name für die Bestenliste"
@@ -136,7 +135,7 @@ export default function TrialScreen() {
   );
 
   return (
-    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" shipName={shipName} sound={sound}
+    <FlightDeck session={session} begun={begun} visible={visible} quality={quality} light="day" sound={sound}
       card={card} panels={{}} leave={{ label: "Aufgabe verlassen", go: () => router.navigate("/schiff") }}
       onFrame={onFrame} notes={[`Zeit ${stopwatch(time, 1)}`]}
       items={() => [{ label: "Neuer Versuch", testID: "trial-restart", onTap: start }]} />

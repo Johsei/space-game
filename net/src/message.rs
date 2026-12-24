@@ -2,11 +2,12 @@
 
 use sim::arena::{Arena, MOST_BOTS, Mode, Order, Pilot, Setup};
 use sim::bots::Skill;
+use sim::class::Class;
 use sim::combat::{
     self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
 };
 use sim::helm::{Around, Rules, Steering};
-use sim::pilot::{Attitude, Station};
+use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{Cause, Flight, Input, Phase, Pointing, Reference, State, Warning};
 use sim::{Kilograms, MetersPerSecond, Seconds, Vec3};
 
@@ -41,6 +42,8 @@ pub enum Ask {
         key: String,
         /// To show to the others.
         name: String,
+        /// The ship to fly.
+        class: Class,
         /// For the first player of a room.
         setup: Setup,
     },
@@ -156,7 +159,6 @@ pub fn clean(name: &str) -> String {
     if short.is_empty() { "Pilot" } else { short }.to_owned()
 }
 
-const STATIONS: [Station; 2] = [Station::Hochwacht, Station::Depot];
 const STEERING: [Steering; 4] = [
     Steering::Assist,
     Steering::Direct,
@@ -184,10 +186,8 @@ const PILOTS: [Pilot; 5] = [
     Pilot::Bot(Skill::Medium),
     Pilot::Bot(Skill::Hard),
 ];
-const PHASES: [Phase; 7] = [
+const PHASES: [Phase; 5] = [
     Phase::Free,
-    Phase::Docked(Station::Hochwacht),
-    Phase::Docked(Station::Depot),
     Phase::Lost(Cause::BurntUp),
     Phase::Lost(Cause::Ground),
     Phase::Lost(Cause::Crash),
@@ -216,6 +216,30 @@ fn pick<T: Copy>(list: &[T], n: u8) -> Option<T> {
     list.get(usize::from(n)).copied()
 }
 
+/// A port as a number below ten.
+fn write_port(p: Port) -> u8 {
+    Port::all().position(|x| x == p).unwrap_or(0) as u8
+}
+
+fn read_port(n: u8) -> Option<Port> {
+    Port::all().nth(usize::from(n))
+}
+
+/// A phase as a number below sixteen: those without a port first.
+fn write_phase(p: Phase) -> u8 {
+    match p {
+        Phase::Docked(port) => PHASES.len() as u8 + write_port(port),
+        _ => place(&PHASES, &p),
+    }
+}
+
+fn read_phase(n: u8) -> Option<Phase> {
+    match n.checked_sub(PHASES.len() as u8) {
+        Some(port) => read_port(port).map(Phase::Docked),
+        None => pick(&PHASES, n),
+    }
+}
+
 fn bits(flags: &[bool]) -> u8 {
     let ones = flags.iter().enumerate().filter(|f| *f.1);
     ones.map(|(i, _)| 1 << i).sum()
@@ -238,20 +262,21 @@ fn read_setup(r: &mut Reader) -> Option<Setup> {
 fn write_order(w: &mut Writer, o: Order) {
     match o {
         Order::Undock => w.byte(0),
-        Order::AimFor(s) => w.byte(1 + place(&STATIONS, &s)),
         Order::Launch(id) => {
-            w.byte(3);
+            w.byte(1);
             w.count(id);
         }
+        Order::AimFor(s) => w.byte(2 + place(&Station::ALL, &s)),
+        Order::Board(c) => w.byte(5 + place(&Class::ALL, &c)),
     }
 }
 
 fn read_order(r: &mut Reader) -> Option<Order> {
     Some(match r.byte()? {
         0 => Order::Undock,
-        n @ 1..=2 => Order::AimFor(pick(&STATIONS, n - 1)?),
-        3 => Order::Launch(r.count()?),
-        _ => return None,
+        1 => Order::Launch(r.count()?),
+        n @ 2..=4 => Order::AimFor(pick(&Station::ALL, n - 2)?),
+        n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
 
@@ -335,12 +360,14 @@ impl Ask {
                 version,
                 key,
                 name,
+                class,
                 setup,
             } => {
                 w.byte(0);
                 w.count(*version);
                 w.text(key);
                 w.text(name);
+                w.byte(place(&Class::ALL, class));
                 write_setup(&mut w, *setup);
             }
             Self::Steps(steps) => {
@@ -372,6 +399,7 @@ impl Ask {
                 version: r.count()?,
                 key: r.text().filter(|k| (8..=KEY).contains(&k.len()))?,
                 name: clean(&r.text()?),
+                class: pick(&Class::ALL, r.byte()?)?,
                 setup: read_setup(r)?,
             },
             1 => {
@@ -450,9 +478,9 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
         f.berthing,
         f.fine,
     ]));
-    w.byte(place(&PHASES, &f.phase));
-    w.byte(place(&STATIONS, &f.goal));
-    w.byte(f.leaving.map_or(0, |s| 1 + place(&STATIONS, &s)));
+    w.byte(write_phase(f.phase) | place(&Class::ALL, &s.class) << 4);
+    w.byte(write_port(f.goal));
+    w.byte(f.leaving.map_or(0, |p| 1 + write_port(p)));
     w.byte(place(&WARNINGS, &f.warning));
     let t = &c.tally;
     for n in [
@@ -470,7 +498,7 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
 fn empty_flight(phase: Phase) -> Flight {
     Flight {
         phase,
-        goal: Station::Depot,
+        goal: Port::LONGSHORE,
         berthing: false,
         fine: false,
         heat: 0.0,
@@ -491,6 +519,7 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
         id,
         team,
         ship: Ship {
+            class: Class::Kestrel,
             r,
             v,
             attitude,
@@ -567,14 +596,16 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     c.decoy_held = b & 16 != 0;
     f.berthing = b & 32 != 0;
     f.fine = b & 64 != 0;
-    f.phase = pick(&PHASES, rd.byte()?)?;
+    let b = rd.byte()?;
+    f.phase = read_phase(b & 15)?;
+    s.class = pick(&Class::ALL, b >> 4)?;
     if matches!(f.phase, Phase::Lost(_)) {
         c.outcome = Outcome::Lost;
     }
-    f.goal = pick(&STATIONS, rd.byte()?)?;
+    f.goal = read_port(rd.byte()?)?;
     f.leaving = match rd.byte()? {
         0 => None,
-        n => Some(pick(&STATIONS, n - 1)?),
+        n => Some(read_port(n - 1)?),
     };
     f.warning = pick(&WARNINGS, rd.byte()?)?;
     let t = &mut c.tally;
@@ -601,7 +632,7 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     w.short3(s.thrust, PUSH);
     w.short(s.engine, PUSH);
     w.short(s.hull, UNIT);
-    w.byte(place(&PHASES, &f.phase) | u8::from(c.shelter) << 4);
+    w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
     w.count(c.defending.unwrap_or(0));
 }
 
@@ -612,10 +643,11 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     let (rate, thrust) = (rd.short3(TURN)?, rd.short3(PUSH)?);
     let (engine, hull) = (rd.short(PUSH)?, rd.short(UNIT)?);
     let b = rd.byte()?;
-    let phase = pick(&PHASES, b & 15)?;
+    let phase = read_phase(b & 15)?;
     let mut c = craft(id, team, r, v, attitude, phase);
     let s = &mut c.ship;
     (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
+    s.class = pick(&Class::ALL, b >> 5)?;
     c.shelter = b & 16 != 0;
     c.defending = number(rd.count()?);
     Some((c, empty_flight(phase)))
@@ -770,6 +802,7 @@ pub fn snapshot(a: &Arena, me: usize, p: Progress, news: &[News]) -> Vec<u8> {
     w.short(a.seats[me].back, PUSH);
     w.count(s.fight.steps);
     w.exact(s.time.0);
+    w.exact(s.traffic.map_or(f64::NAN, |t| t.0));
     let own = &s.fight.crafts[me];
     w.byte(u8::from(s.fight.expected()));
     write_own(&mut w, own, &s.flights[me]);
@@ -802,6 +835,10 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
     let mut world = State::empty(0);
     world.fight.steps = rd.count()?;
     world.time = Seconds(rd.exact()?);
+    let traffic = rd.exact()?;
+    if !traffic.is_nan() {
+        world.open(Seconds(traffic));
+    }
     world.harbours = true;
     world.fight.mirror = true;
     world.fight.reload = sim::arena::RELOAD;

@@ -42,7 +42,7 @@ pub struct PlaceOrbitView {
     pub points: Vec<Point3>,
 }
 
-/// Orbit line of a place at `et`, `None` for Waage (it circles neither body).
+/// Orbit line of a place at `et`, `None` for Fulcrum (it circles neither body).
 #[uniffi::export]
 #[must_use]
 pub fn place_orbit(place: Place, et: f64, samples: u32) -> Option<PlaceOrbitView> {

@@ -7,13 +7,13 @@
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
 - **Was es gibt:** die Web-App. Die README nennt die Adresse bewusst nicht, damit der Server nicht überlaufen wird (Jojo, 24.12.2026).
   - *Reisen:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
-  - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
+  - *Flug um die Erde:* Umlaufbahn, drei Schiffe zur Wahl, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug.
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Der Mehrspieler läuft (E-041 bis E-044). Das Gefecht hat Wucht bekommen (AP-28). Neue Spieler lernen das Fliegen in drei Minuten (AP-29). Jeden Tag gibt es eine Andock-Aufgabe mit Bestenliste (AP-30). Damit ist der Auftrag erledigt. Als Nächstes AP-10 (Spaß-Test).
+- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Der Mehrspieler läuft (E-041 bis E-044). Das Gefecht hat Wucht bekommen (AP-28). Neue Spieler lernen das Fliegen in drei Minuten (AP-29). Jeden Tag gibt es eine Andock-Aufgabe mit Bestenliste (AP-30). Seit AP-32 gibt es die Hauptstation Carillon, drei Schiffe und zivilen Verkehr. Damit ist der Auftrag erledigt. Als Nächstes AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -23,6 +23,7 @@
 
 | Frage | Paket |
 |---|---|
+| Neue Station, drei Schiffe, Verkehr: Fliegen sich die Schiffe verschieden genug? Ist genug los? Läuft es an Carillon flüssig? | AP-32 |
 | Hängt der rechte Stick noch? Fühlt sich „Stopp“ richtig an? | AP-31 |
 | Zu zweit in einem Raum fliegen und kämpfen: Läuft es flüssig, ist es verständlich, macht es Spaß? | AP-27 |
 | Aufgabe des Tages: Macht sie Lust auf einen zweiten Versuch? Sollen Namen in der Bestenliste für alle sichtbar bleiben? | AP-30 |
@@ -31,10 +32,10 @@
 | Ruhig ablegen und andocken? Gefällt das Gas, läuft das Bild flüssig? | AP-24 |
 | Welche der vier Arten, Gas zu geben, wird Standard? Bis dahin „Frei“ | AP-23 |
 | Gefällt die neue Station? | AP-22 |
-| Bahn heben und senken, Gegner abwehren und am Kontor andocken in einem Flug | AP-20, AP-21 |
+| Bahn heben und senken, Gegner abwehren und an Longshore andocken in einem Flug | AP-20, AP-21 |
 | Lagebild: spannend oder zu viel? | AP-18 |
 | Cockpit: Aussehen, Aufteilung, Bedienung | AP-16 |
 | Reise über Nacht: Auftrag abends annehmen, morgens nachsehen, Bericht lesen | AP-12, AP-14 |
 | Zehn Ereignisse in `content/events/` durchsehen | AP-09 |
 | Landekonzept lesen und fünf Fragen beantworten (`docs/KONZEPT-LANDUNG.md`) | – |
-| Namen der Crew, Name der zweiten Station (Arbeitsname „Kontor“) | Konzept §13 |
+| Namen der Crew | Konzept §13 |

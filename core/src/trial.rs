@@ -1,7 +1,9 @@
 //! The docking task of the day: the same for everybody, flown by hand, the fastest wins.
-//! Everything follows from the number of the day, so nobody has to be told the task.
+//! Everything follows from the number of the day, so nobody has to be told the task. All fly a
+//! [`Class::Kestrel`], and there is no traffic.
 
-use crate::pilot::{self, Attitude, STEP, Station};
+use crate::class::Class;
+use crate::pilot::{self, Attitude, Port, STEP};
 use crate::rng::Rng;
 use crate::sortie::{Input, Phase, Start, State};
 use crate::units::Seconds;
@@ -16,11 +18,11 @@ fn dice(day: u32) -> Rng {
 
 /// The port to dock at.
 #[must_use]
-pub fn goal(day: u32) -> Station {
+pub fn goal(day: u32) -> Port {
     if dice(day).below(2) == 0 {
-        Station::Hochwacht
+        Port::HIGHWATCH
     } else {
-        Station::Depot
+        Port::LONGSHORE
     }
 }
 
@@ -42,9 +44,9 @@ pub fn task(day: u32) -> State {
     let (aside, drift, nose) = (any(), any(), any());
     let axis = goal.axis();
     let aside = aside - axis * aside.dot(axis);
-    let mut p = pilot::State::docked(goal);
+    let mut p = pilot::State::docked(Class::Kestrel, goal);
     p.status = pilot::Status::Free;
-    p.r = goal.port()
+    p.r = goal.place()
         + axis * rng.range(350.0, 700.0)
         + aside / aside.norm().max(1e-9) * rng.range(80.0, 300.0);
     p.v = drift * rng.range(1.0, 6.0);

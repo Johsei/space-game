@@ -2,7 +2,8 @@
 
 use std::collections::VecDeque;
 
-use sim::arena::{Arena, Pilot, SEATS, Setup};
+use sim::arena::{Arena, Order, Pilot, SEATS, Setup};
+use sim::class::Class;
 use sim::sortie::Input;
 
 use crate::message::{Ask, Entry, News, Place, Progress, Refusal, Roster, Step, Tell, snapshot};
@@ -116,12 +117,13 @@ impl Host {
                     version,
                     key,
                     name,
+                    class,
                     setup,
                 },
                 None,
             ) => {
                 if version == crate::version() {
-                    self.welcome(line, key, name, setup);
+                    self.welcome(line, key, name, class, setup);
                 } else {
                     self.send(line, &Tell::Refused(Refusal::Version));
                 }
@@ -151,11 +153,13 @@ impl Host {
         }
     }
 
-    fn welcome(&mut self, line: Line, key: String, name: String, setup: Setup) {
+    fn welcome(&mut self, line: Line, key: String, name: String, class: Class, setup: Setup) {
         let i = if let Some(i) = self.guests.iter().position(|g| g.key == key) {
             if let Some(old) = self.guests[i].line {
                 self.send(old, &Tell::Refused(Refusal::Elsewhere));
             }
+            // Has thought better of it meanwhile.
+            self.arena.obey(self.guests[i].id, Order::Board(class));
             i
         } else {
             if self.guests.len() >= SEATS {
@@ -169,7 +173,7 @@ impl Host {
             self.guests.push(Guest {
                 key,
                 name: String::new(),
-                id: self.arena.enter(Pilot::Player),
+                id: self.arena.enter(Pilot::Player, class),
                 line: None,
                 queue: VecDeque::new(),
                 progress: Progress::default(),

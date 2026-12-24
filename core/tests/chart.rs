@@ -24,13 +24,13 @@ fn the_moon_is_on_top_and_the_earth_in_the_middle() {
     }
 }
 
-/// Waage sits on the line to the Moon at 1 - gamma = 0.8491 of the way:
+/// Fulcrum sits on the line to the Moon at 1 - gamma = 0.8491 of the way:
 /// 0.6 sqrt(0.8491) + 0.4 * 0.8491^3 = 0.5529 + 0.2449 = 0.7978.
 #[test]
 fn waage_is_a_fixed_point_with_room_to_the_moon() {
     assert_near(1.0 - l1_gamma(), 0.849_1, 1e-4);
     for et in moments() {
-        let w = point(Place::Waage.state(et).r, et);
+        let w = point(Place::Fulcrum.state(et).r, et);
         assert_near(w.x, 0.0, 1e-9);
         assert_near(w.y, 0.797_8, 2e-4);
     }
@@ -45,8 +45,8 @@ fn earth_orbits_are_rings_apart_from_each_other() {
             let c = point(p.state(et).r, et);
             libm::hypot(c.x, c.y)
         };
-        assert!((0.077..0.084).contains(&r(Place::Hochwacht)));
-        assert!((0.192..0.208).contains(&r(Place::Ankerring)));
+        assert!((0.077..0.084).contains(&r(Place::Highwatch)));
+        assert!((0.192..0.208).contains(&r(Place::Moorings)));
     }
 }
 

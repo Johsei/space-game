@@ -53,7 +53,7 @@ fn new_game(seed: u64) -> NewGame {
         seed,
         ship_name: "Kestrel".into(),
         start: start(),
-        home: Place::Hochwacht,
+        home: Place::Highwatch,
         credits: START_CREDITS,
     }
 }
@@ -96,7 +96,7 @@ fn board_is_seeded_and_sane() {
     );
 }
 
-/// Hochwacht → Selene with the starting crew: fast at 0.6 g (the medic's maximum), gentle at
+/// Highwatch → Selene with the starting crew: fast at 0.6 g (the medic's maximum), gentle at
 /// 0.15 g (her comfort limit), economical at 0.6 g arriving at least one hour before the deadline.
 #[test]
 fn three_offers_of_the_travel_triangle() {
@@ -106,7 +106,7 @@ fn three_offers_of_the_travel_triangle() {
     let o = offers(
         &ship,
         &crew,
-        Place::Hochwacht,
+        Place::Highwatch,
         Place::Selene,
         start(),
         Some(deadline),
@@ -172,7 +172,7 @@ fn infeasible_offers_say_why() {
     let o = offers(
         &ship,
         &crew,
-        Place::Hochwacht,
+        Place::Highwatch,
         Place::Selene,
         start(),
         Some(start() + Seconds::from_hours(2.0)),
@@ -188,7 +188,7 @@ fn infeasible_offers_say_why() {
     );
 
     ship.reaction_mass = Kilograms::from_tonnes(5.0);
-    let o = offers(&ship, &crew, Place::Hochwacht, Place::Selene, start(), None);
+    let o = offers(&ship, &crew, Place::Highwatch, Place::Selene, start(), None);
     let Err(OfferInfeasible::ReactionMass { needed, available }) = o[0].plan else {
         panic!("expected ReactionMass, got {:?}", o[0].plan);
     };
@@ -380,7 +380,7 @@ fn rejected_commands() {
     let c = s.board[0].clone();
     let other = Place::ALL
         .into_iter()
-        .find(|&p| p != c.destination && p != Place::Hochwacht)
+        .find(|&p| p != c.destination && p != Place::Highwatch)
         .expect("another place");
     let at = start() + Seconds(10.0);
     let accept = Entry {

@@ -15,7 +15,7 @@ const LOW = "#9db4ff";
 export interface MapData {
   orbit: SortieOrbit;
   ship: Vector;
-  /** Hochwacht from the Earth's centre. */
+  /** Carillon from the Earth's centre. */
   station: THREE.Vector3;
   /** Nose of the ship, length 1. */
   nose: THREE.Vector3;
@@ -119,7 +119,7 @@ export function drawOrbit(c: CanvasRenderingContext2D, w: number, h: number, eye
     c.rotate(Math.PI / 4);
     c.fillRect(-4, -4, 8, 8);
     c.restore();
-    if (d.station.distanceTo(ship) > 0.03 * radius) words(station, ["Hochwacht"], STATION);
+    if (d.station.distanceTo(ship) > 0.03 * radius) words(station, ["Carillon"], STATION);
     c.globalAlpha = 1;
   }
   const me = spot(ship);

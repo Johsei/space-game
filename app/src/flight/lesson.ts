@@ -64,7 +64,7 @@ export function coach(f: Flight, { step, fastMPerS }: Lesson, setup: HelmSetup, 
       return {
         n: 6, title: "Andocken", autopilot: true, ...(now.canBerth
           ? { show: "berth" as const, text: `Drück „Andockhilfe“${key("B")} und dock selbst an, oder überlass es dem Autopiloten.` }
-          : { text: "Flieg zurück nach Hochwacht und halte davor an, oder überlass es dem Autopiloten." }),
+          : { text: "Flieg zurück nach Highwatch und halte davor an, oder überlass es dem Autopiloten." }),
       };
     default:
       return undefined;

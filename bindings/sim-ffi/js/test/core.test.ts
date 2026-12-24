@@ -184,7 +184,7 @@ describe("slim API", () => {
 describe("game (AP-12)", () => {
   // Computed lazily: suite bodies run before the WASM module is initialised.
   let start = 0;
-  let setup = { seed: 42, shipName: "Kestrel", startEt: 0, home: Place.Hochwacht, credits: undefined as number | undefined };
+  let setup = { seed: 42, shipName: "Kestrel", startEt: 0, home: Place.Highwatch, credits: undefined as number | undefined };
   before(() => {
     start = utcToEt("2027-02-19T19:30Z");
     setup = { ...setup, startEt: start };
@@ -194,7 +194,7 @@ describe("game (AP-12)", () => {
     const m = moonState(start);
     const r = Math.hypot(m.xM, m.yM, m.zM);
     assert.ok(r > 356e6 && r < 407e6, `Moon at ${r} m`);
-    const h = placeState(Place.Hochwacht, start);
+    const h = placeState(Place.Highwatch, start);
     assert.ok(Math.abs(Math.hypot(h.xM, h.yM, h.zM) - 6_778_137) < 1e-3);
   });
 
@@ -218,7 +218,7 @@ describe("game (AP-12)", () => {
   it("a voyage runs without input and arrives", () => {
     const session = GameSession.open(setup, []);
     const docked = session.view(start);
-    assert.equal(docked.dockedAt, Place.Hochwacht);
+    assert.equal(docked.dockedAt, Place.Highwatch);
     assert.ok(docked.board.length >= 2 && docked.board.length <= 3);
     const job = docked.board[0];
     const at = start + 60;
@@ -237,7 +237,7 @@ describe("game (AP-12)", () => {
     const underway = flying.view(at + 1);
     assert.equal(underway.phase, Phase.Holding);
     assert.equal(flying.view(underway.voyage!.ignitionEt + 60).phase, Phase.Burn);
-    // The route starts at Hochwacht (6,778 km from the Earth's centre).
+    // The route starts at Highwatch (6,778 km from the Earth's centre).
     const route = flying.route(50);
     assert.equal(route.length, 51);
     assert.ok(Math.abs(Math.hypot(route[0].xM, route[0].yM, route[0].zM) - 6_778_137) < 2);
@@ -281,7 +281,7 @@ describe("scene (AP-13)", () => {
     const line = sceneOrbit(SceneBody.Mars, et, 180);
     assert.equal(line.length, 181);
     assert.deepEqual(line[0], line[180]);
-    const local = placeState(Place.Hochwacht, et);
+    const local = placeState(Place.Highwatch, et);
     const p = sceneFromRegion({ xM: local.xM, yM: local.yM, zM: local.zM }, et);
     const e = sceneBodies(et).find((x) => x.body === SceneBody.Earth)!.position;
     assert.ok(Math.abs(Math.hypot(p.xM - e.xM, p.yM - e.yM, p.zM - e.zM) - 6_778_137) < 1);

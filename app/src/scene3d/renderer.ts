@@ -97,7 +97,7 @@ const NEAR_MOON_M = 6.6e7;
 
 /** Places and the ship's route are shown when the camera is this close to the Earth (km). */
 const REGION_RANGE_KM = 3e6;
-/** Dashes on the ship's own orbit; Hochwacht covers one in about eight seconds. */
+/** Dashes on the ship's own orbit; Highwatch covers one in about eight seconds. */
 const OWN_DASH_KM = 60;
 const MAX_DISTANCE_KM = 2.5e10;
 const FOCUS_SECONDS = 1.4;
@@ -364,7 +364,7 @@ export class SolarRenderer {
 
     // The ship (about 60 m long) and the stations, drawn to scale (km).
     this.ship = buildShip(this.materials);
-    for (const key of ["hochwacht", "ankerring", "waage", "selene"] as const) {
+    for (const key of ["highwatch", "moorings", "fulcrum", "selene"] as const) {
       const group = buildStation(key, this.materials);
       this.stations.set(key, group);
       this.scene.add(group);
@@ -849,7 +849,7 @@ export class SolarRenderer {
     for (const k of ["titan", "ganymede", "callisto", "io", "europa", "triton", "titania"] as const) {
       add(k, this.opt.colors[k], 30);
     }
-    for (const k of ["hochwacht", "ankerring", "waage", "selene"] as const) add(k, PLACE_COLOR, 20);
+    for (const k of ["highwatch", "moorings", "fulcrum", "selene"] as const) add(k, PLACE_COLOR, 20);
     for (let i = 0; i < CONTACTS; i++) add(`contact-${i}`, CONTACT_COLOR, 10);
     this.items.sort((a, b) => b.priority - a.priority);
   }

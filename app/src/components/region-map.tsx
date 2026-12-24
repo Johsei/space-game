@@ -15,7 +15,7 @@ const CONTACT_COLOR = "#7d7466";
 
 /** Height of the map per width. */
 const ASPECT = 1.05;
-/** Room around the drawing in px: above the Moon, below Ankerring's ring with its label. */
+/** Room around the drawing in px: above the Moon, below Moorings's ring with its label. */
 const TOP = 40;
 /** Distance of the Moon from the Earth in px per px of height, leaving room below. */
 const MOON_SHARE = 0.7;
@@ -73,13 +73,13 @@ export function RegionMap(props: Props) {
 
   // Label seats: orbits at the bottom of their ring, the Moon's surroundings beside it.
   const seats: Record<PlaceKey, P & { anchor: "start" | "middle" | "end" }> = {
-    hochwacht: { x: cx, y: cy + ring("hochwacht") + 14, anchor: "middle" },
-    ankerring: { x: cx, y: cy + ring("ankerring") + 15, anchor: "middle" },
-    waage: { x: cx + 12, y: at(places.waage).y + 4, anchor: "start" },
+    highwatch: { x: cx, y: cy + ring("highwatch") + 14, anchor: "middle" },
+    moorings: { x: cx, y: cy + ring("moorings") + 15, anchor: "middle" },
+    fulcrum: { x: cx + 12, y: at(places.fulcrum).y + 4, anchor: "start" },
     selene: { x: moon.x + moonRing + 10, y: moon.y + 4, anchor: "start" },
   };
   const names: Record<PlaceKey, string> = {
-    hochwacht: "Hochwacht", ankerring: "Ankerring", waage: "Waage", selene: "Selene",
+    highwatch: "Highwatch", moorings: "Moorings", fulcrum: "Fulcrum", selene: "Selene",
   };
   // Other ships right at a station or at the own ship would only smudge it.
   const marks = [moon, shipAt, ...Object.values(places).map(at)];
@@ -90,7 +90,7 @@ export function RegionMap(props: Props) {
   return (
     <View style={styles.wrap}>
       <Svg width={width} height={height} testID="region-map">
-        {(["hochwacht", "ankerring"] as const).map((k) => (
+        {(["highwatch", "moorings"] as const).map((k) => (
           <Circle key={k} cx={cx} cy={cy} r={ring(k)} fill="none"
             stroke={k === docked ? SHIP_COLOR : colors.orbit} strokeWidth={1.2} />
         ))}
@@ -98,7 +98,7 @@ export function RegionMap(props: Props) {
           strokeDasharray="2 6" />
         <Circle cx={moon.x} cy={moon.y} r={moonRing} fill="none"
           stroke={docked === "selene" ? SHIP_COLOR : colors.orbit} strokeWidth={1.2} />
-        <Line x1={cx} y1={cy - ring("ankerring") - 6} x2={cx} y2={moon.y + moonRing + 4}
+        <Line x1={cx} y1={cy - ring("moorings") - 6} x2={cx} y2={moon.y + moonRing + 4}
           stroke={colors.orbit} strokeWidth={1} strokeDasharray="2 6" />
 
         {free.map((c, i) => <Circle key={i} cx={c.x} cy={c.y} r={2} fill={CONTACT_COLOR} />)}
@@ -113,7 +113,7 @@ export function RegionMap(props: Props) {
         <Circle cx={cx} cy={cy} r={EARTH_R} fill={colors.accent} />
         <Circle cx={moon.x} cy={moon.y} r={MOON_R} fill="#c9c6bd" />
         <Label x={moon.x - moonRing - 10} y={moon.y + 4} anchor="end" text="Mond" />
-        <Label x={cx - ring("ankerring") - 8} y={cy + 4} anchor="end" text="Erde" />
+        <Label x={cx - ring("moorings") - 8} y={cy + 4} anchor="end" text="Erde" />
 
         {(Object.keys(places) as PlaceKey[]).map((k) => {
           const p = at(places[k]);

@@ -47,12 +47,12 @@ function ok(save: SaveGame, r: ReturnType<typeof giveCommand>): SaveGame {
 }
 
 describe("game gateway", () => {
-  it("a new game is docked at Hochwacht with a board", () => {
+  it("a new game is docked at Highwatch with a board", () => {
     const save = newSave("Kestrel", 7, start);
     const r = viewAt(save, start);
     assert.ok(r.ok);
     assert.equal(r.view.ship.name, "Kestrel");
-    assert.equal(placeKey(r.view.dockedAt!), "hochwacht");
+    assert.equal(placeKey(r.view.dockedAt!), "highwatch");
     assert.ok(r.view.board.length >= 2);
     assert.equal(r.view.credits, 5_000);
   });
@@ -189,12 +189,12 @@ describe("game gateway", () => {
     const { save } = withQuestion();
     const r = viewAt(save, start);
     assert.ok(r.ok && r.view.voyage);
-    assert.equal(orbitOfShip(r.view), "hochwacht");
+    assert.equal(orbitOfShip(r.view), "highwatch");
     const h = heightOfShip(r.view);
     assert.equal(h.overMoon, false);
     assert.ok(Math.abs(h.heightM - 400e3) < 1);
     const ship = chartShip(r.view);
-    const from = chartPlaces(r.view.nowEt).hochwacht;
+    const from = chartPlaces(r.view.nowEt).highwatch;
     assert.ok(Math.hypot(ship.x - from.x, ship.y - from.y) < 1e-6);
     const route = chartRouteOf(save, 200);
     const end = route.at(-1)!;
@@ -214,6 +214,14 @@ describe("game gateway", () => {
     for (const c of all) assert.ok(Math.abs(c.distanceM / 299_792_458 - c.ageS) < 0.01);
   });
 
+  it("places in older logs get their English names", () => {
+    const save = { version: 3, rules: 3, setup: { seed: 1, shipName: "Hochwacht 2", startEt: 0 }, reportSeenEt: 0,
+      entries: ["ankerring", "waage", "hochwacht", "selene"].map((to) => ({ to })) };
+    const s = parseSave(JSON.stringify(save))!;
+    assert.deepEqual(s.entries, ["moorings", "fulcrum", "highwatch", "selene"].map((to) => ({ to })));
+    assert.equal(s.setup.shipName, "Hochwacht 2", "the ship keeps the name it was given");
+  });
+
   it("junk is no save game", () => {
     for (const t of ["", "{}", "null", "[1]", '{"version":3}']) assert.equal(parseSave(t), undefined);
   });
@@ -226,7 +234,7 @@ describe("game gateway", () => {
     assert.deepEqual(callReminder(at(20, 2), at(20, 9), "Kestrel", q)?.start, at(20, 7));
     assert.equal(callReminder(at(20, 1), at(20, 6), "Kestrel", q), undefined);
     assert.equal(arrivalReminder(at(20, 3), "Kestrel", "Werft", q).alarm, false);
-    const ics = calendarFile([arrivalReminder(at(20, 12), "Schöne, lange; Fahrt", "Werft Ankerring über alles hinaus und noch viel weiter", q)], at(19, 12));
+    const ics = calendarFile([arrivalReminder(at(20, 12), "Schöne, lange; Fahrt", "Werft Moorings über alles hinaus und noch viel weiter", q)], at(19, 12));
     assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
     assert.match(ics, /SUMMARY:Schöne\\, lange\\; Fahrt/);
     assert.match(ics, /BEGIN:VALARM/);

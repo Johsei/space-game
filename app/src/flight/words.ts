@@ -1,7 +1,32 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
-import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, type SortieView, SortieWarning } from "@/core/sortie";
+import {
+  type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
+} from "@/core/sortie";
 
-export const PORT_NAME: Record<SortiePort, string> = { [SortiePort.Hochwacht]: "Hochwacht", [SortiePort.Depot]: "Kontor" };
+export const STATION_NAME: Record<SortieStation, string> = {
+  [SortieStation.Carillon]: "Carillon", [SortieStation.Highwatch]: "Highwatch", [SortieStation.Longshore]: "Longshore",
+};
+
+export const SHIP_NAME: Record<ShipModel, string> = {
+  [ShipModel.Kestrel]: "Kestrel", [ShipModel.Heron]: "Heron", [ShipModel.Albatross]: "Albatross",
+};
+
+/** What each class is for, in a few words. */
+export const SHIP_KIND: Record<ShipModel, string> = {
+  [ShipModel.Kestrel]: "Klein und wendig", [ShipModel.Heron]: "Von allem etwas", [ShipModel.Albatross]: "Träge, aber zäh",
+};
+
+export const VESSEL_KIND: Record<VesselKind, string> = {
+  [VesselKind.Ferry]: "Fähre", [VesselKind.Hauler]: "Frachter", [VesselKind.Tanker]: "Tanker", [VesselKind.Tug]: "Schlepper",
+  [VesselKind.Freighter]: "Großfrachter", [VesselKind.Pod]: "Arbeitskapsel", [VesselKind.Patrol]: "Patrouille",
+};
+
+/** What a class can do, in one line. */
+export function shipFactsLine(f: ShipFacts): string {
+  const g = (f.engineMPerS2 / 9.81).toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  const turn = Math.round((f.turnRadPerS * 180) / Math.PI);
+  return `${Math.round(f.lengthM)} m lang · bis ${g} g Schub · dreht ${turn}° pro Sekunde · übersteht ${f.stands} Lenkwaffen`;
+}
 
 /** Where the computer can hold the nose. */
 export const POINTINGS: [SortiePointing, string][] = [
@@ -65,7 +90,7 @@ export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> =
 /** The next move on the way to the port. */
 export function dockHint(v: SortieView): string {
   const a = v.approach;
-  if (!v.berthing) return `${PORT_NAME[v.goal]} ist nah: „Andockhilfe“ stoppt das Schiff und richtet es aus.`;
+  if (!v.berthing) return `${STATION_NAME[v.goal]} ist nah: „Andockhilfe“ stoppt das Schiff und richtet es aus.`;
   if (!a.angleOk) return "Einen Moment: Das Schiff richtet sich zum Dock aus.";
   if (!a.offsetOk && a.distanceM < 12 * Math.hypot(a.rightM, a.upM)) return "Schiebe links zum Punkt, bis er in der Mitte steht.";
   return "Halte „Vor“ bis zum Einrasten. Der Punkt bleibt dabei in der Mitte.";

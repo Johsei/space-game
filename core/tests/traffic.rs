@@ -19,7 +19,7 @@ fn contacts_are_as_old_as_the_light() {
     let mut under_way = 0;
     for i in 0..12 {
         let et = at(3.0 * f64::from(i));
-        let here = Place::Hochwacht.state(et).r;
+        let here = Place::Highwatch.state(et).r;
         let t = Traffic::around(7, et);
         assert!(t.covers(et) && t.covers(et + Seconds(7_000.0)) && !t.covers(et - Seconds(1.0)));
         let seen = t.seen_from(here, et);
@@ -55,6 +55,6 @@ fn traffic_is_seamless() {
         Traffic::around(7, et + Seconds(3_600.0)),
     );
     let t = et + Seconds(5_000.0);
-    let here = Place::Waage.state(t).r;
+    let here = Place::Fulcrum.state(t).r;
     assert_eq!(a.seen_from(here, t), b.seen_from(here, t));
 }
