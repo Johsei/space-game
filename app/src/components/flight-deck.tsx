@@ -69,7 +69,7 @@ const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine
 export function FlightDeck({
   session, begun, visible, graphics, light, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
 }: FlightDeckProps) {
-  const { quality } = graphics;
+  const { quality, picture } = graphics;
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = width > height;
@@ -88,11 +88,11 @@ export function FlightDeck({
   const renderer = useRef<SortieRenderer>(undefined);
   const clock = useRef({ shown: 0, banner: 0, orbit: 0 });
 
-  // A new picture has to be built after hiding the screen or changing the quality.
+  // A new picture has to be built after hiding the screen, changing the quality or losing the old one.
   useEffect(() => () => {
     setReady(false);
     renderer.current = undefined;
-  }, [visible, quality]);
+  }, [visible, picture]);
 
   useEffect(() => {
     setBanner(undefined);
@@ -267,8 +267,9 @@ export function FlightDeck({
   return (
     <View style={styles.root}>
       {visible && (
-        <SortieView key={quality} session={session} quality={quality} light={light} camera={camera} map={map}
-          scope={spot} cover={cover} onLook={setLooked} onScope={() => setZoom((z) => z + 1)} onFrame={frame} onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained}
+        <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={map}
+          scope={spot} cover={cover} onLook={setLooked} onScope={() => setZoom((z) => z + 1)} onFrame={frame}
+          onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);

@@ -133,3 +133,19 @@ export class AdaptiveScale {
     return true;
   }
 }
+
+/** Losses longer ago than this do not count, ms, and so many at most until nothing more is tried. */
+const LOSSES_MS = 120_000;
+const MOST_LOSSES = 5;
+
+/** The graphics chip can drop a picture at any time: phones short of memory do it, and so does a
+ *  driver that crashes. Keeps count of it. */
+export class Losses {
+  private at: number[] = [];
+
+  /** What to do after a loss at `now`, ms: draw the same again, something plainer, or give up. */
+  add(now: number): "again" | "plainer" | "enough" {
+    this.at = [...this.at.filter((t) => now - t < LOSSES_MS), now];
+    return this.at.length === 1 ? "again" : this.at.length <= MOST_LOSSES ? "plainer" : "enough";
+  }
+}

@@ -139,7 +139,8 @@ export default function TacticsScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <TacticsMap key={round} session={session} quality={graphics.quality} margins={margins} onMoved={setMoved}
+        <TacticsMap key={`${round} ${graphics.picture}`} session={session} quality={graphics.quality} margins={margins} onMoved={setMoved}
+          onLost={graphics.lost}
           onFrame={() => {
             const now = performance.now();
             if (now - shown.current < 200) return;

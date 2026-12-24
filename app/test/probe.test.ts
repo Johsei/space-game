@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AdaptiveScale, below, bestQuality, frameStats, levelFor, QUALITY } from "../src/probe3d/quality";
+import { AdaptiveScale, below, bestQuality, frameStats, levelFor, Losses, QUALITY } from "../src/probe3d/quality";
 
 /** Feeds about `seconds` of frames that take `ms` each. */
 function play(a: AdaptiveScale, ms: number, seconds: number) {
@@ -95,6 +95,16 @@ describe("graphics probe", () => {
     play(start, 16.7, 40);
     assert.ok(!start.strained);
     assert.equal(start.scale, 1);
+  });
+
+  it("builds a lost picture again, then a plainer one, and does not try forever", () => {
+    const l = new Losses();
+    assert.equal(l.add(1_000), "again");
+    // Hours later: the phone had no memory left for a moment.
+    assert.equal(l.add(9_000_000), "again");
+    const after = [5, 10, 15, 20, 25].map((s) => l.add(9_000_000 + s * 1000));
+    assert.deepEqual(after, ["plainer", "plainer", "plainer", "plainer", "enough"]);
+    assert.equal(l.add(20_000_000), "again");
   });
 
   it("each level costs at least as much as the one below", () => {

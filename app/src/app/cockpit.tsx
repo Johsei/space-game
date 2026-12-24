@@ -57,6 +57,8 @@ export default function CockpitScreen() {
     };
   }, []));
 
+  useEffect(() => () => setReady(false), [graphics.picture]);
+
   // The preview runs from now to the arrival; its position is a share of that time.
   const [preview, setPreview] = useState<{ share: number; playing: boolean }>();
   const time = useRef({ share: undefined as number | undefined, playing: false, last: 0, from: 0, until: 0 });
@@ -177,11 +179,11 @@ export default function CockpitScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <CockpitView save={save} data={data} dimmed={dimmed} quality={graphics.quality} et={et} onAct={act} onLook={setLook}
+        <CockpitView key={graphics.picture} save={save} data={data} dimmed={dimmed} quality={graphics.quality} et={et} onAct={act} onLook={setLook}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);
-          }} onInfo={setInfo} onProblem={(t, fatal) => setProblem({ text: t, fatal })} onStrain={graphics.strained} />
+          }} onInfo={setInfo} onProblem={(t, fatal) => setProblem({ text: t, fatal })} onStrain={graphics.strained} onLost={graphics.lost} />
       )}
       {!ready && !problem?.fatal && (
         <View style={styles.loading} pointerEvents="none">

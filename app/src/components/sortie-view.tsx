@@ -28,6 +28,8 @@ export interface SortieViewProps {
   onProblem: (text: string, fatal: boolean) => void;
   /** This level is too much for the device. */
   onStrain: (hopeless: boolean) => void;
+  /** The graphics chip has dropped the picture; answers whether a new one is on its way. */
+  onLost: () => boolean;
 }
 
 export function SortieView(_props: SortieViewProps) {

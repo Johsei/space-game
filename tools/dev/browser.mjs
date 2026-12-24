@@ -24,8 +24,54 @@ export async function serve() {
   return { origin: `http://localhost:${server.address().port}`, close: () => server.close() };
 }
 
+const SWITCHES = [
+  "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
+  "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+];
+/** Which of them works depends on how Chromium was built. With the wrong one everything runs, but the
+ *  picture stays empty: until PR 46 the CI looked at nothing and was content. */
+const DRAW = ["--use-angle=swiftshader", "--use-angle=vulkan"];
+
+/** Whether a picture made with WebGPU reaches the screen. */
+async function draws(browser) {
+  const page = await browser.newPage({ viewport: { width: 40, height: 40 } });
+  try {
+    // WebGPU is for safe places only; an empty page is none.
+    await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: "<body style='margin:0'><canvas width=40 height=40>" }));
+    await page.goto("http://localhost/");
+    const works = await page.evaluate(async () => {
+      const device = await (await navigator.gpu?.requestAdapter())?.requestDevice();
+      if (!device) return false;
+      const canvas = document.querySelector("canvas").getContext("webgpu");
+      canvas.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() });
+      const until = performance.now() + 500;
+      let lost = false;
+      device.lost.then(() => { lost = true; });
+      while (!lost && performance.now() < until) {
+        const e = device.createCommandEncoder();
+        e.beginRenderPass({ colorAttachments: [{ view: canvas.getCurrentTexture().createView(), clearValue: [0, 1, 0, 1], loadOp: "clear", storeOp: "store" }] }).end();
+        device.queue.submit([e.finish()]);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return !lost;
+    });
+    if (!works) return false;
+    const green = await page.evaluate(async (data) => {
+      const p = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const c = new OffscreenCanvas(p.width, p.height).getContext("2d");
+      c.drawImage(p, 0, 0);
+      return c.getImageData(20, 20, 1, 1).data;
+    }, (await page.screenshot()).toString("base64"));
+    return green[1] > 200 && green[0] < 50;
+  } catch {
+    return false;
+  } finally {
+    await page.close();
+  }
+}
+
 /** Playwright from the machine (here) or from this repository (CI). */
-export function launch() {
+export async function launch() {
   let playwright;
   for (const from of ["/", import.meta.url]) {
     try {
@@ -35,10 +81,12 @@ export function launch() {
     }
   }
   if (!playwright) throw new Error("Playwright is missing: npm install --no-save playwright");
-  return playwright.chromium.launch({ args: [
-    "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-angle=vulkan",
-    "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
-  ] });
+  for (const how of DRAW) {
+    const browser = await playwright.chromium.launch({ args: [...SWITCHES, how] });
+    if (await draws(browser)) return browser;
+    await browser.close();
+  }
+  throw new Error("this Chromium draws nothing with WebGPU");
 }
 
 /** A phone of its own, with nothing saved yet. */
@@ -54,6 +102,22 @@ export async function phone(browser, { width = 390, height = 700, graphics = "hi
       localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g }));
     }, graphics);
   }
+  // Without its graphics chip a picture stands still, and everything else goes on.
+  await context.addInitScript(() => {
+    if (!globalThis.GPUDevice) return;
+    const over = new WeakSet();
+    const { destroy } = GPUDevice.prototype;
+    GPUDevice.prototype.destroy = function () {
+      over.add(this);
+      destroy.call(this);
+    };
+    const ask = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function (...a) {
+      const device = await ask.apply(this, a);
+      void device.lost.then((i) => over.has(device) || console.error(`the graphics chip is gone: ${i.reason} ${i.message}`));
+      return device;
+    };
+  });
   const page = await context.newPage();
   // A picture taken away while its shaders are still being compiled; slow machines see it a lot.
   const report = (t) => !t.includes("Instance dropped in popErrorScope") && onError(t.slice(0, 500));

@@ -16,6 +16,8 @@
 //                                      outside (start with --setup '{"view":"bridge"}')
 //         slow                         without a graphics chip the best picture crawls: the app has to notice and go
 //                                      down to a level one can fly with, in the middle of the flight (--graphics auto)
+//         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
+//                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
@@ -144,6 +146,22 @@ async function slow() {
     if (performance.now() > end) throw new Error(`still ${x.level} at ${x.ms.toFixed(0)} ms, resolution ${x.scale}`);
   }
   console.log(`too slow: ${seen.join(" > ")}, ${((performance.now() - end) / 1000 + 100).toFixed(0)} s`);
+}
+/** Once the picture came back only after the page had been loaded again. */
+async function chip() {
+  await page.evaluate(() => {
+    window.before = { picture: R, time: S.now.timeS };
+    R.gl.backend.device.destroy();
+  });
+  const end = performance.now() + 60_000;
+  for (let back = false; !back;) {
+    await page.waitForTimeout(300);
+    if (performance.now() > end) throw new Error("the picture has not come back");
+    if (!await page.getByTestId("flight-menu").count()) continue;
+    await grab(page);
+    back = await page.evaluate(() => R !== before.picture && R.recent.length > 2 && S.running && S.now.timeS > before.time);
+  }
+  await drawn(page);
 }
 /** The room of the ship, with a plain colour outside that nothing inside has. */
 async function bridge() {
@@ -308,6 +326,7 @@ try {
     else if (what === "gas") await gas();
     else if (what === "bridge") await bridge();
     else if (what === "slow") await slow();
+    else if (what === "chip") await chip();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {

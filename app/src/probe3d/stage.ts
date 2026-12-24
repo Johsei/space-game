@@ -46,6 +46,9 @@ export interface ViewOptions {
   /** This level is too much for the device, even at a low resolution. `hopeless`: so much that nobody
    *  can fly. Each comes at most once. */
   onStrain?: (hopeless: boolean) => void;
+  /** The graphics chip has dropped the picture. Answers whether a new one is on its way; if not, it
+   *  is a problem like any other. */
+  onLost?: () => boolean;
 }
 
 export interface StageOptions extends ViewOptions {
@@ -130,6 +133,8 @@ export abstract class View {
   private infoAt = 0;
   protected started = false;
   protected disposed = false;
+  /** The graphics chip has given up. */
+  private gone = false;
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
@@ -145,10 +150,7 @@ export abstract class View {
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.gl.info.autoReset = false;
-    this.gl.onDeviceLost = (info) => {
-      cancelAnimationFrame(this.raf);
-      if (!this.disposed) this.opt.onProblem(`Der Grafikchip hat aufgegeben: ${info.message || "Grund unbekannt"}`, true);
-    };
+    this.gl.onDeviceLost = (info) => this.lose(info.message);
     const canvas = this.gl.domElement;
     Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none" });
     host.appendChild(canvas);
@@ -171,6 +173,10 @@ export abstract class View {
       this.gl.dispose();
       return;
     }
+    // three.js keeps quiet when the reason is "destroyed", but that is also what Chromium says when
+    // its graphics process has gone: the picture stood still, and nobody noticed.
+    const { device } = this.gl.backend as { device?: { lost: Promise<{ message: string }> } };
+    void device?.lost.then((info) => this.lose(info.message));
     this.setUp();
     this.buildPipeline();
     this.resize.observe(this.host);
@@ -178,6 +184,14 @@ export abstract class View {
     this.started = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /** Nothing is drawn any more, for whatever reason. */
+  private lose(message: string): void {
+    if (this.disposed || this.gone) return;
+    this.gone = true;
+    cancelAnimationFrame(this.raf);
+    if (!this.opt.onLost?.()) this.opt.onProblem(`Der Grafikchip gibt immer wieder auf: ${message || "Grund unbekannt"}. Lade die Seite neu.`, true);
   }
 
   /** The scene as a texture; shared by the picture with a room and the one without. */
@@ -293,7 +307,7 @@ export abstract class View {
   }
 
   private readonly loop = (now: number): void => {
-    if (this.disposed) return;
+    if (this.disposed || this.gone) return;
     this.raf = requestAnimationFrame(this.loop);
     const ms = now - this.last;
     this.last = now;

@@ -26,6 +26,7 @@ export function SortieView(props: SortieViewProps) {
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
+        onLost: () => latest.current.onLost(),
         onStrain: (hopeless) => latest.current.onStrain(hopeless),
         onFrame: (_, e) => latest.current.onFrame(e),
         onLook: (moved) => latest.current.onLook(moved),

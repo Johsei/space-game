@@ -15,6 +15,8 @@ export interface TacticsViewProps {
   onMoved: (moved: boolean) => void;
   onReady: (r: TacticsRenderer) => void;
   onProblem: (text: string, fatal: boolean) => void;
+  /** The graphics chip has dropped the picture; answers whether a new one is on its way. */
+  onLost: () => boolean;
 }
 
 export function TacticsMap(_props: TacticsViewProps) {
