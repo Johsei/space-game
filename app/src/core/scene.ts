@@ -141,9 +141,9 @@ function shipOf(save: SaveGame, view: GameView, et: number): ShipSnapshot {
 }
 
 const PLACE: Record<PlaceKey, Place> = {
-  hochwacht: Place.Hochwacht,
-  ankerring: Place.Ankerring,
-  waage: Place.Waage,
+  highwatch: Place.Highwatch,
+  moorings: Place.Moorings,
+  fulcrum: Place.Fulcrum,
   selene: Place.Selene,
 };
 
@@ -193,7 +193,7 @@ export interface OrbitLine {
   around: SceneKey;
 }
 
-/** Time of one turn around the Earth or the Moon in s and speed; `undefined` for Waage. */
+/** Time of one turn around the Earth or the Moon in s and speed; `undefined` for Fulcrum. */
 export function orbitMotion(key: PlaceKey, et: number): { periodS: number; speedMPerS: number } | undefined {
   return placeOrbit(PLACE[key], et, 1);
 }

@@ -1,6 +1,6 @@
 //! Voyages between the places of the Earth region under real gravity (AP-04).
 //!
-//! In low orbits gravity is stronger than a gentle drive (8.7 m/s² at Hochwacht against
+//! In low orbits gravity is stronger than a gentle drive (8.7 m/s² at Highwatch against
 //! 1.5 m/s² at 0.15 g), so a ship cannot fly straight away. Every voyage has these phases:
 //!
 //! 1. **Holding:** the ship has cast off and rides along the orbit of the origin until the
@@ -37,7 +37,7 @@ pub const FLIP_DURATION: Seconds = Seconds(600.0);
 pub const SLOT: Seconds = Seconds(600.0);
 /// Ignition slots tried after the departure: 2.5 h, more than one orbit of every low place.
 const IGNITION_SLOTS: u32 = 16;
-/// Arrival slots tried before the latest arrival: 2 h, one orbit of Hochwacht or Selene.
+/// Arrival slots tried before the latest arrival: 2 h, one orbit of Highwatch or Selene.
 const ARRIVAL_SLOTS: u32 = 12;
 /// The climb ends where gravity falls below this share of the thrust.
 pub const CLIMB_RATIO: f64 = 0.5;

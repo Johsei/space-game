@@ -101,7 +101,7 @@ export class SortieSession extends Flight {
     }
     const [a, b] = [this.before, this.now];
     this.around = {
-      hochwacht: blend(a.hochwacht, b.hochwacht, t), depot: blend(a.depot, b.depot, t), seconds: b.timeS,
+      highwatch: blend(a.highwatch, b.highwatch, t), depot: blend(a.depot, b.depot, t), seconds: b.timeS,
     };
     return {
       view: b.fight,

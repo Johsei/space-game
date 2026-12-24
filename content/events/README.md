@@ -6,7 +6,7 @@ Eine Datei je Ereignis. Der Kern liest sie beim Bauen ein (`core/src/game/conten
 |---|---|
 | `title`, `text` | Überschrift und Lage. Leerzeile = Absatz. |
 | `category` | `systems` (Schiff), `find` (Fund), `radio` (Funk), `people` (Menschen), `contact` (fremde Schiffe). Danach richten sich die Dauerbefehle. |
-| `from` | Woher die Nachricht kommt: `ship`, `origin`, `destination` oder ein Ort (`hochwacht` …). Der Kern rechnet die Lichtlaufzeit dazu. |
+| `from` | Woher die Nachricht kommt: `ship`, `origin`, `destination` oder ein Ort (`highwatch` …). Der Kern rechnet die Lichtlaufzeit dazu. |
 | `needs` | `any`, `passengers` oder `cargo` |
 | `window_h` | Bedenkzeit in Stunden |
 | `default` | Nummer der sicheren Option (ab 0). Sie gilt ohne Antwort. |

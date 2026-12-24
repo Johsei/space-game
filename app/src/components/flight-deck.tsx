@@ -222,7 +222,7 @@ export function FlightDeck({
     body: (close) => (
       <>
         {session.pilot && <Row title="Ziel">
-          {[SortiePort.Hochwacht, SortiePort.Depot].map((p) => (
+          {[SortiePort.Highwatch, SortiePort.Depot].map((p) => (
             <TouchButton key={p} label={PORT_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
           ))}
         </Row>}

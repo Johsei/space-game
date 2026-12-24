@@ -196,7 +196,7 @@ try {
     console.log(await context.pages()[0]?.evaluate(() => JSON.stringify({
       phase: S.now.phase, sheltered: S.now.sheltered, speed: S.view.speedMPerS, hull: S.view.hull, targets: S.now.targets, line: S.line,
       ships: S.now.ships.map((x) => Math.round(Math.hypot(x.position.x - S.view.position.x, x.position.y - S.view.position.y, x.position.z - S.view.position.z))),
-      hochwacht: Math.round(Math.hypot(...Object.values(S.now.hochwacht))), missiles: S.view.missiles.length,
+      highwatch: Math.round(Math.hypot(...Object.values(S.now.highwatch))), missiles: S.view.missiles.length,
     }), 0).catch(String));
   }
   process.exitCode = 1;

@@ -31,7 +31,7 @@ describe("one flight", () => {
     s.order({ autopilot: true });
     wait(s, 600, () => !s.running);
     assert.equal(s.now.phase, SortiePhase.Docked);
-    assert.equal(s.now.goal, SortiePort.Hochwacht);
+    assert.equal(s.now.goal, SortiePort.Highwatch);
     assert.equal(s.orders.autopilot, false);
     assert.ok(s.now.bumpMPerS < 0.7 && s.view.fuel === 1);
   });
@@ -279,7 +279,7 @@ describe("the docking task of the day", () => {
     assert.equal(s.orders.autopilot, false);
     assert.ok(!s.alone);
     const before = s.now;
-    s.aimFor(before.goal === SortiePort.Depot ? SortiePort.Hochwacht : SortiePort.Depot);
+    s.aimFor(before.goal === SortiePort.Depot ? SortiePort.Highwatch : SortiePort.Depot);
     s.call(SortieAttack.Raid);
     assert.deepEqual([s.now.goal, s.now.threatened, s.now.timeS], [before.goal, false, before.timeS]);
     assert.equal(new SortieSession(1, SortieStart.Docked).tape().byteLength, 0);

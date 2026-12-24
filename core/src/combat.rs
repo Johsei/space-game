@@ -89,6 +89,18 @@ const DRONE_ARMOUR: f64 = 6.0;
 const DRONE_ROUND_SPEED: f64 = 850.0;
 const DRONE_DAMAGE: f64 = 0.016;
 const DRONE_RADIUS: f64 = 13.0;
+/// Guided missiles a new ship of a class stands; the next one is the end.
+#[must_use]
+pub fn stands(class: Class) -> u32 {
+    let mut hull = 1.0 - MISSILE_DAMAGE * class.harm();
+    let mut n = 0;
+    while hull > 0.0 {
+        n += 1;
+        hull -= MISSILE_DAMAGE * class.harm();
+    }
+    n
+}
+
 /// The fuses are made for a hull this thick, m; at a thicker one they go off farther out.
 const HULL_RADIUS: f64 = 9.0;
 
@@ -584,7 +596,7 @@ fn at_most(v: Vec3, most: f64) -> Vec3 {
 
 /// The way from the plane of the ecliptic to its north in the frame of the fight (x along the
 /// orbit, y away from the Earth, so the orbit's own north is −z). The fight takes place where
-/// Hochwacht's orbit crosses the equator going north: the angle between the two planes is
+/// Highwatch's orbit crosses the equator going north: the angle between the two planes is
 /// inclination minus obliquity.
 #[must_use]
 pub fn ecliptic_north() -> Vec3 {

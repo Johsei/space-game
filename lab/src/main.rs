@@ -148,7 +148,7 @@ fn play(seed: u64, profile: Profile, catalogue: &Arc<Catalogue>) -> Tally {
         seed,
         ship_name: "Labor".into(),
         start,
-        home: Place::Hochwacht,
+        home: Place::Highwatch,
         credits: START_CREDITS,
     };
     let mut s = GameState::with_catalogue(&game, Arc::clone(catalogue));

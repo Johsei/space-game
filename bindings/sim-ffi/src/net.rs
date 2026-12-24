@@ -13,7 +13,7 @@ use sim::sortie::Input;
 use sim::units::Seconds;
 
 use crate::combat::{CombatControls, HelmRules};
-use crate::sortie::{self, SortieOrbit, SortieOrders, SortiePort, SortieView};
+use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
 
 /// Who fights whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -255,8 +255,13 @@ impl RoomClient {
     /// A player. The key is a secret of 8 to 40 characters that belongs to this device.
     #[uniffi::constructor]
     #[must_use]
-    pub fn join(key: String, name: String, setup: RoomSetup) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(Client::new(&key, &name, setup.into()))))
+    pub fn join(key: String, name: String, model: ShipModel, setup: RoomSetup) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(Client::new(
+            &key,
+            &name,
+            model.into(),
+            setup.into(),
+        ))))
     }
 
     /// A connection is there, the first or a new one.
@@ -297,9 +302,14 @@ impl RoomClient {
         open(&self.0).order(Order::Undock);
     }
 
-    /// Chooses the port to dock at.
-    pub fn aim_for(&self, port: SortiePort) {
-        open(&self.0).order(Order::AimFor(port.into()));
+    /// Chooses the station to dock at.
+    pub fn aim_for(&self, station: SortieStation) {
+        open(&self.0).order(Order::AimFor(station.into()));
+    }
+
+    /// Another ship: at once when docked at Carillon, else after the next loss.
+    pub fn board(&self, model: ShipModel) {
+        open(&self.0).order(Order::Board(model.into()));
     }
 
     /// Sends a guided missile.

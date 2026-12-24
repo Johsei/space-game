@@ -185,7 +185,7 @@ export class RoomSession extends Flight {
     if (next === undefined) return false;
     const phase = this.now?.phase;
     this.now = next;
-    this.around = { hochwacht: next.hochwacht, depot: next.depot, seconds: next.timeS };
+    this.around = { highwatch: next.highwatch, depot: next.depot, seconds: next.timeS };
     if (phase !== next.phase) this.arrive();
     return true;
   }

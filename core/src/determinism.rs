@@ -95,7 +95,7 @@ fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
         }
     }
     let v = plan_voyage(
-        Place::Hochwacht,
+        Place::Highwatch,
         Place::Selene,
         start,
         VoyageSpec::Fastest {
@@ -115,7 +115,7 @@ fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
         seed: 20_270_220,
         ship_name: String::from("Determinism"),
         start,
-        home: Place::Ankerring,
+        home: Place::Moorings,
         credits: START_CREDITS,
     };
     let mut entries = Vec::new();
@@ -186,7 +186,7 @@ fn region_scenario(start: crate::units::Et, out: &mut Vec<f64>) {
     out.extend([(hash >> 32) as f64, (hash & 0xffff_ffff) as f64]);
     // A silent ship is not always seen: pad to all nine.
     let len = out.len() + 9 * 6;
-    let home = Place::Hochwacht.state(start).r;
+    let home = Place::Highwatch.state(start).r;
     for c in Traffic::around(1, start).seen_from(home, start) {
         push(out, c.state);
     }

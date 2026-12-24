@@ -30,10 +30,14 @@ function read<T>(key: string): T | undefined {
   }
 }
 
+/** The places have had English names since AP-32; the keys in older logs are German. */
+const RENAMED: Record<string, string> = { hochwacht: "highwatch", ankerring: "moorings", waage: "fulcrum" };
+
 /** Read a save game text (storage or backup) into the current version, without repairing. */
 export function parseSave(text: string): SaveGame | undefined {
   try {
-    const s = JSON.parse(text) as SaveGame & { version: number };
+    const now = text.replace(/"(hochwacht|ankerring|waage)"/g, (_, key: string) => `"${RENAMED[key]}"`);
+    const s = JSON.parse(now) as SaveGame & { version: number };
     const sane = typeof s.setup?.seed === "number" && typeof s.setup.shipName === "string" &&
       typeof s.setup.startEt === "number" && Array.isArray(s.entries) &&
       typeof s.reportSeenEt === "number";

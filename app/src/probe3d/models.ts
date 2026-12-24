@@ -331,7 +331,7 @@ export interface Station {
   traffic: (time: number) => void;
 }
 
-/** Radius of Hochwacht's ring, m (sim::pilot, `RING_RADIUS`). */
+/** Radius of Highwatch's ring, m (sim::pilot, `RING_RADIUS`). */
 export const RING_M = 170;
 
 /** What the camera must not get into: drums about the axis, from, to and radius in m, and the
@@ -353,7 +353,7 @@ function shuttle(k: Kit<Mat>, at: [number, number, number], stripe: Mat): void {
   });
 }
 
-/** Hochwacht, 310 m long: hangar with docking neck at +y, command deck, turning ring where
+/** Highwatch, 310 m long: hangar with docking neck at +y, command deck, turning ring where
  *  people live, tanks, and far behind them the reactor with its radiators. */
 export function buildStation(m: Materials): Station {
   const spin = buildRing().build(m);

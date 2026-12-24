@@ -31,7 +31,7 @@ export default function SettingsScreen() {
       </Card>
       <Card title="Grafikprobe">
         <Text style={text.body}>
-          Dein Schiff vor Hochwacht, zum Ansehen und Messen, wie schnell dein Gerät die Grafik zeichnet.
+          Dein Schiff vor Highwatch, zum Ansehen und Messen, wie schnell dein Gerät die Grafik zeichnet.
           Lädt etwa 11 MB.
         </Text>
         <Button title="Ansehen" kind="secondary" testID="open-probe"

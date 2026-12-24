@@ -125,7 +125,7 @@ export default function FlightScreen() {
         <>
           <Text style={styles.title}>Flug um die Erde</Text>
           <Text style={styles.body}>
-            Du liegst an Hochwacht, 400 Kilometer über der Erde. Flieg zum Kontor, ruf dir Gegner oder ändere die
+            Du liegst an Highwatch, 400 Kilometer über der Erde. Flieg zum Kontor, ruf dir Gegner oder ändere die
             Umlaufbahn. Unter 100 Kilometern verglüht das Schiff.
           </Text>
           <Row title="Licht">
@@ -170,7 +170,7 @@ export default function FlightScreen() {
         {!lesson && !schooled && (
           <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} active onTap={() => begin(SortieStart.School)} />
         )}
-        <TouchButton label={docked ? "Ablegen" : "Neu ab Hochwacht"} testID="flight-start" height={48} active={!done && (schooled || begun)}
+        <TouchButton label={docked ? "Ablegen" : "Neu ab Highwatch"} testID="flight-start" height={48} active={!done && (schooled || begun)}
           onTap={() => begin(SortieStart.Docked)} />
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />

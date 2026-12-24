@@ -35,7 +35,7 @@ import * as heron from "@/probe3d/heron";
 import * as albatross from "@/probe3d/albatross";
 import * as carillon from "@/probe3d/carillon";
 const MODELS = {
-  kestrel: (m) => models.buildShip(m, "Kestrel"), hochwacht: (m) => models.buildStation(m).group, depot: (m) => models.buildDepot(m),
+  kestrel: (m) => models.buildShip(m, "Kestrel"), highwatch: (m) => models.buildStation(m).group, depot: (m) => models.buildDepot(m),
   heron: (m) => heron.buildHeron(m, "Heron"), albatross: (m) => albatross.buildAlbatross(m, "Albatross"),
   carillon: (m) => carillon.buildCarillon(m).group,
   // The three ships at the docks, and side by side

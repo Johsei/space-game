@@ -28,12 +28,12 @@ describe("scene gateway", () => {
     assert.equal(s.places.length, 4);
   });
 
-  it("the docked ship sits at Hochwacht, 6,778 km from the Earth's centre", () => {
+  it("the docked ship sits at Highwatch, 6,778 km from the Earth's centre", () => {
     const save = newSave("Kestrel", 7, start);
     const s = sceneAt(dateToEt(start), save);
     const earth = s.bodies.find((b) => b.key === "earth")!.position;
     assert.equal(s.ship?.name, "Kestrel");
-    assert.equal(s.ship?.dockedAt, "hochwacht");
+    assert.equal(s.ship?.dockedAt, "highwatch");
     assert.ok(Math.abs(dist(s.ship!.position, earth) - 6_778_137) < 1);
     assert.equal(s.ship?.route, undefined);
   });
@@ -63,15 +63,15 @@ describe("scene gateway", () => {
     assert.ok(Math.abs(Math.hypot(s.ship!.nose.x, s.ship!.nose.y, s.ship!.nose.z) - 1) < 1e-9);
     assert.ok(s.ship!.accelerationMPerS2 > 0);
     assert.equal(s.ship!.dockedAt, undefined);
-    const hochwacht = s.places.find((p) => p.key === "hochwacht")!.position;
-    assert.ok(dist(s.ship!.position, hochwacht) > 1e6);
+    const highwatch = s.places.find((p) => p.key === "highwatch")!.position;
+    assert.ok(dist(s.ship!.position, highwatch) > 1e6);
   });
 
   it("orbit lines for all bodies but the Sun and for the stations", () => {
     const lines = orbitLines(dateToEt(start), 64);
     // 16 bodies, and the three places that circle something.
     assert.equal(lines.length, 19);
-    assert.equal(lines.find((l) => l.key === "hochwacht")!.around, "earth");
+    assert.equal(lines.find((l) => l.key === "highwatch")!.around, "earth");
     assert.equal(lines.find((l) => l.key === "selene")!.around, "moon");
     assert.equal(lines.find((l) => l.key === "io")!.around, "jupiter");
     const moon = lines.find((l) => l.key === "moon")!;

@@ -376,6 +376,19 @@ const ROUTES: [Route; 12] = [
     },
 ];
 
+/// Every pier that somebody uses.
+pub fn piers() -> impl Iterator<Item = (Station, u8)> {
+    let mut all: Vec<(Station, u8)> = Vec::new();
+    for call in ROUTES.iter().flat_map(|r| r.calls) {
+        if let Stop::Pier(station, n) = call.at
+            && !all.contains(&(station, n))
+        {
+            all.push((station, n));
+        }
+    }
+    all.into_iter()
+}
+
 /// Distance from a pier to where the main engine may burn, m.
 const CLEAR: f64 = 210.0;
 

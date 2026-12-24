@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use net::trial::Tape;
-use sim::pilot::{self, STEP, Station};
+use sim::civil::{self, Kind};
+use sim::class::Class;
+use sim::pilot::{self, Port, STEP, Station};
 use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
 use sim::trial;
@@ -16,13 +18,13 @@ use crate::pilot::{Quaternion, Vector};
 /// Where a flight begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum SortieStart {
-    /// Docked at Hochwacht.
+    /// Docked at Carillon, the other two ships beside.
     Docked,
-    /// In front of Hochwacht's port.
+    /// In front of Highwatch's port.
     Approach,
     /// Away from the station, with an attack on its way.
     Raid,
-    /// Docked, for the guided first flight, see [`Sortie::lesson`].
+    /// Docked at Highwatch with a Kestrel, for the guided first flight, see [`Sortie::lesson`].
     School,
 }
 
@@ -125,22 +127,155 @@ pub enum SortieAttack {
     Raid,
 }
 
-/// One of the two stations.
+/// One of the three stations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum SortiePort {
-    /// Hochwacht with its ring.
-    Hochwacht,
-    /// The freight depot three kilometres behind it.
-    Depot,
+pub enum SortieStation {
+    /// The main station with eight docks.
+    Carillon,
+    /// The watch post with its ring, five kilometres behind it.
+    Highwatch,
+    /// The freight depot three kilometres farther on.
+    Longshore,
 }
 
-impl From<SortiePort> for Station {
-    fn from(p: SortiePort) -> Self {
+impl From<SortieStation> for Station {
+    fn from(p: SortieStation) -> Self {
         match p {
-            SortiePort::Hochwacht => Self::Hochwacht,
-            SortiePort::Depot => Self::Depot,
+            SortieStation::Carillon => Self::Carillon,
+            SortieStation::Highwatch => Self::Highwatch,
+            SortieStation::Longshore => Self::Longshore,
         }
     }
+}
+
+/// A class of ships to choose from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ShipModel {
+    /// Small and nimble.
+    Kestrel,
+    /// In between.
+    Heron,
+    /// Long, sluggish, hard to bring down.
+    Albatross,
+}
+
+impl From<ShipModel> for Class {
+    fn from(m: ShipModel) -> Self {
+        match m {
+            ShipModel::Kestrel => Self::Kestrel,
+            ShipModel::Heron => Self::Heron,
+            ShipModel::Albatross => Self::Albatross,
+        }
+    }
+}
+
+impl From<Class> for ShipModel {
+    fn from(c: Class) -> Self {
+        match c {
+            Class::Kestrel => Self::Kestrel,
+            Class::Heron => Self::Heron,
+            Class::Albatross => Self::Albatross,
+        }
+    }
+}
+
+/// What a class of ships can do.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct ShipFacts {
+    /// Which one.
+    pub model: ShipModel,
+    /// From nose to tail, m.
+    pub length_m: f64,
+    /// Main engine at its most, m/s².
+    pub engine_m_per_s2: f64,
+    /// Side engines, m/s².
+    pub side_m_per_s2: f64,
+    /// Fastest turning, rad/s.
+    pub turn_rad_per_s: f64,
+    /// Guided missiles it stands at least; the next one is the end.
+    pub stands: u32,
+}
+
+/// What the classes can do, in the order of [`ShipModel`].
+#[uniffi::export]
+#[must_use]
+pub fn ship_facts() -> Vec<ShipFacts> {
+    let facts = |c: Class| ShipFacts {
+        model: c.into(),
+        length_m: c.length(),
+        engine_m_per_s2: sim::combat::BOOST * c.thrust().0,
+        side_m_per_s2: sim::combat::SIDE * c.thrust().1,
+        turn_rad_per_s: sim::helm::turning(c, &sim::helm::Rules::default()).1,
+        stands: sim::combat::stands(c),
+    };
+    Class::ALL.map(facts).to_vec()
+}
+
+/// What sort of civil vessel it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum VesselKind {
+    /// Passengers.
+    Ferry,
+    /// Containers.
+    Hauler,
+    /// Water and fuel.
+    Tanker,
+    /// Between the freighters and the piers.
+    Tug,
+    /// The big ones in the roads.
+    Freighter,
+    /// One seat and two arms.
+    Pod,
+    /// Keeps an eye on everything.
+    Patrol,
+}
+
+impl From<Kind> for VesselKind {
+    fn from(k: Kind) -> Self {
+        match k {
+            Kind::Ferry => Self::Ferry,
+            Kind::Hauler => Self::Hauler,
+            Kind::Tanker => Self::Tanker,
+            Kind::Tug => Self::Tug,
+            Kind::Freighter => Self::Freighter,
+            Kind::Pod => Self::Pod,
+            Kind::Patrol => Self::Patrol,
+        }
+    }
+}
+
+/// A civil vessel on its way.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SortieVessel {
+    /// What it is.
+    pub kind: VesselKind,
+    /// Its name.
+    pub name: String,
+    /// Middle from the player's ship, m.
+    pub position: Vector,
+    /// Velocity against the stations, m/s.
+    pub velocity: Vector,
+    /// Attitude (body x nose, y up, z right).
+    pub attitude: Quaternion,
+    /// Turning rate about the body axes, rad/s.
+    pub rate: Vector,
+    /// Main engine, m/s²; 0 when it is off.
+    pub engine_m_per_s2: f64,
+    /// Thrusters along the nose, m/s²; negative: backwards.
+    pub push_m_per_s2: f64,
+    /// Fixed to a pier.
+    pub docked: bool,
+}
+
+/// One of the player's own ships that lies in its berth.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct ParkedShip {
+    /// Which one.
+    pub model: ShipModel,
+    /// Middle from the player's ship, m.
+    pub position: Vector,
+    /// Attitude (body x nose, y up, z right).
+    pub attitude: Quaternion,
 }
 
 impl From<SortieAttack> for core::Attack {
@@ -166,11 +301,12 @@ impl From<core::Phase> for SortiePhase {
     }
 }
 
-impl From<Station> for SortiePort {
+impl From<Station> for SortieStation {
     fn from(s: Station) -> Self {
         match s {
-            Station::Hochwacht => Self::Hochwacht,
-            Station::Depot => Self::Depot,
+            Station::Carillon => Self::Carillon,
+            Station::Highwatch => Self::Highwatch,
+            Station::Longshore => Self::Longshore,
         }
     }
 }
@@ -240,6 +376,8 @@ pub struct SortieApproach {
 pub struct SortieShip {
     /// Its number.
     pub id: u32,
+    /// What it is.
+    pub model: ShipModel,
     /// On the player's side.
     pub friend: bool,
     /// From the same place as [`SortieView::fight`], m.
@@ -273,20 +411,30 @@ pub struct SortieView {
     pub time_s: f64,
     /// Where the ship is in its flight.
     pub phase: SortiePhase,
-    /// The port to dock at.
-    pub goal: SortiePort,
+    /// What the player flies.
+    pub model: ShipModel,
+    /// The station to dock at.
+    pub goal: SortieStation,
+    /// Its port chosen for this ship, counted from 0.
+    pub berth: u32,
+    /// Where the ship is docked.
+    pub docked_at: Option<SortieStation>,
     /// Ship from the centre of the Earth, m.
     pub position: Vector,
     /// Velocity round the Earth, m/s.
     pub velocity: Vector,
-    /// Centre of Hochwacht from the ship, m.
-    pub hochwacht: Vector,
-    /// Centre of the depot from the ship, m.
-    pub depot: Vector,
+    /// Centre of Carillon from the ship, m.
+    pub carillon: Vector,
+    /// Centre of Highwatch from the ship, m.
+    pub highwatch: Vector,
+    /// Centre of Longshore from the ship, m.
+    pub longshore: Vector,
     /// Turn from the station frame (x along the flight, y away from the Earth) to this one.
     pub station_attitude: Quaternion,
-    /// Angle of Hochwacht's ring, rad.
+    /// Angle of Highwatch's ring, rad.
     pub ring_rad: f64,
+    /// Angles of Carillon's levels from top to bottom, rad.
+    pub levels_rad: Vec<f64>,
     /// The automatic reference is the station here, not the orbit.
     pub near_station: bool,
     /// Height above the round Earth, m.
@@ -313,6 +461,10 @@ pub struct SortieView {
     pub targets: Vec<u32>,
     /// The other ships.
     pub ships: Vec<SortieShip>,
+    /// The player's own ships that nobody flies.
+    pub parked: Vec<ParkedShip>,
+    /// The civil traffic.
+    pub traffic: Vec<SortieVessel>,
     /// Under the protection of a station: nobody shoots.
     pub sheltered: bool,
     /// Hardest contact with a station, m/s.
@@ -345,7 +497,7 @@ pub struct SortieOrbit {
 }
 
 /// Fixed numbers.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SortieScene {
     /// Length of a step, s.
     pub step_s: f64,
@@ -359,6 +511,21 @@ pub struct SortieScene {
     pub tubes: u32,
     /// Largest offset for docking, m.
     pub offset_limit_m: f64,
+    /// Every port, those of one station in the order of [`SortieView::berth`].
+    pub ports: Vec<PortScene>,
+    /// The small piers for the traffic.
+    pub piers: Vec<PortScene>,
+}
+
+/// Somewhere to make fast.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct PortScene {
+    /// Where it is.
+    pub station: SortieStation,
+    /// From the centre of that station, in the station frame, m.
+    pub at: Vector,
+    /// Direction it points to, length 1.
+    pub out: Vector,
 }
 
 /// Fixed numbers.
@@ -372,6 +539,23 @@ pub fn sortie_scene() -> SortieScene {
         warp_floor_m: core::WARP_FLOOR.0,
         tubes: core::TUBES,
         offset_limit_m: pilot::limit::OFFSET.0,
+        ports: Port::all()
+            .map(|p| PortScene {
+                station: p.station.into(),
+                at: (p.place() - p.station.centre()).into(),
+                out: p.axis().into(),
+            })
+            .collect(),
+        piers: civil::piers()
+            .map(|(station, n)| {
+                let pier = station.pier(n);
+                PortScene {
+                    station: station.into(),
+                    at: (pier.at - station.centre()).into(),
+                    out: pier.out.into(),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -403,19 +587,20 @@ impl Sortie {
 
 #[uniffi::export]
 impl Sortie {
-    /// A new flight; the seed decides from where attacks come.
+    /// A new flight; the seed decides from where attacks come and how the traffic begins. The
+    /// guided first flight is one with a Kestrel, whatever is asked for.
     #[uniffi::constructor]
     #[must_use]
-    pub fn start(seed: u32, start: SortieStart) -> Arc<Self> {
+    pub fn start(seed: u32, start: SortieStart, model: ShipModel) -> Arc<Self> {
         Arc::new(Self {
-            state: State::new(
-                seed,
-                match start {
-                    SortieStart::Docked | SortieStart::School => core::Start::Docked,
-                    SortieStart::Approach => core::Start::Approach,
-                    SortieStart::Raid => core::Start::Raid,
-                },
-            ),
+            state: match start {
+                SortieStart::School => State::new(seed, core::Start::Docked(Port::HIGHWATCH)),
+                SortieStart::Docked => State::alone(seed, model.into(), None),
+                SortieStart::Approach => {
+                    State::alone(seed, model.into(), Some(core::Start::Approach))
+                }
+                SortieStart::Raid => State::alone(seed, model.into(), Some(core::Start::Raid)),
+            },
             school: (start == SortieStart::School).then(School::default),
             tape: None,
             events: Vec::new(),
@@ -504,12 +689,16 @@ impl Sortie {
         self.after(|s| s.undock(0))
     }
 
-    /// Chooses the port to dock at.
+    /// Chooses the station to dock at.
     #[must_use]
-    pub fn aim_for(&self, port: SortiePort) -> Arc<Self> {
-        self.after(|s| {
-            s.flights[0].goal = port.into();
-        })
+    pub fn aim_for(&self, station: SortieStation) -> Arc<Self> {
+        self.after(|s| s.aim_for(0, station.into()))
+    }
+
+    /// Goes over to another ship; only docked at Carillon.
+    #[must_use]
+    pub fn board(&self, model: ShipModel) -> Arc<Self> {
+        self.after(|s| s.board(0, model.into()))
     }
 
     /// Calls attackers.
@@ -604,6 +793,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         let c = &seen.crafts[k];
         SortieShip {
             id: c.id,
+            model: c.ship.class.into(),
             friend: c.team == craft.team,
             position: c.ship.r.into(),
             velocity: c.ship.v.into(),
@@ -617,19 +807,53 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             defending: seen.defended(k).map(Into::into),
         }
     });
+    let station = s.station(Station::Highwatch).0 - ship.r;
+    let turn = s.station_attitude();
+    let place = |r: sim::Vec3| (station + turn.apply(r)).into();
+    let parked = s.parked.iter().map(|&(class, port)| {
+        let there = pilot::State::docked(class, port);
+        ParkedShip {
+            model: class.into(),
+            position: place(there.r),
+            attitude: turned(turn.times(there.attitude)),
+        }
+    });
+    let traffic = s.vessels.iter().map(|x| SortieVessel {
+        kind: x.kind.into(),
+        name: x.name.to_owned(),
+        position: place(x.r),
+        velocity: turn.apply(x.v).into(),
+        attitude: turned(turn.times(x.attitude)),
+        rate: x.rate.into(),
+        engine_m_per_s2: x.engine,
+        push_m_per_s2: x.push,
+        docked: x.docked,
+    });
     SortieView {
+        model: ship.class.into(),
+        parked: parked.collect(),
+        traffic: traffic.collect(),
         ships: ships.collect(),
         sheltered: craft.shelter,
         time_s: s.time.0,
         fight: combat::view(&seen, i, events),
         phase: flight.phase.into(),
-        goal: flight.goal.into(),
+        goal: flight.goal.station.into(),
+        berth: flight.goal.berth.into(),
+        docked_at: match flight.phase {
+            core::Phase::Docked(port) => Some(port.station.into()),
+            _ => None,
+        },
         position: ship.r.into(),
         velocity: ship.v.into(),
-        hochwacht: (s.station(Station::Hochwacht).0 - ship.r).into(),
-        depot: (s.station(Station::Depot).0 - ship.r).into(),
-        station_attitude: turned(s.station_attitude()),
-        ring_rad: pilot::ring_angle(s.ring_steps()).0,
+        carillon: (s.station(Station::Carillon).0 - ship.r).into(),
+        highwatch: station.into(),
+        longshore: (s.station(Station::Longshore).0 - ship.r).into(),
+        station_attitude: turned(turn),
+        ring_rad: sim::station::ring_angle(s.ring_steps()).0,
+        levels_rad: (0..sim::station::LEVELS.len())
+            .map(|i| sim::station::level_angle(i, s.ring_steps()).0)
+            .collect(),
         near_station: s.by_station(i, core::Reference::Auto),
         height_m: s.height(i).0,
         heat: flight.heat,
@@ -663,8 +887,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
 /// The docking task of a day.
 #[derive(Clone, Copy, Debug, uniffi::Record)]
 pub struct TrialScene {
-    /// The port to dock at.
-    pub goal: SortiePort,
+    /// The station to dock at.
+    pub goal: SortieStation,
     /// How long the ship's own pilot takes, s.
     pub par_s: Option<f64>,
     /// Slower does not count, s.
@@ -676,7 +900,7 @@ pub struct TrialScene {
 #[must_use]
 pub fn trial_scene(day: u32) -> TrialScene {
     TrialScene {
-        goal: trial::goal(day).into(),
+        goal: trial::goal(day).station.into(),
         par_s: trial::par(day).map(|t| t.0),
         limit_s: trial::LIMIT.0,
     }

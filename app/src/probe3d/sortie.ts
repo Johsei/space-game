@@ -32,7 +32,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 /** Beyond this a station is a dot of light. */
 const SEEN = 60_000;
 const PORT_AT: Record<SortiePort, THREE.Vector3> = {
-  [SortiePort.Hochwacht]: new THREE.Vector3(-114.6, 0, 0),
+  [SortiePort.Highwatch]: new THREE.Vector3(-114.6, 0, 0),
   [SortiePort.Depot]: new THREE.Vector3(36.6, 0, 0),
 };
 /** The map opens close enough to see where the ship is over the ground. */
@@ -65,8 +65,8 @@ export function mixLight(height: number): Light {
 export class SortieRenderer extends CombatRenderer {
   private fleet!: Fleet;
   private station!: Station;
-  /** Holds Hochwacht in the station frame's axes; the other one the depot. */
-  private readonly near = { [SortiePort.Hochwacht]: new THREE.Group(), [SortiePort.Depot]: new THREE.Group() };
+  /** Holds Highwatch in the station frame's axes; the other one the depot. */
+  private readonly near = { [SortiePort.Highwatch]: new THREE.Group(), [SortiePort.Depot]: new THREE.Group() };
   private cam: CameraKey = "chase";
   private look: Look = { ...STRAIGHT };
   private mapLook: Look = { ...MAP_START };
@@ -92,7 +92,7 @@ export class SortieRenderer extends CombatRenderer {
     this.station.group.rotation.z = Math.PI / 2; // port along -x
     const depot = buildDepot(this.materials);
     depot.rotation.z = -Math.PI / 2; // port along +x
-    const { [SortiePort.Hochwacht]: a, [SortiePort.Depot]: b } = this.near;
+    const { [SortiePort.Highwatch]: a, [SortiePort.Depot]: b } = this.near;
     a.add(this.station.group);
     b.add(depot);
     this.scene.add(a, b);
@@ -183,7 +183,7 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     this.settle(vec(now.position), around.seconds);
     const turn = this.stationTurn();
-    const places = [[SortiePort.Hochwacht, around.hochwacht], [SortiePort.Depot, around.depot]] as const;
+    const places = [[SortiePort.Highwatch, around.highwatch], [SortiePort.Depot, around.depot]] as const;
     for (const [port, at] of places) {
       const g = this.near[port];
       const p = vec(at);
@@ -334,9 +334,9 @@ export class SortieRenderer extends CombatRenderer {
     camera.updateProjectionMatrix();
   }
 
-  /** Brings the camera closer to the ship when it would be inside Hochwacht. */
+  /** Brings the camera closer to the ship when it would be inside Highwatch. */
   private keepOut(): void {
-    const centre = vec(this.opt.session.around.hochwacht);
+    const centre = vec(this.opt.session.around.highwatch);
     if (centre.length() > 700) return;
     const back = this.stationTurn().invert();
     const eye = this.camera.position;
@@ -378,7 +378,7 @@ export class SortieRenderer extends CombatRenderer {
       data.places = [{ mark: this.mark(vec(aim).multiplyScalar(2500)), text: "Hierhin" }];
       return;
     }
-    const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.hochwacht));
+    const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.highwatch));
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.
     if (!now.threatened && d > 12) {
@@ -391,7 +391,7 @@ export class SortieRenderer extends CombatRenderer {
     range: number): void {
     const { now, around } = this.opt.session;
     const axis = turn(X.clone().applyQuaternion(this.stationTurn()));
-    for (const [port, centre] of [[SortiePort.Hochwacht, around.hochwacht], [SortiePort.Depot, around.depot]] as const) {
+    for (const [port, centre] of [[SortiePort.Highwatch, around.highwatch], [SortiePort.Depot, around.depot]] as const) {
       const c = vec(centre);
       if (c.length() > range * 1.02) continue;
       const color = port === now.goal ? GOAL : LINE;
@@ -399,7 +399,7 @@ export class SortieRenderer extends CombatRenderer {
       const gate = map(this.port(port, c));
       s.stalk(at, color);
       s.rod(at, gate, 0.03, color, 1.6);
-      if (port === SortiePort.Hochwacht) {
+      if (port === SortiePort.Highwatch) {
         const side = Y.clone().cross(axis).normalize();
         const other = axis.clone().cross(side);
         const big = Math.max(0.09, map(c.clone().add(new THREE.Vector3(0, RING_M, 0))).distanceTo(at));
@@ -462,7 +462,7 @@ export class SortieRenderer extends CombatRenderer {
     this.shades({ ...LIGHTS.day, stars: 0.35 });
     const [w, h] = this.readyInk();
     drawOrbit(this.ink, w, h, { camera: this.camera, at: eye, scale: 1e-3, radius: earthRadiusM }, {
-      orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.hochwacht)),
+      orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.highwatch)),
       nose: X.clone().applyQuaternion(new THREE.Quaternion(now.attitude.x, now.attitude.y, now.attitude.z, now.attitude.w)),
       burnHeight: HOT_AIR,
     });
@@ -485,7 +485,7 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   protected override shadowArea() {
-    const near = Math.min(vec(this.opt.session.around.hochwacht).length(), vec(this.opt.session.around.depot).length());
+    const near = Math.min(vec(this.opt.session.around.highwatch).length(), vec(this.opt.session.around.depot).length());
     return { at: this.ship.position, half: near < 260 ? 110 : 60 };
   }
 }

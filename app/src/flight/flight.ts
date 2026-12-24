@@ -14,7 +14,7 @@ import { DEFAULT_SETUP, rulesOf } from "./setup";
 /** What the picture needs besides the fight. */
 export interface Surroundings {
   /** Centres of the two stations from the ship, m. */
-  hochwacht: Vector;
+  highwatch: Vector;
   depot: Vector;
   seconds: number;
 }
@@ -23,7 +23,7 @@ export abstract class Flight implements FightSource {
   readonly scene: CombatScene = combatScene();
   readonly place: SortieScene = sortieScene();
   now!: SortieView;
-  around: Surroundings = { hochwacht: { x: 0, y: 0, z: 0 }, depot: { x: 0, y: 0, z: 0 }, seconds: 0 };
+  around: Surroundings = { highwatch: { x: 0, y: 0, z: 0 }, depot: { x: 0, y: 0, z: 0 }, seconds: 0 };
   /** The guided first flight, in that one only. */
   lesson?: Lesson;
   /** Nobody else is in this world: time may stand still or run faster. */

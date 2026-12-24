@@ -1,12 +1,12 @@
 title = "Sonnensturm angekündigt"
 category = "systems"
-from = "hochwacht"
+from = "highwatch"
 needs = "any"
 window_h = 6
 default = 0
 bold = 2
 text = """
-Die Weltraumwetter-Warte auf Hochwacht meldet einen Ausbruch auf der Sonne. In einigen
+Die Weltraumwetter-Warte auf Highwatch meldet einen Ausbruch auf der Sonne. In einigen
 Stunden trifft der Teilchenstrom ein.
 
 Im Schutzraum zwischen den Tanks passiert euch nichts, es wird nur eng. Ilka könnte auch das

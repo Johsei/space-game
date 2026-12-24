@@ -4,7 +4,7 @@
 
 Ein Raumschiffspiel im echten Sonnensystem, in echter Zeit. Die Planeten stehen dort, wo sie heute wirklich stehen. Eine Reise zum Mars dauert Tage, und dein Schiff fliegt weiter, während du schläfst. Vor Ort fliegst du selbst: ablegen, andocken, kämpfen, die Umlaufbahn ändern. Das Spiel läuft im Browser, vor allem auf dem Handy.
 
-![Anflug auf die Station Hochwacht, 400 Kilometer über der Erde](docs/bilder/andocken.jpg)
+![Anflug auf die Station Highwatch, 400 Kilometer über der Erde](docs/bilder/andocken.jpg)
 
 ![Gefecht in der Umlaufbahn, zwei Drohnen kommen näher](docs/bilder/gefecht.jpg)
 

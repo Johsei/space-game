@@ -1,4 +1,4 @@
-// The graphics probe (AP-11a): the ship in front of Hochwacht, 400 km above the Earth, to look
+// The graphics probe (AP-11a): the ship in front of Highwatch, 400 km above the Earth, to look
 // at from all sides. It answers what WebGPU in a phone's browser can show and how fast. A stage
 // set without physics or rules; the flight mode (flight.ts) takes its positions from the core.
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";

@@ -1,7 +1,7 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
 import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, type SortieView, SortieWarning } from "@/core/sortie";
 
-export const PORT_NAME: Record<SortiePort, string> = { [SortiePort.Hochwacht]: "Hochwacht", [SortiePort.Depot]: "Kontor" };
+export const PORT_NAME: Record<SortiePort, string> = { [SortiePort.Highwatch]: "Highwatch", [SortiePort.Depot]: "Kontor" };
 
 /** Where the computer can hold the nose. */
 export const POINTINGS: [SortiePointing, string][] = [
