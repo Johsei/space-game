@@ -2,13 +2,14 @@
 // (rounds), each kind drawn in one go.
 import { exp, Fn, smoothstep, uv, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { KEEP_NORMALS } from "./normals";
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const X = new THREE.Vector3(1, 0, 0);
 
 function light(): THREE.MeshBasicNodeMaterial {
   return new THREE.MeshBasicNodeMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS,
   });
 }
 

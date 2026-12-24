@@ -6,12 +6,13 @@
 // Three samples around the densest direction add streaks and the ends of a puff. One draw call
 // for all nozzles; nozzles at rest cost nothing.
 import {
-  atan, attribute, cameraPosition, cos, dot, exp, float, Fn, length, log, max, modelWorldMatrixInverse, mrt, normalize,
+  atan, attribute, cameraPosition, cos, dot, exp, float, Fn, length, log, max, modelWorldMatrixInverse, normalize,
   positionGeometry, positionLocal, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { random } from "./textures";
+import { KEEP_NORMALS } from "./normals";
 
 export interface Nozzle {
   at: THREE.Vector3;
@@ -126,7 +127,7 @@ export class Plumes {
     mat.blendSrc = THREE.OneFactor;
     mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     // Leaves the normals behind it to the contact shadows.
-    mat.mrtNode = mrt({ normal: vec4(0) });
+    mat.mrtNode = KEEP_NORMALS;
 
     const at = attribute<"vec3">("nozzleAt", "vec3");
     const way = attribute<"vec3">("nozzleWay", "vec3");

@@ -14,6 +14,7 @@ import { COLS, FADE_S, RAD, ROWS, TILE, tilesBelow } from "@/scene3d/tiles-below
 
 import { SUN_LIGHT } from "./backdrop";
 import { noiseTexture } from "./textures";
+import { KEEP_NORMALS } from "./normals";
 
 const UNIT = 100_000; // m
 const FAR = 9_000;
@@ -120,7 +121,7 @@ export class Sky {
     globe.frustumCulled = false;
     this.earth.add(globe);
 
-    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
     airMat.colorNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition)).toVar();
       const c = this.earthAt.sub(cameraPosition).toVar();
@@ -151,7 +152,7 @@ export class Sky {
     })();
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), moonMat);
 
-    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
     discMat.colorNode = Fn(() => {
       const d = length(uv().sub(0.5)).mul(2);
       const core = smoothstep(0.047, 0.04, d).mul(60);
@@ -165,7 +166,7 @@ export class Sky {
 
     for (const [key, [color, size]] of Object.entries(PLANETS)) {
       const c = new THREE.Color(color);
-      const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+      const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
       mat.colorNode = Fn(() => {
         const d = length(uv().sub(0.5)).mul(2);
         return vec3(c.r, c.g, c.b).mul(exp(d.mul(d).mul(-9)).mul(1.5)).mul(smoothstep(1, 0.7, d));
@@ -185,7 +186,7 @@ export class Sky {
   }
   /** A hint of the Milky Way along the real galactic plane, as on the map (scene3d/sky.ts). */
   private addBand(grain: THREE.Texture): void {
-    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
     mat.colorNode = Fn(() => {
       const d = normalize(positionLocal).toVar();
       const pole = vec3(-0.86767, -0.0003, 0.49714);
@@ -334,7 +335,7 @@ export class Sky {
     g.setAttribute("starDir", new THREE.InstancedBufferAttribute(dir, 3));
     g.setAttribute("starLook", new THREE.InstancedBufferAttribute(look, 4));
     g.instanceCount = n;
-    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
+    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
     const starDir = attribute<"vec3">("starDir", "vec3");
     const starLook = attribute<"vec4">("starLook", "vec4");
     mat.vertexNode = Fn(() => {

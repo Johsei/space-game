@@ -45,3 +45,4 @@
 | 24.12.2026 | Stopp und hängender Stick | PR #42 gemergt. „Stopp“ dreht das Schiff und bremst mit dem Haupttriebwerk auf null, Sticks bleiben nicht mehr hängen (AP-31) |
 | 24.12.2026 | Carillon, drei Schiffe, ziviler Verkehr | PR #43 gemergt. Neue Hauptstation nach der Skizze von CHS, Wahl zwischen Kestrel, Heron und Albatross, zwölf zivile Schiffe nach Fahrplan, englische Ortsnamen, alles auch im Raum (AP-32, E-048) |
 | 24.12.2026 | Spiel startet nach einer neuen Fassung wieder | PR #44 gemergt. Browser nahmen nach AP-32 den alten Spielkern aus dem Zwischenspeicher, „Bordcomputer nicht erreichbar“. Der Kern trägt jetzt seine Prüfsumme im Dateinamen |
+| 24.12.2026 | Schwarze Flächen beim Düsenfeuer | PR #45 gemergt. Das Gas der Düsen löschte die Daten für die weichen Schatten, alles dahinter wurde dunkel. Text lässt sich im Spiel nicht mehr aus Versehen markieren |
