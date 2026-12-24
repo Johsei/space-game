@@ -40,3 +40,4 @@
 | 23.12.2026 | Wucht im Gefecht | PR #36 gemergt. Explosionen, Wracks, sichtbare Schäden, Blick auf den Schützen, neuer Ton, ausgeglichene Wellen (AP-28) |
 | 24.12.2026 | Einstieg in drei Minuten | PR #37 gemergt. Geführter erster Flug, Weg vom Einladungslink über den Einstieg in den Raum, Autopilot fliegt um Stationen herum (AP-29, E-045) |
 | 24.12.2026 | Aufgabe des Tages | PR #38 gemergt. Andocken auf Zeit mit Bestenliste, der Server fliegt jeden Flug nach (AP-30, E-046) |
+| 24.12.2026 | Autopilot nach dem Gefecht | PR #39 gemergt. War das Schiff zu schnell zum Andocken, zeigte der Autopilot „an“ und tat nichts. Jetzt bremst er und dockt dann. Im Raum steht, dass die nächste Welle vor der Schutzzone wartet |

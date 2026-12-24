@@ -732,6 +732,14 @@ impl State {
             self.dock_step(i, x, x.orders.autopilot)
         } else if x.orders.autopilot && !threatened && self.can_autopilot(i) {
             self.dock_step(i, x, true)
+        } else if x.orders.autopilot && !threatened {
+            // Nothing to fight and no port to take: too fast for it, too far away or occupied.
+            // An autopilot that is on never lets the ship drift on; once slow, it docks.
+            let stop = Controls {
+                halt: true,
+                ..Controls::default()
+            };
+            self.free_step(i, &stop, &x.orders)
         } else {
             self.free_step(i, &x.controls, &x.orders)
         }

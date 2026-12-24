@@ -55,6 +55,8 @@ export function shotDown(events: readonly CombatEvent[], me: number | undefined,
 /** One line under the speed: how it stands. */
 export function standing(r: RoomView): string {
   if (r.setup.mode === RoomMode.Together) {
+    // The core holds the last moment before a wave until somebody can be attacked.
+    if (r.pauseS > 0 && r.pauseS < 0.1) return `Welle ${r.wave + 1} wartet vor der Schutzzone`;
     if (r.wave === 0) return "Gleich kommt Welle 1";
     return r.pauseS > 0 ? `Welle ${r.wave} geschafft` : `Welle ${r.wave}`;
   }
