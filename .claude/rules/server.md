@@ -14,6 +14,7 @@ paths:
 - Der Gratis-Plan kostet nie etwas: Ist das Tageskontingent verbraucht, antworten die Räume bis 0 Uhr UTC mit Fehlern.
 - Nach Änderungen an `core/`, `net/` oder `bindings/` erst `tools/dev/wasm.sh`, sonst prüft `npm test` im Server die alte Fassung.
 - Mit neuem `compatibility_date` liefert `message` einen `Blob`, wenn `binaryType` nicht gesetzt ist.
+- **Aufgabe des Tages** (`net/src/trial.rs`): Auf dem Band steht nur `sortie::Input`. Alles andere, was den Flug ändert, muss in der Aufgabe gesperrt sein (`Sortie::after`), sonst rechnet der Server etwas anderes aus.
 - **Vorhersage** (`net/src/client.rs`): Nur das eigene Schiff geht mit vollen Zahlen über die Leitung. Bekommt `combat::Craft` oder `sortie::Flight` ein Feld, das den Flug beeinflusst, gehört es in `write_own` und `read_own`; sonst schlägt `both_sides_calculate_the_same_to_the_last_bit` an.
 - Orte immer gegen das eigene Schiff oder die Station senden: Ein Schritt mehr oder weniger sind bei 7,7 km/s schon 128 m.
 - Erste Prüfung: `cargo test -p sim-net` (unter einer Sekunde).

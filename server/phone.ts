@@ -1,7 +1,7 @@
 // A player without a screen: the same client as in the app, for tests and measurements.
 import { fileURLToPath } from "node:url";
 import {
-  HelmMode, RoomClient, RoomMode, type RoomSetup, RoomSkill, SortiePointing, SortieReference, uniffiInitAsync,
+  HelmMode, RoomClient, RoomMode, type RoomSetup, RoomSkill, Sortie, SortiePhase, SortiePointing, SortieReference, uniffiInitAsync,
 } from "./src/generated/index";
 
 export { RoomMode, RoomPilot, RoomRefusal, RoomSkill, roomScene } from "./src/generated/index";
@@ -88,4 +88,17 @@ export class Phone {
     clearInterval(this.clock);
     this.socket?.close();
   }
+}
+
+/** Flies the docking task of a day with the docking computer; `hurry` 0 to 1. Answers the tape and its length in steps. */
+export function flyTrial(day: number, hurry = 1): { tape: string; steps: number } {
+  let s = Sortie.trial(day);
+  const limit = (x: number) => Math.max(-1, Math.min(1, x));
+  while (s.view().phase === SortiePhase.Free && s.trialTime()! < 290) {
+    const { distanceM: d, rightM, upM } = s.view().approach;
+    const inLine = Math.hypot(rightM, upM) < 1 + 0.05 * d;
+    const forward = inLine ? hurry : limit(0.004 * (d - 150));
+    s = s.advance({ ...STILL, right: limit(rightM * 0.03), up: limit(upM * 0.03), forward }, RULES, { ...ORDERS, berth: true }, 6);
+  }
+  return { tape: Buffer.from(s.tape()).toString("base64"), steps: Math.round(s.trialTime()! * 60) };
 }

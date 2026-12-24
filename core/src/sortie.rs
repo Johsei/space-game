@@ -386,19 +386,24 @@ impl State {
                 p.attitude = Attitude::facing(-way);
             }
         }
-        self.take(i, &p, self.time);
-        let ship = &self.fight.crafts[i].ship;
-        let at = (ship.r, ship.v);
-        self.fight.crafts[i].was = at;
-        self.fight.crafts[i].around = self.around(i, Reference::Auto, Vec3::ZERO);
-        self.flights[i].origin = at.0;
-        self.shelter(i);
+        self.put(i, &p);
         if matches!(start, Start::Harbour(_) | Start::Meeting(_)) {
             // At rest there, not with the speed of the station's middle.
             let c = &mut self.fight.crafts[i];
             c.ship.v = c.around.reference;
             c.was.1 = c.ship.v;
         }
+    }
+
+    /// Puts ship `i` somewhere new, as if it had always been there.
+    pub(crate) fn put(&mut self, i: usize, p: &pilot::State) {
+        self.take(i, p, self.time);
+        let ship = &self.fight.crafts[i].ship;
+        let at = (ship.r, ship.v);
+        self.fight.crafts[i].was = at;
+        self.fight.crafts[i].around = self.around(i, Reference::Auto, Vec3::ZERO);
+        self.flights[i].origin = at.0;
+        self.shelter(i);
     }
 
     /// Takes a ship out.
@@ -775,8 +780,11 @@ impl State {
         let docking = if alone {
             pilot::autopilot(&before)
         } else {
+            // Two sticks at full together ask for no more speed than one: above
+            // [`pilot::CRUISING`] letting go would no longer stop the ship.
+            let push = Vec3::new(c.forward, c.up, c.right);
             pilot::Controls {
-                push: Vec3::new(c.forward, c.up, c.right),
+                push: push / push.norm().max(1.0),
                 turn: Vec3::new(c.roll, -c.yaw, c.pitch),
                 main: false,
                 assist: true,

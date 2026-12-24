@@ -10,9 +10,10 @@
   - *Flug um die Erde:* Umlaufbahn, Andocken an zwei Stationen und Gefecht in einem Flug.
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
+  - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Der Mehrspieler läuft (E-041 bis E-044). Das Gefecht hat Wucht bekommen (AP-28). Neue Spieler lernen das Fliegen in drei Minuten (AP-29). Als Zugabe folgt eine tägliche Andock-Aufgabe. Danach AP-10 (Spaß-Test).
+- **Als Nächstes (Auftrag von Jojo, 23.12.2026):** Der Mehrspieler läuft (E-041 bis E-044). Das Gefecht hat Wucht bekommen (AP-28). Neue Spieler lernen das Fliegen in drei Minuten (AP-29). Jeden Tag gibt es eine Andock-Aufgabe mit Bestenliste (AP-30). Damit ist der Auftrag erledigt. Als Nächstes AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -23,6 +24,7 @@
 | Frage | Paket |
 |---|---|
 | Zu zweit in einem Raum fliegen und kämpfen: Läuft es flüssig, ist es verständlich, macht es Spaß? | AP-27 |
+| Aufgabe des Tages: Macht sie Lust auf einen zweiten Versuch? Sollen Namen in der Bestenliste für alle sichtbar bleiben? | AP-30 |
 | Einstieg: Kommt jemand Neues ohne Hilfe durch? | AP-29 |
 | Gefecht: Wirken Treffer und Abschuss, läuft es dabei flüssig, stimmt der Ton? | AP-28 |
 | Ruhig ablegen und andocken? Gefällt das Gas, läuft das Bild flüssig? | AP-24 |

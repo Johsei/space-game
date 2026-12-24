@@ -39,3 +39,4 @@
 | 23.12.2026 | Mehrspieler in der App | PR #35 gemergt. Räume öffnen und per Link beitreten, fremde Schiffe im Bild, Wiederverbinden, zwei Browser als Test in der CI (AP-27, E-044) |
 | 23.12.2026 | Wucht im Gefecht | PR #36 gemergt. Explosionen, Wracks, sichtbare Schäden, Blick auf den Schützen, neuer Ton, ausgeglichene Wellen (AP-28) |
 | 24.12.2026 | Einstieg in drei Minuten | PR #37 gemergt. Geführter erster Flug, Weg vom Einladungslink über den Einstieg in den Raum, Autopilot fliegt um Stationen herum (AP-29, E-045) |
+| 24.12.2026 | Aufgabe des Tages | PR #38 gemergt. Andocken auf Zeit mit Bestenliste, der Server fliegt jeden Flug nach (AP-30, E-046) |

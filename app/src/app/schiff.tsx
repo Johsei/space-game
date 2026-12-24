@@ -33,6 +33,8 @@ export default function ShipScreen() {
         onPress={() => router.navigate("/flug")} />
       <LinkRow title="Zusammen fliegen" hint="Mit Freunden im selben Raum: gegeneinander oder gemeinsam gegen Wellen" testID="open-room"
         onPress={() => router.navigate("/raum")} />
+      <LinkRow title="Aufgabe des Tages" hint="Andocken auf Zeit: jeden Tag eine neue Aufgabe für alle, mit Bestenliste" testID="open-trial"
+        onPress={() => router.navigate("/aufgabe")} />
       <LinkRow title="Lagebild" hint="Ein Gefecht über 50.000 km: verstecken, täuschen, durchkommen" testID="open-tactics"
         onPress={() => router.navigate("/lagebild")} />
       <LinkRow title="Reiseplaner" hint="Reisen zwischen den Planeten durchrechnen" testID="open-planner"

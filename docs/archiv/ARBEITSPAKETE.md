@@ -409,3 +409,14 @@
 - **Autopilot verbessert** (`pilot::autopilot`): Er fliegt um die Stationen herum statt hindurch und ist aus drei Kilometern in höchstens fünf Minuten am Dock. Vorher schlich er seitwärts mit 3 m/s, das konnte über zehn Minuten dauern
 - **Tests:** Ein folgsamer Schüler ist mit jedem Startwert in drei Minuten durch, wer das Handy weglegt, verliert nichts. Der Autopilot dockt von 60 zufälligen Orten ohne Berührung an. Die CI fliegt den ganzen Einstieg im Browser
 - **Abnahme:** 🧑 Kommt jemand, der das Spiel nicht kennt, ohne Hilfe durch?
+
+## AP-30 Aufgabe des Tages `[x]` bis auf 🧑 (24.12.2026)
+
+- **Jeden Tag eine Andock-Aufgabe für alle** (`sim::trial`): Start 350 bis 700 Meter vor einem der beiden Docks, treibend, Nase irgendwohin. Alles folgt aus der Nummer des Tages, sie wechselt um Mitternacht UTC
+- **Von Hand:** kein Autopilot, kein Zeitraffer. Die Andockhilfe ist erlaubt. Der Autopilot gibt die Zeit zum Schlagen vor (1:47 bis 2:15 Minuten)
+- **Der Server rechnet nach** (`net::trial`): Die App zeichnet jede Eingabe auf, 13 bis 65 KB für einen Flug. Der Server fliegt sie noch einmal, erst dann zählt die Zeit. Rechnet er etwas anderes aus, zählt der Flug nicht
+- **Bestenliste** (`server/src/board.ts`): Name und beste Zeit, eigener Platz, höchstens 5.000 Spieler am Tag, nach acht Tagen gelöscht
+- **Ohne Netz** bleibt die Zeit auf dem Bildschirm und lässt sich noch einmal senden
+- **Nebenbei gefunden:** Mit beiden Daumen auf Anschlag wurde das Schiff mit Andockhilfe so schnell, dass Loslassen es nicht mehr stoppte. Behoben, mit Test
+- **Tests:** 122 Tage eines Jahres sind lösbar und verschieden, veränderte Aufzeichnungen zählen nie als besserer Flug, Bestenliste in der Laufzeit von Cloudflare, ganzer Ablauf mit Netzausfall im Browser
+- **Abnahme:** 🧑 Macht es Lust auf einen zweiten Versuch?

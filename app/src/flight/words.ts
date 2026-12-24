@@ -26,6 +26,14 @@ export function pace(mPerS: number): string {
   return `${x.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
 }
 
+/** A time to the hundredth: 1:43,27. */
+export function stopwatch(s: number, digits = 2): string {
+  const all = Math.round(s * 10 ** digits);
+  const rest = all % (60 * 10 ** digits);
+  const [whole, part] = [Math.floor(rest / 10 ** digits), rest % 10 ** digits];
+  return `${Math.floor(all / (60 * 10 ** digits))}:${String(whole).padStart(2, "0")},${String(part).padStart(digits, "0")}`;
+}
+
 /** Minutes, or hours and minutes. */
 export function duration(s: number): string {
   if (s < 0) return "vorbei";

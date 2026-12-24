@@ -255,7 +255,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
     })
 }
 
-fn write_input(w: &mut Writer, x: &Input) {
+pub(crate) fn write_input(w: &mut Writer, x: &Input) {
     let c = &x.controls;
     for a in [c.yaw, c.pitch, c.roll, c.right, c.up, c.forward, c.throttle] {
         w.short(a, UNIT);
@@ -268,7 +268,7 @@ fn write_input(w: &mut Writer, x: &Input) {
     w.byte(place(&POINTINGS, &o.pointing));
 }
 
-fn read_input(r: &mut Reader) -> Option<Input> {
+pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
     let mut x = Input::default();
     let c = &mut x.controls;
     for a in [

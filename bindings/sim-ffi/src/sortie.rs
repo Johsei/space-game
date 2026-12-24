@@ -3,9 +3,11 @@
 
 use std::sync::Arc;
 
-use sim::pilot::{self, Station};
+use net::trial::Tape;
+use sim::pilot::{self, STEP, Station};
 use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
+use sim::trial;
 use sim::units::Seconds;
 
 use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules};
@@ -378,16 +380,22 @@ pub fn sortie_scene() -> SortieScene {
 pub struct Sortie {
     state: State,
     school: Option<School>,
+    /// What the player does in the docking task: only that decides what happens.
+    tape: Option<Tape>,
     events: Vec<CombatEvent>,
 }
 
 impl Sortie {
+    /// The docking task knows no other way to change anything than [`Self::advance`].
     fn after(&self, change: impl FnOnce(&mut State)) -> Arc<Self> {
         let mut state = self.state.clone();
-        change(&mut state);
+        if self.tape.is_none() {
+            change(&mut state);
+        }
         Arc::new(Self {
             state,
             school: self.school,
+            tape: self.tape.clone(),
             events: Vec::new(),
         })
     }
@@ -409,8 +417,33 @@ impl Sortie {
                 },
             ),
             school: (start == SortieStart::School).then(School::default),
+            tape: None,
             events: Vec::new(),
         })
+    }
+
+    /// The docking task of a day, counted from 1 January 1970.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn trial(day: u32) -> Arc<Self> {
+        Arc::new(Self {
+            state: trial::task(day),
+            school: None,
+            tape: Some(Tape::default()),
+            events: Vec::new(),
+        })
+    }
+
+    /// Seconds flown in the docking task; nothing in any other flight.
+    #[must_use]
+    pub fn trial_time(&self) -> Option<f64> {
+        self.tape.as_ref().map(|t| f64::from(t.steps()) * STEP.0)
+    }
+
+    /// Everything the player has done in the docking task, for [`replay_trial`].
+    #[must_use]
+    pub fn tape(&self) -> Vec<u8> {
+        self.tape.as_ref().map(Tape::finish).unwrap_or_default()
     }
 
     /// The flight `steps` steps later, with the same input all the while.
@@ -424,6 +457,7 @@ impl Sortie {
     ) -> Arc<Self> {
         let mut state = self.state.clone();
         let mut school = self.school;
+        let mut tape = self.tape.clone();
         let mut events = Vec::new();
         let input = core::Input {
             controls: controls.into(),
@@ -431,8 +465,15 @@ impl Sortie {
             orders: orders.into(),
         };
         for _ in 0..steps {
-            // A lost ship ends the flight alone.
-            if !matches!(state.flights[0].phase, core::Phase::Lost(_)) {
+            // A lost ship ends the flight alone, and the dock ends the task.
+            let phase = state.flights[0].phase;
+            let over = match phase {
+                core::Phase::Lost(_) => true,
+                core::Phase::Docked(_) => tape.is_some(),
+                core::Phase::Free => false,
+            };
+            if !over {
+                let input = tape.as_mut().map_or(input, |t| t.record(input));
                 state.step(&[input]);
                 events.extend(events_of(&state, 0));
                 if let Some(s) = &mut school {
@@ -443,6 +484,7 @@ impl Sortie {
         Arc::new(Self {
             state,
             school,
+            tape,
             events,
         })
     }
@@ -616,4 +658,44 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             angle_ok: a.angle <= limit::ANGLE,
         },
     }
+}
+
+/// The docking task of a day.
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct TrialScene {
+    /// The port to dock at.
+    pub goal: SortiePort,
+    /// How long the ship's own pilot takes, s.
+    pub par_s: Option<f64>,
+    /// Slower does not count, s.
+    pub limit_s: f64,
+    /// Longest tape, bytes.
+    pub most_bytes: u32,
+}
+
+/// The docking task of a day. Takes a few milliseconds: the ship's own pilot flies it.
+#[uniffi::export]
+#[must_use]
+pub fn trial_scene(day: u32) -> TrialScene {
+    TrialScene {
+        goal: trial::goal(day).into(),
+        par_s: trial::par(day).map(|t| t.0),
+        limit_s: trial::LIMIT.0,
+        most_bytes: u32::try_from(net::trial::LONGEST).unwrap_or(u32::MAX),
+    }
+}
+
+/// Flies a tape of the docking task again. The number of steps to the dock, nothing if it does
+/// not count.
+#[uniffi::export]
+#[must_use]
+pub fn replay_trial(day: u32, tape: Vec<u8>) -> Option<u32> {
+    net::trial::replay(day, &tape)
+}
+
+/// A name fit to show to others.
+#[uniffi::export]
+#[must_use]
+pub fn clean_name(name: String) -> String {
+    net::message::clean(&name)
 }

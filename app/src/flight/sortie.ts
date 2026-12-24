@@ -2,7 +2,7 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent } from "@/core/combat";
-import { LessonStep, Sortie, type SortieAttack, type SortieOrbit, type SortiePort, SortieStart, type SortieView } from "@/core/sortie";
+import { LessonStep, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, type SortiePort, SortieStart, type SortieView } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
 import { Flight } from "./flight";
@@ -17,12 +17,36 @@ export class SortieSession extends Flight {
   private before: SortieView;
   private rest = 0;
 
-  constructor(seed: number, start: SortieStart) {
+  override readonly alone: boolean;
+  override readonly pilot: boolean;
+
+  /** `start` undefined: the docking task of the day `seed`. */
+  constructor(seed: number, start?: SortieStart) {
     super();
-    this.flight = Sortie.start(seed, start);
+    this.pilot = this.alone = start !== undefined;
+    this.flight = start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start);
     this.now = this.before = this.flight.view();
     this.lesson = this.flight.lesson();
     this.armed = start === SortieStart.Raid;
+  }
+
+  /** The docking task of a day: nothing but hands on the controls, and no time-lapse. */
+  static trial(day: number): SortieSession {
+    return new SortieSession(day);
+  }
+
+  /** Seconds flown in the docking task. */
+  get trialTime(): number {
+    return this.flight.trialTime() ?? 0;
+  }
+
+  /** Everything done in the docking task, for the server. */
+  tape(): ArrayBuffer {
+    return this.flight.tape();
+  }
+
+  override order(o: Partial<SortieOrders>): void {
+    super.order(this.pilot ? o : { ...o, autopilot: false });
   }
 
   undock(): void {

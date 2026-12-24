@@ -6,7 +6,7 @@ const SIGNS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PLAYER = "spacegame.player.v1";
 
 /** The CI sets the preview server for the previews of the app. */
-const SERVER = process.env.EXPO_PUBLIC_SERVER ?? "wss://spacegame.lichtminuten-gamy.workers.dev";
+export const SERVER = process.env.EXPO_PUBLIC_SERVER ?? "wss://spacegame.lichtminuten-gamy.workers.dev";
 
 export const roomUrl = (code: string): string => `${SERVER}/room/${code}`;
 

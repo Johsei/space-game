@@ -35,6 +35,7 @@ pub mod sortie;
 pub mod tactics;
 pub mod time;
 pub mod traffic;
+pub mod trial;
 pub mod trip;
 pub mod units;
 pub mod vec3;
