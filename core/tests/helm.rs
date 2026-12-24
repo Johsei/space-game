@@ -1,5 +1,8 @@
 //! The helm (E-035). Expected values come from Newton and the rocket equation.
 
+mod common;
+
+use common::assert_near;
 use sim::combat::{BOOST, Controls, SIDE, State, ecliptic_north};
 use sim::helm::{self, Around, Jets, REAL_SIDE, REAL_TURN_ACCELERATION, Rules, Steering, TANK};
 use sim::pilot::STEP;
@@ -468,4 +471,14 @@ fn slow_ships_stop_without_turning_and_hands_win_over_stop() {
     run(&mut a, &push, 2.0);
     run(&mut b, &Controls { stop: true, ..push }, 2.0);
     assert_eq!(a.crafts[0].ship, b.crafts[0].ship);
+}
+
+/// Rocket equation by hand: 600 t empty, 120 t of fuel, 2,000 km/s. ln 1.2 = 0.182 321 557.
+#[test]
+fn the_tank_is_worth_a_change_of_velocity() {
+    let worth = |share: f64| helm::reserve(Kilograms(TANK.0 * share)).0;
+    assert_near(worth(1.0), 364_643.11, 0.01);
+    assert_near(worth(0.0), 0.0, 0.0);
+    // A lighter ship gets more out of the second half: ln 1.1 is more than half of ln 1.2.
+    assert_near(worth(0.5), 190_620.36, 0.01);
 }

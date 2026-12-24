@@ -86,6 +86,11 @@ impl Server {
     }
 
     fn fly(&mut self, seconds: f64, input: impl Fn(usize) -> Input) {
+        self.go_on(seconds, |i| Some(input(i)));
+    }
+
+    /// The same, but whoever has no input leaves the sticks to the ship's computer.
+    fn go_on(&mut self, seconds: f64, input: impl Fn(usize) -> Option<Input>) {
         if self.host.is_none() {
             self.date += seconds;
             return;
@@ -94,7 +99,10 @@ impl Server {
             self.date += 0.05;
             let host = self.host.as_mut().unwrap();
             for (i, (c, line)) in self.players.iter_mut().enumerate() {
-                c.advance(Seconds(0.05), &input(i));
+                match input(i) {
+                    Some(x) => c.advance(Seconds(0.05), &x),
+                    None => c.rest(Seconds(0.05)),
+                }
                 for x in c.letters() {
                     if *line != 0 {
                         assert!(host.receive(*line, &x));
@@ -328,9 +336,10 @@ fn the_others_see_a_ship_come_in_and_lie_where_its_player_finds_it() {
     s.put(a, near, Vec3::ZERO);
     s.players[a].0.order(Order::AimFor(Station::Carillon));
     s.run(1.0);
-    assert_eq!(s.host().present(), ["Ben", "Ada"]);
+    let id = |name: &str| identity(&format!("secret-{name}"));
+    assert_eq!(s.host().present(), [id("Ben"), id("Ada")]);
     s.cut(a);
-    assert_eq!(s.host().present(), ["Ben"]);
+    assert_eq!(s.host().present(), [id("Ben")]);
     assert!(s.away(b).is_empty(), "the ship's computer is still flying");
     let id = s.players[a].0.id().unwrap();
     let place = |s: &Server| {
@@ -630,6 +639,88 @@ fn the_picture_of_the_own_ship_needs_no_correction() {
         }
     }
     println!("{compared} times");
+}
+
+/// Whoever asks from outside gets everybody as they are at this moment, and nothing is written
+/// because of it.
+#[test]
+fn from_outside_everything_is_as_it_is_right_now() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Heron, true);
+    let b = s.join("Ben", Class::Albatross, false);
+    let (r, v) = (
+        Vec3::new(2_000.0, 1_500.0, -900.0),
+        Vec3::new(3.0, 1.0, -2.0),
+    );
+    s.put(a, r, v);
+    s.cut(b);
+    s.run(6.0);
+    let writes = s.writes;
+    let now = s.host().members();
+    let names: Vec<_> = now.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Ada", "Ben"]);
+    let ((here, _), (there, _)) = (free(&now[0].ship), free(&s.ship(a)));
+    // Six seconds later it is twenty metres farther; the player's picture is a little ahead.
+    assert!((here - r).norm() > 15.0, "{here:?}");
+    assert!((here - there).norm() < 2.0, "{here:?} {there:?}");
+    assert_eq!(
+        (now[0].ship.class, now[1].ship.class),
+        (Class::Heron, Class::Albatross)
+    );
+    assert_eq!(docked(&now[1].ship).station, Station::Carillon);
+    // Whoever leaves takes along what the others are going to see.
+    let own = s.players[a].0.member().unwrap();
+    assert_eq!((&own.id, &own.name), (&now[0].id, &now[0].name));
+    assert_eq!(state(&own.ship), state(&now[0].ship));
+    assert!((free(&own.ship).0 - there).norm() < 1e-9);
+    s.keep();
+    assert_eq!(s.writes, writes);
+    assert!(Host::new(1).members().is_empty());
+}
+
+/// Back on board, but still outside the bridge: until the player takes the sticks the ship goes
+/// on as without them. Here that means it docks, and the picture is right all the while.
+#[test]
+fn before_the_player_takes_the_sticks_the_computer_goes_on() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    s.join("Ben", Class::Heron, false);
+    let port = Port::first(Station::Highwatch);
+    s.put(
+        a,
+        port.place() + port.axis() * 600.0,
+        Vec3::new(0.0, 0.4, 0.0),
+    );
+    s.cut(a);
+    s.run(1.0);
+    s.connect(a);
+    let mut farthest = 0.0_f64;
+    for _ in 0..240 * 20 {
+        s.go_on(0.05, |i| (i != a).then(quiet));
+        let c = &s.players[a].0;
+        let (here, there) = (c.world().unwrap(), &s.host().arena().world);
+        let ship = |w: &State| w.fight.crafts[w.fight.index(here.own).unwrap()].ship;
+        // The picture is ahead by the steps on their way, at most 0.3 s at walking pace here.
+        let speed = (ship(there).v - there.station(Station::Highwatch).1).norm();
+        let gap = (ship(here).r - origin(here)) - (ship(there).r - origin(there));
+        farthest = farthest.max(gap.norm() - 0.3 * speed);
+        if docked_at(there, here.own) == Some(port) {
+            break;
+        }
+    }
+    assert!(farthest < 0.5, "{farthest}");
+    assert_eq!(docked(&s.ship(a)), port);
+}
+
+fn origin(w: &State) -> Vec3 {
+    w.station(Station::Highwatch).0
+}
+
+fn docked_at(w: &State, id: u32) -> Option<Port> {
+    match w.flights[w.fight.index(id)?].phase {
+        Phase::Docked(port) => Some(port),
+        _ => None,
+    }
 }
 
 #[test]

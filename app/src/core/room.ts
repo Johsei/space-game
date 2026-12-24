@@ -1,5 +1,5 @@
-// Rooms for several players (AP-27) on the core's interface, unchanged.
+// Rooms for several players (AP-27) and the universe (AP-35) on the core's interface, unchanged.
 export {
-  RoomClient, type RoomEntry, RoomMode, RoomPilot, RoomRefusal, type RoomScene, roomScene, type RoomSetup, RoomSkill,
-  type RoomView,
+  type AbsentPlayer, glance, type MapPlace, newMember, RoomClient, type RoomEntry, RoomMode, RoomPilot, RoomRefusal, type RoomScene, roomScene,
+  type RoomSetup, RoomSkill, type RoomSky, type RoomView, type ShipGlance, type UniverseGlance,
 } from "./generated/index";

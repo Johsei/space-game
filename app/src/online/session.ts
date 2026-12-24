@@ -1,29 +1,38 @@
-// A flight in a room with others. The room on the server decides, the core here (net::client)
-// shows it without delay; this hands on input and messages and keeps up the connection.
-import { IDLE, type Moment } from "@/combat/session";
-import { HelmMode } from "@/core/combat";
-import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomView } from "@/core/room";
-import type { ShipModel, SortieOrbit, SortieStation } from "@/core/sortie";
+// A flight with others, in a room or in the universe. The world on the server decides, the core
+// here (net::client) shows it without delay; this hands on input and messages and keeps up the
+// connection.
+import type { Moment } from "@/combat/session";
+import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
+import type { ShipModel, SortieOrbit, SortieStation, SortieView } from "@/core/sortie";
 import { Flight, surroundings } from "@/flight/flight";
 
+import type { Player } from "./link";
 import { botName } from "./words";
 
 export type Line = "joining" | "on" | "lost" | "refused";
+/** Makes the connection; tests put their own there. */
+export type Open = (url: string) => WebSocket;
 
 /** Nothing heard for so long: the connection is dead even if nobody has said so, ms. */
 const DEAD = 5000;
 /** Waiting before the next try, ms. */
 const TRIES = [300, 1000, 2000, 4000];
+/** Between two pictures nothing gets this far on its own, m, and no more time passes, s. */
+const JUMP = 3000;
+const GAP = 2;
 
-export class RoomSession extends Flight {
+/** Whether the ship is suddenly somewhere else, or some time has been left out. */
+const jumped = (a: SortieView, b: SortieView): boolean => Math.abs(b.timeS - a.timeS) > GAP
+  || Math.hypot(b.carillon.x - a.carillon.x, b.carillon.y - a.carillon.y, b.carillon.z - a.carillon.z) > JUMP;
+
+export abstract class OnlineSession extends Flight {
   override readonly alone = false;
   line: Line = "joining";
-  /** Before the player has started: the ship stays where it is. */
+  /** The player is not at the sticks yet: the ship's computer goes on as without them. */
   waiting = true;
   room: RoomView;
   /** Round trip as measured by the number of steps under way, s; smoothed. */
   delay = 0;
-  private readonly client: ReturnType<typeof RoomClient.join>;
   private socket?: WebSocket;
   private heard = 0;
   private tries = 0;
@@ -31,18 +40,15 @@ export class RoomSession extends Flight {
   private readonly watch: ReturnType<typeof setInterval>;
   private left = false;
 
-  /** `open` makes the connection; tests put their own there. */
-  constructor(readonly code: string, private readonly url: string, player: { key: string; name: string; model: ShipModel }, setup: RoomSetup,
-    private readonly open: (url: string) => WebSocket = (u) => new WebSocket(u)) {
+  constructor(readonly code: string, private readonly url: string, protected readonly client: ReturnType<typeof RoomClient.join>,
+    private readonly open: Open = (u) => new WebSocket(u)) {
     super();
-    this.armed = true;
-    this.client = RoomClient.join(player.key, player.name, player.model, setup);
-    this.room = this.client.room();
+    this.room = client.room();
     this.watch = setInterval(() => this.look(), 500);
     this.connect();
   }
 
-  /** The room has told about the ship: from here on there is something to draw. */
+  /** The server has told about the ship: from here on there is something to draw. */
   get ready(): boolean {
     return this.now !== undefined;
   }
@@ -138,7 +144,7 @@ export class RoomSession extends Flight {
     if (this.socket?.readyState === undefined || this.socket.readyState > 1) this.connect();
   }
 
-  private send(): void {
+  protected send(): void {
     if (this.socket?.readyState !== 1) return;
     for (const bytes of this.client.letters()) this.socket.send(bytes);
   }
@@ -150,7 +156,7 @@ export class RoomSession extends Flight {
     s?.close();
   }
 
-  /** Out of the room for good; the ship's computer takes over. */
+  /** Gone for good; the ship's computer takes over. */
   leave(): void {
     this.left = true;
     clearInterval(this.watch);
@@ -171,11 +177,6 @@ export class RoomSession extends Flight {
     this.onChange();
   }
 
-  restart(setup: RoomSetup): void {
-    this.client.restart(setup);
-    this.send();
-  }
-
   protected launch(target: number): void {
     this.client.launch(target);
   }
@@ -189,6 +190,7 @@ export class RoomSession extends Flight {
     const next = this.client.view();
     if (next === undefined) return false;
     const phase = this.now?.phase;
+    if (this.now && jumped(this.now, next)) this.jumps++;
     this.now = next;
     this.around = surroundings(next, next, 1);
     if (phase !== next.phase) this.arrive();
@@ -197,8 +199,8 @@ export class RoomSession extends Flight {
 
   advance(dt: number): Moment {
     const controls = this.controls(true);
-    this.client.advance(dt, this.waiting ? { ...IDLE, halt: true, autopilot: false } : controls,
-      this.waiting ? { ...this.rules, mode: HelmMode.Direct } : this.rules, this.ordersNow());
+    if (this.waiting) this.client.rest(dt);
+    else this.client.advance(dt, controls, this.rules, this.ordersNow());
     this.send();
     this.room = this.client.room();
     this.delay += (this.room.aheadS - this.delay) * 0.05;
@@ -207,5 +209,45 @@ export class RoomSession extends Flight {
     if (fresh) this.hear(fight.events);
     // The core already shows the very moment of the picture.
     return { view: fight, position: fight.position, attitude: fight.attitude, ahead: 0, events: fresh ? fight.events : [] };
+  }
+}
+
+export class RoomSession extends OnlineSession {
+  constructor(code: string, url: string, player: Player & { model: ShipModel }, setup: RoomSetup, open?: Open) {
+    super(code, url, RoomClient.join(player.key, player.name, player.model, setup), open);
+    this.armed = true;
+  }
+
+  restart(setup: RoomSetup): void {
+    this.client.restart(setup);
+    this.send();
+  }
+}
+
+/** The one ship of the player among those of everybody else (E-051). It is there without them, too. */
+export class UniverseSession extends OnlineSession {
+  /** `found` makes a new universe if there is none with this code. The class is for a new ship. */
+  constructor(code: string, url: string, player: Player & { model: ShipModel }, found: boolean, open?: Open) {
+    super(code, url, RoomClient.universe(player.key, player.name, player.model, found), open);
+  }
+
+  /** Sun, stars and ground as they are right now. */
+  override get sky(): RoomSky | undefined {
+    return this.client.sky();
+  }
+
+  /** The own ship as those outside are going to see it; see `glance` in the core. */
+  get kept(): string | undefined {
+    return this.client.member();
+  }
+
+  /** Fills up and mends. For testing it works anywhere. */
+  refit(): void {
+    this.client.refit();
+  }
+
+  /** Back to a berth at Carillon, for testing. */
+  home(): void {
+    this.client.home();
   }
 }

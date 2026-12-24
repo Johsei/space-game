@@ -16,7 +16,7 @@
 
 use crate::class::Class;
 use crate::combat::{DECOYS, TUBES};
-use crate::constants::OBLIQUITY_J2000;
+use crate::constants::{OBLIQUITY_J2000, R_EARTH};
 use crate::ephemeris::{EphemerisError, solve_kepler};
 use crate::helm::TANK;
 use crate::pilot::Attitude;
@@ -66,9 +66,7 @@ impl Sky {
     /// [`EphemerisError`] outside 1800–2050.
     pub fn at(began: Et, time: Seconds) -> Result<Self, EphemerisError> {
         let et = began + time;
-        let stars = axes(began)
-            .inverse()
-            .times(Attitude::about(Vec3::new(1.0, 0.0, 0.0), OBLIQUITY_J2000));
+        let stars = axes(began).inverse().times(to_ecliptic().inverse());
         let sun = -earth_state(et)?.r;
         let turned = Attitude::about(Vec3::new(0.0, 0.0, 1.0), earth_rotation_angle(et).0);
         Ok(Self {
@@ -95,6 +93,59 @@ pub enum Whereabouts {
         /// The station its player wants to dock at next.
         goal: Station,
     },
+}
+
+/// Something as the map has it: from the centre of the Earth, in the axes of [`crate::scene`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    /// Place, m.
+    pub r: Vec3,
+    /// Velocity, m/s.
+    pub v: Vec3,
+    /// How it is turned.
+    pub attitude: Attitude,
+}
+
+impl Seen {
+    /// Height above the ground.
+    #[must_use]
+    pub fn height(&self) -> Meters {
+        Meters(self.r.norm() - R_EARTH)
+    }
+
+    /// The place on the ground below it at `now`: latitude and longitude, north and east are
+    /// positive.
+    #[must_use]
+    pub fn below(&self, now: Et) -> (Radians, Radians) {
+        let turned = Attitude::about(Vec3::new(0.0, 0.0, 1.0), earth_rotation_angle(now).0);
+        let g = to_ecliptic().times(turned).inverse().apply(self.r);
+        (
+            Radians(libm::asin(g.z / g.norm())),
+            Radians(libm::atan2(g.y, g.x)),
+        )
+    }
+}
+
+/// Something in the station frame of `now` on the map.
+fn on_map(now: Et, (r, v): (Vec3, Vec3), attitude: Attitude) -> Seen {
+    let turn = to_ecliptic().times(axes(now));
+    let (r, v) = from_earth(r, v);
+    Seen {
+        r: turn.apply(r),
+        v: turn.apply(v),
+        attitude: turn.times(attitude),
+    }
+}
+
+/// Turn from the equatorial axes to those of the ecliptic, both of J2000.
+fn to_ecliptic() -> Attitude {
+    Attitude::about(Vec3::new(1.0, 0.0, 0.0), OBLIQUITY_J2000).inverse()
+}
+
+/// The middle of a station at `now` on the map. Its axes are those of the station frame.
+#[must_use]
+pub fn station_on_map(station: Station, now: Et) -> Seen {
+    on_map(now, (station.centre(), Vec3::ZERO), Attitude::IDENTITY)
 }
 
 /// The state of a ship: the only one there is, whoever looks at it and from where.
@@ -131,6 +182,18 @@ impl Record {
             lost: 0,
             place: Whereabouts::Docked(Port::first(Station::Carillon)),
             at,
+        }
+    }
+
+    /// The ship on the map.
+    #[must_use]
+    pub fn on_map(&self) -> Seen {
+        match self.place {
+            Whereabouts::Docked(port) => {
+                let there = port.place() + port.axis() * self.class.port();
+                on_map(self.at, (there, Vec3::ZERO), Attitude::facing(-port.axis()))
+            }
+            Whereabouts::Free { r, v, attitude, .. } => on_map(self.at, (r, v), attitude),
         }
     }
 

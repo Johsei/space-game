@@ -4,6 +4,7 @@ import { type CombatInput, type FightSource, Inputs, isIdle, type Moment } from 
 import { type Fate, LastWords } from "@/combat/fate";
 import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
+import type { RoomSky } from "@/core/room";
 import {
   type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, SortieStation, type ShipModel, type SortieView,
@@ -43,6 +44,8 @@ export abstract class Flight implements FightSource {
   around!: Surroundings;
   /** The guided first flight, in that one only. */
   lesson?: Lesson;
+  /** How often the ship was suddenly somewhere else: the picture jumps there instead of gliding. */
+  jumps = 0;
   /** Nobody else is in this world: time may stand still or run faster. */
   readonly alone: boolean = true;
   /** The ship's own pilot may fly. */
@@ -74,6 +77,11 @@ export abstract class Flight implements FightSource {
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
   protected abstract launch(target: number): void;
+
+  /** Sun, stars and ground of a real date; without one those of the light the player has chosen. */
+  get sky(): RoomSky | undefined {
+    return undefined;
+  }
 
   /** What to call the ship with this number; empty when it has no name. */
   nameOf(_id: number): string {

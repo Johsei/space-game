@@ -5,16 +5,17 @@
 mod common;
 
 use common::{assert_near, et_utc};
-use sim::arena::{Arena, BACK_AFTER, Order, Pilot};
+use sim::arena::{Arena, BACK_AFTER, Order, Pilot, alone};
 use sim::class::Class;
 use sim::combat::{Controls, DECOYS, TUBES};
 use sim::constants::{GM_EARTH, PI, RAD_TO_DEG};
+use sim::ephemeris::equatorial_to_ecliptic;
 use sim::helm::TANK;
 use sim::pilot::{Attitude, Port, Station};
 use sim::region::Place;
 use sim::sortie::{Input, Orbit, Phase, Start, State, orbit_radius};
 use sim::units::Kilograms;
-use sim::universe::{BREAK, Record, Sky, Whereabouts, axes, drift, is_safe};
+use sim::universe::{BREAK, Record, Sky, Whereabouts, axes, drift, is_safe, station_on_map};
 use sim::{Et, Seconds, Vec3};
 
 fn now() -> Et {
@@ -93,6 +94,63 @@ fn the_flight_and_the_map_have_the_station_in_the_same_place() {
     assert_near(lat, dec, 1e-6);
     let gap = (lon - (ra - turned * RAD_TO_DEG)) / 360.0;
     assert_near((gap - gap.round()) * 360.0, 0.0, 1e-6);
+}
+
+/// The map shows a ship where the flight has it, docked and on its way, now and an hour later.
+#[test]
+fn the_map_shows_the_ship_where_it_flies() {
+    let later = now() + Seconds(3_600.0);
+    for et in [now(), later] {
+        let (r, v) = highwatch(et);
+        let ahead = v / v.norm();
+        // Carillon is five kilometres ahead on the same orbit, Longshore three behind.
+        let gap = |s: Station| station_on_map(s, et).r - r;
+        assert!((gap(Station::Carillon) - ahead * 5_000.0).norm() < 1e-3);
+        assert!((gap(Station::Longshore) + ahead * 3_000.0).norm() < 1e-3);
+        // Over the ground: the sky's own coordinates, less the turn of the Earth.
+        let (dec, ra) = on_the_map(Place::Highwatch.state(et).r);
+        let (lat, lon) = station_on_map(Station::Highwatch, et).below(et);
+        let turned = sim::region::earth_rotation_angle(et).0;
+        assert_near(lat.0 * RAD_TO_DEG, dec, 1e-6);
+        let gap = (lon.0 + turned) / (2.0 * PI) - ra / 360.0;
+        assert_near(gap - gap.round(), 0.0, 1e-9);
+        let turned = station_on_map(Station::Highwatch, et).attitude;
+        assert!((turned.apply(Vec3::new(1.0, 0.0, 0.0)) - ahead).norm() < 1e-9);
+        assert!((turned.apply(Vec3::new(0.0, 1.0, 0.0)) - r / r.norm()).norm() < 1e-9);
+        // Docked, a ship goes along with its station, nose to the port. Highwatch's looks back
+        // to Longshore, so the nose points ahead.
+        let ship = Record {
+            place: Whereabouts::Docked(Port::HIGHWATCH),
+            ..Record::new(Class::Kestrel, et)
+        };
+        let ship = ship.on_map();
+        assert!((ship.r - r).norm() < 300.0 && (ship.r - r).dot(ahead) < -100.0);
+        assert!((ship.v - v).norm() < 1.0);
+        assert!((ship.attitude.apply(Vec3::new(1.0, 0.0, 0.0)) - ahead).norm() < 1e-9);
+    }
+    let place = Vec3::new(9_000.0, -4_000.0, 2_500.0);
+    let start = free(place, Vec3::new(30.0, 5.0, -80.0));
+    let mut a = Arena::universe(1, now());
+    let id = a.bring(&start);
+    for _ in 0..60 * 60 {
+        a.step(&[]);
+    }
+    let ship = a.world.fight.crafts[a.index(id).unwrap()].ship;
+    let minute = a.record(id).unwrap();
+    assert_near(minute.at.0 - now().0, 60.0, 1e-6);
+    let there = minute.on_map();
+    let turn = |v: Vec3| equatorial_to_ecliptic(axes(now()).apply(v));
+    assert!((turn(ship.r) - there.r).norm() < 1e-3);
+    assert!((turn(ship.v) - there.v).norm() < 1e-6);
+    let nose = Vec3::new(1.0, 0.0, 0.0);
+    let gap = turn(ship.attitude.apply(nose)) - there.attitude.apply(nose);
+    assert!(gap.norm() < 1e-9);
+}
+
+/// The Highwatch of the map, seen from the centre of the Earth.
+fn highwatch(et: Et) -> (Vec3, Vec3) {
+    let s = Place::Highwatch.state(et);
+    (equatorial_to_ecliptic(s.r), equatorial_to_ecliptic(s.v))
 }
 
 /// Runge–Kutta of fourth order under the gravity of a point, in steps of a second.
@@ -510,6 +568,38 @@ fn a_lost_ship_is_a_new_one_at_carillon() {
     assert!(matches!(a.world.flights[0].phase, Phase::Docked(p) if p.station == Station::Carillon));
     assert_eq!(a.record(ids[0]).unwrap().lost, 4);
     assert_near(a.world.fight.crafts[0].ship.hull, 1.0, 0.0);
+}
+
+/// Who has come back but has not yet taken the sticks sends what the ship's computer would do:
+/// for the ship it makes no difference.
+#[test]
+fn the_ship_goes_on_the_same_before_the_player_takes_over() {
+    let start = [
+        free(
+            Vec3::new(8_000.0, -900.0, 700.0),
+            Vec3::new(-20.0, 4.0, 6.0),
+        ),
+        free(Vec3::new(0.0, -150e3, 0.0), Vec3::new(-400.0, 0.0, 0.0)),
+    ];
+    let (mut a, ids) = universe(&start);
+    let (mut b, _) = universe(&start);
+    for &id in &ids {
+        a.hand_over(id, Pilot::Computer);
+    }
+    for _ in 0..60 * 30 {
+        a.step(&[]);
+        let given: Vec<_> = ids
+            .iter()
+            .zip(0..)
+            .map(|(&id, i)| (id, alone(&b.world, i)))
+            .collect();
+        b.step(&given);
+    }
+    assert!(alone(&b.world, 0).orders.autopilot);
+    assert!(alone(&b.world, 1).controls.halt);
+    for i in 0..2 {
+        assert_eq!(a.world.fight.crafts[i].ship, b.world.fight.crafts[i].ship);
+    }
 }
 
 /// While others are there, the ship of somebody who has left does what they would find anyway.

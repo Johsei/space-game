@@ -22,7 +22,7 @@ interface Line {
  */
 export abstract class World extends DurableObject {
   private readonly lines = new Map<WebSocket, Line>();
-  private host: Host | null = null;
+  protected host: Host | null = null;
   private clock: ReturnType<typeof setInterval> | null = null;
   private next = 0;
   private count = 0;
@@ -33,11 +33,6 @@ export abstract class World extends DurableObject {
   protected keep(_host: Host): void {}
   /** The last player has left. Answers whether the world stays in memory. */
   protected abstract close(host: Host): boolean;
-
-  /** The names of those who are there. */
-  protected present(): string[] {
-    return this.host?.present() ?? [];
-  }
 
   override fetch(_request: Request): Response {
     // Somebody whose connection broke may be back before the old one is noticed.

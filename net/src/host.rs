@@ -121,11 +121,28 @@ impl Host {
         self.guests.iter().all(|g| g.line.is_none())
     }
 
-    /// The names of those who are connected.
+    /// Those who are connected, by [`Member::id`].
     #[must_use]
     pub fn present(&self) -> Vec<String> {
         let there = self.guests.iter().filter(|g| g.line.is_some());
-        there.map(|g| g.name.clone()).collect()
+        there.map(|g| g.who.clone()).collect()
+    }
+
+    /// Everybody who belongs to a universe, with the ships as they are at this moment.
+    #[must_use]
+    pub fn members(&self) -> Vec<Member> {
+        let all = self.book.iter().flat_map(Book::members);
+        let now = |m: &Member| {
+            let guest = self.guests.iter().find(|g| g.who == m.id);
+            guest
+                .and_then(|g| self.arena.record(g.id))
+                .unwrap_or(m.ship)
+        };
+        all.map(|m| Member {
+            ship: now(m),
+            ..m.clone()
+        })
+        .collect()
     }
 
     /// Takes the letters to send.

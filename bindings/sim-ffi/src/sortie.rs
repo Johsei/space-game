@@ -752,7 +752,10 @@ impl Sortie {
 
 /// The orbit of ship `i`.
 pub(crate) fn orbit(s: &State, i: usize, points: u32) -> SortieOrbit {
-    let o = s.orbit(i, points);
+    orbit_view(s.orbit(i, points))
+}
+
+pub(crate) fn orbit_view(o: core::Orbit) -> SortieOrbit {
     SortieOrbit {
         low_m: o.low.0,
         high_m: o.high.map(|x| x.0),

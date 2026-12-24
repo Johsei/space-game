@@ -146,6 +146,39 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
     }
 }
 
+/// The sticks of ship `i` when nobody holds them.
+fn let_go(world: &State, i: usize) -> Input {
+    let rules = Rules {
+        steering: Steering::Direct,
+        stop_turning: true,
+        ..world.fight.crafts[i].rules
+    };
+    let mut x = Input {
+        rules,
+        ..Input::default()
+    };
+    x.orders.pointing = Pointing::Free;
+    x
+}
+
+/// What the ship's computer does with ship `i` as long as its player is away.
+#[must_use]
+pub fn alone(world: &State, i: usize) -> Input {
+    let mut x = let_go(world, i);
+    x.orders.defence = true;
+    if world.universe.is_some() {
+        // As in `Record::by`: near the stations it docks, on an orbit it goes on, unless that
+        // ends badly.
+        x.orders.autopilot = universe::is_near(world.local(i).r);
+        x.controls.halt = !x.orders.autopilot && !universe::is_safe(&world.orbit(i, 1));
+    } else {
+        x.controls.halt = true;
+        // Where nobody can harm it the ship waits; outside it fights or goes there.
+        x.orders.autopilot = !world.fight.crafts[i].shelter;
+    }
+    x
+}
+
 impl Arena {
     /// An empty room.
     #[must_use]
@@ -357,25 +390,9 @@ impl Arena {
             inputs.push(match s.pilot {
                 Pilot::Player => {
                     let own = given.iter().find(|g| g.0 == s.id);
-                    fair(own.map_or_else(|| self.let_go(i), |g| g.1))
+                    fair(own.map_or_else(|| let_go(&self.world, i), |g| g.1))
                 }
-                Pilot::Computer => {
-                    let mut x = self.let_go(i);
-                    x.orders.defence = true;
-                    if self.setup.mode == Mode::Universe {
-                        // As in `Record::by`: near the stations it docks, on an orbit it goes
-                        // on, unless that ends badly.
-                        x.orders.autopilot = universe::is_near(self.world.local(i).r);
-                        x.controls.halt =
-                            !x.orders.autopilot && !universe::is_safe(&self.world.orbit(i, 1));
-                    } else {
-                        x.controls.halt = true;
-                        // Where nobody can harm it the ship waits; outside it fights or goes
-                        // there.
-                        x.orders.autopilot = !self.world.fight.crafts[i].shelter;
-                    }
-                    fair(x)
-                }
+                Pilot::Computer => fair(alone(&self.world, i)),
                 Pilot::Bot(skill) => {
                     let (x, shot) = duel(&self.world, i, skill);
                     shots.extend(shot.map(|target| (i, target)));
@@ -391,21 +408,6 @@ impl Arena {
         if self.setup.mode == Mode::Together {
             self.waves();
         }
-    }
-
-    /// Nobody at the sticks.
-    fn let_go(&self, i: usize) -> Input {
-        let rules = Rules {
-            steering: Steering::Direct,
-            stop_turning: true,
-            ..self.world.fight.crafts[i].rules
-        };
-        let mut x = Input {
-            rules,
-            ..Input::default()
-        };
-        x.orders.pointing = Pointing::Free;
-        x
     }
 
     /// Lost ships start again after a while.

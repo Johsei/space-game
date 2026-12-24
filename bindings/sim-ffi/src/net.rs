@@ -216,10 +216,18 @@ impl RoomHost {
             .collect()
     }
 
-    /// The names of those who are connected.
+    /// Those who are connected: [`Keepsake::id`] of each.
     #[must_use]
     pub fn present(&self) -> Vec<String> {
         open(&self.0).present()
+    }
+
+    /// Everybody who belongs to a universe as they are at this moment, for
+    /// [`crate::glance::glance`]: texts like those from [`Self::saves`], but nothing has to be
+    /// put away because of them.
+    #[must_use]
+    pub fn members(&self) -> Vec<String> {
+        open(&self.0).members().iter().map(Member::encode).collect()
     }
 
     /// Nobody is connected.
@@ -387,6 +395,12 @@ impl RoomClient {
         open(&self.0).advance(Seconds(seconds), &input);
     }
 
+    /// Time goes on, the player is there but not at the sticks yet: the ship's computer does what
+    /// it does without them.
+    pub fn rest(&self, seconds: f64) {
+        open(&self.0).rest(Seconds(seconds));
+    }
+
     /// Opens the latches.
     pub fn undock(&self) {
         open(&self.0).order(Order::Undock);
@@ -455,6 +469,13 @@ impl RoomClient {
             stars: sky.stars.into(),
             ground: sky.ground.into(),
         })
+    }
+
+    /// The own ship as the server is going to tell it to those outside, for
+    /// [`crate::glance::glance`]; unset in a room.
+    #[must_use]
+    pub fn member(&self) -> Option<String> {
+        open(&self.0).member().map(|m| m.encode())
     }
 
     /// How it stands in the room.

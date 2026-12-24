@@ -77,14 +77,10 @@ impl Book {
             name.clone_into(&mut p.member.name);
             return p.member.ship.by(now);
         }
-        let ship = Record::new(class, now);
+        let member = Member::new(id, name, class, now);
+        let ship = member.ship;
         self.0.push(Page {
-            member: Member {
-                id: id.to_owned(),
-                name: name.to_owned(),
-                seen: now,
-                ship,
-            },
+            member,
             fresh: true,
         });
         ship
@@ -177,6 +173,17 @@ fn numbers<const N: usize>(text: &str) -> Option<[f64; N]> {
 }
 
 impl Member {
+    /// Somebody new, with a new ship.
+    #[must_use]
+    pub fn new(id: &str, name: &str, class: Class, now: Et) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: clean(name),
+            seen: now,
+            ship: Record::new(class, now),
+        }
+    }
+
     /// One line for each fact: its name, a blank, the value. Numbers are written so that they
     /// come back to the last bit.
     #[must_use]

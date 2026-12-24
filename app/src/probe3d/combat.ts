@@ -106,7 +106,8 @@ export class CombatRenderer extends Stage {
   protected readonly up = new THREE.Vector3(0, 1, 0);
   private lag = new THREE.Vector3();
   private fov = 60;
-  private placed = false;
+  /** The camera is where it belongs; unset it goes there at once instead of gliding. */
+  protected placed = false;
   /** Ahead along the orbit, up away from the Earth. */
   protected readonly orbitAxes = new THREE.Quaternion();
   /** Draw the circle where the nose points. */

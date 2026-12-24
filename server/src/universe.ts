@@ -14,15 +14,22 @@ const FORGOTTEN = 366 * 86_400_000;
 export class Universe extends World {
   private visited = false;
 
-  /** Without a connection: just who is there. Whoever asks knows the code. */
+  /** Without a connection: everybody's ship, and who is there. Whoever asks knows the code. The
+   *  app works out itself how things have gone on since; nothing keeps this object awake. */
   override fetch(request: Request): Response {
     if (request.headers.get("Upgrade") === "websocket") return super.fetch(request);
-    return Response.json({ there: this.present() }, { headers: { "Access-Control-Allow-Origin": "*" } });
+    if (request.method !== "GET") return new Response("GET", { status: 405 });
+    const ships = this.host?.members() ?? this.kept();
+    return Response.json({ ships, there: this.host?.present() ?? [] },
+      { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
+  }
+
+  private kept(): string[] {
+    return [...this.ctx.storage.kv.list<string>({ prefix: SHIP })].map(([, text]) => text);
   }
 
   protected override open(): Host {
-    const kept = [...this.ctx.storage.kv.list<string>({ prefix: SHIP })].map(([, text]) => text);
-    return RoomHost.universe(crypto.getRandomValues(new Uint32Array(1))[0], Date.now() / 1000, kept);
+    return RoomHost.universe(crypto.getRandomValues(new Uint32Array(1))[0], Date.now() / 1000, this.kept());
   }
 
   protected override keep(host: Host): void {
@@ -44,7 +51,7 @@ export class Universe extends World {
   }
 
   override async alarm(): Promise<void> {
-    if (this.present().length) await this.ctx.storage.setAlarm(Date.now() + FORGOTTEN);
+    if (this.host) await this.ctx.storage.setAlarm(Date.now() + FORGOTTEN);
     else await this.ctx.storage.deleteAll();
   }
 }
