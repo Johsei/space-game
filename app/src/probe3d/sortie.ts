@@ -1,6 +1,6 @@
 // The picture of the one flight near the Earth (AP-20, AP-21, AP-32): the fight's picture plus the
-// three stations with their traffic, the Earth at its true place below, hot air when the ship is too low, and the orbit
-// map. Everything is drawn relative to the ship. Positions come from the core.
+// three stations with their traffic, the Earth at its true place below, and hot air when the ship is too low.
+// Everything is drawn relative to the ship. Positions come from the core.
 import * as THREE from "three/webgpu";
 
 import { BRIDGE_RIM, type HudData } from "@/combat/hud";
@@ -19,7 +19,6 @@ import { Fleet, FOE, FRIEND } from "./fleet";
 import { detail } from "./kit";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
-import { drawOrbit } from "./orbit-map";
 import { QUALITY } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
@@ -32,8 +31,8 @@ export interface SortieOptions extends CombatOptions {
   session: Flight;
   /** The player has moved the camera, or it is back. */
   onLook: (moved: boolean) => void;
-  /** The hologram on the bridge was tapped. */
-  onScope: () => void;
+  /** The hologram on the bridge was tapped, or a finger rests on it. */
+  onScope: (long: boolean) => void;
 }
 
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
@@ -52,10 +51,6 @@ const NAMED: readonly [number, number, number] = [70, 1800, 3];
 const CARILLON_DRUMS: readonly (readonly [number, number, number])[] = [
   [-667, -633, 98], [-633, -576, 86], [-576, -498, 60], [-498, 420, 21], [420, 502, 64], [502, 548, 80], [548, 668, 60],
 ];
-/** The map opens close enough to see where the ship is over the ground. */
-const MAP_START: Look = { yaw: 0, pitch: 0, zoom: 0.8 };
-/** Nearest and farthest view of the map, as shares of the distance that shows the whole orbit. */
-const MAP_ZOOM: [number, number] = [0.06, 8];
 const PLASMA = new THREE.Color(1, 0.42, 0.2);
 const WHITE_HOT = new THREE.Color(1, 0.8, 0.62);
 const BEACON = new THREE.Color(1, 0.92, 0.75);
@@ -63,10 +58,6 @@ const GOAL = new THREE.Color("#ffd76a");
 const LINE = new THREE.Color("#7fc8ff");
 const CIVIL = new THREE.Color("#b9c6d8");
 const LOST = [SortiePhase.BurntUp, SortiePhase.Ground, SortiePhase.Crash, SortiePhase.Shot];
-/** Points of the path on the map. */
-const POINTS = 240;
-/** Heat begins to show below this, m; for the colour of the path only. */
-const HOT_AIR = 98_000;
 
 /** Sunlight by the height of the Sun over the rim, degrees: what to mix of night, dawn and day. */
 export function mixLight(height: number): Light {
@@ -109,10 +100,8 @@ export class SortieRenderer extends CombatRenderer {
   /** How far the camera is at that: 0 = behind the ship as in flight. */
   private aside = 0;
   private gaze: Look = { ...STRAIGHT };
-  private mapLook: Look = { ...MAP_START };
-  /** Axes of the map: towards the ship when it was opened, and the orbit's pole. */
-  private map?: { out: THREE.Vector3; pole: THREE.Vector3 };
-  private orbit?: SortieOrbit;
+  /** The map covers the picture; the flight goes on under it. */
+  private covering = false;
   private readonly litUp = new THREE.Vector3();
   private litHeight = 0;
   private litPower = 0;
@@ -126,8 +115,9 @@ export class SortieRenderer extends CombatRenderer {
   constructor(host: HTMLElement, protected override readonly opt: SortieOptions) {
     super(host, opt);
     this.sighted = false;
-    watchFingers(this.gl.domElement, () => (this.map ? this.mapLook : this.gaze), () => (this.map ? MAP_ZOOM : [0.5, 6]),
-      () => this.opt.onLook(true), (x, y) => this.tap(x, y));
+    watchFingers(this.gl.domElement, () => this.gaze, () => [0.5, 6], () => this.opt.onLook(true), (x, y) => this.tap(x, y), (x, y) => {
+      if (this.onScope(x, y)) this.opt.onScope(true);
+    });
   }
 
   protected override firstLook(): ShipLook {
@@ -187,24 +177,25 @@ export class SortieRenderer extends CombatRenderer {
 
   resetLook(): void {
     this.gaze = { ...STRAIGHT };
-    this.mapLook = { ...MAP_START };
     this.opt.onLook(false);
   }
 
-  /** The whole Earth with the orbit instead of the ship. */
+  /** Whether the map covers everything here. */
   setMap(on: boolean): void {
-    if (on === (this.map !== undefined)) return;
-    this.mapLook = { ...MAP_START };
-    this.opt.onLook(false);
-    if (on) {
-      this.shifted = this.aside = 0;
-      this.camera.clearViewOffset();
-      const { position, velocity } = this.opt.session.now;
-      const out = vec(position).normalize();
-      this.map = { out, pole: out.clone().cross(vec(velocity)).normalize() };
-    } else {
-      this.map = undefined;
-    }
+    if (on === this.covering) return;
+    this.covering = on;
+    // Where the ship was before is long past.
+    this.placed = false;
+    this.clearSparks();
+  }
+
+  protected override get resting(): boolean {
+    return this.covering;
+  }
+
+  protected override rest(dt: number): void {
+    const { view, events } = this.opt.session.advance(dt);
+    this.opt.onFrame(view, events);
   }
 
   setCover(cover: Cover | undefined): void {
@@ -239,16 +230,15 @@ export class SortieRenderer extends CombatRenderer {
     camera.updateProjectionMatrix();
   }
 
-  /** Brings the map nearer (below 1) or takes it farther away. */
-  zoomMap(factor: number): void {
-    this.mapLook.zoom = THREE.MathUtils.clamp(this.mapLook.zoom * factor, ...MAP_ZOOM);
-    this.opt.onLook(true);
+  /** Whether this place is on the hologram of the bridge. */
+  private onScope(x: number, y: number): boolean {
+    const spot = this.aboard ? this.scopeSpot() : undefined;
+    return spot !== undefined && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2;
   }
 
   /** Marks the drone or enemy ship nearest to a tap; CSS pixels in the picture. Whether there was one. */
   tap(x: number, y: number): boolean {
     const { session } = this.opt;
-    if (this.map) return false;
     let best: { id: number; far: number } | undefined;
     const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
     for (const d of session.armed ? [...session.view.drones, ...ships] : []) {
@@ -257,8 +247,7 @@ export class SortieRenderer extends CombatRenderer {
       if (m.inside && far < 48 && (!best || far < best.far)) best = { id: d.id, far };
     }
     if (best) session.mark(best.id);
-    const spot = this.aboard ? this.scopeSpot() : undefined;
-    if (!best && spot && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2) this.opt.onScope();
+    if (!best && this.onScope(x, y)) this.opt.onScope(false);
     return best !== undefined;
   }
 
@@ -274,14 +263,8 @@ export class SortieRenderer extends CombatRenderer {
   protected override frame(dt: number): void {
     const { model } = this.opt.session.now;
     if (model !== this.look.model) this.dress(lookOf(model));
-    if (this.map) {
-      if (this.aboard) this.setInner(undefined);
-      this.aboard = false;
-      this.rim = undefined;
-      this.mapFrame(dt, this.map);
-    } else super.frame(dt);
-    for (const g of [this.glows.mesh, this.streaks.mesh]) g.visible = !this.map;
-    this.scenery(!this.map);
+    super.frame(dt);
+    this.ship.visible = this.opt.session.now.phase === SortiePhase.Free || this.opt.session.docked;
   }
 
   /** After the camera has moved, while glows and streaks are being filled. */
@@ -467,9 +450,9 @@ export class SortieRenderer extends CombatRenderer {
     this.camera.updateMatrixWorld();
   }
 
-  /** Whether the player looks out of the bridge: not at the wreck or the map, nor while choosing a ship. */
+  /** Whether the player looks out of the bridge: not at the wreck, nor while choosing a ship. */
   private get onBridge(): boolean {
-    return this.cam === "bridge" && !this.map && this.manned;
+    return this.cam === "bridge" && this.manned;
   }
 
   /** The camera behind the windows of the bridge, and the room around it. */
@@ -665,64 +648,6 @@ export class SortieRenderer extends CombatRenderer {
     // Towards the Earth, so that nobody loses the ground.
     const down = turn(this.sky.up.clone().negate());
     s.arrow(down.setLength(0.97), down.clone(), 0.08, LINE, 1.2);
-  }
-
-  // --- the map ---------------------------------------------------------------------------
-
-  private mapFrame(dt: number, map: { out: THREE.Vector3; pole: THREE.Vector3 }): void {
-    const { session } = this.opt;
-    const now = session.advance(dt);
-    const { earthRadiusM } = session.place;
-    this.orbit = session.orbit(POINTS);
-    this.ship.visible = false;
-    this.thrustGoal = 0;
-    const wide = Math.min(1, this.camera.aspect);
-    const reach = Math.max(earthRadiusM * 1.12, this.reachOf(this.orbit));
-    const far = Math.min((reach * 2.75 * this.mapLook.zoom) / wide, earthRadiusM * 200);
-    const pitch = THREE.MathUtils.clamp(0.75 - this.mapLook.pitch, -1.5, 1.5);
-    const yaw = this.mapLook.yaw;
-    const east = map.pole.clone().cross(map.out);
-    const dir = map.out.clone().multiplyScalar(Math.cos(yaw) * Math.cos(pitch))
-      .addScaledVector(east, Math.sin(yaw) * Math.cos(pitch)).addScaledVector(map.pole, Math.sin(pitch));
-    // Far out the Earth is in the middle, close by the ship.
-    const ship = vec(session.now.position);
-    const close = 1 - THREE.MathUtils.smoothstep(this.mapLook.zoom, 0.15, 0.8);
-    const eye = ship.clone().multiplyScalar(close).addScaledVector(dir, far);
-    // Never under the ground
-    if (eye.length() < earthRadiusM * 1.06) eye.setLength(earthRadiusM * 1.06);
-    const above = eye.clone().normalize();
-    this.camera.position.set(0, 0, 0);
-    this.camera.up.copy(map.pole);
-    // Room for the instruments below: the Earth a little higher.
-    this.camera.fov = 45;
-    this.camera.lookAt(dir.clone().negate());
-    if (this.camera.aspect < 1) this.camera.rotateX(-0.1);
-    this.camera.updateProjectionMatrix();
-    this.camera.updateMatrixWorld();
-    this.backdrop.place = { up: above, height: (eye.length() - earthRadiusM) / 1000, seconds: session.around.seconds, sky: this.realSky() };
-    this.shades({ ...LIGHTS.day, stars: 0.35 });
-    const [w, h] = this.readyInk();
-    drawOrbit(this.ink, w, h, { camera: this.camera, at: eye, scale: 1e-3, radius: earthRadiusM }, {
-      orbit: this.orbit, ship: session.now.position, station: ship.clone().add(vec(session.now.carillon)),
-      nose: X.clone().applyQuaternion(new THREE.Quaternion(now.attitude.x, now.attitude.y, now.attitude.z, now.attitude.w)),
-      burnHeight: HOT_AIR,
-    });
-    this.scope.open(false, dt);
-    this.opt.onFrame(now.view, now.events);
-  }
-
-  /** How far from the Earth's centre the map must show. */
-  private reachOf(o: SortieOrbit): number {
-    const { earthRadiusM } = this.opt.session.place;
-    const here = vec(this.opt.session.now.position).length();
-    return o.highM === undefined ? Math.max(here * 1.3, earthRadiusM * 2.5) : Math.min(o.highM + earthRadiusM, earthRadiusM * 60);
-  }
-
-  /** Shows or hides everything near the ship. */
-  private scenery(on: boolean): void {
-    if (!on) for (const g of Object.values(this.near)) g.visible = false;
-    else this.ship.visible = this.opt.session.now.phase === SortiePhase.Free || this.opt.session.docked;
-    this.dustOn = on;
   }
 
   protected override tearDown(): void {

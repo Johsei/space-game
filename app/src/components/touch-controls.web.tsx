@@ -3,12 +3,13 @@
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
 
 import { soften } from "@/combat/keys";
-import { fingers } from "@/flight/fingers";
+import { fingers, LONG_PRESS, onceHeld } from "@/flight/fingers";
 import { colors } from "@/theme";
 
-import { STICK, type ThrottleLeverProps, type ThumbPadProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
+import { Icon } from "./icon";
+import { type PressAreaProps, STICK, type ThrottleLeverProps, type ThumbPadProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
 
-export type { ThrottleLeverProps, ThumbPadProps, ThumbStickProps, TouchButtonProps } from "./touch-controls-types";
+export type { PressAreaProps, ThrottleLeverProps, ThumbPadProps, ThumbStickProps, TouchButtonProps } from "./touch-controls-types";
 
 const BASE: CSSProperties = {
   touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
@@ -192,8 +193,57 @@ export function ThrottleLever({ height, value, note, testID, onChange }: Throttl
   );
 }
 
+/** A round place on the picture: a short tap does one thing, holding it another. A ring closes
+ *  around it meanwhile, so that one finds out by oneself. */
+export function PressArea({ size, label, testID, onTap, onLong }: PressAreaProps) {
+  const [down, setDown] = useState(false);
+  const waiting = useRef<() => void>(undefined);
+  const from = useRef({ x: 0, y: 0 });
+  const latest = useRef({ onTap, onLong });
+  latest.current = { onTap, onLong };
+  const stop = () => {
+    waiting.current?.();
+    waiting.current = undefined;
+    setDown(false);
+  };
+  useEffect(() => () => waiting.current?.(), []);
+  const finger = useFinger<HTMLButtonElement>((e) => {
+    from.current = { x: e.clientX, y: e.clientY };
+    waiting.current?.();
+    setDown(true);
+    waiting.current = onceHeld(() => {
+      stop();
+      latest.current.onLong();
+    });
+  }, (e) => {
+    // It wanted something else.
+    if (Math.hypot(e.clientX - from.current.x, e.clientY - from.current.y) > 14) stop();
+  }, () => {
+    const short = waiting.current !== undefined;
+    stop();
+    if (short) latest.current.onTap();
+  });
+  const r = size / 2 - 3;
+  return (
+    <button type="button" data-testid={testID} aria-label={label} {...finger}
+      onClick={(e) => {
+        if (e.detail === 0) onTap();
+      }}
+      style={{ ...BASE, width: size, height: size, padding: 0, borderRadius: size / 2, background: "none", border: "none", cursor: "pointer" }}>
+      <svg width={size} height={size} style={{ display: "block", pointerEvents: "none", transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colors.accent} strokeWidth={3} strokeLinecap="round" pathLength={1}
+          style={{
+            strokeDasharray: 1, strokeDashoffset: down ? 0 : 1, opacity: down ? 1 : 0,
+            // Not at once: a short tap is none.
+            transition: down ? `stroke-dashoffset ${LONG_PRESS - 120}ms linear 120ms, opacity 0s 120ms` : "none",
+          }} />
+      </svg>
+    </button>
+  );
+}
+
 export function TouchButton({
-  label, testID, width, height = 42, active = false, lit = false, disabled = false, onHold, onTap,
+  label, icon, testID, width, height = 42, active = false, lit = false, disabled = false, onHold, onTap,
 }: TouchButtonProps) {
   const [down, setDown] = useState(false);
   const hold = useRef(onHold);
@@ -208,18 +258,19 @@ export function TouchButton({
   });
   const on = active || down;
   return (
-    <button type="button" data-testid={testID} disabled={disabled} aria-pressed={onHold ? down : active}
+    <button type="button" data-testid={testID} disabled={disabled} aria-pressed={onHold ? down : active} aria-label={icon && label}
       {...finger}
       // From the keyboard or a screen reader: a click without a pointer.
       onClick={(e) => {
         if (e.detail === 0) onTap?.();
       }}
       style={{
-        ...BASE, width, height, padding: "0 12px", borderRadius: 14, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap",
+        ...BASE, width, height, padding: icon ? 0 : "0 12px", borderRadius: 14, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap",
         opacity: disabled ? 0.4 : 1, cursor: "pointer",
         color: on ? "#06101f" : lit ? colors.sun : colors.text,
         background: on ? colors.accent : "rgba(12, 18, 38, 0.72)",
         border: `1.5px solid ${lit ? colors.sun : on ? colors.accent : "rgba(150, 170, 220, 0.38)"}`,
-      }}>{label}</button>
+        ...(icon && { display: "flex", alignItems: "center", justifyContent: "center" }),
+      }}>{icon ? <Icon name={icon} size={24} color={on ? "#06101f" : lit ? colors.sun : colors.text} /> : label}</button>
   );
 }

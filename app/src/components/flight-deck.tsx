@@ -1,19 +1,21 @@
 // Everything on the screen while flying (AP-20, AP-21, AP-27): picture, gauges, controls, menus.
 // The practice flight and the rooms share it; what differs comes in through the props. The core
 // decides everything; this shows it and passes on thumbs, keys and gamepad.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { headline } from "@/combat/words";
+import { FlightChartView } from "@/components/flight-chart";
 import { type Arc, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
 import { DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { HelmControls } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { SortieView } from "@/components/sortie-view";
-import { ThrottleLever, TouchButton } from "@/components/touch-controls";
+import { PressArea, ThrottleLever, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
+import { FlightChart, stationOf } from "@/flight/chart";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
@@ -82,6 +84,11 @@ export function FlightDeck({
   const [, redraw] = useState(0);
   const [zoom, setZoom] = useState(0);
   const [map, setMap] = useState(false);
+  /** The map has its picture: that of the flight can rest. */
+  const [covered, setCovered] = useState(false);
+  /** Lever, nose and time over the map. */
+  const [helmOnMap, setHelmOnMap] = useState(false);
+  const [mapBar, setMapBar] = useState(0);
   const [looked, setLooked] = useState(false);
   const [ended, setEnded] = useState(false);
   const [panel, setPanel] = useState<string>();
@@ -104,6 +111,7 @@ export function FlightDeck({
     setBanner(undefined);
     setOrbit(undefined);
   }, [session]);
+  const chart = useMemo(() => new FlightChart(session, light), [session, light]);
 
   const helm = useHelm(session, visible, (code) => {
     if (code === "KeyM") toggleMap();
@@ -128,7 +136,7 @@ export function FlightDeck({
   useEffect(() => {
     if (free) return;
     setLever(0);
-    setMap(false);
+    closeMap();
     setFold(false);
     setPanel(undefined);
   }, [free]);
@@ -144,10 +152,16 @@ export function FlightDeck({
     };
   }, [lost]);
 
+  function closeMap() {
+    session.setWarp(1);
+    setMap(false);
+    setCovered(false);
+  }
   const toggleMap = () => {
     setPanel(undefined);
-    if (map) session.setWarp(1);
-    setMap(!map);
+    setFold(false);
+    if (map) closeMap();
+    else if (begun && (free || berthed)) setMap(true);
   };
 
   const frame = (events: readonly CombatEvent[]) => {
@@ -187,7 +201,7 @@ export function FlightDeck({
   const { approach } = now;
   const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
-  const alarmTop = map ? (wide ? insets.top + 12 : height * 0.61)
+  const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   const arcs: Arc[] = [
     { key: "hull", name: "Hülle", value: fight.hull, alert: fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined },
@@ -206,7 +220,7 @@ export function FlightDeck({
     setFold(!fold);
   };
   const items: MenuItem[] = [
-    ...(free ? [{ label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap }] : []),
+    { label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap },
     ...(map ? [] : [{
       label: berthed ? "Ziel und Blick" : session.orders.autopilot ? "Autopilot an" : "Computer", testID: "flight-computer",
       active: session.orders.autopilot || session.orders.pointing !== SortiePointing.Free, onTap: () => openPanel("computer"),
@@ -229,6 +243,10 @@ export function FlightDeck({
 
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
     : now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
+  const chartRoom = {
+    top: insets.top + space.s, right: insets.right + 10, left: insets.left + 10,
+    bottom: (flying && helmOnMap ? mapBar : insets.bottom + 10),
+  };
   const mapHint = setup.control === "free" ? "Voraus schieben hebt die andere Seite der Bahn, Zurück senkt sie."
     : "Bahnen ändern geht mit „Gas geben: Frei“ (☰). Sonst lenkt der Computer dagegen.";
 
@@ -278,14 +296,19 @@ export function FlightDeck({
   return (
     <View style={styles.root}>
       {visible && (
-        <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={map}
-          scope={spot} cover={cover} onLook={setLooked} onScope={() => setZoom((z) => z + 1)} onFrame={frame}
+        <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={covered}
+          scope={spot} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
           onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);
             onReady?.();
           }} />
+      )}
+      {visible && ready && map && (
+        <FlightChartView chart={chart} room={chartRoom} narrow={flying && helmOnMap} onReady={() => setCovered(true)}
+          onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
+          side={flying && <TouchButton icon="burn" label="Bahn ändern" testID="map-helm" width={44} height={44} active={helmOnMap} onTap={() => setHelmOnMap(!helmOnMap)} />} />
       )}
       {!ready && !problem?.fatal && (
         <View style={styles.loading} pointerEvents="none">
@@ -310,21 +333,14 @@ export function FlightDeck({
             <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
               <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
               {!map && <TouchButton label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" height={40} active={camera === "bridge"} onTap={toggleBridge} />}
-              {map && <TouchButton label="✕ Karte" testID="flight-map-close" height={40} active onTap={toggleMap} />}
-              {looked && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
+              {map && <TouchButton label="Karte schließen" icon="close" testID="flight-map-close" width={42} height={40} active onTap={toggleMap} />}
+              {looked && !map && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
             </View>
           </HudCorner>
         ) : !menu && <TouchButton label="‹" testID="flight-back" width={42} onTap={leave.go} />}
-        {flying && map && orbit && <OrbitTable orbit={orbit} />}
+        {manned && map && orbit && <OrbitTable orbit={orbit} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
-
-      {flying && map && (
-        <View style={[styles.zoom, { top: insets.top + space.s, right: insets.right + 10 }]}>
-          <TouchButton label="+" testID="map-nearer" width={46} height={46} onTap={() => renderer.current?.zoomMap(0.62)} />
-          <TouchButton label="−" testID="map-farther" width={46} height={46} onTap={() => renderer.current?.zoomMap(1.6)} />
-        </View>
-      )}
 
       {begun && !menu && (free || banner || warning) && (
         <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="box-none">
@@ -349,9 +365,10 @@ export function FlightDeck({
       )}
 
       {corner && manned && (
-        <View style={{ position: "absolute", left: corner.x - corner.size / 2, top: corner.y - corner.size / 2, width: corner.size, height: corner.size }}
-          testID="scope-zoom" accessibilityRole="button" accessibilityLabel="Maßstab des Hologramms ändern"
-          onPointerDown={() => setZoom(zoom + 1)} />
+        <View style={{ position: "absolute", left: corner.x - corner.size / 2, top: corner.y - corner.size / 2 }}>
+          <PressArea size={corner.size} testID="scope-zoom" label="Hologramm: tippen ändert den Maßstab, halten öffnet die Karte"
+            onTap={() => setZoom((z) => z + 1)} onLong={toggleMap} />
+        </View>
       )}
 
       {flying && !map && (
@@ -380,8 +397,9 @@ export function FlightDeck({
         </View>
       )}
 
-      {flying && map && (
-        <View style={[styles.mapBar, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none">
+      {flying && map && helmOnMap && (
+        <View style={[styles.mapBar, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none"
+          onLayout={(e) => setMapBar(Math.round(e.nativeEvent.layout.height) + 8)}>
           {lever ? (
             <ThrottleLever height={wide ? 150 : 200} value={throttle} note={leverNote(setup, throttle, fight.engineMPerS2)}
               testID="helm-throttle" onChange={setLever} />
@@ -424,7 +442,7 @@ export function FlightDeck({
           maxHeight={height - besideTop - insets.bottom - 12} />
       )}
 
-      {manned && berthed && (
+      {manned && berthed && !map && (
         <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.s }]} pointerEvents="box-none">
           <View style={styles.berth} testID="flight-berth-bar" onLayout={(e) => setBar(Math.round(e.nativeEvent.layout.height))}>
             {berth?.(openPanel)}
