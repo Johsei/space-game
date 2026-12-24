@@ -3,6 +3,7 @@
 // canvas, because the graphics chip draws lines one pixel thin.
 import * as THREE from "three";
 
+import { drawSign, type SignShape } from "@/flight/signs";
 import { typeface } from "@/theme";
 
 const PLANE = "#7f9fe6";
@@ -12,7 +13,7 @@ const LOW = "#9db4ff";
 /** Something that flies. Places are in km from the middle of the map. */
 export interface Sign {
   at: THREE.Vector3;
-  shape: "ship" | "station" | "vessel" | "drone" | "missile" | "decoy";
+  shape: SignShape;
   color: string;
   /** Its way in the time of the arrows. */
   way?: THREE.Vector3;
@@ -198,7 +199,7 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
     if (sign.way) arrow(c, at, spot(sign.at.clone().add(sign.way)), sign.color, 0.4 * Math.min(w, h));
     if (!sign.drawn) {
       const ahead = sign.nose && spot(sign.at.clone().addScaledVector(sign.nose, eye.distanceTo(sign.at) * 0.02));
-      shape(c, sign.shape, at.x, at.y, sign.color, ahead ? Math.atan2(ahead.y - at.y, ahead.x - at.x) : undefined);
+      drawSign(c, sign.shape, at.x, at.y, sign.color, ahead ? Math.atan2(ahead.y - at.y, ahead.x - at.x) : undefined);
     }
     if (sign.picked) {
       c.strokeStyle = "#fff";
@@ -256,48 +257,4 @@ function arrow(c: CanvasRenderingContext2D, from: { x: number; y: number }, to: 
   c.lineTo(x, y);
   c.lineTo(x - 7 * Math.cos(a + 0.5), y - 7 * Math.sin(a + 0.5));
   c.stroke();
-}
-
-/** One flat shape for every kind, so that they can be told apart without colours. */
-function shape(c: CanvasRenderingContext2D, kind: Sign["shape"], x: number, y: number, color: string, angle = -Math.PI / 2): void {
-  c.save();
-  c.translate(x, y);
-  c.fillStyle = color;
-  c.strokeStyle = color;
-  c.lineWidth = 1.6;
-  c.shadowColor = "#000";
-  c.shadowBlur = 3;
-  c.beginPath();
-  if (kind === "ship") {
-    c.rotate(angle);
-    c.moveTo(10, 0);
-    c.lineTo(-6, 6);
-    c.lineTo(-3, 0);
-    c.lineTo(-6, -6);
-    c.closePath();
-    c.fill();
-  } else if (kind === "station") {
-    c.rotate(Math.PI / 4);
-    c.rect(-5, -5, 10, 10);
-    c.stroke();
-    c.fillRect(-2, -2, 4, 4);
-  } else if (kind === "vessel") c.fillRect(-2.5, -2.5, 5, 5);
-  else if (kind === "drone") {
-    c.moveTo(0, -5.5);
-    c.lineTo(5.5, 0);
-    c.lineTo(0, 5.5);
-    c.lineTo(-5.5, 0);
-    c.closePath();
-    c.fill();
-  } else if (kind === "missile") {
-    c.arc(0, 0, 2.6, 0, 2 * Math.PI);
-    c.fill();
-  } else {
-    c.moveTo(-3, -3);
-    c.lineTo(3, 3);
-    c.moveTo(3, -3);
-    c.lineTo(-3, 3);
-    c.stroke();
-  }
-  c.restore();
 }

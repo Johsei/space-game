@@ -6,7 +6,9 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SCENE_NAMES } from "@/bodies";
 import type { Passing } from "@/core/combat";
 import type { FlightChart } from "@/flight/chart";
-import { bearing, mapLength, metres, SHIP_NAME } from "@/flight/words";
+import { contactOf, stationOf } from "@/flight/contacts";
+import { toneOf } from "@/flight/signs";
+import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { colors, space, typeface } from "@/theme";
@@ -46,7 +48,8 @@ export interface FlightChartViewProps {
 export function FlightChartView({ chart, room, side, narrow = false, onGoal, onReady }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
-  const [picked, setPicked] = useState<FocusKey>();
+  // What was picked in the flight's picture is so here, and the other way round.
+  const [picked, setPicked] = useState(chart.session.picked as FocusKey | undefined);
   const [focus, setFocus] = useState<FocusKey | "overview">("own");
   const [scale, setScale] = useState<{ rings?: number; arrows?: number }>({});
   const { session } = chart;
@@ -55,7 +58,10 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onR
     ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, carillon: "Carillon", longshore: "Longshore",
   }), [ship]);
 
-  const contact = picked && chart.contact(picked);
+  const contact = picked && contactOf(session, picked);
+  useEffect(() => {
+    session.picked = picked;
+  }, [session, picked]);
   // Whoever is gone is not looked at any more.
   useEffect(() => {
     if (picked && !contact) setPicked(undefined);
@@ -96,10 +102,10 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onR
           <View style={styles.card} testID="chart-contact">
             <View style={styles.words}>
               <Text style={styles.name} numberOfLines={1}>{contact.name}</Text>
-              <Text style={styles.text}>{metres(contact.passing.distanceM)} · <Text style={{ color: tone(contact.passing) }}>{bearing(contact.passing)}</Text></Text>
+              <Text style={styles.text}>{metres(contact.passing.distanceM)} · <Text style={{ color: tone(contact.passing) }}>{bearing(contact.passing)}{FEAR[contact.passing.danger] && ` · ${FEAR[contact.passing.danger]}`}</Text></Text>
             </View>
             <TouchButton icon="centre" label="In die Mitte" testID="chart-centre" width={42} height={40} active={focus === picked} onTap={() => go(picked)} />
-            {onGoal && chart.isStation(picked) && (
+            {onGoal && stationOf(picked) !== undefined && (
               <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(picked)} onTap={() => onGoal(picked)} />
             )}
             <TouchButton icon="close" label="Schließen" testID="chart-drop" width={42} height={40} onTap={() => setPicked(undefined)} />
@@ -116,7 +122,7 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onR
   );
 }
 
-const tone = (p: Passing) => (Math.abs(p.closingMPerS) < 0.05 ? colors.text : p.closingMPerS > 0 ? colors.accent : colors.good);
+const tone = (p: Passing) => (isStill(p) ? colors.text : toneOf(p));
 
 const styles = StyleSheet.create({
   side: { position: "absolute", gap: 6 },

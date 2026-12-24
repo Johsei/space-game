@@ -158,6 +158,7 @@ const REGION_RANGE_KM = 3e6;
 const OWN_DASH_KM = 60;
 const MAX_DISTANCE_KM = 2.5e10;
 const FOCUS_SECONDS = 1.4;
+const PLANETS: ReadonlySet<string> = new Set(["mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"]);
 
 type Item = {
   key: LabelKey;
@@ -166,6 +167,8 @@ type Item = {
   text: HTMLSpanElement;
   /** How far away it is. */
   far: HTMLSpanElement;
+  /** Its words stand on the left, because there was no room on the right. */
+  left?: boolean;
   /** Higher first when labels collide. */
   priority: number;
 };
@@ -1225,8 +1228,9 @@ export class SolarRenderer {
     for (let i = 0; i < OTHERS; i++) add(`other-${i}`, OTHER_COLOR, 70);
     add("carillon", PLACE_COLOR, 45);
     add("longshore", PLACE_COLOR, 15);
-    add("sun", this.opt.colors.sun, 90);
-    add("earth", this.opt.colors.earth, 80);
+    // Among the planets everybody looks for home first.
+    add("earth", this.opt.colors.earth, 90);
+    add("sun", this.opt.colors.sun, 80);
     add("moon", this.opt.colors.moon, 60);
     for (const k of ["jupiter", "saturn", "mars", "venus", "mercury", "uranus", "neptune"] as const) {
       add(k, this.opt.colors[k], 50);
@@ -1253,6 +1257,9 @@ export class SolarRenderer {
     this.camera.getWorldDirection(forward);
     const occluders = [...f.bodies.entries()].map(([k, b]) => ({ key: k, c: rel(b.position), r: b.eqR / 1000 }));
     const placed: { x: number; y: number; wide: number }[] = [];
+    const sun = f.bodies.has("sun") ? rel(f.bodies.get("sun")!.position).project(this.camera) : undefined;
+    /** From far away all planets are close to the Sun: their words point away from it. */
+    const beforeSun = (ndcX: number) => sun !== undefined && sun.z < 1 && Math.abs(sun.x) < 1 && ndcX < sun.x;
     this.shown = [];
     const ownAt = this.opt.live && f.near?.own?.position;
     // Those with a name, the nearest first
@@ -1365,20 +1372,27 @@ export class SolarRenderer {
         item.el.style.display = "none";
         continue;
       }
-      // About as wide as the words are
-      const wide = signed ? 14 + 6.6 * (item.text.textContent!.length + item.far.textContent!.length) : 60;
-      const clash = placed.some((p) => x < p.x + p.wide && p.x < x + wide && Math.abs(p.y - y) < 16);
-      if (clash && item.key !== "ship") {
+      // About as wide as the words are; where the right is taken they go to the left.
+      const wide = 14 + 6.6 * (item.text.textContent!.length + item.far.textContent!.length);
+      const start = (left: boolean) => (left ? x + 7 - wide : x);
+      const free = (left: boolean) => !placed.some((p) => start(left) < p.x + p.wide && p.x < start(left) + wide && Math.abs(p.y - y) < 16);
+      const first = PLANETS.has(item.key) ? beforeSun(ndc.x) : item.left === true;
+      const side = [first, !first].find(free);
+      if (side === undefined && item.key !== "ship") {
         item.el.style.display = "none";
         continue;
       }
-      placed.push({ x, y, wide });
+      item.left = side ?? false;
+      placed.push({ x: start(item.left), y, wide });
       if (!signed && !item.key.startsWith("contact-")) this.shown.push({ key, x, y });
       item.el.style.display = "flex";
       item.dot.style.visibility = apparentPx > 3.5 || signed ? "hidden" : "visible";
       // Label beside the disc once the body is drawn larger than a dot, and beside its sign.
       const offset = Math.max(apparentPx > 3.5 ? Math.min(apparentPx, signed ? 34 : Infinity) + 2 : 0, signed ? 6 : 0);
-      item.el.style.transform = `translate(${Math.round(x - 3.5 + offset)}px, ${Math.round(y - 3.5)}px)`;
+      item.el.style.flexDirection = item.left ? "row-reverse" : "row";
+      // The page puts the left edge of the words there, or their right one: its padding reaches 6 px further.
+      const at = Math.round(item.left ? x + 3.5 - offset + 12 : x - 3.5 + offset);
+      item.el.style.transform = `translate(${item.left ? `calc(${at}px - 100%)` : `${at}px`}, ${Math.round(y - 3.5)}px)`;
     }
   }
 }

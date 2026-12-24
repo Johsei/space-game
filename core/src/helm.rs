@@ -305,6 +305,36 @@ pub fn stop(s: &Ship, rules: &Rules, around: &Around) -> (Controls, Rules) {
     (c, rules)
 }
 
+/// The way the ship needs to lose `speed` with three quarters of its thrusters, and three metres
+/// to spare.
+#[must_use]
+pub fn holding(class: Class, rules: &Rules, speed: MetersPerSecond) -> Meters {
+    let u = speed.0.max(0.0);
+    Meters(u * u / (1.5 * side_least(class, rules)) + 0.3 * u + 3.0)
+}
+
+/// The way [`stop`] needs for a ship that moves with `v`: turning its nose against that, main
+/// engine, thrusters. Not counted is what the turning rate it has already helps or hinders.
+#[must_use]
+pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
+    let u = v.norm();
+    if u <= STOP_THRUSTERS.0 {
+        return holding(s.class, rules, MetersPerSecond(u));
+    }
+    let off = libm::acos((-s.attitude.nose().dot(v) / u).clamp(-1.0, 1.0));
+    let (most, pace) = turning(s.class, rules);
+    // Speeding up, turning on, slowing down at half the thrusters' power, then until it is still.
+    let turn = if off > 0.05 {
+        off / pace + 1.5 * pace / most + 1.0
+    } else {
+        0.0
+    };
+    // The largest ship cannot do as much as its crew would bear.
+    let engine = BEARABLE.min(BOOST * s.class.thrust().0 * mass(TANK).0 / mass(s.fuel).0);
+    let last = holding(s.class, rules, STOP_THRUSTERS).0;
+    Meters(u * turn + u * u / (2.0 * engine) + last)
+}
+
 /// Turns, pushes and moves the ship for one step of [`STEP`].
 pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     if c.stop && !steered(c) {

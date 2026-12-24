@@ -63,6 +63,8 @@ export abstract class Flight implements FightSource {
   warp = 1;
   /** Drones and ships marked for guided missiles. */
   readonly marked = new Set<number>();
+  /** What the player wants to know more about, by its name on the map; the same there and here. */
+  picked?: string;
   onChange: () => void = () => {};
   private readonly lastWords = new LastWords();
   private decoyAsked = false;

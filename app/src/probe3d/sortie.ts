@@ -3,12 +3,14 @@
 // Everything is drawn relative to the ship. Positions come from the core.
 import * as THREE from "three/webgpu";
 
-import { BRIDGE_RIM, type HudData } from "@/combat/hud";
-import type { CombatView } from "@/core/combat";
+import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
+import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
-import { metres, STATION_NAME, VESSEL_KIND } from "@/flight/words";
+import type { SignShape } from "@/flight/signs";
+import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
 import type { Sky } from "./backdrop";
@@ -46,6 +48,8 @@ const STATIONS = [MAIN, WATCH, SHORE] as const;
 const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000 };
 /** Names of civil vessels are shown from the one distance to the other, m, and how many. */
 const NAMED: readonly [number, number, number] = [70, 1800, 3];
+/** How far a station reaches around its middle, m; for where its name goes. */
+const STATION_M: Record<SortieStation, number> = { [MAIN]: 660, [WATCH]: 200, [SHORE]: 60 };
 /** What the camera must not get into at Carillon: drums about the axis, from, to and radius in m.
  *  Only for the picture; contacts are the core's (sim::station, `solids`). */
 const CARILLON_DRUMS: readonly (readonly [number, number, number])[] = [
@@ -89,6 +93,8 @@ export class SortieRenderer extends CombatRenderer {
   private cam: CameraKey = "chase";
   /** The room of the player's ship; built when somebody first goes there. */
   private bridge?: Bridge;
+  /** What can be tapped in the picture, by its name on the map. */
+  private contacts: { key: string; mark: HudMark }[] = [];
   private aboard = false;
   /** The orbit on its displays, and when it was last worked out. */
   private route?: { at: number; path: SortieOrbit; picture: BridgeData["orbit"] };
@@ -236,19 +242,24 @@ export class SortieRenderer extends CombatRenderer {
     return spot !== undefined && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2;
   }
 
-  /** Marks the drone or enemy ship nearest to a tap; CSS pixels in the picture. Whether there was one. */
+  /** Marks the drone or enemy ship nearest to a tap for the missiles; of anything else it tells more,
+   *  until one taps it again or beside it. CSS pixels in the picture. Whether there was something. */
   tap(x: number, y: number): boolean {
     const { session } = this.opt;
-    let best: { id: number; far: number } | undefined;
+    const nearest = <T extends { mark: HudMark }>(all: T[], within: number): T | undefined =>
+      all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) })).filter(({ t, far }) => t.mark.inside && far < within)
+        .sort((a, b) => a.far - b.far)[0]?.t;
     const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
-    for (const d of session.armed ? [...session.view.drones, ...ships] : []) {
-      const m = this.mark(vec(d.position).sub(vec(session.view.position)));
-      const far = Math.hypot(m.x - x, m.y - y);
-      if (m.inside && far < 48 && (!best || far < best.far)) best = { id: d.id, far };
+    const foe = nearest((session.armed ? [...session.view.drones, ...ships] : [])
+      .map((d) => ({ id: d.id, mark: this.mark(vec(d.position).sub(vec(session.view.position))) })), 48);
+    if (foe) session.mark(foe.id);
+    else if (this.onScope(x, y)) this.opt.onScope(false);
+    else {
+      const other = nearest(this.contacts, 44);
+      session.picked = session.picked === other?.key ? undefined : other?.key;
+      return other !== undefined;
     }
-    if (best) session.mark(best.id);
-    if (!best && this.onScope(x, y)) this.opt.onScope(false);
-    return best !== undefined;
+    return foe !== undefined;
   }
 
   protected override get manned(): boolean {
@@ -560,35 +571,44 @@ export class SortieRenderer extends CombatRenderer {
     return !this.aboard || this.bridge!.open(p, new THREE.Quaternion(a.x, a.y, a.z, a.w));
   }
 
+  /** What there is to say about something: always how fast, of the picked one also how close it comes. */
+  private about(key: string, p: Passing, always = false): string[] | undefined {
+    const picked = this.opt.session.picked === key;
+    if (!picked && !always) return undefined;
+    if (picked && !always && isStill(p)) return ["Abstand bleibt"];
+    const speed = pace(Math.abs(p.closingMPerS));
+    return picked && p.timeS !== undefined && !isStill(p) ? [speed, nearing(p)] : [speed];
+  }
+
   protected override moreMarks(data: HudData): void {
     const { session } = this.opt;
     const { now, around } = session;
     const here = vec(session.view.position);
-    // Names only while there is time to read them.
-    if (session.manned && !now.threatened && !session.lesson) {
-      const [from, to, most] = NAMED;
-      data.vessels = now.traffic.map((v, i) => ({ v, p: vec(around.traffic[i]) })).filter(({ p }) => p.length() > from && p.length() < to)
-        .filter(({ v }) => !v.docked).sort((a, b) => a.p.length() - b.p.length()).map(({ v, p }) => {
-          const mark = this.mark(p);
-          return { p, mark: { ...mark, y: mark.y + 22 + Math.min(30, 9000 / p.length()) }, text: `${v.name} · ${VESSEL_KIND[v.kind]}` };
-        }).filter(({ mark, p }) => mark.inside && this.clear(p))
-        // Never one name over another
-        .filter(({ mark }, i, all) => !all.slice(0, i).some((o) => Math.abs(o.mark.x - mark.x) < 150 && Math.abs(o.mark.y - mark.y) < 16))
-        .slice(0, most);
-    }
+    this.contacts = [];
+    // The ship's own pilot brakes and gives way by itself; in a fight only what cannot be stopped any more counts.
+    const calm = session.orders.autopilot || now.berthing;
+    const fear = (p: Passing): Passing =>
+      (calm || (now.threatened && p.danger === Danger.Brake) ? { ...p, danger: Danger.Clear } : p);
     // After the loss only the ship that did it
     const known = (id: number) => session.manned || id === session.fate?.by;
     data.ships = now.ships.filter((s) => s.phase === SortiePhase.Free && known(s.id)).map((s) => {
       const p = vec(s.position).sub(here);
+      const mark = this.mark(p);
+      const key = `craft:ship-${s.id}`;
+      if (s.friend) this.contacts.push({ key, mark });
       return {
-        mark: this.mark(p), name: session.nameOf(s.id), distance: p.length(), hull: s.hull, friend: s.friend,
-        marked: this.marked(s.id), sheltered: s.sheltered,
+        mark, name: session.nameOf(s.id), distance: p.length(), hull: s.hull, friend: s.friend,
+        marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), more: this.about(key, s.passing),
       };
     });
-    if (!session.running) return;
+    const names = (taken: HudMark[]) => {
+      if (session.manned && !session.lesson) data.tags = this.tags(fear, taken);
+    };
+    const others = data.ships.map((s) => s.mark);
+    if (!session.running) return names(others);
     const aim = session.lesson?.aim;
     if (aim) {
-      data.places = [{ mark: this.mark(vec(aim).multiplyScalar(2500)), text: "Hierhin" }];
+      data.goal = { mark: this.mark(vec(aim).multiplyScalar(2500)), lines: ["Hierhin"], below: 28 };
       return;
     }
     const { at } = this.goal();
@@ -596,8 +616,56 @@ export class SortieRenderer extends CombatRenderer {
     // In a fight only what shoots matters.
     if (!now.threatened && d > 12) {
       const far = at.length() > 9000 ? at.setLength(9000) : at;
-      data.places = [{ mark: this.mark(far), text: `${STATION_NAME[now.goal]} ${metres(d)}` }];
+      const mark = this.mark(far);
+      const key = stationKey(now.goal);
+      this.contacts.push({ key, mark });
+      data.goal = {
+        mark, lines: [STATION_NAME[now.goal], metres(d)], passing: fear(now.passingGoal), more: this.about(key, now.passingGoal, true), below: 28,
+      };
+      return names([...others, mark]);
     }
+    names(others);
+  }
+
+  /** Civil vessels near by and the other stations: in a fight only what the ship is about to hit.
+   *  `taken`: marks that have words of their own. */
+  private tags(fear: (p: Passing) => Passing, taken: HudMark[]): Tag[] {
+    const { session } = this.opt;
+    const { now, around } = session;
+    const [from, to, most] = NAMED;
+    const px = this.host.clientHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    const found: (Tag & { key: string; far: number; first: boolean })[] = [];
+    const add = (key: string, p: THREE.Vector3, radius: number, passing: Passing, sign: SignShape, words: string, named: boolean) => {
+      const told = fear(passing);
+      const picked = session.picked === key;
+      const first = told.danger !== Danger.Clear || (picked && !now.threatened);
+      if (!first && (!named || now.threatened)) return;
+      const mark = this.mark(p);
+      if (mark.inside ? !this.clear(p) && told.danger === Danger.Clear : !first) return;
+      const wide = (radius / p.length()) * px;
+      found.push({
+        key, mark, lines: [words, metres(p.length())], passing: told, more: this.about(key, passing), picked, first, far: p.length(),
+        sign: wide < 9 ? sign : undefined, below: 20 + Math.min(34, wide),
+      });
+    };
+    now.traffic.forEach((v, i) => {
+      if (v.docked) return;
+      const p = vec(around.traffic[i]);
+      add(`craft:vessel-${v.name}`, p, 25, v.passing, "vessel", `${v.name} · ${VESSEL_KIND[v.kind]}`, p.length() > from && p.length() < to);
+    });
+    const vessels = found.sort((a, b) => Number(b.first) - Number(a.first) || a.far - b.far).splice(0).slice(0, most);
+    for (const s of STATIONS) {
+      // The port to dock at has a mark of its own.
+      if (s === now.goal && session.running) continue;
+      const p = vec(around.stations[s]);
+      add(stationKey(s), p, STATION_M[s], passingStation(session, s), "station", STATION_NAME[s], p.length() > 3 * STATION_M[s] && p.length() < SEEN);
+    }
+    // Never one name over another
+    const over = (a: HudMark, b: HudMark) => a.inside && b.inside && Math.abs(a.x - b.x) < 150 && Math.abs(a.y - b.y) < 50;
+    const all = [...vessels, ...found].sort((a, b) => Number(b.first) - Number(a.first))
+      .filter(({ mark, first }, i, list) => first || ![...taken, ...list.slice(0, i).map((o) => o.mark)].some((o) => over(o, mark)));
+    this.contacts.push(...all);
+    return all;
   }
 
   protected override moreScope(s: Scope, map: (p: THREE.Vector3) => THREE.Vector3, turn: (v: THREE.Vector3) => THREE.Vector3,

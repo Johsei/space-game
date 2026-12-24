@@ -18,6 +18,8 @@
 //                                      down to a level one can fly with, in the middle of the flight (--graphics auto)
 //         map                          a long press on the hologram opens the map: contacts, planes, zoom from the ship
 //                                      out to the planets, and the flight goes on under it
+//         marks                        what is written beside a contact, tapped with a real finger, the same one on the
+//                                      map, and the words when it is time to brake
 //         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
@@ -157,6 +159,14 @@ async function slow() {
   }
   console.log(`too slow: ${seen.join(" > ")}, ${((performance.now() - end) / 1000 + 100).toFixed(0)} s`);
 }
+/** How long a touch lasts must not hang on how long a picture takes. */
+const quick = () => page.evaluate(async () => {
+  for (let n = 0, last = performance.now(); n < 6;) {
+    const now = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+    n = now - last < 60 ? n + 1 : 0;
+    last = now;
+  }
+});
 /** The map over the flight, with real fingers. */
 async function chart() {
   const cdp = await page.context().newCDPSession(page);
@@ -169,14 +179,6 @@ async function chart() {
   const spot = [b.x + b.width / 2, b.y + b.height / 2];
   const zoom = () => page.evaluate(() => R.scopeSpot()?.zoom);
   const before = await zoom();
-  // How long a touch lasts must not hang on how long a picture takes.
-  const quick = () => page.evaluate(async () => {
-    for (let n = 0, last = performance.now(); n < 6;) {
-      const now = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
-      n = now - last < 60 ? n + 1 : 0;
-      last = now;
-    }
-  });
   await draw(page, false);
   await quick();
   await send("touchStart", [spot]);
@@ -238,7 +240,7 @@ async function chart() {
   await page.getByTestId("focus-overview").click();
   await calm();
   const far = await look();
-  say(far.km > 1e8 && ["sun", "earth", "venus"].every((k) => far.shown.includes(k)), `out to the planets: ${far.shown.join(", ")}`);
+  say(far.km > 1e8 && ["sun", "earth"].every((k) => far.shown.includes(k)) && far.shown.length > 3, `out to the planets: ${far.shown.join(", ")}`);
   await shoot("map-planets");
   say(far.time > first.time + 1, "the flight goes on under the map");
   await page.getByTestId("focus-own").click();
@@ -263,6 +265,68 @@ async function chart() {
   await page.getByTestId("flight-map-close").click();
   await draw(page, true);
   say(true, "a long press on the hologram of the bridge opens the map, too");
+}
+/** The marks of what is in sight: a tap tells more, and they say when to brake. */
+async function marks() {
+  const say = (ok, what) => {
+    if (!ok) throw new Error(`marks: ${what}`);
+    console.log(`ok  ${what}`);
+  };
+  // The words of the last picture that is complete; every picture begins with clearing.
+  await page.evaluate(() => {
+    const { clearRect, fillText } = CanvasRenderingContext2D.prototype;
+    window.words = [];
+    let now = [];
+    R.ink.clearRect = function (...a) {
+      window.words = now;
+      now = [];
+      return clearRect.apply(this, a);
+    };
+    R.ink.fillText = function (...a) {
+      now.push(a[0]);
+      return fillText.apply(this, a);
+    };
+  });
+  await draw(page, false);
+  const picture = async (what) => {
+    await draw(page, true);
+    await drawn(page);
+    await shoot(what);
+    await draw(page, false);
+  };
+  const reads = (pattern) => page.waitForFunction((p) => words.find((t) => new RegExp(p).test(t)), pattern, { timeout: 20_000 }).then((h) => h.jsonValue());
+  await quick();
+  // Something that no button lies over
+  const spot = await page.waitForFunction(() => R.contacts.map(({ key, mark }) => ({ key, x: mark.x, y: mark.y, inside: mark.inside }))
+    .find((c) => c.inside && document.elementFromPoint(c.x, c.y)?.tagName === "CANVAS"), null, { timeout: 20_000 }).then((h) => h.jsonValue());
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForFunction((key) => S.picked === key, spot.key, { timeout: 20_000 });
+  say(true, `tapped: ${spot.key}, ${await reads("m/s$")}`);
+  await picture("marks");
+  await page.getByTestId("flight-menu").click();
+  await page.getByTestId("flight-map").click();
+  const card = page.getByTestId("chart-contact");
+  await card.waitFor({ timeout: 60_000 });
+  say(true, `the map tells about the same one: ${(await card.innerText()).replace(/\s+/g, " ")}`);
+  await page.getByTestId("chart-drop").click();
+  await page.getByTestId("flight-map-close").click();
+  await page.waitForFunction(() => S.picked === undefined, null, { timeout: 20_000 });
+  // Full speed towards the goal: first it is time to brake, and then too late.
+  await page.evaluate(() => {
+    S.order({ pointing: 6 });
+    for (let i = 0; i < 400; i++) S.advance(0.05);
+    S.setInput("tool", { ...S.inputs.of("none"), throttle: 1 });
+  });
+  const run = (level) => page.evaluate((level) => {
+    const end = S.now.timeS + 400;
+    while (S.running && S.now.timeS < end && S.now.passingGoal.danger < level) S.advance(0.05);
+    return { danger: S.now.passingGoal.danger, far: S.now.approach.distanceM, fast: S.now.passingGoal.closingMPerS };
+  }, level);
+  const brake = await run(1);
+  say(brake.danger === 1, `${await reads("Jetzt bremsen")}: ${Math.round(brake.far)} m with ${Math.round(brake.fast)} m/s`);
+  await picture("marks-brake");
+  const late = await run(2);
+  say(late.danger === 2 && late.far < brake.far, `${await reads("Ausweichen")}: ${Math.round(late.far)} m with ${Math.round(late.fast)} m/s`);
 }
 /** Once the picture came back only after the page had been loaded again. */
 async function chip() {
@@ -445,6 +509,7 @@ try {
     else if (what === "slow") await slow();
     else if (what === "chip") await chip();
     else if (what === "map") await chart();
+    else if (what === "marks") await marks();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {

@@ -28,6 +28,7 @@ use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Near, Rules};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
+use crate::sight::{self, Danger, Passing};
 use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Seconds};
 use crate::universe::{Record, Whereabouts};
 use crate::vec3::Vec3;
@@ -809,6 +810,18 @@ impl State {
         ship.v - still(ship.r, self.by_station(i, by))
     }
 
+    /// How something at `r` with `v` moves against ship `i`, and what there is to fear from it.
+    /// `half`: half as long as it is.
+    #[must_use]
+    pub fn sees(&self, i: usize, (r, v): (Vec3, Vec3), half: Meters) -> (Passing, Danger) {
+        let craft = &self.fight.crafts[i];
+        let ship = &craft.ship;
+        let p = sight::passing(r - ship.r, v - ship.v);
+        let touch = half + Meters(ship.class.length() / 2.0);
+        let stop = helm::braking(ship, &craft.rules, ship.v - v);
+        (p, sight::danger(&p, touch, stop))
+    }
+
     /// Whether `by` means the station here and now.
     #[must_use]
     pub fn by_station(&self, i: usize, by: Reference) -> bool {
@@ -1331,9 +1344,8 @@ impl State {
         if docking && u < 1.5 {
             return None;
         }
-        // Room to stop with three quarters of the thrusters, and three metres to spare.
-        let room = u.max(0.0) * u.max(0.0) / (1.5 * strong) + 0.3 * u.max(0.0) + 3.0;
-        if gap > room {
+        let rules = &self.fight.crafts[i].rules;
+        if gap > helm::holding(p.class, rules, MetersPerSecond(u)).0 {
             return None;
         }
         // A ship at rest in the shadow of a wall is not worth a warning unless it is pushed there.

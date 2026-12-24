@@ -612,6 +612,11 @@ export class CombatRenderer extends Stage {
     return [w, h];
   }
 
+  private disc(): HudData["disc"] {
+    const spot = this.scopeSpot();
+    return spot && { x: spot.x, y: spot.y, r: spot.size / 2 };
+  }
+
   private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
     const [w, h] = this.readyInk();
     const on = this.opt.session.running;
@@ -622,11 +627,12 @@ export class CombatRenderer extends Stage {
       }) : [],
       drones: on ? view.drones.map((d) => {
         const p = rel(d);
-        return { mark: this.mark(p), distance: p.length(), armour: d.armour, marked: this.marked(d.id) };
+        return { mark: this.mark(p), distance: p.length(), armour: d.armour, marked: this.marked(d.id), passing: d.passing };
       }) : [],
       course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
       sight: on && this.sighted ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
       aim: on && view.aim ? { mark: this.mark(vec(view.aim).multiplyScalar(2500)), ready: view.aimReady } : undefined,
+      disc: this.disc(),
       pain: this.pain,
     };
     this.moreMarks(data);

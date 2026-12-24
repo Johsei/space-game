@@ -12,7 +12,7 @@ use sim::sortie::{self as core, State};
 use sim::trial;
 use sim::units::Seconds;
 
-use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules, Passing, passing};
+use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules, Passing};
 use crate::pilot::{Quaternion, Vector};
 
 /// Where a flight begins.
@@ -443,6 +443,8 @@ pub struct SortieView {
     pub longshore: Vector,
     /// How Carillon, Highwatch and Longshore move against the ship.
     pub passing_stations: Vec<Passing>,
+    /// How the port to dock at moves against the ship.
+    pub passing_goal: Passing,
     /// Turn from the station frame (x along the flight, y away from the Earth) to this one.
     pub station_attitude: Quaternion,
     /// Angle of Highwatch's ring, rad.
@@ -809,8 +811,10 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
     let ship = &craft.ship;
     let seen = s.seen(i);
     let a = pilot::approach(&s.local(i), flight.goal);
+    let past = |at, half| Passing::from(s.sees(i, at, sim::Meters(half)));
     let ships = (0..seen.crafts.len()).filter(|&k| k != i).map(|k| {
         let c = &seen.crafts[k];
+        let there = &s.fight.crafts[k].ship;
         SortieShip {
             id: c.id,
             model: c.ship.class.into(),
@@ -818,10 +822,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             position: c.ship.r.into(),
             velocity: c.ship.v.into(),
             drift: s.drift(k, i, core::Reference::Auto).into(),
-            passing: passing(
-                c.ship.r - seen.crafts[i].ship.r,
-                c.ship.v - seen.crafts[i].ship.v,
-            ),
+            passing: past((there.r, there.v), there.class.length() / 2.0),
             attitude: c.ship.attitude.into(),
             rate: c.ship.rate.into(),
             thrust: c.ship.thrust.into(),
@@ -843,7 +844,6 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             attitude: turn.times(there.attitude).into(),
         }
     });
-    let past = |(r, v): (sim::Vec3, sim::Vec3)| passing(r - ship.r, v - ship.v);
     let traffic = s.vessels.iter().map(|x| SortieVessel {
         kind: x.kind.into(),
         name: x.name.to_owned(),
@@ -854,7 +854,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
         docked: x.docked,
-        passing: past(s.by_wheel(x.r, x.v)),
+        passing: past(s.by_wheel(x.r, x.v), x.kind.length() / 2.0),
     });
     SortieView {
         model: ship.class.into(),
@@ -878,8 +878,13 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         highwatch: station.into(),
         longshore: (s.station(Station::Longshore).0 - ship.r).into(),
         passing_stations: [Station::Carillon, Station::Highwatch, Station::Longshore]
-            .map(|x| past(s.station(x)))
+            .map(|x| past(s.station(x), x.size()))
             .to_vec(),
+        // Its port lies at its walls: there is danger as long as there is from the station.
+        passing_goal: Passing {
+            danger: past(s.station(flight.goal.station), flight.goal.station.size()).danger,
+            ..past(s.by_wheel(flight.goal.place(), sim::Vec3::ZERO), 0.0)
+        },
         station_attitude: turn.into(),
         ring_rad: sim::station::ring_angle(s.ring_steps()).0,
         levels_rad: (0..sim::station::LEVELS.len())

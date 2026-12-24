@@ -6,7 +6,7 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-38 (Markierungen), AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -53,13 +53,6 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
-
-## AP-38 Markierungen mit Relativgeschwindigkeit `[ ]` (Wunsch von Jojo, 24.12.2026)
-
-- Unter der Entfernung ein Balken von der Mitte aus: grün, wenn der Abstand wächst, blau, wenn er schrumpft, ohne Länge bei 0
-- Vorschläge dazu 🧑: kleinster Abstand und wann er erreicht ist, Warnfarbe auf Kollisionskurs, Pfeil am Bildrand für alles außerhalb des Blicks, eigene flache Form je Art (Station, Mitspieler, Gegner, Zivilschiff), Antippen für Einzelheiten oder als Ziel
-
-**Abnahme:** 🧑 Beim Anflug ohne Zahlen sehen, ob man näher kommt und wie schnell.
 
 ## AP-39 Bedienung im Flug aus einem Guss `[ ]` (Wunsch von Jojo, 24.12.2026)
 
