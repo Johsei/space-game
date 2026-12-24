@@ -20,6 +20,7 @@
 //                                      out to the planets, and the flight goes on under it
 //         marks                        what is written beside a contact, tapped with a real finger, the same one on the
 //                                      map, and the words when it is time to brake
+//         lever                        stop with a real finger: the lever moves along and glows, and a finger on it ends stop
 //         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
@@ -268,6 +269,21 @@ async function chart() {
   await draw(page, true);
   say(true, "a long press on the hologram of the bridge opens the map, too");
 }
+/** The flight that a button has just begun is a new one, and a slow page still shows the last. */
+async function flown() {
+  for (let i = 0; i < 100; i++) {
+    await page.waitForTimeout(200);
+    if (await reach(page) && await page.evaluate(() => S.running)) return;
+  }
+  throw new Error("no flight has begun");
+}
+/** One picture while drawing is off otherwise. */
+async function picture(what) {
+  await draw(page, true);
+  await drawn(page);
+  await shoot(what);
+  await draw(page, false);
+}
 /** The marks of what is in sight: a tap tells more, and they say when to brake. */
 async function marks() {
   const say = (ok, what) => {
@@ -290,12 +306,6 @@ async function marks() {
     };
   });
   await draw(page, false);
-  const picture = async (what) => {
-    await draw(page, true);
-    await drawn(page);
-    await shoot(what);
-    await draw(page, false);
-  };
   const reads = (pattern) => page.waitForFunction((p) => words.find((t) => new RegExp(p).test(t)), pattern, { timeout: 20_000 }).then((h) => h.jsonValue());
   await quick();
   // Something that no button lies over
@@ -329,6 +339,42 @@ async function marks() {
   await picture("marks-brake");
   const late = await run(2);
   say(late.danger === 2 && late.far < brake.far, `${await reads("Ausweichen")}: ${Math.round(late.far)} m with ${Math.round(late.fast)} m/s`);
+}
+/** The lever while the ship stops by itself (AP-39). */
+async function lever() {
+  await draw(page, false);
+  await page.evaluate(() => {
+    S.order({ pointing: 6 });
+    for (let i = 0; i < 200; i++) S.advance(0.05);
+    S.order({ pointing: 0 });
+  });
+  await quick();
+  const at = (share) => page.getByTestId("helm-throttle").boundingBox().then((b) => ({ x: b.x + b.width / 2, y: b.y + b.height * (1 - share) }));
+  const shown = () => page.getByTestId("helm-throttle").getAttribute("aria-valuenow").then(Number);
+  const say = (ok, words) => {
+    if (!ok) throw new Error(`lever: ${words}`);
+    console.log(`lever: ${words}`);
+  };
+  const middle = await at(0.6);
+  await page.touchscreen.tap(middle.x, middle.y);
+  await page.waitForFunction(() => S.view.speedMPerS > 120, null, { timeout: 60_000 });
+  const set = await shown();
+  say(set > 40 && set < 80, `a finger puts it at ${set} %`);
+  await picture("lever-thrust");
+  await quick();
+  const below = await page.getByTestId("helm-stop").boundingBox();
+  say(below.y > middle.y && Math.abs(below.x + below.width / 2 - middle.x) < 4, "stop is right below it");
+  await page.getByTestId("helm-stop").click();
+  await page.waitForFunction(() => S.stopping && S.view.lever > 0.05, null, { timeout: 60_000 });
+  await page.waitForFunction(() => Number(document.querySelector("[data-testid=helm-throttle]").getAttribute("aria-valuenow")) > 0, null, { timeout: 20_000 });
+  say(true, `it moves along while the ship brakes: ${await shown()} %`);
+  await picture("lever-stop");
+  await quick();
+  say(await page.evaluate(() => S.stopping), "it still brakes");
+  const off = await at(0.02);
+  await page.touchscreen.tap(off.x, off.y);
+  await page.waitForFunction(() => !S.stopping && S.view.lever === 0, null, { timeout: 20_000 });
+  say(await page.evaluate(() => S.view.speedMPerS > 5), "a finger on it, even at off, ends stop");
 }
 /** Once the picture came back only after the page had been loaded again. */
 async function chip() {
@@ -430,8 +476,7 @@ async function gas() {
 async function lesson() {
   await page.goto(`${origin}/flug?einstieg=1&raum=ABCD23`);
   await page.getByTestId("lesson-start").click();
-  await page.waitForTimeout(700);
-  await grab(page);
+  await flown();
   const until = (n, input) => page.evaluate(([step, o]) => {
     const rest = { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false,
       drift: false, decoy: false, fire: false };
@@ -501,8 +546,7 @@ try {
     const arg = rest.join(":");
     if (STARTS[what]) {
       await page.getByTestId(STARTS[what]).click();
-      await page.waitForTimeout(700);
-      await grab(page);
+      await flown();
     } else if (what === "lesson") await lesson();
     else if (what === "touch") await touch();
     else if (what === "gas") await gas();
@@ -511,6 +555,7 @@ try {
     else if (what === "chip") await chip();
     else if (what === "map") await chart();
     else if (what === "marks") await marks();
+    else if (what === "lever") await lever();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {

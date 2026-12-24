@@ -130,7 +130,7 @@ export default function GraphicsProbeScreen() {
 
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
         <View style={styles.row} pointerEvents="box-none">
-          <Chip label="‹ Zurück" testID="probe-back" onPress={() => router.navigate("/einstellungen")} />
+          <Chip label="Zurück" testID="probe-back" onPress={() => router.navigate("/einstellungen")} />
           <View style={styles.grow} pointerEvents="none" />
           <Chip label={panel ? "Nur Bild" : "Bedienung"} testID="probe-panel" onPress={() => setPanel(!panel)} />
         </View>

@@ -11,6 +11,7 @@ import { CombatSession } from "@/combat/session";
 import { CombatSound } from "@/combat/sound";
 import { verdict } from "@/combat/words";
 import { Fight } from "@/components/fight";
+import { frame, LOOKS } from "@/components/frame";
 import { TacticsMap } from "@/components/tactics-view";
 import { TouchButton } from "@/components/touch-controls";
 import { TacticsKind, TacticsOutcome, TacticsPower } from "@/core/tactics";
@@ -19,7 +20,7 @@ import type { TacticsRenderer } from "@/probe3d/tactics";
 import { loadSave } from "@/save";
 import { type Pace, TacticsSession } from "@/tactics/session";
 import { ADVICE, clock, KIND, LINES, result, secrecy } from "@/tactics/words";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 import { useQuality } from "@/use-quality";
 
 const POWERS: [TacticsPower, string, string][] = [
@@ -109,7 +110,7 @@ export default function TacticsScreen() {
             <View style={styles.card} testID="tactics-close-result">
               <Text style={styles.title}>{fight.view.hull > 0 ? "Überstanden" : "Schiff verloren"}</Text>
               <Text style={styles.body}>{verdict(fight.view)}</Text>
-              <TouchButton label="Zurück zum Lagebild" testID="tactics-resolve" height={48} active onTap={() => {
+              <TouchButton label="Zurück zum Lagebild" testID="tactics-resolve" height={48} main onTap={() => {
                 session.resolve(fight.view.hull);
                 setReady(false);
                 setFight(undefined);
@@ -168,7 +169,7 @@ export default function TacticsScreen() {
 
       <View style={[styles.top, { paddingTop: insets.top + space.s, right: wide ? panel : 0 }]} pointerEvents="box-none">
         <View style={styles.row} pointerEvents="box-none">
-          <TouchButton label="‹" testID="tactics-back" width={42} onTap={back} />
+          <TouchButton icon="back" label="Zurück" testID="tactics-back" onTap={back} />
           <View style={styles.gauges} pointerEvents="none">
             <Gauge name="Hülle" value={view.hull} color={view.hull < 0.35 ? colors.warn : colors.good} testID="tactics-hull" />
             <Gauge name="Tank" value={view.fuel} color={view.fuel < 0.2 ? colors.warn : colors.accent} testID="tactics-fuel" />
@@ -182,7 +183,10 @@ export default function TacticsScreen() {
         </View>
         {begun && (
           <View style={styles.status} pointerEvents="none">
-            <Text style={[styles.secrecy, { color: TONES[hidden.tone] }]} testID="tactics-secrecy">● {hidden.text}</Text>
+            <View style={styles.standing}>
+              <View style={[styles.dot, { backgroundColor: TONES[hidden.tone] }]} />
+              <Text style={[styles.secrecy, { color: TONES[hidden.tone] }]} testID="tactics-secrecy">{hidden.text}</Text>
+            </View>
             {news && <Text style={[styles.small, news[1] && { color: TONES.bad }]} testID="tactics-news">{news[0]}</Text>}
           </View>
         )}
@@ -230,9 +234,9 @@ export default function TacticsScreen() {
               onTap={() => session.order({ weave: !orders.weave })} />
             <TouchButton label="Radar" testID="tactics-radar" height={44} active={orders.radar}
               onTap={() => session.order({ radar: !orders.radar })} />
-            <TouchButton label={`Köder ${view.decoysLeft}`} testID="tactics-decoy" height={44} disabled={view.decoysLeft === 0}
+            <TouchButton icon="decoy" both label="Köder" count={view.decoysLeft} testID="tactics-decoy" height={44} disabled={view.decoysLeft === 0}
               onTap={() => session.decoy()} />
-            <TouchButton label={`Feuer ${view.missilesLeft}`} testID="tactics-fire" height={44}
+            <TouchButton icon="missile" both label="Feuer" count={view.missilesLeft} testID="tactics-fire" height={44}
               disabled={view.missilesLeft === 0 || target === undefined} onTap={() => target !== undefined && session.fire(target)} />
           </View>
           <View style={styles.wrap}>
@@ -259,7 +263,7 @@ export default function TacticsScreen() {
                   aber nicht der Beste.
                 </Text>
                 <View style={styles.row}>
-                  <TouchButton label="Von Hand" testID="tactics-by-hand" height={48} active onTap={byHand} />
+                  <TouchButton label="Von Hand" testID="tactics-by-hand" height={48} main onTap={byHand} />
                   <TouchButton label="Bordcomputer" testID="tactics-by-computer" height={48} onTap={() => {
                     session.resolveByComputer();
                     if (session.running) session.setPace(20);
@@ -270,7 +274,7 @@ export default function TacticsScreen() {
               <>
                 <Text style={styles.title}>{end.title}</Text>
                 <Text style={styles.body} testID="tactics-result">{end.text}</Text>
-                <TouchButton label="Neue Lage" testID="tactics-again" height={48} active onTap={again} />
+                <TouchButton label="Neue Lage" testID="tactics-again" height={48} main onTap={again} />
               </>
             ) : (
               <>
@@ -283,7 +287,7 @@ export default function TacticsScreen() {
                   wo der Gegner dich vermutet: Der gelbe Kreis zeigt es dir. Tippe auf die Karte, um den Kurs zu ändern.
                 </Text>
                 <View style={styles.row}>
-                  <TouchButton label="Los" testID="tactics-start" height={48} active onTap={() => start(false)} />
+                  <TouchButton label="Los" testID="tactics-start" height={48} main onTap={() => start(false)} />
                   <TouchButton label="Vorführen" testID="tactics-demo" height={48} onTap={() => start(true)} />
                 </View>
               </>
@@ -319,6 +323,8 @@ const styles = StyleSheet.create({
   fill: { height: 7, borderRadius: 4 },
   clock: { color: colors.text, fontSize: 19, fontWeight: "700", fontVariant: ["tabular-nums"], ...shade },
   status: { gap: 2, paddingLeft: space.xs },
+  standing: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
   secrecy: { fontSize: 15, fontWeight: "700", ...shade },
   small: { color: colors.text, fontSize: 12, ...shade },
   body: { color: colors.text, fontSize: 15, lineHeight: 21 },
@@ -326,14 +332,12 @@ const styles = StyleSheet.create({
   panel: { position: "absolute", gap: space.s, paddingHorizontal: space.m },
   wrap: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 },
   advice: {
-    alignSelf: "center", width: "100%", maxWidth: 460, padding: space.m, gap: space.xs, borderRadius: 12,
-    backgroundColor: "rgba(12, 18, 38, 0.88)", borderWidth: 1, borderColor: colors.cardBorder,
+    alignSelf: "center", width: "100%", maxWidth: 460, padding: space.m, gap: space.xs, ...frame(LOOKS.plate),
   },
   adviceTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   cardBox: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space.m },
   card: {
-    width: "100%", maxWidth: 460, gap: space.m, padding: space.l, borderRadius: 16,
-    backgroundColor: "rgba(12, 18, 38, 0.86)", borderWidth: 1, borderColor: colors.cardBorder,
+    width: "100%", maxWidth: 460, gap: space.m, padding: space.l, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.86)" }),
   },
-  title: { color: colors.text, fontSize: 19, fontWeight: "700" },
+  title: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
 });

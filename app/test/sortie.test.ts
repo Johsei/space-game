@@ -104,6 +104,37 @@ describe("one flight", () => {
     assert.ok(!s.stopping);
   });
 
+  it("a hand on the lever takes over from stop, wherever the lever stands", () => {
+    const s = new SortieSession(1, SortieStart.Approach);
+    s.order({ pointing: SortiePointing.Out });
+    wait(s, 10);
+    s.setInput("touch", { ...IDLE, throttle: 0.5 });
+    wait(s, 4);
+    assert.ok(Math.abs(s.view.lever - 0.5) < 1e-6, "the lever stands where the hand has put it");
+    s.setInput("touch", IDLE);
+    s.setInput("touch", { ...IDLE, stop: true });
+    s.setInput("touch", IDLE);
+    // The ship turns round first, then its engine brakes, and the lever tells.
+    let most = 0;
+    for (let i = 0; i < 100 && most === 0; i++) {
+      wait(s, 0.2);
+      most = s.view.lever;
+    }
+    assert.ok(s.stopping && most > 0.05, String(most));
+    let told = 0;
+    s.onChange = () => { told += 1; };
+    s.takeOver();
+    assert.ok(!s.stopping && told === 1);
+    wait(s, 0.5);
+    assert.equal(s.view.lever, 0, "the hand holds it at off");
+    assert.ok(s.view.speedMPerS > 20, "and nothing brakes any more");
+    s.takeOver();
+    assert.equal(told, 1, "nothing to take over");
+    s.order({ autopilot: true });
+    s.takeOver();
+    assert.ok(!s.orders.autopilot);
+  });
+
   it("time runs faster only far from the stations", () => {
     const s = new SortieSession(1, SortieStart.Approach);
     s.setWarp(100);

@@ -10,6 +10,8 @@ import { cockpitData, defaultOffer, nextReaction } from "@/cockpit/model";
 import { CabinSound } from "@/cockpit/sound";
 import { BoardCard, DecisionCard, DepartCard, type Give, ReportCard } from "@/components/bridge-cards";
 import { CockpitView } from "@/components/cockpit-view";
+import { frame } from "@/components/frame";
+import { Icon, type IconName } from "@/components/icon";
 import { dateToEt, etToDate } from "@/core";
 import { contactsOf, type OfferKey, offerKey, offersAt, placeKey, viewAtEt } from "@/core/game";
 import { clock, shortTime } from "@/format";
@@ -193,10 +195,10 @@ export default function CockpitScreen() {
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
-        <Chip label="‹" testID="cockpit-back" name="Zurück" onPress={() => router.navigate("/reise")} />
+        <Chip icon="back" label="Zurück" testID="cockpit-back" onPress={() => router.navigate("/reise")} />
         <View style={styles.grow} pointerEvents="none" />
-        <Chip label={dimmed ? "☾" : "☀"} name="Kabinenlicht" testID="cockpit-light" active={dimmed} onPress={() => setDimmed(!dimmed)} />
-        <Chip label="♪" name="Ton" testID="cockpit-sound" active={sound !== undefined} onPress={() => {
+        <Chip icon="lamp" label="Kabinenlicht" testID="cockpit-light" active={dimmed} onPress={() => setDimmed(!dimmed)} />
+        <Chip icon={sound !== undefined ? "sound" : "mute"} label="Ton" testID="cockpit-sound" active={sound !== undefined} onPress={() => {
           if (sound) {
             sound.dispose();
             setSound(undefined);
@@ -230,7 +232,7 @@ export default function CockpitScreen() {
           <ScrollView style={styles.sheet} contentContainerStyle={{ paddingBottom: insets.bottom + space.l, gap: space.m }}>
             <View style={styles.sheetHead}>
               <View style={styles.handle} />
-              <Chip label="Schließen" testID="panel-close" onPress={() => setPanel(undefined)} />
+              <Chip icon="close" label="Schließen" testID="panel-close" onPress={() => setPanel(undefined)} />
             </View>
             {open === "decision" && <DecisionCard key={view.openEvent} view={view} now={now} give={give} />}
             {open === "report" && <ReportCard view={view} save={save} setSave={setSave} now={now} />}
@@ -256,7 +258,7 @@ function Timeline({ preview, onChange, label }: {
   const to = (x: number) => onChange(Math.min(0.9995, Math.max(0, x / width.current)), false);
   return (
     <View style={styles.timeline}>
-      <Chip label={preview?.playing ? "❚❚" : "▶"} name="Reise vorspielen" testID="preview-play"
+      <Chip icon={preview?.playing ? "pause" : "play"} label="Reise vorspielen" testID="preview-play"
         onPress={() => onChange(share > 0.998 ? 0 : share, !preview?.playing)} />
       <View style={styles.track} testID="preview-track" onLayout={(e) => (width.current = e.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true}
@@ -269,17 +271,18 @@ function Timeline({ preview, onChange, label }: {
   );
 }
 
-function Chip({ label, onPress, active = false, testID, name }: {
+function Chip({ label, icon, onPress, active = false, testID }: {
   label: string;
+  /** In place of the label. */
+  icon?: IconName;
   onPress: () => void;
   active?: boolean;
   testID?: string;
-  name?: string;
 }) {
   return (
-    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={name ?? label}
+    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ selected: active }} style={[styles.chip, active && styles.chipActive]}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+      {icon ? <Icon name={icon} size={22} color={active ? "#04121c" : "#d8f3ff"} /> : <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -301,10 +304,10 @@ const styles = StyleSheet.create({
   bar: { maxWidth: "100%", flexGrow: 0 },
   chips: { gap: 6, paddingHorizontal: space.m },
   chip: {
-    minHeight: 40, minWidth: 44, paddingHorizontal: 11, borderRadius: 10, alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(4, 22, 34, 0.78)", borderWidth: 1, borderColor: "#1d5876",
+    minHeight: 40, minWidth: 44, paddingHorizontal: 11, alignItems: "center", justifyContent: "center",
+    ...frame({ line: "#1d5876", edge: "#53c7ff", fill: "rgba(4, 22, 34, 0.78)" }),
   },
-  chipActive: { backgroundColor: "#53c7ff", borderColor: "#53c7ff" },
+  chipActive: frame({ line: "#53c7ff", edge: "#c9efff", fill: "#53c7ff" }),
   chipText: { color: "#d8f3ff", fontSize: 14, fontWeight: "600" },
   chipTextActive: { color: "#04121c" },
   timeline: { flexDirection: "row", gap: space.s, alignSelf: "stretch", paddingHorizontal: space.m, alignItems: "center" },

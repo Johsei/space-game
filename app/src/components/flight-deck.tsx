@@ -7,12 +7,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { headline } from "@/combat/words";
 import { FlightChartView } from "@/components/flight-chart";
-import { type Arc, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
+import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
 import { DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
-import { HelmControls } from "@/components/helm-controls";
+import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { SortieView } from "@/components/sortie-view";
-import { PressArea, ThrottleLever, TouchButton } from "@/components/touch-controls";
+import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
@@ -21,7 +21,7 @@ import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
 import type { HelmSetup } from "@/flight/setup";
-import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
+import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
 import { alarm, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
 import type { SortieRenderer } from "@/probe3d/sortie";
@@ -123,6 +123,7 @@ export function FlightDeck({
     return true;
   });
   const { setup, menu, lever, throttle, setLever, thumbs } = helm;
+  const named = setup.names || session.lesson !== undefined;
   session.orders.reference = REFERENCE[setup.reference];
   const camera = setup.view;
   const setCamera = (view: HelmSetup["view"]) => helm.look(view);
@@ -201,6 +202,7 @@ export function FlightDeck({
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
   const { approach } = now;
   const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
+  const hint = docking && (!guide || now.berthing) ? dockHint(now) : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
@@ -221,26 +223,35 @@ export function FlightDeck({
     setFold(!fold);
   };
   const items: MenuItem[] = [
-    { label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap },
+    { icon: map ? "ship" : "map", label: map ? "Zum Schiff" : "Karte", testID: "flight-map", active: map, onTap: toggleMap },
     ...(map ? [] : [{
-      label: berthed ? "Ziel und Blick" : session.orders.autopilot ? "Autopilot an" : "Computer", testID: "flight-computer",
+      icon: "computer" as const, label: berthed ? "Ziel und Blick" : session.orders.autopilot ? "Autopilot an" : "Computer", testID: "flight-computer",
       active: session.orders.autopilot || session.orders.pointing !== SortiePointing.Free, onTap: () => openPanel("computer"),
     }, ...more(openPanel)]),
     ...(session.armed ? [{
-      label: session.guns ? "PDC aktiv" : "PDC aus", testID: "flight-pdc", active: session.guns, stay: true, onTap: () => {
+      icon: "gun" as const, label: session.guns ? "PDC aktiv" : "PDC aus", testID: "flight-pdc", active: session.guns, stay: true, onTap: () => {
         session.guns = !session.guns;
         redraw((n) => n + 1);
       },
     }] : []),
-    { label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
-    { label: sound.on ? "Ton an" : "Ton aus", testID: "flight-sound", active: sound.on, stay: true, onTap: sound.toggle },
-    { label: leave.label, testID: "flight-back", onTap: leave.go },
+    { icon: "settings", label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
+    { icon: sound.on ? "sound" : "mute", label: sound.on ? "Ton an" : "Ton aus", testID: "flight-sound", active: sound.on, stay: true, onTap: sound.toggle },
+    { icon: "door", label: leave.label, testID: "flight-back", onTap: leave.go },
   ];
   /** Menus stand below dial and hologram, or beside the dial. */
   const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, corner && setup.holoPlace !== "bottom" ? 14 + corner.size : 0);
   const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
     : { top: besideTop, left: 12, right: 12 };
-  const row = insets.bottom + (wide ? 78 : 250);
+  /** Above the row of symbols between the sticks. */
+  const row = insets.bottom + (wide ? 78 : setup.roll ? 274 : 250);
+  const engine: LeverProps = {
+    setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
+    auto: session.orders.autopilot || session.orders.berth, show: guide?.show,
+  };
+  const dialNotes = map ? [] : [
+    ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
+    berthed ? `an ${STATION_NAME[now.dockedAt!]}` : now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
+  ];
 
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
     : now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
@@ -249,7 +260,7 @@ export function FlightDeck({
     bottom: (flying && helmOnMap ? mapBar : insets.bottom + 10),
   };
   const mapHint = setup.control === "free" ? "Voraus schieben hebt die andere Seite der Bahn, Zurück senkt sie."
-    : "Bahnen ändern geht mit „Gas geben: Frei“ (☰). Sonst lenkt der Computer dagegen.";
+    : "Bahnen ändern geht mit „Gas geben: Frei“ (im Menü). Sonst lenkt der Computer dagegen.";
 
   const computer: Panel = {
     title: berthed ? "Ziel und Blick" : "Bordcomputer",
@@ -295,6 +306,7 @@ export function FlightDeck({
   const shown = panel === "computer" ? computer : panel === undefined ? undefined : panels[panel];
 
   return (
+    <Named value={named}>
     <View style={styles.root}>
       {visible && (
         <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={covered}
@@ -319,27 +331,43 @@ export function FlightDeck({
       )}
 
       {flying && !map && (
-        <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} show={guide?.show} stopping={session.stopping} onInput={thumbs} />
+        <HelmControls {...engine} wide={wide} width={width} height={height} bottom={insets.bottom} fine={now.fine} onInput={thumbs}>
+          {now.canBerth && !now.threatened && (
+            <TouchButton icon="dock" label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth} lit={guide?.show === "berth"}
+              onTap={() => {
+                setLever(0);
+                session.order({ berth: !session.orders.berth });
+              }} />
+          )}
+          {session.armed && (
+            <>
+              <TouchButton icon="decoy" label="Köder" count={fight.decoysLeft} testID="combat-decoy" height={46} fight disabled={fight.decoysLeft === 0}
+                onHold={(d) => thumbs({ decoy: d })} />
+              <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
+                lit={session.marked.size > 0 || guide?.show === "fire"}
+                disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
+            </>
+          )}
+        </HelmControls>
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {manned ? (
           <HudCorner mirrored={mirrored}>
-            <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold}
-              notes={map ? [] : [
-                ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
-                berthed ? `an ${STATION_NAME[now.dockedAt!]}` : now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
-              ]} />
-            <View style={[styles.beside, map && { flexDirection: "row" }]} pointerEvents="box-none">
-              <TouchButton label="☰" testID="flight-menu" width={42} height={40} active={fold} onTap={toggleFold} />
-              {!map && <TouchButton label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" height={40} active={camera === "bridge"} onTap={toggleBridge} />}
-              {map && <TouchButton label="Karte schließen" icon="close" testID="flight-map-close" width={42} height={40} active onTap={toggleMap} />}
-              {looked && !map && <TouchButton label="⟲" testID="flight-look" width={42} height={40} onTap={() => renderer.current?.resetLook()} />}
+            <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} notes={wide ? undefined : dialNotes} />
+            <View style={{ gap: 6 }} pointerEvents="box-none">
+              <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
+                <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
+                {!map && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
+                {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
+                {looked && !map && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
+              </View>
+              {wide && <DialNotes notes={dialNotes} arcs={arcs} />}
+              {wide && map && orbit && <OrbitTable orbit={orbit} />}
             </View>
           </HudCorner>
-        ) : !menu && <TouchButton label="‹" testID="flight-back" width={42} onTap={leave.go} />}
-        {manned && map && orbit && <OrbitTable orbit={orbit} />}
+        ) : !menu && <TouchButton icon="back" label="Zurück" testID="flight-back" onTap={leave.go} />}
+        {manned && map && orbit && !wide && <OrbitTable orbit={orbit} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
 
@@ -372,39 +400,21 @@ export function FlightDeck({
         </View>
       )}
 
-      {flying && !map && (
-        <View style={[styles.actions, { bottom: row }, wide && styles.middle]} pointerEvents="box-none">
-          {docking && (!guide || now.berthing) && <Text style={styles.hint}>{dockHint(now)}</Text>}
-          <View style={[styles.between, { alignItems: "flex-end" }]} pointerEvents="box-none">
-            {docking ? <DockGauge session={session} /> : <View />}
-            <View style={[styles.row, { flexWrap: "wrap", justifyContent: "flex-end" }]} pointerEvents="box-none">
-              {now.canBerth && !now.threatened && (
-                <TouchButton label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth} lit={guide?.show === "berth"}
-                  onTap={() => {
-                    setLever(0);
-                    session.order({ berth: !session.orders.berth });
-                  }} />
-              )}
-              {session.armed && (
-                <>
-                  <TouchButton label={`Köder ${fight.decoysLeft}`} testID="combat-decoy" height={46} disabled={fight.decoysLeft === 0}
-                    onHold={(d) => thumbs({ decoy: d })} />
-                  <TouchButton label={`Rakete ${fight.tubesLeft}`} testID="flight-fire" height={46} lit={session.marked.size > 0 || guide?.show === "fire"}
-                    disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
-                </>
-              )}
-            </View>
-          </View>
-        </View>
+      {docking && (
+        wide ? <>
+          {/* Beside the station, not in front of it */}
+          <View style={[styles.actions, { top: insets.top + 90 }]} pointerEvents="none"><DockGauge session={session} /></View>
+          {hint && <View style={[styles.actions, styles.middle, { bottom: row }]} pointerEvents="none"><Text style={styles.hint}>{hint}</Text></View>}
+        </> : <View style={[styles.actions, { bottom: row }]} pointerEvents="none"><DockGauge session={session} hint={hint} /></View>
       )}
 
       {flying && map && helmOnMap && (
         <View style={[styles.mapBar, { paddingBottom: insets.bottom + 10 }]} pointerEvents="box-none"
           onLayout={(e) => setMapBar(Math.round(e.nativeEvent.layout.height) + 8)}>
-          {lever ? (
-            <ThrottleLever height={wide ? 150 : 200} value={throttle} note={leverNote(setup, throttle, fight.engineMPerS2)}
-              testID="helm-throttle" onChange={setLever} />
-          ) : <TouchButton label="Schub" testID="map-boost" height={64} onHold={(d) => thumbs({ boost: d })} />}
+          <View style={{ gap: 6 }} pointerEvents="box-none">
+            {!lever && <TouchButton icon="burn" label="Vollschub" testID="map-boost" width={56} height={64} onHold={(d) => thumbs({ boost: d })} />}
+            <EngineLever {...engine} height={wide ? 180 : 230} />
+          </View>
           <View style={styles.mapSide} pointerEvents="box-none">
             <Row title="Nase">
               {POINTINGS.slice(0, 5).map(([p, name]) => (
@@ -432,7 +442,7 @@ export function FlightDeck({
         <View style={[styles.panel, beside]} testID={`panel-${panel}`}>
           <View style={styles.between}>
             <Text style={styles.title}>{shown.title}</Text>
-            <TouchButton label="✕" testID="panel-close" width={42} height={36} onTap={() => setPanel(undefined)} />
+            <TouchButton icon="close" label="Schließen" testID="panel-close" height={40} onTap={() => setPanel(undefined)} />
           </View>
           {shown.body(() => setPanel(undefined))}
         </View>
@@ -462,5 +472,6 @@ export function FlightDeck({
       )}
       {menu && <HelmMenu setup={setup} graphics={graphics} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
     </View>
+    </Named>
   );
 }

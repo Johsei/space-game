@@ -346,7 +346,7 @@ export interface Rim {
   mid: number;
   half: number;
 }
-const RIM: Rim = { mid: 0.46, half: 0.3 };
+const RIM: Rim = { mid: 0.41, half: 0.235 };
 /** On the bridge they stay above the displays. */
 export const BRIDGE_RIM: Rim = { mid: 0.31, half: 0.17 };
 

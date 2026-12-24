@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } fr
 
 import { FlightDeck } from "@/components/flight-deck";
 import { flightStyles as styles } from "@/components/flight-parts";
+import { frame, LOOKS } from "@/components/frame";
 import { TouchButton } from "@/components/touch-controls";
 import { roomScene } from "@/core/room";
 import { trialScene } from "@/core/sortie";
@@ -123,7 +124,7 @@ export default function TrialScreen() {
         </>
       )}
       <View style={[styles.row, { flexWrap: "wrap" }]}>
-        <TouchButton label={begun ? "Noch einmal" : "Los"} testID="trial-start" height={48} active disabled={name === ""} onTap={start} />
+        <TouchButton label={begun ? "Noch einmal" : "Los"} testID="trial-start" height={48} main disabled={name === ""} onTap={start} />
         {problem !== "" && <TouchButton label={counts ? "Noch einmal senden" : "Neu laden"} testID="trial-again" height={48} disabled={asking}
           onTap={() => (counts ? hand() : void ask(day))} />}
       </View>
@@ -137,7 +138,7 @@ export default function TrialScreen() {
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
       card={card} panels={{}} leave={{ label: "Aufgabe verlassen", go: () => router.navigate("/") }}
       onFrame={onFrame} notes={[`Zeit ${stopwatch(time, 1)}`]}
-      items={() => [{ label: "Neuer Versuch", testID: "trial-restart", onTap: start }]} />
+      items={() => [{ icon: "again", label: "Neuer Versuch", testID: "trial-restart", onTap: start }]} />
   );
 }
 
@@ -163,8 +164,7 @@ function Best({ board: { entries, own: mine, count } }: { board: Board }) {
 const own = StyleSheet.create({
   card: { gap: space.m },
   input: {
-    color: colors.text, fontSize: 17, minHeight: 46, paddingHorizontal: space.m, borderRadius: 10, borderWidth: 1,
-    borderColor: colors.cardBorder, backgroundColor: "rgba(0, 0, 0, 0.3)",
+    color: colors.text, fontSize: 17, minHeight: 46, paddingHorizontal: space.m, ...frame(LOOKS.field),
   },
   line: { flexDirection: "row", gap: space.s, paddingVertical: 3 },
   place: { color: colors.muted, width: 32, fontSize: 15, fontVariant: ["tabular-nums"] },

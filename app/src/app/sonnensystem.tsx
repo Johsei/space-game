@@ -6,6 +6,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SCENE_NAMES } from "@/bodies";
+import { frame, LOOKS } from "@/components/frame";
 import { IconButton, orbitWords } from "@/components/home-parts";
 import { PLANES, scaleLine } from "@/components/flight-chart";
 import { Icon } from "@/components/icon";
@@ -159,22 +160,15 @@ const styles = StyleSheet.create({
   where: { color: colors.good, fontSize: 13, marginTop: 2 },
   side: { position: "absolute", gap: 6 },
   plane: {
-    width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(16, 22, 42, 0.85)", borderWidth: 1, borderColor: colors.cardBorder,
+    width: 44, height: 44, alignItems: "center", justifyContent: "center", ...frame(LOOKS.glass),
   },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },
   chips: { paddingHorizontal: space.l, gap: space.s },
   chip: {
-    minHeight: 36,
-    paddingHorizontal: space.m,
-    borderRadius: 18,
-    justifyContent: "center",
-    backgroundColor: "rgba(16, 22, 42, 0.85)",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    minHeight: 38, paddingHorizontal: space.m, justifyContent: "center", ...frame(LOOKS.glass),
   },
-  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  chipTextActive: { color: "#06101f" },
+  chipActive: frame(LOOKS.on),
+  chipText: { color: colors.text, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
+  chipTextActive: { color: "#ffffff" },
   hint: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 11, paddingHorizontal: space.l, textAlign: "center" },
 });

@@ -13,6 +13,7 @@ import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { colors, space, typeface } from "@/theme";
 
+import { frame, LOOKS } from "./frame";
 import type { IconName } from "./icon";
 import { SolarSystem3D } from "./solar-system-3d";
 import { TouchButton } from "./touch-controls";
@@ -131,8 +132,7 @@ const styles = StyleSheet.create({
   chips: { gap: 6 },
   scale: { color: colors.text, fontFamily: typeface, fontSize: 11, textShadowColor: "#000", textShadowRadius: 5 },
   card: {
-    flexDirection: "row", alignItems: "center", gap: 6, padding: space.s, borderRadius: 14, maxWidth: 420,
-    backgroundColor: "rgba(12, 18, 38, 0.88)", borderWidth: 1, borderColor: colors.cardBorder,
+    flexDirection: "row", alignItems: "center", gap: 6, padding: space.s, paddingLeft: space.m, maxWidth: 420, ...frame(LOOKS.plate),
   },
   words: { flex: 1, gap: 2 },
   name: { color: colors.text, fontFamily: typeface, fontSize: 14, fontWeight: "700" },

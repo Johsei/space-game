@@ -14,6 +14,7 @@ paths:
 - Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung. Der Knopf „Stopp“ ist `stop`: Er wird gedrückt, nicht gehalten, siehe `Inputs`.
 - **Auf `pointerup` ist kein Verlass:** Browser auf dem Handy verschlucken es. Neue Bedienelemente nehmen `useFinger` in `touch-controls.web.tsx`, nie eigene Pointer-Handler.
 - Der Einstieg (`flight/lesson.ts`) nennt Knöpfe und Tasten beim Namen. Wer an der Steuerung etwas umbenennt oder verschiebt, passt die Texte an.
+- **Aussehen nach `docs/GESTALTUNG.md`** (E-053): Flächen und Tasten bekommen ihre Form mit `frame(LOOKS.…)` aus `components/frame.ts`, nie mit eigenem `borderRadius` und Hintergrund. Der nächste Schritt ist `main`, Eingeschaltetes `active`. Neue Tasten im Flug haben `icon` und `label`: Das Label erscheint, wenn Namen gewünscht sind (`Named`).
 - **Symbole nur aus `components/icon.tsx`** (E-051): flach, ein Strich, 24er-Raster. Nie Emojis oder Zeichen aus der Schrift des Geräts, sie sehen auf jedem Handy anders aus. Neue kommen dort dazu.
 - **Neue oder umbenannte Seite:** `EXPO_OFFLINE=1 npx expo customize tsconfig.json` in `app/`, sonst kennt `tsc` die Adresse nicht. Jede Seite braucht einen Eintrag in `_layout.tsx`. Seiten bleiben nach dem Verlassen bestehen: Wer etwas bewegt oder fragt, hört mit `useFocusEffect` auf.
 - Was in der Adresse hinter `#` steht, hält der Router in den Parametern unter dem Namen `#` und schreibt es von dort zurück. Entfernen: `router.setParams({ "#": undefined })`.

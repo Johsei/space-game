@@ -5,9 +5,11 @@ import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 
+import { frame, LOOKS } from "@/components/frame";
+import type { IconName } from "@/components/icon";
 import { TouchButton } from "@/components/touch-controls";
 import { CONTROL_HINT, CONTROLS, type HelmSetup } from "@/flight/setup";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 
 export const DIAL = 92;
 const R = 41;
@@ -48,7 +50,8 @@ function sweep(from: number, to: number): string {
 export function StatusDial({ speed, notes, arcs, onTap }: {
   /** Number and unit with a blank between. */
   speed: string;
-  notes: string[];
+  /** Left out where they stand beside the dial. */
+  notes?: string[];
   arcs: Arc[];
   onTap: () => void;
 }) {
@@ -81,6 +84,15 @@ export function StatusDial({ speed, notes, arcs, onTap }: {
         <Text style={styles.speed} testID="helm-speed">{number}</Text>
         <Text style={styles.unit}>{unit}</Text>
       </View>
+      {notes && <DialNotes notes={notes} arcs={arcs} />}
+    </View>
+  );
+}
+
+/** Words of the dial: under it, or beside it where height is scarce. */
+export function DialNotes({ notes, arcs }: { notes: string[]; arcs: Arc[] }) {
+  return (
+    <View pointerEvents="none">
       {notes.map((n) => <Text key={n} style={styles.note} testID="flight-note">{n}</Text>)}
       {arcs.map((a) => a.alert && <Text key={a.key} style={[styles.note, styles.alert]} testID={`alert-${a.key}`}>{a.alert}</Text>)}
     </View>
@@ -88,6 +100,7 @@ export function StatusDial({ speed, notes, arcs, onTap }: {
 }
 
 export interface MenuItem {
+  icon: IconName;
   label: string;
   testID: string;
   active?: boolean;
@@ -112,19 +125,22 @@ export function FlightMenu({ arcs, items, setup, onSetup, onClose, style, maxHei
         <View style={styles.head}>
           <View style={styles.legend}>
             {arcs.map((a) => (
-              <Text key={a.key} style={styles.key}>
-                <Text style={{ color: a.alert ? colors.warn : COLOR[a.key] }}>● </Text>{a.name} {Math.round(a.value * 100)} %
-              </Text>
+              <View key={a.key} style={styles.key}>
+                <Svg width={12} height={12} viewBox="-5 -5 10 10"><Path d={SIGN[a.key]} fill={a.alert ? colors.warn : COLOR[a.key]} fillRule="evenodd" /></Svg>
+                <Text style={styles.keyText}>{a.name} {Math.round(a.value * 100)} %</Text>
+              </View>
             ))}
           </View>
-          <TouchButton label="✕" testID="flight-menu-close" width={40} height={36} onTap={onClose} />
+          <TouchButton icon="close" label="Schließen" testID="flight-menu-close" height={40} onTap={onClose} />
         </View>
         <View style={styles.wrap}>
           {items.map((m) => (
-            <TouchButton key={m.testID} label={m.label} testID={m.testID} height={42} active={m.active} onTap={() => {
-              if (!m.stay) onClose();
-              m.onTap();
-            }} />
+            <View key={m.testID} style={styles.item}>
+              <TouchButton icon={m.icon} both label={m.label} testID={m.testID} height={44} width="100%" active={m.active} onTap={() => {
+                if (!m.stay) onClose();
+                m.onTap();
+              }} />
+            </View>
           ))}
         </View>
         <Text style={styles.title}>Gas geben</Text>
@@ -151,18 +167,18 @@ const styles = StyleSheet.create({
   corner: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   dialBox: { width: 116, alignItems: "flex-start", gap: 1, cursor: "pointer" },
   dial: { width: DIAL, height: DIAL, alignItems: "center", justifyContent: "center", marginBottom: 2 },
-  speed: { color: colors.text, fontSize: 21, lineHeight: 23, fontWeight: "700", fontVariant: ["tabular-nums"], ...shade },
-  unit: { color: colors.text, fontSize: 11, lineHeight: 13, opacity: 0.85, ...shade },
-  note: { color: colors.text, fontSize: 11, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"], ...shade },
+  speed: { color: colors.text, fontFamily: typeface, fontSize: 20, lineHeight: 23, fontWeight: "700", ...shade },
+  unit: { color: colors.text, fontFamily: typeface, fontSize: 11, lineHeight: 13, opacity: 0.85, ...shade },
+  note: { color: colors.text, fontFamily: typeface, fontSize: 11, lineHeight: 14.5, ...shade },
   alert: { color: colors.warn, fontSize: 12, fontWeight: "700" },
-  menu: {
-    position: "absolute", borderRadius: 16, backgroundColor: "rgba(12, 18, 38, 0.93)", borderWidth: 1, borderColor: colors.cardBorder,
-  },
+  menu: { position: "absolute", ...frame(LOOKS.plate) },
   list: { padding: space.m, gap: 10 },
   head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.s },
   legend: { flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2 },
-  key: { color: colors.text, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"] },
+  key: { flexDirection: "row", alignItems: "center", gap: 5 },
+  keyText: { color: colors.text, fontFamily: typeface, fontSize: 12, lineHeight: 17 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  title: { color: colors.text, fontSize: 12, fontWeight: "600" },
+  item: { flexGrow: 1, flexBasis: "46%" },
+  title: { color: colors.muted, fontFamily: typeface, fontSize: 12, fontWeight: "700" },
   hint: { color: colors.muted, fontSize: 12, lineHeight: 16 },
 });

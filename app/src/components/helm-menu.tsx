@@ -2,9 +2,10 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { GraphicsChoice } from "@/components/graphics-choice";
+import { frame, LOOKS } from "@/components/frame";
 import { TouchButton } from "@/components/touch-controls";
 import { type HelmSetup, MENU } from "@/flight/setup";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 import type { Graphics } from "@/use-quality";
 
 export function HelmMenu({ setup, graphics, onChange, onClose, bottom }: {
@@ -19,7 +20,7 @@ export function HelmMenu({ setup, graphics, onChange, onClose, bottom }: {
       <View style={styles.card} testID="helm-menu">
         <View style={styles.head}>
           <Text style={styles.title}>Einstellungen</Text>
-          <TouchButton label="Weiter" testID="helm-menu-close" active onTap={onClose} />
+          <TouchButton icon="close" label="Schließen" testID="helm-menu-close" height={40} onTap={onClose} />
         </View>
         <ScrollView contentContainerStyle={styles.list}>
           <HelmChoices setup={setup} onChange={onChange} />
@@ -57,14 +58,13 @@ export function HelmChoices({ setup, onChange }: { setup: HelmSetup; onChange: (
 const styles = StyleSheet.create({
   box: { position: "absolute", left: 0, right: 0, bottom: 0, top: 0, justifyContent: "flex-end", alignItems: "center", paddingHorizontal: space.m },
   card: {
-    width: "100%", maxWidth: 520, maxHeight: "82%", borderRadius: 16, backgroundColor: "rgba(12, 18, 38, 0.93)",
-    borderWidth: 1, borderColor: colors.cardBorder,
+    width: "100%", maxWidth: 520, maxHeight: "82%", ...frame(LOOKS.plate),
   },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: space.m },
-  title: { color: colors.text, fontSize: 19, fontWeight: "700" },
+  title: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
   list: { gap: space.l, paddingHorizontal: space.m, paddingBottom: space.l },
   part: { gap: space.m },
-  heading: { color: colors.accent, fontSize: 15, fontWeight: "700" },
+  heading: { color: colors.accent, fontFamily: typeface, fontSize: 15, fontWeight: "700" },
   choice: { gap: 6 },
   name: { color: colors.text, fontSize: 14, fontWeight: "600" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.s },

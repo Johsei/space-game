@@ -131,7 +131,7 @@ export default function FlightScreen() {
           <Text style={styles.title}>Geschafft</Text>
           <Text style={styles.body} testID="lesson-done">
             Mehr brauchst du nicht. Im Gefecht schießen die PDCs von selbst auf anfliegende Lenkwaffen, und „Köder“ lenkt welche ab.
-            Wie sich das Schiff steuert, stellst du unter ☰ ein.
+            Wie sich das Schiff steuert, stellst du im Menü oben links ein.
           </Text>
         </>
       ) : !begun ? (
@@ -166,7 +166,7 @@ export default function FlightScreen() {
       )}
       {lesson && !done ? (
         <View style={[styles.row, { flexWrap: "wrap" }]}>
-          <TouchButton label={docked ? "Ablegen" : "Noch einmal"} testID="lesson-start" height={48} active onTap={() => {
+          <TouchButton label={docked ? "Ablegen" : "Noch einmal"} testID="lesson-start" height={48} main onTap={() => {
             // Docked in between: the lesson goes on where it was.
             if (docked && begun) session.undock();
             else begin(SortieStart.School);
@@ -175,11 +175,11 @@ export default function FlightScreen() {
         </View>
       ) : (
       <View style={[styles.row, { flexWrap: "wrap" }]}>
-        {done && <TouchButton label={room ? `Zum Raum ${room}` : "Zusammen fliegen"} testID="lesson-room" height={48} active onTap={toRoom} />}
+        {done && <TouchButton label={room ? `Zum Raum ${room}` : "Zusammen fliegen"} testID="lesson-room" height={48} main onTap={toRoom} />}
         {!lesson && !schooled && (
-          <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} active onTap={() => begin(SortieStart.School)} />
+          <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} main onTap={() => begin(SortieStart.School)} />
         )}
-        <TouchButton label={docked ? "Ablegen" : "Neu ab Carillon"} testID="flight-start" height={48} active={!done && (schooled || begun)}
+        <TouchButton label={docked ? "Ablegen" : "Neu ab Carillon"} testID="flight-start" height={48} main={!done && (schooled || begun)}
           onTap={() => begin(SortieStart.Docked)} />
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />
@@ -199,12 +199,12 @@ export default function FlightScreen() {
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
       card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
-      items={(open) => lesson ? [{ label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
-        label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
+      items={(open) => lesson ? [{ icon: "close", label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
+        icon: "fight", label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
           session.armed = !session.armed;
           open(session.armed ? "enemies" : undefined);
           redraw((n) => n + 1);
         },
-      }, ...(session.armed ? [{ label: "Gegner rufen", testID: "flight-enemies", onTap: () => open("enemies") }] : [])]} />
+      }, ...(session.armed ? [{ icon: "radar" as const, label: "Gegner rufen", testID: "flight-enemies", onTap: () => open("enemies") }] : [])]} />
   );
 }

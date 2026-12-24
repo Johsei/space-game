@@ -501,6 +501,46 @@ fn slow_ships_stop_without_turning_and_hands_win_over_stop() {
     assert_eq!(a.crafts[0].ship, b.crafts[0].ship);
 }
 
+/// The lever moves along with the engine: as a hand has set it, and while the ship stops by itself.
+#[test]
+fn the_lever_shows_what_the_engine_does() {
+    for class in Class::ALL {
+        for tank in [1.0, 0.25] {
+            let mut s = at_rest(direct());
+            let ship = &mut s.crafts[0].ship;
+            ship.class = class;
+            ship.fuel = Kilograms(TANK.0 * tank);
+            assert_eq!(helm::lever(ship), 0.0);
+            let push = Controls {
+                throttle: 0.37,
+                ..Controls::default()
+            };
+            run(&mut s, &push, 0.5);
+            assert_near(helm::lever(&s.crafts[0].ship), 0.37, 1e-4);
+        }
+        // Braking as hard as the crew can bear: 3.6 g of what the engine could do with a full tank.
+        let mut s = at_rest(direct());
+        s.crafts[0].ship.class = class;
+        s.crafts[0].ship.v = Vec3::new(-200.0, 0.0, 0.0);
+        let stop = Controls {
+            stop: true,
+            ..Controls::default()
+        };
+        let mut most = 0.0_f64;
+        for _ in 0..400 {
+            run(&mut s, &stop, 0.1);
+            most = most.max(helm::lever(&s.crafts[0].ship));
+        }
+        let full = class.thrust().0 * BOOST;
+        assert_near(most, (3.6 * 9.80665 / full).min(1.0), 0.02);
+        assert_eq!(
+            helm::lever(&s.crafts[0].ship),
+            0.0,
+            "{class:?} is at rest again"
+        );
+    }
+}
+
 /// Rocket equation by hand: 600 t empty, 120 t of fuel, 2,000 km/s. ln 1.2 = 0.182 321 557.
 #[test]
 fn the_tank_is_worth_a_change_of_velocity() {

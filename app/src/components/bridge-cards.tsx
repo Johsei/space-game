@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/button";
 import { Card, Row } from "@/components/card";
 import { Tag } from "@/components/controls";
+import { frame, LOOKS } from "@/components/frame";
 import { etToDate } from "@/core";
 import {
   type ContractView, ContractKind, type GameView, type OfferKey, offerKey, offersAt, type OfferView, placeKey, reportAt,
@@ -192,26 +193,18 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   gap: { marginTop: space.s },
   decision: {
-    backgroundColor: colors.warnBackground,
-    borderColor: colors.warn,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: space.l,
-    gap: space.m,
+    padding: space.l, gap: space.m, ...frame({ line: colors.warn, fill: colors.warnBackground, cut: 14 }),
   },
   kicker: { color: colors.warn, fontSize: 13, fontWeight: "700" },
   decisionTitle: { color: colors.text, fontSize: 21, fontWeight: "700", lineHeight: 26 },
   options: { gap: space.s },
   option: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#4a3a1c",
-    backgroundColor: colors.background,
+    ...frame({ line: "#4a3a1c", fill: colors.background }),
     padding: space.m,
     gap: space.s,
     minHeight: 44,
   },
-  selected: { borderColor: colors.accent, backgroundColor: colors.selected },
+  selected: frame({ line: colors.accent, fill: colors.selected }),
   off: { opacity: 0.5 },
   optionTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -220,9 +213,7 @@ const styles = StyleSheet.create({
   offers: { flexDirection: "row", gap: space.s },
   offer: {
     flex: 1,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    ...frame({ ...LOOKS.card, cut: 10 }),
     padding: space.s,
     gap: 2,
     minHeight: 44,

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
+
+import { frame, LOOKS } from "./frame";
 
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
@@ -25,20 +27,9 @@ export function Row({ label, value, testID }: { label: string; value: string; te
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.card,
-    borderColor: colors.cardBorder,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: space.l,
-    gap: space.s,
+    padding: space.l, gap: space.s, ...frame(LOOKS.card),
   },
-  title: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
+  title: { color: colors.muted, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
   row: { flexDirection: "row", justifyContent: "space-between", gap: space.m },
   label: { color: colors.muted, fontSize: 15 },
   value: { color: colors.text, fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },

@@ -7,6 +7,7 @@ import { BODY_NAMES, PLANNER_BODIES } from "@/bodies";
 import { BodyPicker } from "@/components/body-picker";
 import { Card, Row } from "@/components/card";
 import { DateTimeField } from "@/components/date-time-field";
+import { frame } from "@/components/frame";
 import { Screen } from "@/components/screen";
 import { type BodyKey, plan } from "@/core";
 import { dateTime, distance, duration, gForce, num, percent, ratio, speed } from "@/format";
@@ -143,11 +144,7 @@ const styles = StyleSheet.create({
   gValue: { color: colors.text, fontSize: 15, fontWeight: "700" },
   note: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   warning: {
-    backgroundColor: colors.warnBackground,
-    borderColor: colors.warn,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: space.l,
+    padding: space.l, ...frame({ line: colors.warn, fill: colors.warnBackground, cut: 14 }),
   },
   warningText: { color: colors.warn, fontSize: 15, lineHeight: 21 },
 });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
+import { frame, LOOKS } from "@/components/frame";
 import { Newcomer } from "@/components/home-parts";
 import { Icon } from "@/components/icon";
 import { Qr } from "@/components/room-parts";
@@ -201,7 +202,7 @@ export function UniverseCard({ universe, now, link, onChange }: { universe: Univ
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.m, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, padding: space.l },
+  card: { gap: space.m, padding: space.l, ...frame(LOOKS.card) },
   title: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
   crowd: { gap: 2 },
   line: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: 28 },
@@ -215,6 +216,6 @@ const styles = StyleSheet.create({
   code: { color: colors.text, fontFamily: typeface, fontSize: 20, fontWeight: "700", letterSpacing: 1.5 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: space.s, marginTop: 6 },
   typing: { gap: space.s },
-  input: { minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder, color: colors.text, paddingHorizontal: space.m, fontSize: 16 },
+  input: { minHeight: 48, color: colors.text, paddingHorizontal: space.m, fontSize: 16, ...frame(LOOKS.field) },
   hint: { flexDirection: "row", gap: space.s, alignItems: "flex-start" },
 });

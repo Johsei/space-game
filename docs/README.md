@@ -11,6 +11,7 @@ Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erl
 | `KONZEPT-LANDUNG.md` | Vorschlag für Landungen auf Planeten, noch nicht entschieden | bei Arbeit daran |
 | `KONZEPT-MULTIPLAYER.md` | Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
 | `GRAFIK-EFFEKTE.md` | Gas, Rauch und Explosionen auf dem Handy | vor neuen Effekten |
+| `GESTALTUNG.md` | Formen, Farben, Symbole und Anordnung in App und Flug | vor allem Sichtbaren |
 | `FORMATE.md` | Ephemeriden, Golden-CSV, Menschen, Spielstand | bei Arbeit an diesen Dateien |
 | `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |
 

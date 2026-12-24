@@ -16,6 +16,8 @@ interface Flown {
   /** The ship is coming to rest by itself. */
   readonly stopping: boolean;
   setInput(source: string, input: CombatInput): void;
+  /** Ends whatever the ship does by itself. */
+  takeOver(): void;
 }
 
 export function useHelm(session: Flown, visible: boolean, onKey?: (code: string) => boolean) {
@@ -76,6 +78,18 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     thumbs({ throttle: x });
   };
 
+  /** A finger on the lever: it takes over where it finds it, also at off. */
+  const grab = (x: number) => {
+    session.takeOver();
+    setLever(x);
+  };
+
+  /** Pressed once, the ship comes to rest by itself; pressed again, it does not. */
+  const stop = (down: boolean) => {
+    if (down && !session.stopping) setLever(0);
+    thumbs({ stop: down });
+  };
+
   const change = (next: HelmSetup) => {
     storeSetup(next);
     setSetup(next);
@@ -104,12 +118,12 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     if (way && session.running) setLever(Math.max(0, Math.min(1, latest.current.throttle + way * passed * 0.9)));
   };
 
-  return { setup, change, look, menu, setMenu, lever, throttle, setLever, thumbs, poll };
+  return { setup, change, look, menu, setMenu, lever, throttle, setLever, grab, stop, thumbs, poll };
 }
 
-/** Under the lever: the speed asked for, or how hard the main engine pushes. */
-export function leverNote(setup: HelmSetup, throttle: number, engineMPerS2: number): string {
-  if (setup.control === "cruise") return pace(cruiseSpeed(throttle)).replace(/,\d+ m/, " m");
+/** On the lever: the speed asked for, or how hard the main engine pushes. */
+export function leverNote(setup: HelmSetup, throttle: number, engineMPerS2: number, auto: boolean): string {
+  if (setup.control === "cruise" && !auto) return pace(cruiseSpeed(throttle)).replace(/,\d+ m/, " m");
   return `${(engineMPerS2 / 9.80665).toFixed(1).replace(".", ",")} g`;
 }
 

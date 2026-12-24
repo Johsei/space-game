@@ -272,6 +272,8 @@ pub struct CombatView {
     pub thrust: Vector,
     /// Share of the main engine in it, m/s².
     pub engine_m_per_s2: f64,
+    /// Where the lever would stand for that, 0 to 1.
+    pub lever: f64,
     /// Hull left, 1 to 0.
     pub hull: f64,
     /// Heat of the point defence, 0 to 1.
@@ -456,6 +458,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         rate: ship.rate.into(),
         thrust: ship.thrust.into(),
         engine_m_per_s2: ship.engine,
+        lever: helm::lever(ship),
         hull: ship.hull,
         heat: ship.heat,
         overheated: ship.overheated,
