@@ -25,7 +25,7 @@ export interface HelmSetup {
   holoPlace: "left" | "right" | "bottom";
   /** What the hologram is aligned to. */
   holoAxes: "ship" | "orbit" | "ecliptic";
-  /** What speed is measured against, and what "Halt" stops against. */
+  /** What speed is measured against, and what "Stopp" stops against. */
   reference: "auto" | "orbit" | "station";
 }
 
@@ -109,7 +109,7 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
     choices: [
       {
         key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
-        hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Halt“ bremst gegen dasselbe.",
+        hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Stopp“ bremst gegen dasselbe.",
       },
     ],
   },

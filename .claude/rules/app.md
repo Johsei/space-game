@@ -10,7 +10,8 @@ paths:
 - Abhängigkeiten mit `EXPO_OFFLINE=1 npx expo install <paket>` (`api.expo.dev` ist gesperrt). Deployen kann nur die CI.
 - Zwei Schiff-Achsen: Der Kern hat die Nase auf x, das 3D-Modell auf y (`MODEL_TURN` in `probe3d/stage.ts`).
 - Flugseiten teilen sich `components/flight-deck.tsx`. Was der Übungsflug und ein Raum verschieden machen, gehört in `flight/sortie.ts` und `online/session.ts`, nicht in Bild oder Anzeigen.
-- Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung.
+- Eine leere Eingabe ist kein Stillstand: Mit Steuerung „Assistent“ fliegt das Schiff dann mit Reisetempo. Stillhalten heißt `halt` mit direkter Steuerung. Der Knopf „Stopp“ ist `stop`: Er wird gedrückt, nicht gehalten, siehe `Inputs`.
+- **Auf `pointerup` ist kein Verlass:** Browser auf dem Handy verschlucken es. Neue Bedienelemente nehmen `useFinger` in `touch-controls.web.tsx`, nie eigene Pointer-Handler.
 - Der Einstieg (`flight/lesson.ts`) nennt Knöpfe und Tasten beim Namen. Wer an der Steuerung etwas umbenennt oder verschiebt, passt die Texte an.
 - Neue Einstellungen brauchen eine Vorgabe in `DEFAULT_SETUP`; gespeicherte alte Stände werden darüber ergänzt.
 

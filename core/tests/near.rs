@@ -242,3 +242,45 @@ fn the_approach_speed_leaves_room_to_stop() {
         }
     }
 }
+
+#[test]
+fn stop_ends_before_the_station_and_keeps_the_exhaust_away_from_it() {
+    let stop = Controls {
+        stop: true,
+        ..Controls::default()
+    };
+    // 100 m/s from 1.5 km: 650 m while turning round, 142 m at 3.6 g.
+    for jets in [Jets::Agile, Jets::Realistic] {
+        let rules = Rules {
+            jets,
+            ..with(Steering::Direct)
+        };
+        let mut s = passing(1_500.0, 0.0, 100.0);
+        let mut burning = 0;
+        for _ in 0..(25.0 / STEP.0) as u32 {
+            run(&mut s, &stop, &rules, &ORDERS, STEP.0);
+            burning += u32::from(s.fight.crafts[0].ship.engine > 0.0);
+            assert_eq!(s.flights[0].phase, Phase::Free);
+            assert!(to_port(&s, Station::Depot) > 400.0);
+        }
+        // Ninety of the hundred m/s, give or take what one step of 0.6 m/s does.
+        let seconds = f64::from(burning) * STEP.0;
+        assert!(
+            (seconds - 90.0 / (3.6 * 9.80665)).abs() < 0.1,
+            "{seconds} s"
+        );
+        assert!(s.local(0).v.norm() < 0.01, "{:?}", s.local(0).v);
+    }
+    // 15 m/s from close by: 45 m with real thrusters, no need for the engine.
+    let rules = Rules {
+        jets: Jets::Realistic,
+        ..with(Steering::Direct)
+    };
+    let mut s = passing(180.0, 0.0, 15.0);
+    for _ in 0..(12.0 / STEP.0) as u32 {
+        run(&mut s, &stop, &rules, &ORDERS, STEP.0);
+        assert!(s.fight.crafts[0].ship.engine == 0.0);
+    }
+    assert!(s.local(0).v.norm() < 0.01, "{:?}", s.local(0).v);
+    assert_eq!(s.flights[0].bump.0, 0.0);
+}

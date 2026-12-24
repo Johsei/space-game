@@ -17,6 +17,7 @@ const IDLE: Input = Input {
         forward: 0.0,
         throttle: 0.0,
         halt: false,
+        stop: false,
         boost: false,
         brake: false,
         drift: false,

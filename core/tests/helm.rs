@@ -363,3 +363,109 @@ fn cruise_turns_the_course_with_the_nose() {
     assert!(nose.x < 0.9, "it has turned");
     assert!((s.crafts[0].ship.v - nose * 100.0).norm() < 0.3);
 }
+
+fn stop() -> Controls {
+    Controls {
+        stop: true,
+        ..Controls::default()
+    }
+}
+
+/// Runs until the ship rests; answers seconds, way and most acceleration felt.
+fn stopped(s: &mut State, seconds: f64) -> (f64, f64, f64) {
+    let from = s.crafts[0].ship.r;
+    let mut most: f64 = 0.0;
+    for i in 0..(seconds / STEP.0) as u32 {
+        s.step(&[stop()]);
+        let ship = &s.crafts[0].ship;
+        most = most.max(ship.thrust.norm());
+        if ship.v.norm() < 0.01 {
+            let way = (ship.r - from).norm();
+            return (f64::from(i) * STEP.0, way, most);
+        }
+    }
+    panic!("still moving: {:?}", s.crafts[0].ship);
+}
+
+#[test]
+fn stop_turns_round_and_brakes_as_hard_as_the_crew_can_bear() {
+    // 3.6 g, the most the computer ever asks for.
+    let bearable = 3.6 * 9.80665;
+    for (jets, most, pace) in [
+        (Jets::Agile, 0.5, 0.6),
+        (Jets::Realistic, REAL_TURN_ACCELERATION, 0.5),
+    ] {
+        for fuel in [1.0, 0.4] {
+            for v in [
+                Vec3::new(300.0, 0.0, 0.0),
+                Vec3::new(-300.0, 1.0, 0.0),
+                Vec3::new(0.0, 300.0, 0.0),
+                Vec3::new(0.0, -300.0, 0.0),
+                Vec3::new(10.0, -20.0, 299.0),
+                Vec3::new(200.0, 150.0, -166.0),
+            ] {
+                let mut s = at_rest(Rules { jets, ..direct() });
+                s.crafts[0].ship.v = v;
+                s.crafts[0].ship.fuel = Kilograms(TANK.0 * fuel);
+                let speed = v.norm();
+                let (t, way, g) = stopped(&mut s, 60.0);
+                assert!(g < bearable * 1.001, "{v:?}: {g} m/s²");
+                assert!(s.crafts[0].ship.strain == 0.0, "nobody is worn out");
+                // Half a turn: speeding up, turning on, slowing down at half the thrusters'
+                // power, and three seconds until the nose is still. Then v/a, and the last
+                // 10 m/s with thrusters, never slower than 0.4 s · ln(1000) + 4 s.
+                let turn = std::f64::consts::PI / pace + pace / most * 1.5 + 3.0;
+                let burn = speed / bearable;
+                let longest = turn + burn + 7.0;
+                assert!(t > burn && t < longest, "{v:?}: {t} s of {longest}");
+                assert!(way < speed * turn + speed * burn / 2.0 + 80.0, "{way} m");
+                // And it stays there.
+                run(&mut s, &stop(), 5.0);
+                assert!(s.crafts[0].ship.v.norm() < 0.001);
+                assert!(s.crafts[0].ship.engine == 0.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn stop_works_with_every_steering_and_a_spinning_ship() {
+    for steering in [
+        Steering::Assist,
+        Steering::Direct,
+        Steering::Follow,
+        Steering::Cruise,
+    ] {
+        for manual_roll in [false, true] {
+            let mut s = at_rest(Rules {
+                steering,
+                manual_roll,
+                stop_turning: false,
+                ..Rules::default()
+            });
+            s.crafts[0].ship.v = Vec3::new(120.0, 40.0, -90.0);
+            s.crafts[0].ship.rate = Vec3::new(0.3, -0.5, 0.4);
+            stopped(&mut s, 40.0);
+        }
+    }
+}
+
+#[test]
+fn slow_ships_stop_without_turning_and_hands_win_over_stop() {
+    let mut s = at_rest(direct());
+    s.crafts[0].ship.v = Vec3::new(9.0, 0.0, 0.0);
+    let nose = s.crafts[0].ship.attitude.nose();
+    stopped(&mut s, 5.0);
+    assert!((s.crafts[0].ship.attitude.nose() - nose).norm() < 1e-9);
+
+    // The same as if stop was not pressed.
+    let push = Controls {
+        throttle: 0.5,
+        ..Controls::default()
+    };
+    let mut a = at_rest(direct());
+    let mut b = a.clone();
+    run(&mut a, &push, 2.0);
+    run(&mut b, &Controls { stop: true, ..push }, 2.0);
+    assert_eq!(a.crafts[0].ship, b.crafts[0].ship);
+}

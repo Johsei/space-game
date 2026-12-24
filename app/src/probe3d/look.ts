@@ -25,6 +25,8 @@ export function watchFingers(canvas: HTMLElement, look: () => Look, range: () =>
     changed();
   };
   canvas.addEventListener("pointerdown", (e) => {
+    // The first finger on the glass: the browser has kept the end of the others to itself.
+    if (e.isPrimary) at.clear();
     if (at.size === 2) return;
     if (at.size === 0) {
       way = 0;

@@ -38,7 +38,7 @@ const browser = await launch();
 const errors = [];
 /** Nobody at the sticks. */
 const REST = {
-  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: false, brake: false, drift: false,
+  yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false,
   decoy: false, fire: false,
 };
 

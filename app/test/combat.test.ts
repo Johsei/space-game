@@ -10,6 +10,7 @@ import { headline } from "../src/combat/words";
 import { initCore } from "../src/core";
 import { CombatHappening, CombatOutcome } from "../src/core/combat";
 import { leak, nextWound, WOUND_PLACES, woundCount } from "../src/probe3d/damage";
+import { Fingers } from "../src/flight/fingers";
 import { DEFAULT_SETUP, MENU, rulesOf } from "../src/flight/setup";
 
 before(() => initCore(new URL("../public/sim_ffi.wasm", import.meta.url)));
@@ -120,7 +121,7 @@ test("a tap on the decoy between two pictures counts, once", () => {
 test("with the lever keys and triggers move the engine", () => {
   const held = new Set(["KeyW", "ShiftLeft", "KeyQ", "KeyT", "KeyX"]);
   const k = combatKeys(held, true);
-  ok(k.boost && !k.drift && k.roll === -1 && k.forward === 1 && k.halt);
+  ok(k.boost && !k.drift && k.roll === -1 && k.forward === 1 && k.stop);
   equal(leverKeys(held), 1);
   const buttons = Array.from({ length: 17 }, () => ({ value: 0 }));
   buttons[7] = { value: 0.5 };
@@ -149,4 +150,58 @@ test("the lever keeps its thrust and the ship its speed", () => {
 
 test("every default is a choice in the menu", () => {
   for (const c of MENU.flatMap((m) => m.choices)) ok(c.options.some(([v]) => v === DEFAULT_SETUP[c.key]), c.key);
+});
+
+/** A page that counts what it is asked to listen to, and controls with fingers on them. */
+function glass() {
+  const page = new EventTarget();
+  const fingers = new Fingers();
+  let hidden = false;
+  fingers.watch(page, () => hidden);
+  const control = () => {
+    const el = { contains: (x: unknown) => x === el };
+    return el;
+  };
+  const say = (type: string, more: object = {}) => page.dispatchEvent(Object.assign(new Event(type), more));
+  const touch = (pointerId: number, isPrimary = false) => ({ pointerId, pointerType: "touch", isPrimary });
+  return { fingers, control, say, touch, hide: () => { hidden = true; say("visibilitychange"); } };
+}
+
+test("a stick comes free however the touch ends", () => {
+  const ends: [string, (g: ReturnType<typeof glass>, other: object) => void][] = [
+    ["the finger goes up elsewhere", (g) => g.say("pointerup", { pointerId: 1 })],
+    ["the system takes the touch", (g) => g.say("pointercancel", { pointerId: 1 })],
+    ["only the list of touches tells", (g, other) => g.say("touchend", { touches: [{ target: other }] })],
+    ["the page loses the focus", (g) => g.say("blur")],
+    ["the page is hidden", (g) => g.hide()],
+    ["the next first finger", (g) => g.fingers.take(g.touch(9, true), g.control(), () => {})],
+  ];
+  for (const [how, end] of ends) {
+    const g = glass();
+    const [stick, lever] = [g.control(), g.control()];
+    let gone = 0;
+    g.fingers.take(g.touch(1, true), stick, () => gone++);
+    g.fingers.take(g.touch(2), lever, () => {});
+    g.say("touchstart", { touches: [{ target: stick }, { target: lever }] });
+    equal(gone, 0, how);
+    end(g, lever);
+    g.say("pointerup", { pointerId: 1 });
+    equal(gone, 1, `${how}: exactly once`);
+    ok(!g.fingers.holds(1, stick));
+  }
+});
+
+test("a new finger on the same stick wins, on another one it changes nothing", () => {
+  const g = glass();
+  const [stick, lever] = [g.control(), g.control()];
+  let gone = 0;
+  g.fingers.take(g.touch(1, true), stick, () => gone++);
+  g.fingers.take(g.touch(2), lever, () => {});
+  equal(gone, 0);
+  ok(g.fingers.holds(1, stick));
+  g.fingers.take(g.touch(3), stick, () => {});
+  equal(gone, 1);
+  ok(g.fingers.holds(3, stick) && g.fingers.holds(2, lever));
+  g.say("touchend", { touches: [{ target: stick }] });
+  ok(g.fingers.holds(3, stick) && !g.fingers.holds(2, lever));
 });

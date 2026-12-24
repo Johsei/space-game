@@ -1,6 +1,6 @@
 // What picture, gauges and controls need from a flight, whether the core runs here alone
 // (sortie.ts) or a room on the server decides (online/session.ts). No physics here.
-import { type CombatInput, combineInputs, type FightSource, isIdle, type Moment } from "@/combat/session";
+import { type CombatInput, type FightSource, Inputs, isIdle, type Moment } from "@/combat/session";
 import { type Fate, LastWords } from "@/combat/fate";
 import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
@@ -46,7 +46,7 @@ export abstract class Flight implements FightSource {
   onChange: () => void = () => {};
   private readonly lastWords = new LastWords();
   private decoyAsked = false;
-  private readonly sources = new Map<string, CombatInput>();
+  private readonly inputs = new Inputs();
 
   abstract undock(): void;
   abstract aimFor(port: SortiePort): void;
@@ -85,19 +85,27 @@ export abstract class Flight implements FightSource {
     return this.now.phase === SortiePhase.Docked;
   }
 
+  /** The ship is coming to rest by itself. */
+  get stopping(): boolean {
+    return this.inputs.stopping;
+  }
+
   setInput(source: string, input: CombatInput): void {
-    if (input.fire && !this.sources.get(source)?.fire && this.armed) this.fire();
-    this.sources.set(source, input);
+    if (input.fire && !this.inputs.of(source).fire && this.armed) this.fire();
+    const stopped = this.stopping;
+    this.inputs.set(source, input);
     this.decoyAsked ||= input.decoy;
     // A decoy may be dropped while the pilot flies; everything else takes over.
     if (this.orders.autopilot && !isIdle({ ...input, decoy: false })) this.order({ autopilot: false });
-    if ((input.throttle > 0 || input.boost) && (this.orders.berth || this.warp > 1)) {
+    if ((input.throttle > 0 || input.boost || this.stopping) && (this.orders.berth || this.warp > 1)) {
       this.warp = 1;
       this.order({ berth: false });
     }
+    if (this.stopping !== stopped) this.onChange();
   }
 
   order(o: Partial<SortieOrders>): void {
+    if (o.autopilot || o.berth) this.inputs.release();
     Object.assign(this.orders, o);
     this.onChange();
   }
@@ -123,7 +131,7 @@ export abstract class Flight implements FightSource {
 
   /** All sources of input together. `taken`: a decoy that was asked for is dropped with this. */
   protected controls(taken: boolean): CombatControls {
-    const controls = { ...combineInputs([...this.sources.values()]), autopilot: false };
+    const controls = { ...this.inputs.all, autopilot: false };
     controls.decoy ||= this.decoyAsked;
     controls.decoy &&= this.armed;
     if (taken) this.decoyAsked = false;
@@ -137,6 +145,7 @@ export abstract class Flight implements FightSource {
   /** The flight has begun or ended: nothing that was ordered goes on. */
   protected arrive(): void {
     Object.assign(this.orders, { berth: false, autopilot: false, pointing: SortiePointing.Free });
+    this.inputs.release();
     this.warp = 1;
     this.marked.clear();
     if (this.running) this.lastWords.clear();

@@ -270,7 +270,7 @@ jobs:
       - name: App with the core
         run: cd app && npm run sync-core && npx expo export -p web
       - name: A flight alone
-        run: node tools/dev/flight.mjs undock run:3 drawn shot:undock && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson
+        run: node tools/dev/flight.mjs undock run:3 drawn shot:undock 'hold:{"throttle":0.5}' run:3 'hold:{}' touch && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson
       - name: Two phones in one room
         run: node tools/dev/room.mjs --shots
       - uses: actions/upload-artifact@v4

@@ -42,3 +42,4 @@
 | 24.12.2026 | Aufgabe des Tages | PR #38 gemergt. Andocken auf Zeit mit Bestenliste, der Server fliegt jeden Flug nach (AP-30, E-046) |
 | 24.12.2026 | Autopilot nach dem Gefecht | PR #39 gemergt. War das Schiff zu schnell zum Andocken, zeigte der Autopilot „an“ und tat nichts. Jetzt bremst er und dockt dann. Im Raum steht, dass die nächste Welle vor der Schutzzone wartet |
 | 24.12.2026 | Repo öffentlich | PR #40 gemergt. README erklärt, wie das Projekt entsteht, die CI prüft jeden PR nur noch einmal (E-047) |
+| 24.12.2026 | Stopp und hängender Stick | PR #42 gemergt. „Stopp“ dreht das Schiff und bremst mit dem Haupttriebwerk auf null, Sticks bleiben nicht mehr hängen (AP-31) |

@@ -420,3 +420,12 @@
 - **Nebenbei gefunden:** Mit beiden Daumen auf Anschlag wurde das Schiff mit Andockhilfe so schnell, dass Loslassen es nicht mehr stoppte. Behoben, mit Test
 - **Tests:** 122 Tage eines Jahres sind lösbar und verschieden, veränderte Aufzeichnungen zählen nie als besserer Flug, Bestenliste in der Laufzeit von Cloudflare, ganzer Ablauf mit Netzausfall im Browser
 - **Abnahme:** 🧑 Macht es Lust auf einen zweiten Versuch?
+
+## AP-31 Stopp und Finger, die hängen bleiben `[x]` bis auf 🧑 (24.12.2026)
+
+- **Stopp** (`helm::stop`) ersetzt „Halt“, in jeder Steuerung, im Flug, im Raum und im Gefecht: Regeln in E-035. Das alte `halt` (nur Düsen) gibt es im Kern weiter, die Bordcomputer benutzen es
+- **Ein Daumen, der schon lenkte,** bricht nicht ab, erst eine neue Berührung (`Inputs` in `app/src/combat/session.ts`)
+- **Hängender Stick:** Browser auf dem Handy verschlucken manchmal das Ende einer Berührung. Der Stick wartete dann für immer auf diesen Finger. `flight/fingers.ts` merkt es jetzt auf mehreren Wegen, und ein neuer Finger gewinnt immer
+- **Tests:** Stopp aus sechs Richtungen, mit vollem und leerem Tank und beiden Düsenarten gegen von Hand gerechnete Zeiten und Wege; kein Schub auf die Station. Die CI verschluckt im Browser absichtlich das Ende einer Berührung
+- **Grenze:** Der Fehler ist im Browser nachgestellt, nicht auf Jojos Handy gemessen
+- **Abnahme:** 🧑 Hängt der rechte Stick noch? Fühlt sich Stopp richtig an?

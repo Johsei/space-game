@@ -71,6 +71,37 @@ describe("one flight", () => {
     assert.ok(!s.orders.berth && s.warp === 1);
   });
 
+  it("stop brings the ship to rest, takes over from the computer and ends with a new touch", () => {
+    const s = new SortieSession(1, SortieStart.Approach);
+    s.order({ autopilot: true });
+    s.warp = 4;
+    const tap = () => {
+      s.setInput("touch", { ...IDLE, stop: true });
+      s.setInput("touch", IDLE);
+    };
+    tap();
+    assert.ok(s.stopping && !s.orders.autopilot && s.warp === 1);
+    tap();
+    assert.ok(!s.stopping, "the button switches it off again");
+    // Away from the station first: it stands right before it.
+    s.order({ pointing: SortiePointing.Out });
+    wait(s, 10);
+    s.setInput("touch", { ...IDLE, throttle: 0.5 });
+    wait(s, 4);
+    assert.ok(s.view.speedMPerS > 90);
+    // The lever is still up, and a thumb still steers: both do not count until touched anew.
+    s.setInput("touch", { ...IDLE, throttle: 0.5, yaw: 0.4 });
+    s.setInput("touch", { ...IDLE, throttle: 0.5, yaw: 0.4, stop: true });
+    s.setInput("touch", { ...IDLE, throttle: 0, yaw: 0.6 });
+    wait(s, 40);
+    assert.ok(s.stopping && s.view.speedMPerS < 0.01, String(s.view.speedMPerS));
+    s.setInput("touch", { ...IDLE, yaw: 0.6, up: 1 });
+    assert.ok(!s.stopping, "the other thumb takes over");
+    tap();
+    s.order({ autopilot: true });
+    assert.ok(!s.stopping);
+  });
+
   it("time runs faster only far from the stations", () => {
     const s = new SortieSession(1, SortieStart.Approach);
     s.setWarp(100);
@@ -194,7 +225,7 @@ describe("the guided first flight", () => {
         }
         if (c?.show === "lever") input.throttle = 0.6;
         if (c?.show === "thrust") Object.assign(input, c.n === 3 ? { boost: true } : { brake: true });
-        if (c?.show === "halt") input.halt = true;
+        if (c?.show === "stop") input.stop = !s.stopping;
         s.setInput("touch", input);
         if (c?.show === "fire") {
           assert.ok(s.armed);

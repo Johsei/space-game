@@ -3,6 +3,7 @@
 import { type CSSProperties, type PointerEvent, useEffect, useRef, useState } from "react";
 
 import { soften } from "@/combat/keys";
+import { fingers } from "@/flight/fingers";
 import { colors } from "@/theme";
 
 import { STICK, type ThrottleLeverProps, type ThumbPadProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
@@ -14,14 +15,42 @@ const BASE: CSSProperties = {
   boxSizing: "border-box", fontFamily: "system-ui, -apple-system, sans-serif", WebkitTapHighlightColor: "transparent",
 };
 
+/** One finger on a control: `follow` while it is down, `gone` once when it is over, however it
+ *  ends. A finger that comes later takes over. Answers the handlers for the element. */
+function useFinger<E extends HTMLElement>(down: (e: PointerEvent<E>) => void, follow: (e: PointerEvent<E>) => void, gone: () => void) {
+  const element = useRef<E>(null);
+  const latest = useRef(gone);
+  latest.current = gone;
+  // Taken off the screen while held: let go.
+  useEffect(() => () => fingers.dropWhere((h) => h.on === element.current), []);
+  const over = (e: PointerEvent<E>) => {
+    if (fingers.holds(e.pointerId, e.currentTarget)) fingers.drop(e.pointerId);
+  };
+  return {
+    onPointerDown: (e: PointerEvent<E>) => {
+      element.current = e.currentTarget;
+      fingers.take(e, e.currentTarget, () => latest.current());
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Already lifted again: the window still hears about it.
+      }
+      down(e);
+    },
+    onPointerMove: (e: PointerEvent<E>) => {
+      if (!fingers.holds(e.pointerId, e.currentTarget)) return;
+      if (e.pointerType === "mouse" && e.buttons === 0) fingers.drop(e.pointerId);
+      else follow(e);
+    },
+    onPointerUp: over, onPointerCancel: over, onLostPointerCapture: over,
+    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+  };
+}
+
 export function ThumbPad({ size, label, testID, lit = false, onMove }: ThumbPadProps) {
-  const finger = useRef<number>(undefined);
   const [at, setAt] = useState({ x: 0, y: 0 });
   const move = useRef(onMove);
   move.current = onMove;
-  // Taken off the screen while held: let go.
-  useEffect(() => () => move.current(0, 0), []);
-
   const reach = size * 0.36;
   const follow = (e: PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -35,25 +64,14 @@ export function ThumbPad({ size, label, testID, lit = false, onMove }: ThumbPadP
     setAt({ x, y });
     move.current(soften(x), soften(y));
   };
-  const letGo = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId !== finger.current) return;
-    finger.current = undefined;
+  const finger = useFinger<HTMLDivElement>(follow, follow, () => {
     setAt({ x: 0, y: 0 });
     move.current(0, 0);
-  };
+  });
   const knob = size * 0.4;
   return (
     <div data-testid={testID} role="application" aria-label={label}
-      onPointerDown={(e) => {
-        if (finger.current !== undefined) return;
-        finger.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        follow(e);
-      }}
-      onPointerMove={(e) => {
-        if (e.pointerId === finger.current) follow(e);
-      }}
-      onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo} onContextMenu={(e) => e.preventDefault()}
+      {...finger}
       style={{
         ...BASE, position: "relative", width: size, height: size, borderRadius: size / 2,
         background: "rgba(10, 16, 34, 0.38)", border: `1.5px solid ${lit ? colors.sun : "rgba(200, 215, 255, 0.38)"}`,
@@ -78,12 +96,10 @@ const REACH = 40;
 /** A stick with a fixed place. Only its circle takes a finger; everything around it belongs to
  *  the picture, where fingers turn the camera. */
 export function ThumbStick({ label, words, testID, onMove, onSwipe }: ThumbStickProps) {
-  const finger = useRef<number>(undefined);
   const [knob, setKnob] = useState<{ dx: number; dy: number }>();
   const from = useRef({ x: 0, y: 0 });
   const move = useRef(onMove);
   move.current = onMove;
-  useEffect(() => () => move.current(0, 0), []);
 
   const follow = (e: PointerEvent<HTMLDivElement>) => {
     if (onSwipe) {
@@ -106,12 +122,13 @@ export function ThumbStick({ label, words, testID, onMove, onSwipe }: ThumbStick
     setKnob({ dx, dy });
     move.current(soften(dx / REACH), soften(-dy / REACH));
   };
-  const letGo = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId !== finger.current) return;
-    finger.current = undefined;
+  const finger = useFinger<HTMLDivElement>((e) => {
+    from.current = { x: e.clientX, y: e.clientY };
+    follow(e);
+  }, follow, () => {
     setKnob(undefined);
     if (!onSwipe) move.current(0, 0);
-  };
+  });
   const word = (text: string | undefined, style: CSSProperties) => text && !knob && (
     <span style={{
       position: "absolute", left: 0, right: 0, textAlign: "center", fontSize: 11, fontWeight: 600, color: colors.text,
@@ -120,17 +137,7 @@ export function ThumbStick({ label, words, testID, onMove, onSwipe }: ThumbStick
   );
   return (
     <div data-testid={testID} role="application" aria-label={label}
-      onPointerDown={(e) => {
-        if (finger.current !== undefined) return;
-        finger.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        from.current = { x: e.clientX, y: e.clientY };
-        follow(e);
-      }}
-      onPointerMove={(e) => {
-        if (e.pointerId === finger.current) follow(e);
-      }}
-      onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo} onContextMenu={(e) => e.preventDefault()}
+      {...finger}
       style={{
         ...BASE, position: "relative", width: STICK, height: STICK, borderRadius: STICK / 2, cursor: "grab",
         background: "rgba(10, 16, 34, 0.24)", border: `1.5px solid rgba(200, 215, 255, ${knob ? 0.75 : 0.4})`,
@@ -151,7 +158,6 @@ export function ThumbStick({ label, words, testID, onMove, onSwipe }: ThumbStick
 
 /** A lever that stays where it is put. Close to the bottom it snaps to off. */
 export function ThrottleLever({ height, value, note, testID, onChange }: ThrottleLeverProps) {
-  const finger = useRef<number>(undefined);
   const grip = 34;
   const travel = height - grip - 8;
   const follow = (e: PointerEvent<HTMLDivElement>) => {
@@ -159,22 +165,11 @@ export function ThrottleLever({ height, value, note, testID, onChange }: Throttl
     const x = (box.bottom - 4 - grip / 2 - e.clientY) / travel;
     onChange(x < 0.05 ? 0 : Math.min(1, x));
   };
-  const letGo = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerId === finger.current) finger.current = undefined;
-  };
+  const finger = useFinger<HTMLDivElement>(follow, follow, () => {});
   return (
     <div data-testid={testID} role="slider" aria-label="Schub des Haupttriebwerks" aria-orientation="vertical"
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}
-      onPointerDown={(e) => {
-        if (finger.current !== undefined) return;
-        finger.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        follow(e);
-      }}
-      onPointerMove={(e) => {
-        if (e.pointerId === finger.current) follow(e);
-      }}
-      onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo} onContextMenu={(e) => e.preventDefault()}
+      {...finger}
       style={{
         ...BASE, position: "relative", width: 52, height, borderRadius: 16, overflow: "hidden", cursor: "grab",
         background: "rgba(10, 16, 34, 0.5)", border: "1.5px solid rgba(200, 215, 255, 0.4)",
@@ -200,31 +195,21 @@ export function ThrottleLever({ height, value, note, testID, onChange }: Throttl
 export function TouchButton({
   label, testID, width, height = 42, active = false, lit = false, disabled = false, onHold, onTap,
 }: TouchButtonProps) {
-  const finger = useRef<number>(undefined);
   const [down, setDown] = useState(false);
   const hold = useRef(onHold);
   hold.current = onHold;
-  useEffect(() => () => {
-    if (finger.current !== undefined) hold.current?.(false);
-  }, []);
-  const letGo = (e: PointerEvent<HTMLButtonElement>) => {
-    if (e.pointerId !== finger.current) return;
-    finger.current = undefined;
+  const finger = useFinger<HTMLButtonElement>(() => {
+    setDown(true);
+    onHold?.(true);
+    onTap?.();
+  }, () => {}, () => {
     setDown(false);
     hold.current?.(false);
-  };
+  });
   const on = active || down;
   return (
     <button type="button" data-testid={testID} disabled={disabled} aria-pressed={onHold ? down : active}
-      onPointerDown={(e) => {
-        if (finger.current !== undefined) return;
-        finger.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setDown(true);
-        onHold?.(true);
-        onTap?.();
-      }}
-      onPointerUp={letGo} onPointerCancel={letGo} onLostPointerCapture={letGo} onContextMenu={(e) => e.preventDefault()}
+      {...finger}
       // From the keyboard or a screen reader: a click without a pointer.
       onClick={(e) => {
         if (e.detail === 0) onTap?.();

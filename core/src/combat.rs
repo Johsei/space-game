@@ -152,6 +152,9 @@ pub struct Controls {
     pub throttle: f64,
     /// Stop turning and moving; counts with [`helm::Steering::Direct`].
     pub halt: bool,
+    /// Come to rest with the main engine: the ship turns against its motion by itself, see
+    /// [`helm::stop`]. Sticks and lever win over it.
+    pub stop: bool,
     /// Full thrust.
     pub boost: bool,
     /// Slow down.
