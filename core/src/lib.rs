@@ -30,6 +30,7 @@ pub mod planner;
 pub mod region;
 pub mod rng;
 pub mod scene;
+pub mod school;
 pub mod sortie;
 pub mod tactics;
 pub mod time;

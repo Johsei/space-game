@@ -3,6 +3,8 @@
 //   node tools/dev/flight.mjs [--size 390x700] [--name x] [--setup 'json of HelmSetup'] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
+//         lesson                       guided first flight: goes there by link, does what it says to the end
+//                                      (pictures of every part on the way)
 //         run:12                       12 s of flight at once, without drawing
 //         frames:20                    a second of flight with everything that moves, but no picture of it
 //         lose                         guns off until the ship is shot down (after `fight`)
@@ -40,6 +42,72 @@ const page = await phone(browser, { width, height, onError: (t) => {
 
 const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flight-start-fight" };
 const pictures = [];
+const shoot = async (what) => {
+  const file = path.join(shots, `${name}-${what}.png`);
+  await page.screenshot({ path: file });
+  pictures.push(file);
+};
+/** The guided first flight, with real buttons wherever the words name one. */
+async function lesson() {
+  await page.goto(`${origin}/flug?einstieg=1&raum=ABCD23`);
+  await page.getByTestId("lesson-start").click();
+  await page.waitForTimeout(700);
+  await grab(page);
+  const until = (n, input) => page.evaluate(([step, o]) => {
+    const rest = { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, boost: false, brake: false,
+      drift: false, decoy: false, fire: false };
+    const towards = (to) => {
+      const q = S.view.attitude;
+      const right = [2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)];
+      const up = [2 * (q.x * q.y - q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z + q.w * q.x)];
+      const on = (v) => Math.max(-1, Math.min(1, 2 * (v[0] * to[0] + v[1] * to[1] + v[2] * to[2]) / Math.hypot(...to)));
+      return { yaw: on(right), pitch: on(up) };
+    };
+    for (let i = 0; i < 4000; i++) {
+      const { lesson: { step: now, aim }, view: v } = S;
+      if (now >= step && (now !== 4 || S.now.targets.length || step === 4)) break;
+      const d = v.drones[0]?.position;
+      const to = aim ? [aim.x, aim.y, aim.z] : now === 4 && d ? [d.x - v.position.x, d.y - v.position.y, d.z - v.position.z] : undefined;
+      if (now === 4 && S.now.targets.length) break;
+      S.setInput("tool", { ...rest, ...o, ...(to && towards(to)) });
+      S.advance(0.05);
+    }
+    S.setInput("tool", rest);
+    return S.lesson.step;
+  }, [n, input]);
+  const told = (n) => page.getByTestId(`coach-${n}`).waitFor({ timeout: 20_000 });
+  const reached = async (n, input) => {
+    const step = await until(n, input);
+    if (step < n && !(n === 5 && step === 4)) throw new Error(`the lesson stays at step ${step}, not ${n}`);
+  };
+  await reached(1, {});
+  await told(2);
+  await drawn(page);
+  await shoot("turn");
+  await reached(2, {});
+  await told(3);
+  await shoot("thrust");
+  await reached(3, { throttle: 0.6 });
+  await told(4);
+  await shoot("halt");
+  await reached(4, { halt: true });
+  await reached(5, {});
+  await told(5);
+  await page.waitForTimeout(500);
+  await shoot("shoot");
+  await page.getByTestId("flight-fire").click();
+  await page.evaluate(() => { for (let i = 0; i < 2000 && S.lesson.step === 4; i++) S.advance(0.05); });
+  await told(6);
+  await page.waitForTimeout(500);
+  await shoot("dock");
+  await page.getByTestId("coach-autopilot").click();
+  await page.evaluate(() => { for (let i = 0; i < 6000 && S.running; i++) S.advance(0.05); });
+  await page.getByTestId("lesson-done").waitFor({ timeout: 20_000 });
+  await shoot("done");
+  await page.getByTestId("lesson-room").click();
+  await page.waitForURL(/raum.*ABCD23/, { timeout: 20_000 });
+  await page.getByTestId("room-name").first().waitFor({ timeout: 20_000 });
+}
 try {
   await page.goto(`${origin}/flug`);
   if (setup) {
@@ -55,7 +123,8 @@ try {
       await page.getByTestId(STARTS[what]).click();
       await page.waitForTimeout(700);
       await grab(page);
-    } else if (what === "run") {
+    } else if (what === "lesson") await lesson();
+    else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
     } else if (what === "hold") {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false,

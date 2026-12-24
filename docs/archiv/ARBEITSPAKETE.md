@@ -399,3 +399,13 @@
 - **Meldungen** unterscheiden jetzt eigene und fremde Treffer. Vorher wackelte das Bild auch, wenn es jemand anderen traf
 - **Wellen:** Die ersten gegnerischen Schiffe fliegen eine Stufe schlechter. Gemessen mit Bots statt Spielern: zu zweit etwa eine Welle pro Minute statt Stillstand in Welle 3
 - **Abnahme:** 🧑 Fühlt sich ein Treffer nach Treffer an? Läuft das Bild dabei flüssig?
+
+## AP-29 Einstieg in drei Minuten `[x]` bis auf 🧑 (24.12.2026)
+
+- **Geführter Flug** (`sim::school`): ablegen, lenken, Schub geben, anhalten, Übungsdrohne abschießen, andocken. Der Kern entscheidet, wann ein Schritt geschafft ist, die App (`flight/lesson.ts`) findet die Worte und hebt das passende Bedienelement hervor
+- **Passt sich an:** eigene Texte für alle vier Arten, Gas zu geben, und für Tastatur
+- **Die Übungsdrohne** bleibt neben dem Schiff und schießt nicht. Lenkwaffen gehen nie aus
+- **Wege dorthin:** Knopf beim Flug um die Erde und Hinweis auf der Raum-Seite, solange der Einstieg nicht geflogen ist. Wer eingeladen wurde, landet danach in seinem Raum
+- **Autopilot verbessert** (`pilot::autopilot`): Er fliegt um die Stationen herum statt hindurch und ist aus drei Kilometern in höchstens fünf Minuten am Dock. Vorher schlich er seitwärts mit 3 m/s, das konnte über zehn Minuten dauern
+- **Tests:** Ein folgsamer Schüler ist mit jedem Startwert in drei Minuten durch, wer das Handy weglegt, verliert nichts. Der Autopilot dockt von 60 zufälligen Orten ohne Berührung an. Die CI fliegt den ganzen Einstieg im Browser
+- **Abnahme:** 🧑 Kommt jemand, der das Spiel nicht kennt, ohne Hilfe durch?

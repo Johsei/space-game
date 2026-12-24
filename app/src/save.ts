@@ -111,6 +111,8 @@ export interface Settings {
   graphics?: "low" | "medium" | "high";
   /** Hologram map in flight and fight; unset = small. */
   scope?: "off" | "small" | "large";
+  /** The guided first flight has been flown to its end. */
+  schooled?: boolean;
   /** How the ship is flown and what the screen shows; missing parts have their defaults. */
   helm?: Partial<HelmSetup>;
 }

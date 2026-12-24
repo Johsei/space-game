@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use sim::pilot::{self, Station};
+use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
 use sim::units::Seconds;
 
@@ -19,6 +20,38 @@ pub enum SortieStart {
     Approach,
     /// Away from the station, with an attack on its way.
     Raid,
+    /// Docked, for the guided first flight, see [`Sortie::lesson`].
+    School,
+}
+
+/// What a pupil is to do now, in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum LessonStep {
+    /// Open the latches.
+    Undock,
+    /// Turn the nose to the mark.
+    Turn,
+    /// Get going.
+    Thrust,
+    /// Stop.
+    Halt,
+    /// Bring down the practice drone.
+    Shoot,
+    /// Back to the port.
+    Dock,
+    /// That was all.
+    Done,
+}
+
+/// The guided first flight.
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct Lesson {
+    /// What is to be done.
+    pub step: LessonStep,
+    /// The speed to reach while thrust is asked for, m/s.
+    pub fast_m_per_s: f64,
+    /// Where the nose has to go, length 1; only while turning is asked for.
+    pub aim: Option<Vector>,
 }
 
 /// Where the ship is in its flight.
@@ -344,6 +377,7 @@ pub fn sortie_scene() -> SortieScene {
 #[derive(uniffi::Object)]
 pub struct Sortie {
     state: State,
+    school: Option<School>,
     events: Vec<CombatEvent>,
 }
 
@@ -353,6 +387,7 @@ impl Sortie {
         change(&mut state);
         Arc::new(Self {
             state,
+            school: self.school,
             events: Vec::new(),
         })
     }
@@ -368,11 +403,12 @@ impl Sortie {
             state: State::new(
                 seed,
                 match start {
-                    SortieStart::Docked => core::Start::Docked,
+                    SortieStart::Docked | SortieStart::School => core::Start::Docked,
                     SortieStart::Approach => core::Start::Approach,
                     SortieStart::Raid => core::Start::Raid,
                 },
             ),
+            school: (start == SortieStart::School).then(School::default),
             events: Vec::new(),
         })
     }
@@ -387,6 +423,7 @@ impl Sortie {
         steps: u32,
     ) -> Arc<Self> {
         let mut state = self.state.clone();
+        let mut school = self.school;
         let mut events = Vec::new();
         let input = core::Input {
             controls: controls.into(),
@@ -398,9 +435,16 @@ impl Sortie {
             if !matches!(state.flights[0].phase, core::Phase::Lost(_)) {
                 state.step(&[input]);
                 events.extend(events_of(&state, 0));
+                if let Some(s) = &mut school {
+                    s.follow(&mut state, input.rules.steering);
+                }
             }
         }
-        Arc::new(Self { state, events })
+        Arc::new(Self {
+            state,
+            school,
+            events,
+        })
     }
 
     /// The flight up to `seconds` later in the time-lapse, engines off. Ends early where that
@@ -444,6 +488,24 @@ impl Sortie {
     #[must_use]
     pub fn orbit(&self, points: u32) -> SortieOrbit {
         orbit(&self.state, 0, points)
+    }
+
+    /// How far the guided first flight has come; nothing in any other flight.
+    #[must_use]
+    pub fn lesson(&self) -> Option<Lesson> {
+        self.school.map(|s| Lesson {
+            step: match s.step {
+                Step::Undock => LessonStep::Undock,
+                Step::Turn => LessonStep::Turn,
+                Step::Thrust => LessonStep::Thrust,
+                Step::Halt => LessonStep::Halt,
+                Step::Shoot => LessonStep::Shoot,
+                Step::Dock => LessonStep::Dock,
+                Step::Done => LessonStep::Done,
+            },
+            fast_m_per_s: s.fast.0,
+            aim: (s.step == Step::Turn).then(|| s.aim.into()),
+        })
     }
 
     /// Everything there is to show.

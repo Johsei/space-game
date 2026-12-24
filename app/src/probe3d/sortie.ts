@@ -373,6 +373,11 @@ export class SortieRenderer extends CombatRenderer {
       };
     });
     if (!session.running) return;
+    const aim = session.lesson?.aim;
+    if (aim) {
+      data.places = [{ mark: this.mark(vec(aim).multiplyScalar(2500)), text: "Hierhin" }];
+      return;
+    }
     const at = this.port(now.goal, vec(now.goal === SortiePort.Depot ? around.depot : around.hochwacht));
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.

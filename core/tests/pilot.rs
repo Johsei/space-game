@@ -6,6 +6,7 @@ use sim::pilot::{
     Status, THRUSTER_ACCELERATION, TURN_ACCELERATION, TURN_RATE, WRECK_SPEED, advice, approach,
     autopilot, limit, mean_motion, pace, step,
 };
+use sim::rng::Rng;
 use sim::{MetersPerSecond, Seconds, Vec3, pilot};
 
 fn free(r: Vec3, v: Vec3) -> State {
@@ -367,6 +368,40 @@ fn autopilot_takes_over_from_odd_places() {
         }
         assert_eq!(s.status, Status::Docked(Station::Depot), "{r:?} {s:?}");
     }
+}
+
+#[test]
+fn autopilot_gets_home_from_all_around_without_touching() {
+    let mut rng = Rng::new(11, &[]);
+    let mut slowest: f64 = 0.0;
+    for n in 0..60 {
+        let target = if n % 2 == 0 {
+            Station::Hochwacht
+        } else {
+            Station::Depot
+        };
+        let any = |rng: &mut Rng| {
+            let z = rng.range(-1.0, 1.0);
+            let a = rng.range(0.0, 2.0 * std::f64::consts::PI);
+            let r = libm::sqrt(1.0 - z * z);
+            Vec3::new(r * libm::cos(a), r * libm::sin(a), z)
+        };
+        let far = rng.range(300.0, 3_000.0);
+        let r = target.centre() + any(&mut rng) * far;
+        let v = any(&mut rng) * rng.range(0.0, 15.0);
+        let mut s = free(r, v);
+        s.target = target;
+        s.attitude = Attitude::facing(any(&mut rng));
+        while s.status == Status::Free && s.steps < 60 * 900 {
+            s = step(&s, &autopilot(&s));
+        }
+        let time = f64::from(s.steps) * STEP.0;
+        assert_eq!(s.status, Status::Docked(target), "{n}: {r:?} {v:?} {s:?}");
+        assert_eq!(s.bump, MetersPerSecond::ZERO, "{n}: {r:?} {v:?}");
+        println!("{n}: {far:.0} m, {time:.0} s");
+        slowest = slowest.max(time);
+    }
+    assert!(slowest < 300.0, "{slowest}");
 }
 
 /// Clohessy-Wiltshire, closed form, for a start at the origin of the orbit with velocity along y:

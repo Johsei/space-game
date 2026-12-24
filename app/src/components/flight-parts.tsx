@@ -80,6 +80,12 @@ export const flightStyles = StyleSheet.create({
   table: { paddingTop: 4, gap: 1 },
   strong: { fontWeight: "700", fontSize: 13 },
   alarm: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 4, paddingHorizontal: space.m },
+  coach: {
+    width: "100%", maxWidth: 340, gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12,
+    backgroundColor: "rgba(12, 18, 38, 0.8)", borderWidth: 1, borderColor: colors.sun,
+  },
+  coachTitle: { color: colors.sun, fontSize: 15, fontWeight: "700" },
+  coachText: { color: colors.text, fontSize: 14, lineHeight: 19 },
   banner: { color: colors.text, fontSize: 17, fontWeight: "700", textAlign: "center", ...shade },
   bad: { color: "#ff7a6b" },
   small: { color: colors.text, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"], ...shade },

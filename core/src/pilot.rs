@@ -627,7 +627,8 @@ pub fn advice(s: &State) -> Option<Advice> {
         }
     } else if (s.r - s.target.other().port()).norm() <= ENGINE_LOCK.0 {
         Advice::BackOut
-    } else if a.closing.0 > GLIDE && (a.distance.0 < room(a.closing.0) || (s.burning && backwards))
+    } else if a.closing.0 > SLOW_ENOUGH
+        && (a.distance.0 < room(a.closing.0) || (s.burning && backwards))
     {
         Advice::Brake
     } else if a.closing.0 >= enough {
@@ -908,10 +909,52 @@ pub(crate) fn collide(s: &mut State) {
 const GOOD_SPEED: f64 = 30.0;
 /// Speed at which the autopilot crosses.
 const CRUISE: f64 = 60.0;
-/// Speed at which it stops braking with the main engine.
-const GLIDE: f64 = 9.0;
+/// Speed below which the advice no longer asks for the main engine to brake.
+const SLOW_ENOUGH: f64 = 9.0;
+/// Fastest the autopilot goes on thrusters alone.
+const GLIDE: f64 = 30.0;
+/// Radius around a station's axis that is clear of ring and radiators with the whole ship.
+const CLEAR: f64 = 270.0;
+/// The autopilot turns in towards the axis only this far before a port.
+const GATE: f64 = 40.0;
 
-/// The autopilot: controls that bring the ship from anywhere between the stations to the
+/// Speed for a distance to go, so that half the thrusters' power is enough to stop.
+fn easy(distance: f64, most: f64) -> f64 {
+    (0.08 * distance)
+        .min(libm::sqrt(THRUSTER_ACCELERATION.0 * distance.max(0.0)))
+        .min(most)
+}
+
+/// The way out from beside or behind a station: first away from its axis, then along it until
+/// the ship is before the port. Nothing if it is there already.
+fn round_the_station(s: &State, station: Station) -> Option<Vec3> {
+    let axis = station.axis();
+    let behind = s.port() - station.port();
+    let before = behind.dot(axis);
+    let side = behind - axis * before;
+    let off = side.norm();
+    // Next to the port itself it is enough to back out a little.
+    if before > GATE - 5.0 || (before > -25.0 && off < 60.0) {
+        return None;
+    }
+    let out = if off > 1.0 {
+        side / off
+    } else {
+        Vec3::new(0.0, 0.0, 1.0)
+    };
+    // Far behind there is time to get clear on the way.
+    let far = before < -(CLEAR + 400.0);
+    let wall = CLEAR + 30.0;
+    let away = out * (easy(wall - off, GLIDE).max(0.0) - easy(off - wall, GLIDE).max(0.0));
+    let along = axis * easy(GATE - before, GLIDE).max(1.5);
+    Some(if off > CLEAR || far {
+        away + along
+    } else {
+        away
+    })
+}
+
+/// The autopilot: controls that bring the ship from anywhere around the stations to the
 /// target's port and dock it. A pure function of the state, so it can take over at any time.
 #[must_use]
 pub fn autopilot(s: &State) -> Controls {
@@ -920,21 +963,23 @@ pub fn autopilot(s: &State) -> Controls {
     let nose = s.port() - port;
     let ahead = nose.dot(axis);
     let side = nose - axis * ahead;
+    let off = side.norm();
     let mut c = Controls::default();
 
     // First straight back out of the port just left.
     let left = s.target.other();
     let behind = s.port() - left.port();
     let out = behind.dot(left.axis());
-    if out < 60.0 && (behind - left.axis() * out).norm() < 60.0 {
+    if out < 60.0 && (behind - left.axis() * out).norm() < 60.0 && out > -25.0 {
         steer(&mut c, s, left.axis() * (0.6 + 0.1 * out.max(0.0)).min(6.0));
         return c;
     }
 
     let speed = -s.v.dot(axis);
+    let round = round_the_station(s, s.target).or_else(|| round_the_station(s, left));
     // Room for turning round and braking from cruise, before the engine lock.
     let zone = ENGINE_LOCK.0 + CRUISE * TURN_ROUND + CRUISE * CRUISE / (2.0 * MAIN_ACCELERATION.0);
-    if ahead > zone + 200.0 && speed < CRUISE {
+    if round.is_none() && ahead > zone + 200.0 && speed < CRUISE {
         c.pointing = Pointing::Target;
         let to = port - s.r;
         c.main = s.attitude.nose().dot(to / to.norm()) > 0.999;
@@ -943,27 +988,34 @@ pub fn autopilot(s: &State) -> Controls {
         }
         return c;
     }
-    if ahead > ENGINE_LOCK.0 && s.v.norm() > GLIDE {
-        c.pointing = Pointing::Brake;
-        c.main = ahead < zone && s.attitude.nose().dot(s.v / s.v.norm()) < -0.999;
-        return c;
-    }
 
     // Final approach along the axis: first get in line, then close in, slower and slower.
-    c.pointing = Pointing::Dock;
-    let off = side.norm();
-    let gate = if off > 1.0 + 0.05 * ahead { 40.0 } else { 0.0 };
-    let gap = ahead - gate;
-    let along = if gate > 0.0 {
-        (0.05 * gap).clamp(-1.5, GLIDE)
-    } else {
-        (0.05 * gap + 0.12).clamp(0.12, GLIDE)
-    };
-    let mut sideways = side * -0.08;
-    if sideways.norm() > 3.0 {
-        sideways = sideways * (3.0 / sideways.norm());
+    let wanted = round.unwrap_or_else(|| {
+        let gate = if off > 1.0 + 0.05 * ahead { GATE } else { 0.0 };
+        let gap = ahead - gate;
+        let along = if gate > 0.0 {
+            easy(gap, GLIDE).max(-1.5)
+        } else {
+            (0.05 * gap + 0.12).clamp(0.12, GLIDE.min(easy(gap, GLIDE).max(0.12)))
+        };
+        let aside = if off > 1e-6 {
+            side / off * -easy(off, GLIDE)
+        } else {
+            Vec3::ZERO
+        };
+        aside - axis * along
+    });
+    // Much too fast: the main engine brakes, but only where its exhaust hurts nobody.
+    let wrong_way = s.v.dot(wanted) < 0.0 && s.v.norm() > 15.0;
+    let much = wrong_way || s.v.norm() > wanted.norm() + 6.0;
+    if much && ahead > ENGINE_LOCK.0 && s.engine_free() {
+        let on_the_way = speed > 0.9 * s.v.norm() && ahead > zone;
+        c.pointing = Pointing::Brake;
+        c.main = !on_the_way && s.attitude.nose().dot(s.v / s.v.norm()) < -0.999;
+        return c;
     }
-    steer(&mut c, s, sideways - axis * along);
+    c.pointing = Pointing::Dock;
+    steer(&mut c, s, wanted);
     c
 }
 

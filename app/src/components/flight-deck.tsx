@@ -15,6 +15,7 @@ import { ThrottleLever, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortiePhase, SortiePointing, SortiePort, SortieReference } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
+import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
 import { leverNote, scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
@@ -61,6 +62,9 @@ export interface FlightDeckProps {
   tell?: (events: readonly CombatEvent[]) => Banner | undefined;
   onFrame?: () => void;
 }
+
+/** Rather keys than thumbs. */
+const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
 
 export function FlightDeck({
   session, begun, visible, quality, light, shipName, sound, card, leave, items: more, panels, notes, status, tell, onFrame,
@@ -164,6 +168,7 @@ export function FlightDeck({
     || (session.orders.reference === SortieReference.Auto && now.nearStation);
   const flying = ready && begun && free && !menu;
   const warning = begun && free ? status ?? alarm(now, orbit) : undefined;
+  const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
   const { approach } = now;
   const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
@@ -267,7 +272,7 @@ export function FlightDeck({
 
       {flying && !map && (
         <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} onInput={thumbs} />
+          note={leverNote(setup, throttle, fight.engineMPerS2)} fine={now.fine} show={guide?.show} onInput={thumbs} />
       )}
 
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
@@ -297,7 +302,22 @@ export function FlightDeck({
       )}
 
       {begun && !menu && (free || banner) && (
-        <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="none">
+        <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="box-none">
+          {guide && (
+            <View style={styles.coach} testID="coach">
+              <View style={styles.between}>
+                <Text style={styles.coachTitle}>{guide.title}</Text>
+                <Text style={styles.small}>{guide.n} von {LESSONS}</Text>
+              </View>
+              <Text style={styles.coachText} testID={`coach-${guide.n}`}>{guide.text}</Text>
+              {guide.autopilot && (
+                <TouchButton label="Autopilot" testID="coach-autopilot" height={40} disabled={!now.canAutopilot} onTap={() => {
+                  setLever(0);
+                  session.order({ berth: false, autopilot: true });
+                }} />
+              )}
+            </View>
+          )}
           {warning && <Text style={[styles.banner, warning.bad ? styles.bad : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
           {banner && <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>}
         </View>
@@ -311,12 +331,12 @@ export function FlightDeck({
 
       {flying && !map && (
         <View style={[styles.actions, { bottom: row }, wide && styles.middle]} pointerEvents="box-none">
-          {docking && <Text style={styles.hint}>{dockHint(now)}</Text>}
+          {docking && (!guide || now.berthing) && <Text style={styles.hint}>{dockHint(now)}</Text>}
           <View style={[styles.between, { alignItems: "flex-end" }]} pointerEvents="box-none">
             {docking ? <DockGauge session={session} /> : <View />}
             <View style={[styles.row, { flexWrap: "wrap", justifyContent: "flex-end" }]} pointerEvents="box-none">
               {now.canBerth && !now.threatened && (
-                <TouchButton label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth}
+                <TouchButton label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth} lit={guide?.show === "berth"}
                   onTap={() => {
                     setLever(0);
                     session.order({ berth: !session.orders.berth });
@@ -326,7 +346,7 @@ export function FlightDeck({
                 <>
                   <TouchButton label={`Köder ${fight.decoysLeft}`} testID="combat-decoy" height={46} disabled={fight.decoysLeft === 0}
                     onHold={(d) => thumbs({ decoy: d })} />
-                  <TouchButton label={`Rakete ${fight.tubesLeft}`} testID="flight-fire" height={46} lit={session.marked.size > 0}
+                  <TouchButton label={`Rakete ${fight.tubesLeft}`} testID="flight-fire" height={46} lit={session.marked.size > 0 || guide?.show === "fire"}
                     disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
                 </>
               )}
