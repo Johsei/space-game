@@ -166,7 +166,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
       }}
       berth={(open) => (
         <View style={styles.bar}>
-          <TouchButton label="Ablegen" testID="universe-undock" height={48} active onTap={() => {
+          <TouchButton label="Ablegen" testID="universe-undock" height={48} main onTap={() => {
             sound.wake();
             session.undock();
           }} />
@@ -182,8 +182,8 @@ function OnBoard({ session, visible, sound, onLeave }: {
       )}
       panels={panels} leave={{ label: "Von Bord", go: onLeave }} status={status} tell={tell} onFrame={onFrame}
       items={(open) => [
-        { label: "Universum", testID: "flight-universe", onTap: () => open("universe") },
-        { label: "Zum Testen", testID: "flight-test", onTap: () => open("test") },
+        { icon: "people", label: "Universum", testID: "flight-universe", onTap: () => open("universe") },
+        { icon: "wrench", label: "Zum Testen", testID: "flight-test", onTap: () => open("test") },
       ]} />
   );
 }

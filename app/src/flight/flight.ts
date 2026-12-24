@@ -144,6 +144,11 @@ export abstract class Flight implements FightSource {
     if (this.stopping !== stopped) this.onChange();
   }
 
+  /** A hand is on the lever, wherever it stands: the ship no longer stops or flies by itself. */
+  takeOver(): void {
+    if (this.inputs.release() || this.orders.autopilot) this.order({ autopilot: false });
+  }
+
   order(o: Partial<SortieOrders>): void {
     if (o.autopilot || o.berth) this.inputs.release();
     Object.assign(this.orders, o);

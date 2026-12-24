@@ -335,6 +335,14 @@ pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
     Meters(u * turn + u * u / (2.0 * engine) + last)
 }
 
+/// Where the lever would stand if a hand made the main engine push as it does now, 0 to 1: so it
+/// can move along while the ship brakes or docks by itself, and a hand takes over what it finds.
+#[must_use]
+pub fn lever(s: &Ship) -> f64 {
+    let most = BOOST * s.class.thrust().0 * mass(TANK).0 / mass(s.fuel).0;
+    (s.engine / most).clamp(0.0, 1.0)
+}
+
 /// Turns, pushes and moves the ship for one step of [`STEP`].
 pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     if c.stop && !steered(c) {

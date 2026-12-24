@@ -2,10 +2,11 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { frame, LOOKS } from "@/components/frame";
 import type { SortieOrbit } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { duration, metres, pace } from "@/flight/words";
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
 
 export function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -32,7 +33,7 @@ export function OrbitTable({ orbit }: { orbit: SortieOrbit }) {
 const GAUGE = 88;
 
 /** Docking gauge: the dot is the station's port as seen from the ship's; push towards it. */
-export function DockGauge({ session }: { session: Flight }) {
+export function DockGauge({ session, hint }: { session: Flight; hint?: string }) {
   const { approach: a } = session.now;
   // Finer the closer we are.
   const full = Math.max(3, a.distanceM * 0.2);
@@ -41,7 +42,7 @@ export function DockGauge({ session }: { session: Flight }) {
   const spot = (m: number) => m * k * (GAUGE / 2 - 8);
   const goal = Math.max(8, (session.place.offsetLimitM / full) * (GAUGE - 16));
   const row = (name: string, value: string, ok: boolean) => (
-    <Text style={styles.small}>{name} <Text style={ok ? styles.good : styles.warn}>{value}</Text></Text>
+    <Text style={styles.value}>{name} <Text style={ok ? styles.good : styles.warn}>{value}</Text></Text>
   );
   return (
     <View style={styles.dock} pointerEvents="none" testID="flight-gauge">
@@ -63,6 +64,7 @@ export function DockGauge({ session }: { session: Flight }) {
           {row("Winkel", `${Math.round((a.angleRad * 180) / Math.PI)}°`, a.angleOk)}
         </View>
       </View>
+      {hint && <Text style={styles.hint}>{hint}</Text>}
     </View>
   );
 }
@@ -80,44 +82,40 @@ export const flightStyles = StyleSheet.create({
   strong: { fontWeight: "700", fontSize: 13 },
   alarm: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 4, paddingHorizontal: space.m },
   coach: {
-    width: "100%", maxWidth: 340, gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12,
-    backgroundColor: "rgba(12, 18, 38, 0.8)", borderWidth: 1, borderColor: colors.sun,
+    width: "100%", maxWidth: 340, gap: 6, paddingHorizontal: 14, paddingVertical: 10,
+    ...frame({ line: "rgba(255, 196, 84, 0.6)", edge: colors.sun, fill: "rgba(12, 16, 30, 0.86)", cut: 12 }),
   },
-  coachTitle: { color: colors.sun, fontSize: 15, fontWeight: "700" },
+  coachTitle: { color: colors.sun, fontFamily: typeface, fontSize: 15, fontWeight: "700" },
   coachText: { color: colors.text, fontSize: 14, lineHeight: 19 },
-  banner: { color: colors.text, fontSize: 17, fontWeight: "700", textAlign: "center", ...shade },
+  banner: { color: colors.text, fontFamily: typeface, fontSize: 14.5, lineHeight: 19, fontWeight: "700", textAlign: "center", ...shade },
   bad: { color: "#ff7a6b" },
   small: { color: colors.text, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"], ...shade },
-  hint: { color: colors.text, fontSize: 13, lineHeight: 17, ...shade },
+  hint: { color: colors.text, fontFamily: typeface, fontSize: 12, lineHeight: 17, ...shade },
   good: { color: colors.good, fontWeight: "700" },
   warn: { color: colors.warn, fontWeight: "700" },
   body: { color: colors.text, fontSize: 15, lineHeight: 21 },
   problem: { color: colors.warn, backgroundColor: colors.warnBackground, padding: space.s, borderRadius: 8 },
-  actions: {
-    position: "absolute", left: 0, right: 0, gap: 6, paddingLeft: 64, paddingRight: space.s,
-  },
-  middle: { left: 180, right: 200 },
+  actions: { position: "absolute", left: 76, right: 10, gap: 6, alignItems: "flex-start" },
+  middle: { left: 228, right: 184 },
   mapBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "flex-end", gap: space.m, paddingHorizontal: 10 },
   mapSide: { flex: 1, gap: space.s, maxWidth: 460 },
   choice: { gap: 4 },
-  label: { color: colors.text, fontSize: 12, fontWeight: "600", ...shade },
+  label: { color: colors.text, fontFamily: typeface, fontSize: 12, fontWeight: "700", ...shade },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   panel: {
-    position: "absolute", maxWidth: 420, gap: space.m, padding: space.m, borderRadius: 16,
-    backgroundColor: "rgba(12, 18, 38, 0.93)", borderWidth: 1, borderColor: colors.cardBorder,
+    position: "absolute", maxWidth: 420, gap: space.m, padding: space.m, ...frame(LOOKS.plate),
   },
   cardBox: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space.m },
   cardAside: { top: 0, alignItems: "flex-end", justifyContent: "center", paddingBottom: 0 },
   card: {
-    width: "100%", maxWidth: 460, gap: space.m, padding: space.l, borderRadius: 16,
-    backgroundColor: "rgba(12, 18, 38, 0.86)", borderWidth: 1, borderColor: colors.cardBorder,
+    width: "100%", maxWidth: 460, gap: space.m, padding: space.l, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.86)" }),
   },
   berth: {
-    width: "100%", maxWidth: 460, gap: space.s, padding: space.m, borderRadius: 16,
-    backgroundColor: "rgba(12, 18, 38, 0.8)", borderWidth: 1, borderColor: colors.cardBorder,
+    width: "100%", maxWidth: 460, gap: space.s, padding: space.m, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.8)" }),
   },
-  title: { color: colors.text, fontSize: 19, fontWeight: "700" },
-  dock: { padding: 8, paddingRight: 12, borderRadius: 14, backgroundColor: "rgba(10, 16, 34, 0.5)" },
+  title: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
+  value: { color: colors.text, fontFamily: typeface, fontSize: 12, lineHeight: 18, ...shade },
+  dock: { maxWidth: 304, gap: 6, padding: 8, paddingLeft: 10, paddingRight: 12, ...frame({ ...LOOKS.glass, fill: "rgba(9, 14, 30, 0.55)" }) },
   gauge: {
     width: GAUGE, height: GAUGE, borderRadius: GAUGE, borderWidth: 1, borderColor: "rgba(200, 215, 255, 0.5)",
     backgroundColor: "rgba(10, 16, 34, 0.6)", overflow: "hidden",

@@ -45,8 +45,11 @@ export class Inputs {
     return this.on;
   }
 
-  release(): void {
+  /** Stop is over; answers whether it was on. */
+  release(): boolean {
+    const was = this.on;
     this.on = false;
+    return was;
   }
 
   /** What a source asked for last. */
@@ -134,6 +137,13 @@ export class CombatSession implements FightSource {
   /** The ship is coming to rest by itself. */
   get stopping(): boolean {
     return this.inputs.stopping;
+  }
+
+  /** A hand is on the lever, wherever it stands: the ship does nothing by itself any more. */
+  takeOver(): void {
+    if (!this.inputs.release() && !this.autopilot) return;
+    this.autopilot = false;
+    this.onChange();
   }
 
   start(autopilot: boolean): void {

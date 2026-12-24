@@ -503,3 +503,18 @@
 - **Tests:** Bremsweg für alle Schiffe, Düsen und Richtungen von 2 bis 700 m/s gegen wirklich geflogene Stopps (`core/tests/helm.rs`), Warnung vor Highwatch gegen Handrechnung (`core/tests/sortie.rs`), Balken, Worte und Farben (`app/test/signs.test.ts`), im Browser mit echtem Finger (`flight.mjs … marks`, in der CI)
 - **Grenzen:** Der Kurs gilt geradeaus, ohne Schwerkraft und Schub. Stationen und Schiffe zählen als Kugeln, die Warnung kommt dort also eher zu früh
 - **Abnahme:** 🧑 Beim Anflug ohne Zahlen sehen, ob man näher kommt und wie schnell. Kommt die Warnung zur rechten Zeit?
+
+## AP-39 Bedienung im Flug aus einem Guss `[x]` (Wunsch von Jojo, 24.12.2026)
+
+- Konzept als eigenes Doc: `docs/GESTALTUNG.md`, Regel in E-053
+- „Stopp“ sitzt unter dem Gashebel. Bremst oder fliegt das Schiff von selbst, fährt der Hebel mit dem Triebwerk mit (`helm::lever`). Ein Finger darauf beendet Stopp und Autopilot, auch ganz unten
+- Der Hebel glüht orange bis rot, je mehr das Triebwerk brennt. Beim Tempomat steht er auf dem gewünschten Tempo und glüht nur, solange Schub anliegt
+- Tasten im Flug tragen eigene Symbole, Köder und Raketen mit Zahl. Menü mit Symbol und Wort. Zeichen aus der Schrift des Geräts (☰, ✕, ⟲, ♪) sind überall weg
+- Dieselbe Form (zwei gekappte Ecken) für Tasten, Karten und Felder in der ganzen App
+- Tests: Hebel gegen Schub je Schiff und Tankfüllung im Kern, Übernehmen in der Sitzung, im Browser mit echtem Finger (`flight.mjs … lever`)
+
+**Erkenntnisse:** Die Form ist ein Rahmenbild (`border-image`) aus einem gezeichneten SVG. Es dehnt nur die geraden Seiten, deshalb bleiben die Kappen bei jeder Größe gleich. Die Fläche selbst muss durchsichtig sein, sonst schaut sie an den Ecken heraus.
+
+**Grenzen:** Im alten Cockpit der Frachtfahrt gilt nur die Form, es geht mit AP-36 in der Brücke auf. Außerhalb des Browsers gibt es statt der Kappen runde Ecken.
+
+**Abnahme:** 🧑 Gefällt es, und findet man ohne Text jeden Knopf?

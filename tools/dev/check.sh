@@ -22,7 +22,7 @@ wait
 if [ "$1" != core ] && [ ! -s "$log/failed" ]; then
   run flight "node tools/dev/flight.mjs undock run:3 drawn shot:undock 'hold:{\"throttle\":0.5}' run:3 'hold:{}' touch chip && node tools/dev/flight.mjs fight run:6 drawn shot:fight lose frames:12 drawn shot:lost && node tools/dev/flight.mjs --name lesson lesson && node tools/dev/flight.mjs --name gas --graphics high tap:ship-Heron undock run:20 'look:{\"yaw\":2.4,\"pitch\":0.1,\"zoom\":0.5}' gas && node tools/dev/flight.mjs --name slow --graphics auto undock slow"
   run bridge "node tools/dev/bridge.mjs kestrel,heron,albatross seat --size 390x700 && node tools/dev/flight.mjs --name bridge --graphics high --size 300x420 --setup '{\"view\":\"bridge\"}' tap:ship-Heron undock run:4 bridge"
-  run map "node tools/dev/flight.mjs --name map undock run:12 drawn map && node tools/dev/flight.mjs --name marks undock run:9 drawn marks"
+  run map "node tools/dev/flight.mjs --name map undock run:12 drawn map && node tools/dev/flight.mjs --name marks undock run:9 drawn marks && node tools/dev/flight.mjs --name lever undock run:9 drawn lever"
   run room "node tools/dev/room.mjs --shots"
   run universe "node tools/dev/universe.mjs --shots"
 fi

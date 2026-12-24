@@ -8,6 +8,7 @@ import { handOver } from "@/calendar";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Foldable, LinkRow } from "@/components/controls";
+import { frame, LOOKS } from "@/components/frame";
 import { GraphicsChoice } from "@/components/graphics-choice";
 import { HelmChoices } from "@/components/helm-menu";
 import { NameField } from "@/components/home-parts";
@@ -213,9 +214,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 64,
     maxHeight: 120,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    ...frame(LOOKS.field),
     color: colors.text,
     padding: space.m,
     fontSize: 16,

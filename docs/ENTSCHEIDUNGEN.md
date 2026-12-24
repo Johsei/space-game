@@ -56,6 +56,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-037](entscheidungen/E-037.md) Aufbau der Station Highwatch (früher Hochwacht)
 - [E-050](entscheidungen/E-050.md) Brücken als eigener Raum über dem Bild von draußen, Menschen aus Microsoft Rocketbox, Grafikstufe automatisch
 - [E-052](entscheidungen/E-052.md) Eine Karte für alles: im Flug dieselbe wie sonst, mit Bezugsebene
+- [E-053](entscheidungen/E-053.md) Eine Gestaltung für App und Flug: gekappte Ecken, Symbole, der Hebel zeigt das Triebwerk
 
 ## Arbeitsweise
 

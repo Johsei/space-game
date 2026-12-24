@@ -6,7 +6,7 @@
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-39 (Bedienung im Flug), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -53,15 +53,6 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
-
-## AP-39 Bedienung im Flug aus einem Guss `[ ]` (Wunsch von Jojo, 24.12.2026)
-
-- Konzept für das Bild im Flug und die ganze App, als eigenes Doc: Farben, Schrift, Symbole, Abstände, Anordnung
-- Im Stopp geht der Gashebel sichtbar mit. Wer ihn anfasst, beendet den Stopp. Der Knopf „Stopp“ sitzt unter dem Hebel
-- Der Hebel wird von Orange nach Rot, je mehr Gas anliegt
-- Knöpfe im Flug tragen Symbole statt Text, kurze Wörter wie „Stopp“ dürfen bleiben. Symbole nur aus dem eigenen flachen Satz (E-051)
-
-**Abnahme:** 🧑 Gefällt es, und findet man ohne Text jeden Knopf?
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 

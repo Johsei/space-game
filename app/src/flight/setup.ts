@@ -29,11 +29,13 @@ export interface HelmSetup {
   view: "chase" | "bridge" | "nose";
   /** What speed is measured against, and what "Stopp" stops against. */
   reference: "auto" | "orbit" | "station";
+  /** Names beside the symbols of the controls. */
+  names: boolean;
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto",
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false,
 };
 
 const MODES: Record<HelmSetup["control"], HelmMode> = {
@@ -117,6 +119,7 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
         key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
         hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Stopp“ bremst gegen dasselbe.",
       },
+      { key: "names", name: "Tasten im Flug", options: [[false, "Nur Symbole"], [true, "Mit Namen"]], hint: "Im Einstieg stehen die Namen immer dabei." },
     ],
   },
   {

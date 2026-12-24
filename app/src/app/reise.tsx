@@ -10,6 +10,7 @@ import { BoardCard, DecisionCard, DepartCard, type Give, ReportCard } from "@/co
 import { Button } from "@/components/button";
 import { Card, Row } from "@/components/card";
 import { Foldable, LinkRow } from "@/components/controls";
+import { frame, LOOKS } from "@/components/frame";
 import { Icon } from "@/components/icon";
 import { RegionMap } from "@/components/region-map";
 import { Screen } from "@/components/screen";
@@ -235,9 +236,8 @@ const styles = StyleSheet.create({
   notice: {
     flexDirection: "row",
     gap: space.m,
-    borderRadius: 14,
     padding: space.l,
-    backgroundColor: colors.selected,
+    ...frame({ line: colors.accent, fill: colors.selected, cut: 14 }),
   },
   optionTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
   big: { color: colors.text, fontSize: 34, fontWeight: "700", fontVariant: ["tabular-nums"] },
@@ -255,9 +255,7 @@ const styles = StyleSheet.create({
   },
   input: {
     minHeight: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    ...frame(LOOKS.field),
     color: colors.text,
     paddingHorizontal: space.m,
     fontSize: 16,

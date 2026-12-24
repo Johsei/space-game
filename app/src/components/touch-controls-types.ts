@@ -1,23 +1,23 @@
 // What the controls for thumbs take, in the browser and elsewhere.
+import { createContext } from "react";
+
 import type { IconName } from "./icon";
 
-export interface ThumbPadProps {
-  size: number;
-  label: string;
-  testID: string;
-  /** A hint is about this pad. */
-  lit?: boolean;
-  /** -1 to 1 to the right and up; (0, 0) when let go. */
-  onMove: (x: number, y: number) => void;
-}
+/** Whether the names of the controls stand beside their symbols (docs/GESTALTUNG.md). */
+export const Named = createContext(false);
 
 /** Diameter of a stick, px. */
 export const STICK = 124;
 
+/** Width of the lever and of what stands under it, px. */
+export const LEVER = 56;
+
 export interface ThumbStickProps {
   label: string;
-  /** Words in the stick, shown until it is used: up, down, sides. */
-  words?: { up?: string; down?: string; side?: string };
+  /** On the knob: what the stick is for. */
+  icon: IconName;
+  /** Its directions, shown while the controls show their names. */
+  words?: { up?: string; down?: string };
   testID: string;
   onMove: (x: number, y: number) => void;
   /** No knob: only the direction of a swipe counts (length 1). */
@@ -28,18 +28,31 @@ export interface ThrottleLeverProps {
   height: number;
   /** 0 (off) to 1. */
   value: number;
+  /** How hard the main engine pushes, 0 to 1: the lever glows with it. */
+  burn: number;
+  /** The ship moves the lever by itself. */
+  auto?: boolean;
   /** Under the percentage. */
   note: string;
   testID: string;
+  /** A finger has moved it, or has only taken hold of it. */
   onChange: (value: number) => void;
 }
 
 export interface TouchButtonProps {
   label: string;
-  /** Shown in place of the label, which is then only read aloud. */
+  /** Shown in place of the label, which is then read aloud and shown where names are asked for. */
   icon?: IconName;
+  /** Symbol and label side by side, in menus. */
+  both?: boolean;
+  /** How many there are left. */
+  count?: number;
+  /** A weapon that is ready. */
+  fight?: boolean;
+  /** The one thing to do next. */
+  main?: boolean;
   testID: string;
-  width?: number;
+  width?: number | "100%";
   height?: number;
   /** Switched on. */
   active?: boolean;

@@ -99,9 +99,9 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
           <HudCorner mirrored={mirrored}>
             <StatusDial speed={pace(view.speedMPerS)} notes={[`noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`]} arcs={arcs}
               onTap={() => setFold(!fold)} />
-            <TouchButton label="☰" testID="combat-menu" width={42} height={40} active={fold} onTap={() => setFold(!fold)} />
+            <TouchButton icon="menu" label="Menü" testID="combat-menu" active={fold} onTap={() => setFold(!fold)} />
           </HudCorner>
-        ) : !menu && <TouchButton label="‹" testID="combat-back" width={42} onTap={onBack} />}
+        ) : !menu && <TouchButton icon="back" label="Zurück" testID="combat-back" onTap={onBack} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
         {banner && session.running && (
           <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>
@@ -114,9 +114,9 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
           accessibilityRole="button" accessibilityLabel="Maßstab des Hologramms ändern" onPointerDown={() => setZoom(zoom + 1)} />
       )}
       {ready && session.running && !menu && (
-        <HelmControls setup={setup} wide={wide} width={width} bottom={insets.bottom} throttle={throttle} onThrottle={setLever}
-          note={leverNote(setup, throttle, view.engineMPerS2)} stopping={session.stopping} onInput={thumbs}>
-          <TouchButton label={`Köder ${view.decoysLeft}`} testID="combat-decoy" height={lever ? 46 : 50} disabled={view.decoysLeft === 0}
+        <HelmControls setup={setup} view={view} wide={wide} width={width} height={height} bottom={insets.bottom} throttle={throttle}
+          onThrottle={helm.grab} onStop={helm.stop} stopping={session.stopping} auto={session.autopilot} onInput={thumbs}>
+          <TouchButton icon="decoy" label="Köder" count={view.decoysLeft} testID="combat-decoy" height={46} fight disabled={view.decoysLeft === 0}
             onHold={(d) => thumbs({ decoy: d })} />
         </HelmControls>
       )}
@@ -124,14 +124,14 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
         <FlightMenu arcs={arcs} setup={setup} onSetup={helm.change} onClose={() => setFold(false)} maxHeight={height - top - insets.bottom - 12}
           style={wide ? { top, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) } : { top, left: 12, right: 12 }}
           items={[
-            { label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
+            { icon: "settings", label: "Einstellungen", testID: "helm-menu-open", onTap: () => helm.setMenu(true) },
             {
-              label: sound ? "Ton an" : "Ton aus", testID: "combat-sound", active: sound, stay: true, onTap: () => {
+              icon: sound ? "sound" : "mute", label: sound ? "Ton an" : "Ton aus", testID: "combat-sound", active: sound, stay: true, onTap: () => {
                 setSound(!sound);
                 audio.current?.setOn(!sound);
               },
             },
-            { label: "Verlassen", testID: "combat-back", onTap: onBack },
+            { icon: "door", label: "Verlassen", testID: "combat-back", onTap: onBack },
           ]} />
       )}
       {!menu && children}

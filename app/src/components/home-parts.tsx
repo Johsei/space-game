@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { SCENE_NAMES } from "@/bodies";
 import { Button } from "@/components/button";
+import { cutOff, frame, LOOKS } from "@/components/frame";
 import { Gauge } from "@/components/gauge";
 import { Icon, type IconName } from "@/components/icon";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
@@ -100,6 +101,7 @@ export function ShipPicture({ ship, active, onOpen, tall = false }: { ship?: Shi
         {/* Built anew for another ship: its name is part of it. */}
         {active && <SolarSystem3D key={names.own} initialFocus={focus} names={names} picture={{ focus, running: seen }} />}
       </Pressable>
+      <View style={styles.rim} pointerEvents="none" />
       <View style={styles.over} pointerEvents="box-none">
         <View style={styles.switch}>
           {VIEWS.map(([v, name]) => (
@@ -221,36 +223,37 @@ const styles = StyleSheet.create({
   section: { gap: space.m },
   head: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 32 },
   heading: { color: colors.text, fontFamily: typeface, fontSize: 17, fontWeight: "700", flex: 1 },
-  iconButton: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", ...frame({ ...LOOKS.card, cut: 10 }) },
   pressed: { opacity: 0.7 },
   gauges: { flexDirection: "row", justifyContent: "space-between" },
-  picture: { height: 300, borderRadius: 16, overflow: "hidden", backgroundColor: "#000", borderWidth: 1, borderColor: colors.cardBorder },
+  picture: { height: 300, overflow: "hidden", backgroundColor: "#000", ...cutOff(16) },
+  rim: { ...StyleSheet.absoluteFill, ...frame({ ...LOOKS.card, fill: "none", cut: 16 }) },
   tall: { flex: 1, height: undefined },
   over: { ...StyleSheet.absoluteFill, justifyContent: "space-between", padding: 10 },
-  switch: { flexDirection: "row", alignSelf: "flex-end", borderRadius: 10, overflow: "hidden", backgroundColor: "rgba(8, 11, 20, 0.72)", borderWidth: 1, borderColor: colors.cardBorder },
-  switchPart: { minHeight: 36, paddingHorizontal: space.m, justifyContent: "center" },
-  switchOn: { backgroundColor: colors.selected },
-  switchText: { color: colors.muted, fontFamily: typeface, fontSize: 13 },
+  switch: { flexDirection: "row", alignSelf: "flex-end", ...frame(LOOKS.glass) },
+  switchPart: { minHeight: 36, margin: -1, paddingHorizontal: space.m, justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
+  switchOn: frame(LOOKS.on),
+  switchText: { color: colors.text, fontFamily: typeface, fontSize: 13 },
   switchTextOn: { color: colors.text },
   below: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  mapSign: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.m, minHeight: 36, borderRadius: 10, backgroundColor: "rgba(8, 11, 20, 0.72)", borderWidth: 1, borderColor: colors.cardBorder },
-  facts: { gap: 1, paddingHorizontal: space.s, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(8, 11, 20, 0.55)", flexShrink: 1 },
+  mapSign: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.m, minHeight: 36, ...frame(LOOKS.glass) },
+  facts: { gap: 1, paddingHorizontal: 10, paddingVertical: 6, flexShrink: 1, ...frame({ ...LOOKS.glass, line: "none", edge: "none" }) },
   fact: { color: colors.text, fontFamily: typeface, fontSize: 15, fontWeight: "700" },
   small: { color: colors.muted, fontSize: 12.5, lineHeight: 17 },
   warn: { color: colors.warn },
   doors: { flexDirection: "row", gap: space.m },
-  door: { flex: 1, minHeight: 84, borderRadius: 16, borderWidth: 1, borderColor: "#31406b", backgroundColor: colors.card, alignItems: "center", justifyContent: "center", gap: 6 },
-  doorMain: { backgroundColor: colors.accent, borderColor: colors.accent },
+  door: { flex: 1, minHeight: 84, alignItems: "center", justifyContent: "center", gap: 6, ...frame({ ...LOOKS.glass, fill: colors.card, cut: 16 }) },
+  doorMain: frame({ ...LOOKS.main, cut: 16 }),
   doorText: { color: colors.text, fontFamily: typeface, fontSize: 16, fontWeight: "700" },
   doorTextMain: { color: "#06101f" },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space.s },
-  tile: { flexGrow: 1, flexBasis: "46%", minHeight: 92, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, padding: space.m, gap: space.s },
-  tileBright: { borderColor: "#6b5523" },
+  tile: { flexGrow: 1, flexBasis: "46%", minHeight: 92, padding: space.m, gap: space.s, ...frame(LOOKS.card) },
+  tileBright: frame(LOOKS.cardBright),
   tileWords: { flex: 1, gap: 1 },
   tileTitle: { color: colors.text, fontFamily: typeface, fontSize: 15, fontWeight: "700" },
-  way: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 64, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, paddingHorizontal: space.m, paddingVertical: space.s },
+  way: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 64, paddingHorizontal: space.m, paddingVertical: space.s, ...frame(LOOKS.card) },
   badge: { position: "absolute", top: -2, right: -4, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.warn },
-  card: { gap: space.m, borderRadius: 16, borderWidth: 1, borderColor: "#31406b", backgroundColor: colors.card, padding: space.l },
+  card: { gap: space.m, padding: space.l, ...frame(LOOKS.card) },
   cardTitle: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
-  input: { minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder, color: colors.text, paddingHorizontal: space.m, fontSize: 16 },
+  input: { minHeight: 48, color: colors.text, paddingHorizontal: space.m, fontSize: 16, ...frame(LOOKS.field) },
 });

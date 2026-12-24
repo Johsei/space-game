@@ -10,6 +10,7 @@ import { Card } from "@/components/card";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
 import { LinkRow } from "@/components/controls";
 import { flightStyles } from "@/components/flight-parts";
+import { frame, LOOKS } from "@/components/frame";
 import { Invitation, SetupPicker, Table } from "@/components/room-parts";
 import { Screen } from "@/components/screen";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
@@ -224,14 +225,13 @@ function RoomFlight({ session, visible, sound, onLeave }: {
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
       card={card} panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
       status={status} tell={tell} onFrame={onFrame}
-      items={(open) => [{ label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />
+      items={(open) => [{ icon: "people", label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />
   );
 }
 
 const styles = StyleSheet.create({
   input: {
-    minHeight: 46, borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: space.m,
-    color: colors.text, backgroundColor: colors.background, fontSize: 17,
+    minHeight: 46, paddingHorizontal: space.m, color: colors.text, fontSize: 17, ...frame(LOOKS.field),
   },
   list: { gap: space.m },
   row: { flexDirection: "row", gap: space.s, flexWrap: "wrap" },

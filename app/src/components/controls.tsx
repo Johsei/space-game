@@ -2,7 +2,10 @@
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors, space } from "@/theme";
+import { colors, space, typeface } from "@/theme";
+
+import { frame, LOOKS } from "./frame";
+import { Icon } from "./icon";
 
 export function Segmented<T extends string | number>({ options, value, onChange, testID, label }: {
   options: { value: T; label: string }[];
@@ -53,7 +56,7 @@ export function Foldable({ title, summary, children, testID }: {
           <Text style={styles.title}>{title}</Text>
           {summary !== undefined && !open && <Text style={styles.summary}>{summary}</Text>}
         </View>
-        <Text style={styles.arrow}>{open ? "−" : "+"}</Text>
+        <View style={open ? styles.up : styles.down}><Icon name="forth" color={colors.muted} size={20} /></View>
       </Pressable>
       {open && <View style={styles.body}>{children}</View>}
     </View>
@@ -72,33 +75,28 @@ export function LinkRow({ title, hint, onPress, testID }: {
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.summary}>{hint}</Text>
       </View>
-      <Text style={styles.arrow}>›</Text>
+      <Icon name="forth" color={colors.muted} size={20} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  segments: {
-    flexDirection: "row",
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    overflow: "hidden",
-  },
-  segment: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs },
-  segmentSelected: { backgroundColor: colors.accent },
-  segmentText: { color: colors.muted, fontSize: 14, fontWeight: "600", textAlign: "center" },
-  segmentTextSelected: { color: "#06101f" },
+  segments: { flexDirection: "row", ...frame({ ...LOOKS.card, cut: 10 }) },
+  segment: { flex: 1, minHeight: 44, margin: -1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs, borderWidth: 1, borderColor: "transparent" },
+  segmentSelected: frame(LOOKS.on),
+  segmentText: { color: colors.muted, fontFamily: typeface, fontSize: 13, fontWeight: "700", textAlign: "center" },
+  segmentTextSelected: { color: "#ffffff" },
   tag: { borderRadius: 6, backgroundColor: "#1a2340", paddingHorizontal: 8, paddingVertical: 3 },
   tagText: { color: colors.text, fontSize: 13, fontVariant: ["tabular-nums"] },
   good: { color: colors.good },
   warn: { color: colors.warn },
-  card: { backgroundColor: colors.card, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: 14 },
+  card: frame(LOOKS.card),
   head: { flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 56, paddingHorizontal: space.l, paddingVertical: space.m },
   link: { minHeight: 64 },
   headText: { flex: 1, gap: 2 },
-  title: { color: colors.text, fontSize: 16, fontWeight: "600" },
+  title: { color: colors.text, fontFamily: typeface, fontSize: 15, fontWeight: "700" },
   summary: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  arrow: { color: colors.muted, fontSize: 24, lineHeight: 26 },
+  down: { transform: [{ rotate: "90deg" }] },
+  up: { transform: [{ rotate: "-90deg" }] },
   body: { paddingHorizontal: space.l, paddingBottom: space.l, gap: space.s },
 });
