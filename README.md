@@ -2,6 +2,14 @@
 
 Hard-Sci-Fi-Raumschiffsimulation im echten Sonnensystem, in Echtzeit und mit dem echten Planetenstand von heute. Du fliegst selbst im Cockpit, dein Schiff reist offline weiter, und ein Bordcomputer auf dem Handy hält dich verbunden.
 
+**Ausprobieren:** [spacegame.expo.app](https://spacegame.expo.app), am besten auf dem Handy.
+
+## 100 % vibecoded 🤖
+
+Den Code in diesem Repo schreiben KI-Agenten ([Claude Code](https://claude.com/claude-code)), auch Tests, Dokumentation und die meisten Pull Requests. Der Mensch dahinter gibt die Richtung vor, trifft die Designentscheidungen und testet das Spiel. Damit das gut geht, hängt viel an automatischen Prüfungen: Die Physik wird gegen echte Bahndaten der NASA getestet, und gemergt wird nur, was alle Prüfungen besteht.
+
+## Mehr dazu
+
 - Vision, Physik, Architektur, Roadmap: [`docs/KONZEPT.md`](docs/KONZEPT.md)
 - Aktueller Arbeitsplan: [`docs/STUFE-1.md`](docs/STUFE-1.md)
 - Regeln für KI-Agenten: [`CLAUDE.md`](CLAUDE.md)
@@ -50,6 +58,11 @@ app/       Companion-App (Expo), Web-Version: spacegame.expo.app
 tests/     Golden-Daten (JPL Horizons); die Tests selbst liegen in core/tests/
 tools/     Horizons-Abruf, SPICE → Tschebyschow-Konverter, Vergleich mit der C++-Fassung
 docs/      Konzept, Arbeitsplan, Entscheidungen, Datenformate
-client/    Godot-4-Client (Stufe 2)
-server/    Backend (ab AP-08)
+net/       Netzlogik für den Mehrspieler
+server/    Server für den Mehrspieler (Cloudflare Workers)
+client/    Platzhalter für den Godot-4-Client (Stufe 2)
 ```
+
+## Nutzung
+
+Das Projekt ist öffentlich einsehbar, steht aber derzeit unter keiner Lizenz. Alle Rechte bleiben vorbehalten. Die Bilder haben eigene Quellen und Lizenzen, siehe [`CREDITS.md`](app/public/textures/CREDITS.md).
