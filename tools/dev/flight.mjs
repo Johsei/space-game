@@ -58,10 +58,18 @@ const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flig
 const pictures = [];
 const shoot = async (what) => {
   const file = path.join(shots, `${name}-${what}.png`);
-  // The browser takes a picture only between two of the app's, and those take seconds here.
-  await page.evaluate(() => globalThis.R && cancelAnimationFrame(R.raf));
-  await page.screenshot({ path: file });
-  await page.evaluate(() => { if (globalThis.R) R.raf = requestAnimationFrame(R.loop); });
+  // The browser takes a picture only between two of the app's, and those take seconds here: flight and
+  // map stand still for it.
+  await page.evaluate(() => {
+    if (globalThis.R) cancelAnimationFrame(R.raf);
+    window.held = window.pictures().filter((r) => r.setPlane);
+    held.forEach((m) => m.setRunning(false));
+  });
+  await page.screenshot({ path: file, timeout: 90_000 });
+  await page.evaluate(() => {
+    if (globalThis.R) R.raf = requestAnimationFrame(R.loop);
+    held.forEach((m) => m.setRunning(true));
+  });
   pictures.push(file);
 };
 // Phones sometimes swallow the end of a touch. First of all listeners, so that nobody hears of it.
@@ -309,7 +317,7 @@ async function bridge() {
       return at.z < 1 && x > r && y > r && x < p.width - r && y < p.height - r ? [share(x - r, y - r, 2 * r, 2 * r)] : [];
     });
     return [share(0, 0.12 * p.height, p.width, 0.18 * p.height), share(0, 0.5 * p.height, p.width, 0.5 * p.height), heads];
-  }, (await page.screenshot({ path: path.join(shots, `${name}-windows.png`) })).toString("base64"));
+  }, (await page.screenshot({ path: path.join(shots, `${name}-windows.png`), timeout: 90_000 })).toString("base64"));
   await page.evaluate(() => { R.raf = requestAnimationFrame(R.loop); });
   console.log(`outside shows in ${Math.round(100 * above)} % of the picture ahead, ${(100 * below).toFixed(1)} % of the desk, ${heads.map((x) => (100 * x).toFixed(1))} % of the heads`);
   if (above < 0.4 || below > 0.01) throw new Error("the windows are not where they should be");
@@ -332,7 +340,7 @@ async function gas() {
       for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
     }, on);
     if (on) await shoot("gas");
-    return (await page.screenshot()).toString("base64");
+    return (await page.screenshot({ timeout: 90_000 })).toString("base64");
   };
   const darker = await page.evaluate(async (two) => {
     const [a, b] = await Promise.all(two.map(async (data) => {
