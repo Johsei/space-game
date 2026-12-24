@@ -30,7 +30,7 @@ export function SortieView(props: SortieViewProps) {
         onStrain: (hopeless) => latest.current.onStrain(hopeless),
         onFrame: (_, e) => latest.current.onFrame(e),
         onLook: (moved) => latest.current.onLook(moved),
-        onScope: () => latest.current.onScope(),
+        onScope: (long) => latest.current.onScope(long),
       });
       renderer.current = r;
       r.setCamera(latest.current.camera);

@@ -12,8 +12,8 @@ use sim::arena::{self, Mode, Order, Pilot, SEATS, Setup};
 use sim::bots::Skill;
 use sim::sortie::Input;
 use sim::time::{et_to_unix, unix_to_et};
-use sim::units::{Seconds, UnixTime};
-use sim::universe::Sky;
+use sim::units::{Et, Radians, Seconds, UnixTime};
+use sim::universe::{Sky, lit};
 
 use crate::combat::{CombatControls, HelmRules};
 use crate::pilot::{Quaternion, Vector};
@@ -291,7 +291,7 @@ pub struct AbsentPlayer {
     pub seen_unix_s: f64,
 }
 
-/// The sky around a flight in a universe, in the axes of its positions.
+/// The sky around a flight that takes place at a date, in the axes of its positions.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct RoomSky {
     /// The date, Unix time in seconds.
@@ -303,6 +303,26 @@ pub struct RoomSky {
     /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator) to the
     /// flight.
     pub ground: Quaternion,
+}
+
+fn sky(began: Et, time: Seconds) -> Option<RoomSky> {
+    let sky = Sky::at(began, time).ok()?;
+    Some(RoomSky {
+        unix_s: et_to_unix(began + time).0,
+        sun: sky.sun.into(),
+        stars: sky.stars.into(),
+        ground: sky.ground.into(),
+    })
+}
+
+/// The sky at the beginning of a flight that belongs to no date, only to a light: it gets the
+/// first one from `unix_s` on at which the Sun stands so high over Highwatch. Unset outside
+/// 1800–2050.
+#[uniffi::export]
+#[must_use]
+pub fn sky_for_light(unix_s: f64, sun_height_rad: f64) -> Option<RoomSky> {
+    let began = lit(unix_to_et(UnixTime(unix_s)), Radians(sun_height_rad)).ok()?;
+    sky(began, Seconds::ZERO)
 }
 
 /// How it stands in the room.
@@ -462,13 +482,7 @@ impl RoomClient {
         let c = open(&self.0);
         let s = c.world()?;
         let began = s.universe?;
-        let sky = Sky::at(began, s.time).ok()?;
-        Some(RoomSky {
-            unix_s: et_to_unix(began + s.time).0,
-            sun: sky.sun.into(),
-            stars: sky.stars.into(),
-            ground: sky.ground.into(),
-        })
+        sky(began, s.time)
     }
 
     /// The own ship as the server is going to tell it to those outside, for

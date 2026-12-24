@@ -478,3 +478,16 @@
 - **Tests:** Kern und Netz gegen Pausen, Neustart, Ausfall und vertippte Codes (`core/tests/universe.rs`, `net/tests/universe.rs`), der Server mit Speicher (`server/test/universe.test.ts`), die App gegen eine Welt im selben Prozess (`app/test/universe.test.ts`), im Browser drei Handys mit echtem Server (`tools/dev/universe.mjs`, in der CI): einladen, einander sehen, gehen und wiederkommen, Schiff mitnehmen, ohne Netz
 - **Grenzen:** Reisen zum Mond gibt es im Universum noch nicht (AP-36). Den Heimweg eines verlassenen Schiffs sieht niemand, und er kostet keinen Treibstoff. Wer den Browser leert, verliert den Zugang zu seinem Schiff, wenn er den Link nicht gesichert hat
 - **Abnahme:** 🧑 Mit zwei Handys ins selbe Universum, eines geht und kommt wieder. Findet man sich auf der Startseite zurecht?
+
+## AP-37 Karte für alles `[x]` bis auf 🧑 (24.12.2026)
+
+- **Langer Druck auf das Hologramm** öffnet die Karte, in der Ecke (ein Ring schließt sich solange) und auf der Brücke. Auch über ☰ und Taste M. Kurz tippen ändert weiter den Maßstab. Der Flug geht darunter weiter, sein Bild ruht so lange
+- **Dieselbe 3D-Karte wie auf der Startseite** (E-052), im Flug mit dem Stand der Instrumente: eigenes Schiff mit Bahn, Mitspieler, Gegner, Drohnen, Lenkwaffen, zivile Schiffe, die drei Stationen. Pfeile zeigen den Weg der nächsten Sekunden, Lote den Abstand zur Ebene. Jede Art hat ein eigenes flaches Zeichen, Gegner sind rot
+- **Antippen** zeigt Name, Entfernung, ob es näher kommt, wie nah es kommt und wann. Von dort in die Mitte holen oder eine Station zum Ziel machen
+- **Zoom mit zwei Fingern** vom Rumpf bis zu den Planeten, ohne Knöpfe
+- **Bezugsebene zur Wahl:** Umlaufbahn, Ekliptik oder Schiff, mit Ringen, deren Abstand unten steht. Auf der Seite „Karte“ gibt es sie auch
+- **Bahn ändern** (Hebel, Nase, Zeitraffer) klappt mit dem Triebwerk-Knopf auf, höchster und tiefster Punkt stehen an der Bahn
+- **Kern:** `sim::sight` (kleinster Abstand und wann, höchstens zehn Minuten voraus), Drift gegen das, was am Ort stillsteht (`State::drift`), Datum zu einem gewählten Licht (`universe::lit`)
+- **Tests:** Annäherung gegen Handrechnung (`core/tests/sight.rs`). Die Karte gegen unabhängige Größen: Sonnenstand aus den Planetenbahnen, Bahnneigung 51,6° gegen den Pol der Erde, 7,67 km/s, Abstände wie im Flug (`app/test/chart.test.ts`). Im Browser mit echten Fingern (`flight.mjs … map`, in der CI)
+- **Grenzen:** Pfeile und kleinster Abstand rechnen geradeaus, ohne Schwerkraft und Schub. Ein Flug im Simulator hat kein Datum: Die Karte nimmt den nächsten Augenblick, an dem die Sonne so steht wie im gewählten Licht. An manchen Tagen wird es auf dieser Bahn nicht so tief Nacht wie im Bild. Frachtfahrt und Universum teilen sich die Karte noch nicht (AP-36)
+- **Abnahme:** 🧑 Aus dem Flug die Karte öffnen, einen Gegner und seine Richtung ablesen, bis zum Mars herauszoomen und zurück ins Schiff

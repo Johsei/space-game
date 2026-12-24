@@ -81,3 +81,15 @@ export const fingers = new Fingers();
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   fingers.watch(window, () => document.visibilityState === "hidden");
 }
+
+/** So long is a long press, ms. */
+export const LONG_PRESS = 450;
+
+/** Calls `then` once a finger has rested that long; answers how to call it off. */
+export function onceHeld(then: () => void): () => void {
+  // When a picture has taken longer than that, the end of the touch may be waiting behind it.
+  let timer = setTimeout(() => {
+    timer = setTimeout(then, 40);
+  }, LONG_PRESS);
+  return () => clearTimeout(timer);
+}

@@ -2,6 +2,8 @@
 import {
   type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
+import type { Passing } from "@/core/combat";
+import { distance } from "@/format";
 
 export const STATION_NAME: Record<SortieStation, string> = {
   [SortieStation.Carillon]: "Carillon", [SortieStation.Highwatch]: "Highwatch", [SortieStation.Longshore]: "Longshore",
@@ -49,6 +51,16 @@ export function pace(mPerS: number): string {
   const a = Math.abs(v);
   const [x, digits, unit] = a >= 1000 ? [v / 1000, 2, "km/s"] : [v, a < 10 ? 2 : a < 100 ? 1 : 0, "m/s"];
   return `${x.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${unit}`;
+}
+
+/** Short lengths as in the flight, long ones as on the way to the planets. */
+export const mapLength = (m: number): string => (m < 1e9 ? metres(m) : distance(m));
+
+/** How something moves against the own ship. */
+export function bearing({ closingMPerS: v, nearestM, timeS }: Passing): string {
+  if (Math.abs(v) < 0.05) return "Abstand bleibt";
+  if (v < 0) return `entfernt sich mit ${pace(-v)}`;
+  return `kommt näher mit ${pace(v)}${timeS === undefined ? "" : `, ${duration(timeS)} auf ${metres(nearestM)}`}`;
 }
 
 /** A time to the hundredth: 1:43,27. */

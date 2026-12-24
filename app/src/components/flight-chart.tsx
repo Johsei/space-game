@@ -1,0 +1,134 @@
+// The map over a running flight (AP-37): from the ship's hull out to the whole solar system, with
+// everything the ship sees, where it is going and a plane to measure by. The flight goes on under it.
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { SCENE_NAMES } from "@/bodies";
+import type { Passing } from "@/core/combat";
+import type { FlightChart } from "@/flight/chart";
+import { bearing, mapLength, metres, SHIP_NAME } from "@/flight/words";
+import { PLACE_SHORT_BY_KEY } from "@/game-text";
+import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
+import { colors, space, typeface } from "@/theme";
+
+import type { IconName } from "./icon";
+import { SolarSystem3D } from "./solar-system-3d";
+import { TouchButton } from "./touch-controls";
+
+export const PLANES: readonly { key: PlaneKey; icon: IconName; name: string }[] = [
+  { key: "orbit", icon: "orbit", name: "Umlaufbahn" }, { key: "ecliptic", icon: "ecliptic", name: "Ekliptik" }, { key: "ship", icon: "deck", name: "Schiff" },
+];
+/** What rings and arrows stand for. */
+export function scaleLine(plane: PlaneKey | undefined, rings: number | undefined, arrows: number | undefined): string {
+  if (!plane || !rings) return "";
+  const name = PLANES.find((p) => p.key === plane)!.name;
+  return `Ebene: ${name} · Ringe alle ${mapLength(rings)}${arrows ? ` · Pfeile: Weg in ${arrows} s` : ""}`;
+}
+
+const PLACES: readonly { key: FixedKey | "overview"; label: string }[] = [
+  { key: "carillon", label: "Carillon" }, { key: "highwatch", label: "Highwatch" }, { key: "longshore", label: "Longshore" },
+  { key: "earth", label: "Erde" }, { key: "moon", label: "Mond" }, { key: "sun", label: "Sonne" }, { key: "overview", label: "Planeten" },
+];
+
+export interface FlightChartViewProps {
+  chart: FlightChart;
+  /** From the edges of the screen, px; the lower one is the top of the flight's own bar. */
+  room: { top: number; right: number; bottom: number; left: number };
+  /** Below the buttons for the plane. */
+  side?: ReactNode;
+  /** Something else needs the room of the places at the bottom. */
+  narrow?: boolean;
+  /** Make this the station to dock at. */
+  onGoal?: (key: FocusKey) => void;
+  onReady?: (r: SolarRenderer) => void;
+}
+
+export function FlightChartView({ chart, room, side, narrow = false, onGoal, onReady }: FlightChartViewProps) {
+  const renderer = useRef<SolarRenderer>(undefined);
+  const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
+  const [picked, setPicked] = useState<FocusKey>();
+  const [focus, setFocus] = useState<FocusKey | "overview">("own");
+  const [scale, setScale] = useState<{ rings?: number; arrows?: number }>({});
+  const { session } = chart;
+  const ship = SHIP_NAME[session.now.model];
+  const names = useMemo((): Record<FixedKey, string> => ({
+    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, carillon: "Carillon", longshore: "Longshore",
+  }), [ship]);
+
+  const contact = picked && chart.contact(picked);
+  // Whoever is gone is not looked at any more.
+  useEffect(() => {
+    if (picked && !contact) setPicked(undefined);
+  }, [picked, contact === undefined]);
+  useEffect(() => renderer.current?.setPicked(contact && picked), [picked, contact === undefined]);
+
+  const go = (key: FocusKey | "overview") => {
+    setFocus(key);
+    if (key === "overview") renderer.current?.overview();
+    else renderer.current?.setFocus(key);
+    // The own ship with everything around it, not its hull alone.
+    if (key === "own") renderer.current?.setDistance(chart.reach / 1000);
+  };
+
+  return (
+    <View style={StyleSheet.absoluteFill} testID="flight-chart">
+      <SolarSystem3D initialFocus="own" names={names} flight={chart} onFocus={setFocus} onPick={setPicked}
+        onScale={(rings, arrows) => setScale({ rings, arrows })}
+        onReady={(r) => {
+          renderer.current = r;
+          r.setPlane("orbit");
+          r.setDistance(chart.reach / 1000);
+          onReady?.(r);
+        }} />
+      <View style={[styles.side, { top: room.top, right: room.right }]} pointerEvents="box-none">
+        {PLANES.map((p) => (
+          <TouchButton key={p.key} icon={p.icon} label={`Ebene: ${p.name}`} testID={`plane-${p.key}`} width={44} height={44} active={plane === p.key}
+            onTap={() => {
+              const next = plane === p.key ? undefined : p.key;
+              setPlane(next);
+              renderer.current?.setPlane(next);
+            }} />
+        ))}
+        {side}
+      </View>
+      <View style={[styles.low, { bottom: room.bottom, paddingLeft: room.left, paddingRight: room.right }]} pointerEvents="box-none">
+        {contact && picked && (
+          <View style={styles.card} testID="chart-contact">
+            <View style={styles.words}>
+              <Text style={styles.name} numberOfLines={1}>{contact.name}</Text>
+              <Text style={styles.text}>{metres(contact.passing.distanceM)} · <Text style={{ color: tone(contact.passing) }}>{bearing(contact.passing)}</Text></Text>
+            </View>
+            <TouchButton icon="centre" label="In die Mitte" testID="chart-centre" width={42} height={40} active={focus === picked} onTap={() => go(picked)} />
+            {onGoal && chart.isStation(picked) && (
+              <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(picked)} onTap={() => onGoal(picked)} />
+            )}
+            <TouchButton icon="close" label="Schließen" testID="chart-drop" width={42} height={40} onTap={() => setPicked(undefined)} />
+          </View>
+        )}
+        <Text style={styles.scale} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>
+        {!narrow && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
+          {[{ key: "own" as const, label: ship }, ...PLACES].map((c) => (
+            <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
+          ))}
+        </ScrollView>}
+      </View>
+    </View>
+  );
+}
+
+const tone = (p: Passing) => (Math.abs(p.closingMPerS) < 0.05 ? colors.text : p.closingMPerS > 0 ? colors.accent : colors.good);
+
+const styles = StyleSheet.create({
+  side: { position: "absolute", gap: 6 },
+  low: { position: "absolute", left: 0, right: 0, gap: 6 },
+  row: { flexGrow: 0 },
+  chips: { gap: 6 },
+  scale: { color: colors.text, fontFamily: typeface, fontSize: 11, textShadowColor: "#000", textShadowRadius: 5 },
+  card: {
+    flexDirection: "row", alignItems: "center", gap: 6, padding: space.s, borderRadius: 14, maxWidth: 420,
+    backgroundColor: "rgba(12, 18, 38, 0.88)", borderWidth: 1, borderColor: colors.cardBorder,
+  },
+  words: { flex: 1, gap: 2 },
+  name: { color: colors.text, fontFamily: typeface, fontSize: 14, fontWeight: "700" },
+  text: { color: colors.text, fontSize: 13 },
+});

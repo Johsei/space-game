@@ -166,6 +166,11 @@ export abstract class View {
   /** Everything that moves, `dt` seconds later. */
   protected abstract step(dt: number): void;
   protected abstract tearDown(): void;
+  /** Something else covers the picture: nothing is drawn, and nothing of it counts as slow. */
+  protected get resting(): boolean {
+    return false;
+  }
+  protected rest(_dt: number): void {}
 
   private async init(): Promise<void> {
     await this.gl.init();
@@ -313,6 +318,10 @@ export abstract class View {
     this.last = now;
     // Five pictures a second still keep pace with a room, which waits for nobody.
     const dt = Math.min(ms / 1000, 0.2);
+    if (this.resting) {
+      this.rest(dt);
+      return;
+    }
     this.time += dt;
     this.count(ms, now);
     this.step(dt);

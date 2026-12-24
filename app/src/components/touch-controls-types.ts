@@ -1,4 +1,6 @@
 // What the controls for thumbs take, in the browser and elsewhere.
+import type { IconName } from "./icon";
+
 export interface ThumbPadProps {
   size: number;
   label: string;
@@ -34,6 +36,8 @@ export interface ThrottleLeverProps {
 
 export interface TouchButtonProps {
   label: string;
+  /** Shown in place of the label, which is then only read aloud. */
+  icon?: IconName;
   testID: string;
   width?: number;
   height?: number;
@@ -45,4 +49,13 @@ export interface TouchButtonProps {
   /** Held down (true) and let go (false). */
   onHold?: (down: boolean) => void;
   onTap?: () => void;
+}
+
+export interface PressAreaProps {
+  size: number;
+  label: string;
+  testID: string;
+  onTap: () => void;
+  /** Held down for a moment. */
+  onLong: () => void;
 }

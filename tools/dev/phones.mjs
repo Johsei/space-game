@@ -8,6 +8,9 @@ import path from "node:path";
 import { launch, phone, serve, shots } from "./browser.mjs";
 
 const PORT = 8790;
+/** How long to wait for something on a page, ms. Two flights that load at once on a small machine
+ *  without a graphics chip need a minute. */
+export const PATIENCE = 90_000;
 /** Nobody at the sticks. */
 export const REST = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false,
@@ -18,16 +21,6 @@ export const check = (ok, what) => {
   if (!ok) throw new Error(`FAILED: ${what}`);
   console.log(`ok  ${what} (${(performance.now() / 1000).toFixed(0)} s)`);
 };
-
-/** Whether the page draws. Without a graphics chip a picture takes a second, and the flight waits for
- *  it; between the pictures the flight alone goes on, as fast as on a phone. */
-export const draw = (page, on) => page.evaluate((on) => {
-  if (!R.pipeline) return;
-  // All of them at once: the bridge has a picture of its own, made when somebody first goes there.
-  const all = Object.getPrototypeOf(R.pipeline);
-  all.paint ??= all.render;
-  all.render = on ? all.paint : () => {};
-}, on);
 
 /** `name` begins the names of the pictures; `pictures`: whether there are any. */
 export async function start({ width, height, graphics, name, pictures }) {
@@ -80,9 +73,9 @@ export async function start({ width, height, graphics, name, pictures }) {
     return {
       page,
       tap: (id) => page.getByTestId(id).click(),
-      has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: 45_000 }),
-      until: (what, arg) => page.waitForFunction(what, arg, { timeout: 45_000, polling: 100 }),
-      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`) }),
+      has: (id, text) => page.getByTestId(id).filter({ hasText: text }).first().waitFor({ timeout: PATIENCE }),
+      until: (what, arg) => page.waitForFunction(what, arg, { timeout: PATIENCE, polling: 100 }),
+      shot: (what) => pictures && page.screenshot({ path: path.join(shots, `${name}-${what}.png`), timeout: PATIENCE }),
       cut: (on) => {
         open = !on;
         if (on) for (const l of lines) l.close();

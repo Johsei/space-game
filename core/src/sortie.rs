@@ -346,6 +346,16 @@ pub fn gravity(r: Vec3) -> Vec3 {
     r * (-GM_EARTH / (d * d * d))
 }
 
+/// Velocity that counts as standing still at `r`: with the stations, or on a circle.
+fn still(r: Vec3, by_station: bool) -> Vec3 {
+    let along = station_rate().cross(r);
+    if by_station {
+        return along;
+    }
+    // Above the poles of the plane no direction is better than another.
+    unit(along, Vec3::ZERO) * (GM_EARTH / r.norm()).sqrt()
+}
+
 /// Turn from the station frame to the stars after `time`.
 pub(crate) fn station_turn(time: Seconds) -> Attitude {
     let n = pilot::mean_motion();
@@ -659,9 +669,15 @@ impl State {
     /// Position of a station's centre and its velocity.
     #[must_use]
     pub fn station(&self, station: Station) -> (Vec3, Vec3) {
+        self.by_wheel(station.centre(), Vec3::ZERO)
+    }
+
+    /// Position and velocity of something that the stations see at `r`, moving with `v`.
+    #[must_use]
+    pub fn by_wheel(&self, r: Vec3, v: Vec3) -> (Vec3, Vec3) {
         let turn = station_turn(self.time);
-        let arm = station.centre() + Vec3::new(0.0, orbit_radius().0, 0.0);
-        (turn.apply(arm), turn.apply(station_rate().cross(arm)))
+        let arm = r + Vec3::new(0.0, orbit_radius().0, 0.0);
+        (turn.apply(arm), turn.apply(v + station_rate().cross(arm)))
     }
 
     /// The [`MEETING`] place now.
@@ -781,12 +797,16 @@ impl State {
     /// Velocity that counts as standing still for ship `i`.
     #[must_use]
     pub fn reference(&self, i: usize, by: Reference) -> Vec3 {
-        let r = self.fight.crafts[i].ship.r;
-        if self.by_station(i, by) {
-            return station_rate().cross(r);
-        }
-        // Above the poles of the plane no direction is better than another.
-        unit(station_rate().cross(r), Vec3::ZERO) * (GM_EARTH / r.norm()).sqrt()
+        still(self.fight.crafts[i].ship.r, self.by_station(i, by))
+    }
+
+    /// Velocity of ship `k` against what counts as standing still for ship `i` at the place where
+    /// `k` is. Ships that lie at different stations do not move against each other, although one
+    /// flies in another direction than the other: that is how the map has to show it.
+    #[must_use]
+    pub fn drift(&self, k: usize, i: usize, by: Reference) -> Vec3 {
+        let ship = &self.fight.crafts[k].ship;
+        ship.v - still(ship.r, self.by_station(i, by))
     }
 
     /// Whether `by` means the station here and now.

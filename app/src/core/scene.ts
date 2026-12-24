@@ -118,10 +118,15 @@ export interface CraftSnapshot {
   position: Vec;
   /** Around the Earth, m/s. */
   velocity: Vec;
+  /** Against what stands still where it is, m/s: the arrow on the map. */
+  drift?: Vec;
   attitude: Quaternion;
 }
 
 export interface OwnSnapshot extends CraftSnapshot {
+  /** Stays the same as long as the ship is there. */
+  id: string;
+  foe?: boolean;
   name: string;
   model: ShipModel;
   lengthM: number;
@@ -130,10 +135,22 @@ export interface OwnSnapshot extends CraftSnapshot {
   docked: boolean;
 }
 
-/** The universe the player's own ship is in (AP-35). */
+/** Something the map shows with a sign only. */
+export interface Blip {
+  id: string;
+  kind: "vessel" | "drone" | "missile" | "decoy";
+  /** After the own ship. */
+  foe: boolean;
+  name: string;
+  position: Vec;
+  drift: Vec;
+}
+
+/** The universe the player's own ship is in (AP-35), or the flight it is on (AP-37). */
 export interface NearSnapshot {
   own?: OwnSnapshot;
   others: OwnSnapshot[];
+  blips: Blip[];
   stations: Record<StationKey, CraftSnapshot>;
   /** How far Highwatch's ring and Carillon's levels have turned, rad. */
   ringRad: number;
@@ -152,16 +169,21 @@ export interface SceneSnapshot {
 
 let lengths: Map<ShipModel, number> | undefined;
 
-function nearOf(g: UniverseGlance, earth: Vec): NearSnapshot {
+export function shipLength(model: ShipModel): number {
   lengths ??= new Map(shipFacts().map((f) => [f.model, f.lengthM]));
+  return lengths.get(model)!;
+}
+
+function nearOf(g: UniverseGlance, earth: Vec): NearSnapshot {
   const craft = ({ position: p, velocity, attitude }: MapPlace): CraftSnapshot =>
     ({ position: { x: earth.x + p.x, y: earth.y + p.y, z: earth.z + p.z }, velocity, attitude });
   const ship = (s: ShipGlance): OwnSnapshot =>
-    ({ ...craft(s.place), name: s.name, model: s.model, lengthM: lengths!.get(s.model)!, there: s.there, docked: s.dockedAt !== undefined });
+    ({ ...craft(s.place), id: s.name, name: s.name, model: s.model, lengthM: shipLength(s.model), there: s.there, docked: s.dockedAt !== undefined });
   const own = g.ships.find((s) => s.own);
   return {
     own: own && ship(own),
     others: g.ships.filter((s) => !s.own).map(ship),
+    blips: [],
     stations: { carillon: craft(g.carillon), highwatch: craft(g.highwatch), longshore: craft(g.longshore) },
     ringRad: g.ringRad,
     levelsRad: g.levelsRad,

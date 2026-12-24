@@ -3,7 +3,9 @@ import { useEffect, useRef } from "react";
 
 import { SCENE_COLORS } from "@/bodies";
 import { dateToEt, etToDate } from "@/core";
-import { orbitLines, ringRadii, sceneAt, type Vec } from "@/core/scene";
+import { orbitLines, ringRadii, sceneAt } from "@/core/scene";
+import { pathOf, sortieScene } from "@/core/sortie";
+import { duration, mapLength } from "@/flight/words";
 import { loadPlayer } from "@/online/link";
 import { around } from "@/online/universe";
 import { loadSave } from "@/save";
@@ -18,11 +20,13 @@ const PICTURE_FPS = 30;
 
 const glanceAt = (et: number, points = 0) => around(loadPlayer().key, etToDate(et).getTime() / 1000, points);
 
-export function SolarSystem3D({ initialFocus, names, picture, onReady, onFocus }: SolarSystem3DProps) {
+export function SolarSystem3D({ initialFocus, names, picture, flight, onReady, onFocus, onPick, onScale }: SolarSystem3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<SolarRenderer>(undefined);
   const onFocusRef = useRef(onFocus);
   onFocusRef.current = onFocus;
+  const more = useRef({ flight, onPick, onScale });
+  more.current = { flight, onPick, onScale };
 
   useEffect(() => {
     // react-native-web renders a View as a div; its ref is that element.
@@ -35,16 +39,24 @@ export function SolarSystem3D({ initialFocus, names, picture, onReady, onFocus }
         {
           textures: "/textures",
           starsUrl: "/stars.bin",
-          now: () => dateToEt(new Date()),
+          now: () => more.current.flight?.et ?? dateToEt(new Date()),
           // Both are read on each sample (once a second), so what happens elsewhere in the app
           // shows up here at once.
-          sample: (et) => sceneAt(et, picture ? undefined : loadSave(), glanceAt(et)),
+          sample: (et) => (flight ? sceneAt(et) : sceneAt(et, picture ? undefined : loadSave(), glanceAt(et))),
+          live: flight && (() => more.current.flight!.now().near),
           orbits: (et) => orbitLines(et),
-          ownOrbit: (et) => glanceAt(et, 256).ships.find((s) => s.own)?.orbit.points as Vec[] | undefined,
+          ownOrbit: (et) => (flight ? more.current.flight!.orbit(240) : glanceAt(et, 240).ships.find((s) => s.own)?.orbit),
+          path: (position, velocity) => pathOf(position, velocity, 160),
+          burnHeightM: sortieScene().burnHeightM,
+          length: mapLength,
+          time: duration,
+          sparing: flight !== undefined,
           rings: ringRadii(),
           names,
           colors: SCENE_COLORS,
           onFocus: (k) => onFocusRef.current?.(k),
+          onPick: onPick && ((k) => more.current.onPick?.(k)),
+          onScale: (rings, arrows) => more.current.onScale?.(rings, arrows),
           fps: picture && PICTURE_FPS,
         },
         initialFocus,

@@ -16,7 +16,7 @@
 
 use crate::class::Class;
 use crate::combat::{DECOYS, TUBES};
-use crate::constants::{OBLIQUITY_J2000, R_EARTH};
+use crate::constants::{OBLIQUITY_J2000, PI, R_EARTH};
 use crate::ephemeris::{EphemerisError, solve_kepler};
 use crate::helm::TANK;
 use crate::pilot::Attitude;
@@ -44,6 +44,30 @@ pub fn axes(began: Et) -> Attitude {
     let along = s.v - y * y.dot(s.v);
     let x = along / along.norm();
     Attitude::with_axes(x, y, x.cross(y))
+}
+
+/// The first moment from `after` on when the Sun stands `height` above the horizontal of
+/// Highwatch, within one turn round the Earth. Where it never gets so high or so low it is the
+/// moment that comes closest to it.
+///
+/// For flights that take place at no date but in a light somebody has chosen: the map then shows
+/// the same side of the Earth as the picture.
+///
+/// # Errors
+/// [`EphemerisError`] outside 1800–2050.
+pub fn lit(after: Et, height: Radians) -> Result<Et, EphemerisError> {
+    // On its way round, Highwatch's zenith is up·cos + ahead·sin of the angle flown. The Sun moves
+    // on by 0.06° meanwhile; that does not matter here.
+    let sun = Sky::at(after, Seconds::ZERO)?.sun;
+    let highest = (sun.x * sun.x + sun.y * sun.y).sqrt();
+    let noon = libm::atan2(sun.x, sun.y);
+    let wide = libm::acos((libm::sin(height.0) / highest).clamp(-1.0, 1.0));
+    let turn = |angle: f64| {
+        let t = angle / (2.0 * PI);
+        t - t.floor()
+    };
+    let way = turn(noon - wide).min(turn(noon + wide)) * 2.0 * PI;
+    Ok(after + Seconds(way / station_rate().norm()))
 }
 
 /// The sky as it stands in the axes of a flight, see [`crate::sortie`].
@@ -271,7 +295,7 @@ pub fn is_safe(orbit: &Orbit) -> bool {
 /// [safe](is_safe). By Kepler's equation, so that weeks cost no more than minutes.
 #[must_use]
 pub fn drift(r: Vec3, v: Vec3, time: Seconds) -> Option<(Vec3, Vec3)> {
-    use crate::constants::{GM_EARTH as MU, PI};
+    use crate::constants::GM_EARTH as MU;
     let orbit = Orbit::of(r, v, 1);
     let period = orbit.period.filter(|_| is_safe(&orbit))?.0;
     let e = orbit.eccentricity;

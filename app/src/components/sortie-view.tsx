@@ -14,15 +14,15 @@ export interface SortieViewProps {
   quality: QualityKey;
   light: LightKey;
   camera: CameraKey;
-  /** The orbit map instead of the ship. */
+  /** The map covers the picture: the flight goes on, but nothing of it is drawn. */
   map: boolean;
   /** Where the hologram map stands; undefined = off. */
   scope: ScopeSpot | undefined;
   /** What a card hides at the right and at the bottom, px: the docked ship is shown beside it. */
   cover: Cover | undefined;
   onLook: (moved: boolean) => void;
-  /** The hologram on the bridge was tapped. */
-  onScope: () => void;
+  /** The hologram on the bridge was tapped, or a finger rests on it. */
+  onScope: (long: boolean) => void;
   onFrame: (events: readonly CombatEvent[]) => void;
   onReady: (renderer: SortieRenderer) => void;
   onProblem: (text: string, fatal: boolean) => void;

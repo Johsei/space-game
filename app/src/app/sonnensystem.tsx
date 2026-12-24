@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SCENE_NAMES } from "@/bodies";
 import { IconButton, orbitWords } from "@/components/home-parts";
+import { PLANES, scaleLine } from "@/components/flight-chart";
+import { Icon } from "@/components/icon";
 import { SolarSystem3D } from "@/components/solar-system-3d";
 import { SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -16,7 +18,7 @@ import { useStoredUniverse } from "@/online/use-universe";
 import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
 import { orbitMotion } from "@/core/scene";
 import { dateTime, distance, duration, speed } from "@/format";
-import type { FocusKey, SolarRenderer } from "@/scene3d/renderer";
+import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { loadSave } from "@/save";
 import { colors, space, typeface } from "@/theme";
 import { useNow } from "@/use-now";
@@ -37,7 +39,7 @@ export default function SolarSystemScreen() {
   const [focus, setFocus] = useState<FocusKey | "overview">(first);
   const where = focus === "own" && own ? orbitWords(own) : focus === "ship" && save ? whereabouts(save, now) : undefined;
 
-  const names = useMemo((): Record<FocusKey, string> => ({
+  const names = useMemo((): Record<FixedKey, string> => ({
     ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff", own: ownName ?? "", carillon: "Carillon", longshore: "Longshore",
   }), [shipName, ownName]);
   const chips: Chip[] = [
@@ -56,6 +58,14 @@ export default function SolarSystemScreen() {
     { key: "uranus", label: "Uranus" },
     { key: "neptune", label: "Neptun" },
   ];
+
+  const [plane, setPlane] = useState<PlaneKey>();
+  const [scale, setScale] = useState<{ rings?: number; arrows?: number }>({});
+  const lie = (key: PlaneKey) => {
+    const next = plane === key ? undefined : key;
+    setPlane(next);
+    renderer.current?.setPlane(next);
+  };
 
   const [visible, setVisible] = useState(true);
   useFocusEffect(useCallback(() => {
@@ -77,8 +87,10 @@ export default function SolarSystemScreen() {
         names={names}
         onReady={(r) => {
           renderer.current = r;
+          r.setPlane(plane);
         }}
         onFocus={setFocus}
+        onScale={(rings, arrows) => setScale({ rings, arrows })}
       />}
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
         <View style={styles.head}>
@@ -92,7 +104,16 @@ export default function SolarSystemScreen() {
           <Text style={styles.where} testID="ship-where">{where}</Text>
         )}
       </View>
+      <View style={[styles.side, { top: insets.top + space.s, right: insets.right + space.m }]} pointerEvents="box-none">
+        {PLANES.filter((p) => own || p.key !== "ship").map((p) => (
+          <Pressable key={p.key} onPress={() => lie(p.key)} testID={`plane-${p.key}`} accessibilityRole="button" accessibilityLabel={`Ebene: ${p.name}`}
+            style={[styles.plane, plane === p.key && styles.chipActive]}>
+            <Icon name={p.icon} color={plane === p.key ? "#06101f" : colors.text} />
+          </Pressable>
+        ))}
+      </View>
       <View style={styles.bottom} pointerEvents="box-none">
+        {plane !== undefined && <Text style={[styles.hint, { textAlign: "left" }]} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}>
           {chips.map((c) => (
@@ -136,6 +157,11 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontFamily: typeface, fontSize: 20, fontWeight: "700" },
   time: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 13, marginTop: 2 },
   where: { color: colors.good, fontSize: 13, marginTop: 2 },
+  side: { position: "absolute", gap: 6 },
+  plane: {
+    width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center",
+    backgroundColor: "rgba(16, 22, 42, 0.85)", borderWidth: 1, borderColor: colors.cardBorder,
+  },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },
   chips: { paddingHorizontal: space.l, gap: space.s },
   chip: {

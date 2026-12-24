@@ -76,7 +76,6 @@ export const flightStyles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.s },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   beside: { alignItems: "flex-start", gap: 6, paddingTop: 2 },
-  zoom: { position: "absolute", gap: 6 },
   table: { paddingTop: 4, gap: 1 },
   strong: { fontWeight: "700", fontSize: 13 },
   alarm: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: 4, paddingHorizontal: space.m },

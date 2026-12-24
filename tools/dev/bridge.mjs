@@ -113,7 +113,7 @@ try {
       await tab.waitForTimeout(150);
       await tab.evaluate((v) => window.look(v, 0.03), view);
       const file = path.join(shots, `${name}-${ship}-${view}.png`);
-      await tab.screenshot({ path: file });
+      await tab.screenshot({ path: file, timeout: 90_000 });
       console.log(file, `${cost[0]} triangles, ${cost[1]} draws`);
     }
   }
