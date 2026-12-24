@@ -253,6 +253,38 @@ fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
     assert!(s.flights[0].bump.0 < 0.7);
 }
 
+/// After a fight the ship is often too fast for docking. The autopilot was on and did nothing.
+#[test]
+fn the_pilot_stops_a_ship_that_is_too_fast_to_dock() {
+    let auto = Orders {
+        autopilot: true,
+        ..ORDERS
+    };
+    let mut s = State::new(1, Start::Docked);
+    s.undock(0);
+    run(&mut s, &Controls::default(), &ORDERS, 30.0);
+    // Away from both stations with 200 m/s, across the line between them.
+    s.fight.crafts[0].ship.v = s.fight.crafts[0].ship.v + Vec3::new(0.0, 0.0, 200.0);
+    run(&mut s, &Controls::default(), &ORDERS, 5.0);
+    assert!(!s.can_autopilot(0), "too fast");
+    let mut t = 0.0;
+    while s.flights[0].phase == Phase::Free && t < 600.0 {
+        s.go(&Controls::default(), &lever(), &auto);
+        t += STEP.0;
+    }
+    assert_eq!(s.flights[0].phase, Phase::Docked(Station::Depot), "{t}");
+    assert!(s.flights[0].bump.0 < 0.7);
+    // Far from any port it comes to rest and waits.
+    let mut s = State::new(1, Start::Docked);
+    s.undock(0);
+    run(&mut s, &Controls::default(), &ORDERS, 30.0);
+    s.fight.crafts[0].ship.r = s.fight.crafts[0].ship.r + Vec3::new(0.0, 0.0, 20_000.0);
+    s.fight.crafts[0].ship.v = s.fight.crafts[0].ship.v + Vec3::new(0.0, 0.0, 150.0);
+    run(&mut s, &Controls::default(), &auto, 90.0);
+    let v = (s.fight.crafts[0].ship.v - s.reference(0, auto.reference)).norm();
+    assert!(v < 1.0 && s.flights[0].phase == Phase::Free, "{v}");
+}
+
 #[test]
 fn the_docking_computer_takes_the_stick_as_a_speed() {
     let mut s = State::new(1, Start::Approach);

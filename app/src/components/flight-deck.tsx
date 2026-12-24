@@ -239,7 +239,7 @@ export function FlightDeck({
         </Row>
         {session.pilot && <>
           <TouchButton label={session.orders.autopilot ? "Autopilot aus" : "Autopilot"} testID="flight-autopilot" height={44}
-            active={session.orders.autopilot} disabled={!now.canAutopilot}
+            active={session.orders.autopilot} disabled={!now.canAutopilot && !session.orders.autopilot}
             onTap={() => {
               setLever(0);
               session.order({ autopilot: !session.orders.autopilot });
@@ -247,7 +247,7 @@ export function FlightDeck({
             }} />
           <Text style={styles.small}>
             {now.canAutopilot ? "Er fliegt das Gefecht oder dockt am Ziel an. Ein Finger auf die Steuerung übernimmt."
-              : "Der Autopilot kann kämpfen und aus acht Kilometern andocken. Hier hat er nichts zu tun."}
+              : "Der Autopilot kann kämpfen und aus acht Kilometern andocken, unter 80 m/s. Hier hat er nichts zu tun."}
           </Text>
         </>}
       </>

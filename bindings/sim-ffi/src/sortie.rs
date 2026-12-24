@@ -669,8 +669,6 @@ pub struct TrialScene {
     pub par_s: Option<f64>,
     /// Slower does not count, s.
     pub limit_s: f64,
-    /// Longest tape, bytes.
-    pub most_bytes: u32,
 }
 
 /// The docking task of a day. Takes a few milliseconds: the ship's own pilot flies it.
@@ -681,8 +679,14 @@ pub fn trial_scene(day: u32) -> TrialScene {
         goal: trial::goal(day).into(),
         par_s: trial::par(day).map(|t| t.0),
         limit_s: trial::LIMIT.0,
-        most_bytes: u32::try_from(net::trial::LONGEST).unwrap_or(u32::MAX),
     }
+}
+
+/// Longest tape of a docking task that is looked at, bytes.
+#[uniffi::export]
+#[must_use]
+pub fn longest_tape() -> u32 {
+    u32::try_from(net::trial::LONGEST).unwrap_or(u32::MAX)
 }
 
 /// Flies a tape of the docking task again. The number of steps to the dock, nothing if it does

@@ -2,7 +2,7 @@
 import { roomScene, uniffiInitAsync } from "./generated/index";
 import wasm from "./generated/sim_ffi.wasm";
 
-export { cleanName, replayTrial, RoomHost, trialScene } from "./generated/index";
+export { cleanName, longestTape, replayTrial, RoomHost } from "./generated/index";
 
 // Compiled ahead by Cloudflare; opening it costs a few milliseconds once per instance.
 await uniffiInitAsync(wasm);
