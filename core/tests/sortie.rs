@@ -5,7 +5,8 @@ use sim::class::Class;
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
 use sim::helm::{Jets, Rules, Steering};
-use sim::pilot::{self, Port, STEP, Station};
+use sim::pilot::{self, Attitude, Port, STEP, Station};
+use sim::sight::Danger;
 use sim::sortie::{
     AIR_TOP, Attack, Cause, HEAT_LIMIT, Input, Orbit, Orders, Phase, Pointing, Reference, Start,
     State, TUBES, Warning, air_density, orbit_radius,
@@ -537,4 +538,36 @@ fn what_lies_at_a_station_does_not_drift() {
     // Against the orbit the same ship is as fast as against the station, at this height.
     let gap = s.drift(b, a, Reference::Orbit) - s.drift(b, a, Reference::Station);
     assert!(gap.norm() < 1.0, "{gap:?}");
+}
+
+/// Straight at Highwatch at 300 m/s, nose ahead. Half a turn at 1.1 rad/s and 3.2 rad/s² takes
+/// 4.4 s, that is 1,312 m; 300² / (2 · 35.3) = 1,275 m; the last 10 m/s 11 m: 2,597 m. The station
+/// is a ball of 205 m, the Kestrel half as long as 66 m.
+#[test]
+fn it_says_when_to_brake_before_a_station() {
+    let mut s = State::new(1, Start::Approach);
+    let (r, v) = s.station(Station::Highwatch);
+    let mut fear = |gap: f64, aside: f64, nose: f64| {
+        let x = gap + 205.0 + 33.0;
+        let ship = &mut s.fight.crafts[0].ship;
+        ship.r = r + Vec3::new(-x, aside, 0.0);
+        ship.v = v + Vec3::new(300.0, 0.0, 0.0);
+        ship.attitude = Attitude::about(Vec3::new(0.0, 1.0, 0.0), nose);
+        let (p, danger) = s.sees(
+            0,
+            s.station(Station::Highwatch),
+            Meters(Station::Highwatch.size()),
+        );
+        assert!((p.time.unwrap().0 - x / 300.0).abs() < 1e-6);
+        danger
+    };
+    assert_eq!(fear(2_597.0 * 1.52, 0.0, 0.0), Danger::None);
+    assert_eq!(fear(2_597.0 * 1.48, 0.0, 0.0), Danger::Brake);
+    assert_eq!(fear(2_610.0, 0.0, 0.0), Danger::Brake);
+    assert_eq!(fear(2_585.0, 0.0, 0.0), Danger::Late);
+    assert_eq!(fear(2_585.0, 250.0, 0.0), Danger::None);
+    // Tail first it has only to light the engine: 1,286 m.
+    assert_eq!(fear(1_286.0 * 1.52, 0.0, PI), Danger::None);
+    assert_eq!(fear(1_300.0, 0.0, PI), Danger::Brake);
+    assert_eq!(fear(1_270.0, 0.0, PI), Danger::Late);
 }

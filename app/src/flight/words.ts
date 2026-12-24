@@ -2,7 +2,7 @@
 import {
   type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
-import type { Passing } from "@/core/combat";
+import { Danger, type Passing } from "@/core/combat";
 import { distance } from "@/format";
 
 export const STATION_NAME: Record<SortieStation, string> = {
@@ -56,12 +56,22 @@ export function pace(mPerS: number): string {
 /** Short lengths as in the flight, long ones as on the way to the planets. */
 export const mapLength = (m: number): string => (m < 1e9 ? metres(m) : distance(m));
 
+/** So slow that the distance stays what it is. */
+export const isStill = (p: Passing): boolean => Math.abs(p.closingMPerS) < 0.05;
+
 /** How something moves against the own ship. */
-export function bearing({ closingMPerS: v, nearestM, timeS }: Passing): string {
-  if (Math.abs(v) < 0.05) return "Abstand bleibt";
+export function bearing(p: Passing): string {
+  const { closingMPerS: v, timeS } = p;
+  if (isStill(p)) return "Abstand bleibt";
   if (v < 0) return `entfernt sich mit ${pace(-v)}`;
-  return `kommt näher mit ${pace(v)}${timeS === undefined ? "" : `, ${duration(timeS)} auf ${metres(nearestM)}`}`;
+  return `kommt näher mit ${pace(v)}${timeS === undefined ? "" : `, ${nearing(p)}`}`;
 }
+
+/** How close it is going to come, and when. */
+export const nearing = ({ nearestM, timeS }: Passing): string => (timeS === undefined ? "" : `${duration(timeS)} auf ${metres(nearestM)}`);
+
+/** What to do about it. */
+export const FEAR: Record<Danger, string> = { [Danger.Clear]: "", [Danger.Brake]: "Jetzt bremsen", [Danger.Late]: "Ausweichen!" };
 
 /** A time to the hundredth: 1:43,27. */
 export function stopwatch(s: number, digits = 2): string {

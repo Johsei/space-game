@@ -1,5 +1,10 @@
-// The marks on the picture in a fight, drawn on a 2D canvas over it: threats with seconds to
-// go, arrows for what is outside the picture, sight and lead of the bow gun.
+// The marks on the picture, drawn on a 2D canvas over it: who that is, how far, whether it comes or
+// goes; threats with seconds to go, arrows for what is outside, sight and lead of the bow gun.
+import { Danger, type Passing } from "@/core/combat";
+import { drawBar, drawSign, REACH, type SignShape, toneOf } from "@/flight/signs";
+import { FEAR, isStill } from "@/flight/words";
+import { typeface } from "@/theme";
+
 export interface HudMark {
   /** CSS pixels. */
   x: number;
@@ -20,20 +25,40 @@ export interface ShipMark {
   marked: boolean;
   /** Under the protection of a station: nobody can hit it. */
   sheltered: boolean;
+  passing: Passing;
+  /** More about it, for whom the player has picked. */
+  more?: string[];
+}
+
+/** A place or a civil vessel. */
+export interface Tag {
+  mark: HudMark;
+  /** Lines below it, the distance last. */
+  lines: string[];
+  passing?: Passing;
+  /** Below the bar: the speed, and more about what the player has picked. */
+  more?: string[];
+  /** Drawn at its place when it is only a dot there. */
+  sign?: SignShape;
+  /** How far below its place the words begin, px. */
+  below: number;
+  picked?: boolean;
 }
 
 export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
-  drones: { mark: HudMark; distance: number; armour: number; marked?: boolean }[];
+  drones: { mark: HudMark; distance: number; armour: number; marked?: boolean; passing?: Passing }[];
   ships?: ShipMark[];
-  /** Civil vessels near by: only their names. */
-  vessels?: { mark: HudMark; text: string }[];
-  /** Named places, such as the port to dock at. */
-  places?: { mark: HudMark; text: string }[];
+  /** Civil vessels and stations. */
+  tags?: Tag[];
+  /** Where to go: the port to dock at. */
+  goal?: Tag;
   sight?: HudMark;
   /** Direction of the motion and its opposite. */
   course?: { ahead: HudMark; back: HudMark };
   aim?: { mark: HudMark; ready: boolean };
+  /** The hologram: words make room for it. */
+  disc?: { x: number; y: number; r: number };
   /** 0..1, red rim after a hit. */
   pain: number;
 }
@@ -59,14 +84,8 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
   c.shadowColor = "rgba(0, 0, 0, 0.9)";
   c.shadowBlur = 3;
   c.textAlign = "center";
-  c.font = "600 12px system-ui, -apple-system, sans-serif";
-  if (d.vessels?.length) {
-    c.save();
-    c.font = "500 11px system-ui, -apple-system, sans-serif";
-    c.fillStyle = "rgba(210, 226, 250, 0.72)";
-    for (const { mark, text } of d.vessels) c.fillText(text, mark.x, mark.y);
-    c.restore();
-  }
+  c.font = `600 12px ${typeface}`;
+  for (const t of d.tags ?? []) tag(c, w, t, d.disc);
   if (d.sight?.inside) {
     const { x, y } = d.sight;
     c.strokeStyle = BLUE;
@@ -98,20 +117,17 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       c.globalAlpha = 1;
     }
   }
-  for (const { mark, text } of d.places ?? []) {
-    c.strokeStyle = c.fillStyle = "#ffd76a";
-    if (!mark.inside) {
-      arrow(c, mark, 9);
-      // On the inner side of the arrow, never on top of it
-      const half = c.measureText(text).width / 2;
-      c.fillText(text, Math.min(w - half - 6, Math.max(half + 6, mark.x - Math.cos(mark.angle) * (half + 15))), mark.y - Math.sin(mark.angle) * 22 + 4);
-      continue;
+  if (d.goal) {
+    const { mark, lines, passing, more } = d.goal;
+    c.strokeStyle = c.fillStyle = GOLD;
+    if (!mark.inside) outside(c, w, mark, 9, lines.join(" "), passing);
+    else {
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.arc(mark.x, mark.y, 12, 0, 2 * Math.PI);
+      c.stroke();
+      words(c, w, mark, 28, [lines.join(" ")], passing, more, d.disc);
     }
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.arc(mark.x, mark.y, 12, 0, 2 * Math.PI);
-    c.stroke();
-    c.fillText(text, mark.x, mark.y + 28);
   }
   for (const t of d.drones) {
     c.strokeStyle = c.fillStyle = t.marked ? RED : AMBER;
@@ -135,9 +151,9 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       c.stroke();
     }
     c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
-    c.fillText(range(t.distance), x, y + s + 20);
+    words(c, w, t.mark, s + 20, [range(t.distance)], t.passing, undefined, d.disc);
   }
-  for (const s of d.ships ?? []) shipMark(c, s);
+  for (const s of d.ships ?? []) shipMark(c, w, s, d.disc);
   for (const m of d.missiles) {
     if (!m.onUs) continue;
     const color = hudColor(m.timeS);
@@ -146,7 +162,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       arrow(c, m.mark, color === RED ? 14 : 10);
       if (m.timeS !== undefined) {
         const back = 26;
-        c.fillText(seconds(m.timeS), m.mark.x - Math.cos(m.mark.angle) * back, m.mark.y - Math.sin(m.mark.angle) * back + 4);
+        write(c, seconds(m.timeS), m.mark.x - Math.cos(m.mark.angle) * back, m.mark.y - Math.sin(m.mark.angle) * back + 4);
       }
       continue;
     }
@@ -159,18 +175,19 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.lineTo(x - 12, y);
     c.closePath();
     c.stroke();
-    if (m.timeS !== undefined) c.fillText(seconds(m.timeS), x, y - 17);
+    if (m.timeS !== undefined) write(c, seconds(m.timeS), x, y - 17);
   }
   c.shadowBlur = 0;
 }
 
 /** Corners, name, distance and hull; pale while it is sheltered. */
-function shipMark(c: CanvasRenderingContext2D, s: ShipMark): void {
+function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: HudData["disc"]): void {
   const { x, y, inside } = s.mark;
   c.strokeStyle = c.fillStyle = s.friend ? GREEN : s.marked ? RED : AMBER;
   c.globalAlpha = s.sheltered && !s.friend ? 0.75 : 1;
   if (!inside) {
-    arrow(c, s.mark, s.friend ? 7 : 11);
+    // Friends are looked for by name; who attacks has to be seen at once.
+    outside(c, w, s.mark, s.friend ? 8 : 11, s.friend && s.name ? `${s.name} ${range(s.distance)}` : "", s.passing);
     c.globalAlpha = 1;
     return;
   }
@@ -188,10 +205,100 @@ function shipMark(c: CanvasRenderingContext2D, s: ShipMark): void {
     c.arc(x, y, 27, 0, 2 * Math.PI);
     c.stroke();
   }
-  c.fillText(s.name, x, y - r - 7);
+  write(c, s.name, x, y - r - 7);
   if (s.hull < 0.995) c.fillRect(x - r, y + r + 4, 2 * r * s.hull, 3);
-  c.fillText(range(s.distance), x, y + r + 20);
+  words(c, w, s.mark, r + 20, [range(s.distance)], s.passing, s.more, disc);
   c.globalAlpha = 1;
+}
+
+const PALE = "#dbe6fb";
+const GOLD = "#ffd76a";
+
+/** Words with a dark edge, to be read in front of clouds and of space alike. */
+function write(c: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+  c.save();
+  c.lineJoin = "round";
+  c.lineWidth = 3;
+  c.strokeStyle = "rgba(4, 8, 18, 0.62)";
+  c.shadowBlur = 0;
+  c.strokeText(text, x, y);
+  c.fillText(text, x, y);
+  c.restore();
+}
+
+/** What there is to say about a mark, `below` px under it: lines, the bar, and more under that. What
+ *  is dangerous comes first and in its colour. Where the hologram stands in the way they go beside it. */
+function words(c: CanvasRenderingContext2D, w: number, { x, y }: HudMark, below: number, lines: string[], p?: Passing, more: string[] = [],
+  disc?: HudData["disc"]): void {
+  const fear = p && p.danger !== Danger.Clear ? [FEAR[p.danger]] : [];
+  const small = `600 11px ${typeface}`;
+  const tall = 13 * (lines.length - 1) + (p ? 9 + 14 * (fear.length + more.length) : 0);
+  const wide = Math.max(...[...lines, ...more].map((t) => c.measureText(t).width), 2 * REACH);
+  const half = wide / 2;
+  let mid = Math.min(w - half - 5, Math.max(half + 5, x));
+  let top = y + below;
+  if (disc && Math.abs(mid - disc.x) < half + disc.r && top + tall > disc.y - 0.85 * disc.r && top - 12 < disc.y + 0.85 * disc.r) {
+    const side = disc.x + disc.r + 10 + wide < w ? 1 : -1;
+    mid = disc.x + side * (disc.r + 10 + half);
+    top = Math.max(y + 4, disc.y - 0.7 * disc.r);
+    c.save();
+    c.globalAlpha *= 0.6;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(x + side * 14, y);
+    c.lineTo(mid - side * (half + 4), top - 4);
+    c.stroke();
+    c.restore();
+  }
+  lines.forEach((text, i) => write(c, text, mid, top + 13 * i));
+  if (!p) return;
+  top += 13 * (lines.length - 1) + 9;
+  drawBar(c, mid, top, p);
+  c.save();
+  [...fear, ...more].forEach((text, i) => {
+    const loud = i < fear.length;
+    c.font = loud ? `700 13px ${typeface}` : small;
+    c.fillStyle = loud || (i === fear.length && !isStill(p)) ? toneOf(p) : PALE;
+    write(c, text, mid, top + 17 + 14 * i);
+  });
+  c.restore();
+}
+
+function tag(c: CanvasRenderingContext2D, w: number, t: Tag, disc: HudData["disc"]): void {
+  const { x, y, inside } = t.mark;
+  c.save();
+  c.font = `600 11px ${typeface}`;
+  c.fillStyle = c.strokeStyle = PALE;
+  if (!inside) {
+    // Only what is dangerous, or what somebody has asked for
+    outside(c, w, t.mark, 9, t.lines.join(" "), t.passing);
+    c.restore();
+    return;
+  }
+  c.globalAlpha = t.picked || (t.passing && t.passing.danger !== Danger.Clear) ? 1 : 0.88;
+  if (t.sign) drawSign(c, t.sign, x, y, PALE);
+  if (t.picked) {
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.arc(x, y, 14, 0, 2 * Math.PI);
+    c.stroke();
+  }
+  words(c, w, t.mark, t.below, t.lines, t.passing, t.more, disc);
+  c.restore();
+}
+
+/** Arrow at the rim with words on its inner side, never on top of it. */
+function outside(c: CanvasRenderingContext2D, w: number, m: HudMark, size: number, text: string, p?: Passing): void {
+  const fear = p && p.danger !== Danger.Clear ? p : undefined;
+  if (fear) c.fillStyle = toneOf(fear);
+  arrow(c, m, fear ? size + 3 : size);
+  if (!text && !fear) return;
+  const lines = [text, ...(fear ? [FEAR[fear.danger]] : [])].filter((t) => t);
+  const half = Math.max(...lines.map((t) => c.measureText(t).width), 2 * REACH) / 2;
+  const x = Math.min(w - half - 6, Math.max(half + 6, m.x - Math.cos(m.angle) * (half + 15)));
+  const y = m.y - Math.sin(m.angle) * 22 + 4;
+  // Towards the middle of the picture there is room.
+  lines.forEach((t, i) => write(c, t, x, y + (Math.sin(m.angle) > 0.3 ? -14 * (lines.length - 1 - i) : 14 * i)));
 }
 
 /** Circle with three ticks: that is where the ship goes. With a cross: that is where it comes

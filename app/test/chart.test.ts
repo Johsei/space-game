@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
 import { etToDate, initCore } from "../src/core";
+import { Danger } from "../src/core/combat";
 import { type NearSnapshot, sceneAt, type Vec } from "../src/core/scene";
 import { SortieStart, SortieStation } from "../src/core/sortie";
-import { FlightChart, stationOf, SUN_HEIGHT } from "../src/flight/chart";
+import { FlightChart, SUN_HEIGHT } from "../src/flight/chart";
+import { contactOf, stationOf } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
 import { bearing, mapLength } from "../src/flight/words";
 import { arrowTime, ringsFor, round125 } from "../src/scene3d/scale";
@@ -111,22 +113,22 @@ describe("a flight on the map", () => {
     assert.equal(foes.length, s.view.missiles.length + s.view.drones.length);
     assert.ok(foes.length > 0);
     for (const b of foes) {
-      const { passing } = chart.contact(`craft:${b.id}`)!;
+      const { passing } = contactOf(s, `craft:${b.id}`)!;
       close(passing.distanceM, from(near, b.position), 1, "distance");
       // The arrows tell the same story as the words.
       const line = minus(b.position, near.own!.position);
       const closing = -dot(minus(b.drift, near.own!.drift!), line) / len(line);
       close(passing.closingMPerS, closing, 0.5, "closing speed");
     }
-    assert.equal(chart.contact("craft:drone-99999"), undefined, "gone");
-    assert.ok(chart.isStation("carillon") && !chart.isStation("earth"));
+    assert.equal(contactOf(s, "craft:drone-99999"), undefined, "gone");
+    assert.ok(stationOf("carillon") !== undefined && stationOf("earth") === undefined);
     // Whoever attacks is in the picture.
     const far = Math.max(...foes.map((b) => from(near, b.position)));
     assert.ok(chart.reach >= Math.min(far, 20_000) * 2.9);
   });
 
   it("says in words how something moves", () => {
-    const p = { distanceM: 900, closingMPerS: 12, nearestM: 140, timeS: 40 };
+    const p = { distanceM: 900, closingMPerS: 12, nearestM: 140, timeS: 40, danger: Danger.Clear };
     assert.equal(bearing(p), "kommt näher mit 12,0 m/s, in 40 s auf 140 m");
     assert.equal(bearing({ ...p, closingMPerS: -3.4, timeS: undefined }), "entfernt sich mit 3,40 m/s");
     assert.equal(bearing({ ...p, closingMPerS: 0.01 }), "Abstand bleibt");

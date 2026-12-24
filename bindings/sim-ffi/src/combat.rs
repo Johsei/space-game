@@ -200,6 +200,17 @@ pub struct CombatBody {
     pub passing: Option<Passing>,
 }
 
+/// What there is to fear from something in sight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum Danger {
+    /// It passes by, or there is time.
+    Clear,
+    /// On the way into it: now is the time to brake.
+    Brake,
+    /// It is too late to stop before it; only moving aside helps.
+    Late,
+}
+
 /// How something in sight moves against the own ship, as long as both go straight on.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct Passing {
@@ -211,17 +222,29 @@ pub struct Passing {
     pub nearest_m: f64,
     /// Time until then, s; unset if that is behind or too far ahead to tell.
     pub time_s: Option<f64>,
+    /// Whether that is dangerous; not told of drones and missiles.
+    pub danger: Danger,
+}
+
+impl From<(sim::sight::Passing, sim::sight::Danger)> for Passing {
+    fn from((p, danger): (sim::sight::Passing, sim::sight::Danger)) -> Self {
+        Self {
+            distance_m: p.distance.0,
+            closing_m_per_s: p.closing.0,
+            nearest_m: p.nearest.0,
+            time_s: p.time.map(|t| t.0),
+            danger: match danger {
+                sim::sight::Danger::None => Danger::Clear,
+                sim::sight::Danger::Brake => Danger::Brake,
+                sim::sight::Danger::Late => Danger::Late,
+            },
+        }
+    }
 }
 
 /// Of a place and a velocity, both against the own ship.
 pub(crate) fn passing(r: sim::Vec3, v: sim::Vec3) -> Passing {
-    let p = sim::sight::passing(r, v);
-    Passing {
-        distance_m: p.distance.0,
-        closing_m_per_s: p.closing.0,
-        nearest_m: p.nearest.0,
-        time_s: p.time.map(|t| t.0),
-    }
+    (sim::sight::passing(r, v), sim::sight::Danger::None).into()
 }
 
 /// The fight at one moment.

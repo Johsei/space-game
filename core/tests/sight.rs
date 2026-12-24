@@ -1,8 +1,8 @@
 //! How something in sight moves against the own ship. Expected values are worked out by hand or
 //! by stepping through the time.
 
-use sim::sight::{FORESIGHT, passing};
-use sim::{Seconds, Vec3};
+use sim::sight::{Danger, FORESIGHT, danger, passing};
+use sim::{Meters, Seconds, Vec3};
 
 fn near(a: f64, b: f64, by: f64) {
     assert!((a - b).abs() < by, "{a} is not {b}");
@@ -57,4 +57,24 @@ fn far_ahead_or_at_rest_there_is_nothing_to_tell() {
     let here = passing(Vec3::ZERO, Vec3::new(0.0, 2.0, 0.0));
     near(here.closing.0, -2.0, 1e-12);
     assert_eq!(here.time, None::<Seconds>);
+}
+
+/// 60 m long both, coming straight on at 50 m/s with 300 m needed to stop: 60 m apart they touch.
+#[test]
+fn there_is_a_time_to_brake() {
+    let fear = |distance: f64, aside: f64| {
+        let p = passing(Vec3::new(distance, aside, 0.0), Vec3::new(-50.0, 0.0, 0.0));
+        danger(&p, Meters(60.0), Meters(300.0))
+    };
+    // Two thirds of the way left are gone at 60 + 450 m, all of it at 60 + 300 m.
+    assert_eq!(fear(515.0, 0.0), Danger::None);
+    assert_eq!(fear(505.0, 0.0), Danger::Brake);
+    assert_eq!(fear(365.0, 0.0), Danger::Brake);
+    assert_eq!(fear(355.0, 0.0), Danger::Late);
+    // It passes 61 m away.
+    assert_eq!(fear(355.0, 61.0), Danger::None);
+    assert_eq!(fear(355.0, 59.0), Danger::Late);
+    // Behind, and so close that a ball says nothing any more.
+    assert_eq!(fear(-355.0, 0.0), Danger::None);
+    assert_eq!(fear(50.0, 0.0), Danger::None);
 }

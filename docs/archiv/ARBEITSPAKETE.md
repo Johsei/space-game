@@ -491,3 +491,15 @@
 - **Tests:** Annäherung gegen Handrechnung (`core/tests/sight.rs`). Die Karte gegen unabhängige Größen: Sonnenstand aus den Planetenbahnen, Bahnneigung 51,6° gegen den Pol der Erde, 7,67 km/s, Abstände wie im Flug (`app/test/chart.test.ts`). Im Browser mit echten Fingern (`flight.mjs … map`, in der CI)
 - **Grenzen:** Pfeile und kleinster Abstand rechnen geradeaus, ohne Schwerkraft und Schub. Ein Flug im Simulator hat kein Datum: Die Karte nimmt den nächsten Augenblick, an dem die Sonne so steht wie im gewählten Licht. An manchen Tagen wird es auf dieser Bahn nicht so tief Nacht wie im Bild. Frachtfahrt und Universum teilen sich die Karte noch nicht (AP-36)
 - **Abnahme:** 🧑 Aus dem Flug die Karte öffnen, einen Gegner und seine Richtung ablesen, bis zum Mars herauszoomen und zurück ins Schiff
+
+## AP-38 Markierungen mit Relativgeschwindigkeit `[x]` bis auf 🧑 (24.12.2026)
+
+- **Balken unter jeder Entfernung:** von der Mitte nach links und blau, wenn etwas näher kommt, nach rechts und grün, wenn es sich entfernt, ohne Länge bei 0. Er wächst bei kleinem Tempo schneller als bei großem: 1 m/s ist schon zu sehen, voll ist er bei 1.000 m/s. Er steht unter Mitspielern, Gegnern, Drohnen, Stationen und zivilen Schiffen
+- **Warnung vor dem Aufprall:** Ist etwas auf Kollisionskurs und wird der Weg zum Bremsen knapp, wird der Balken orange und darunter steht „Jetzt bremsen“. Reicht der Weg nicht mehr, wird er rot: „Ausweichen!“. Das gilt auch hinter dem Rücken, dann als Pfeil am Bildrand. Fliegen Autopilot oder Andockhilfe, schweigt die Warnung
+- **Antippen** zeigt Tempo, wie nah etwas kommt und wann. Dasselbe Ding ist dann auch auf der Karte gewählt, und umgekehrt. Nochmal oder daneben tippen blendet es wieder aus. Gegner werden wie bisher für die Raketen markiert
+- **Stationen und Mitspieler:** Alle drei Stationen haben jetzt Namen im Bild. Mitspieler außerhalb des Blicks stehen mit Name und Entfernung am Bildrand
+- **Karte:** dieselben Zeichen und Farben, auch die Warnung. Namen weichen nach links aus, wenn rechts kein Platz ist
+- **Kern:** `sight::danger` und `helm::braking`. Der Bremsweg folgt dem Knopf „Stopp“: Nase drehen, dann bremsen, so stark Triebwerk und Crew es zulassen. Gewarnt wird, sobald der Bremsweg zwei Drittel des Abstands braucht
+- **Tests:** Bremsweg für alle Schiffe, Düsen und Richtungen von 2 bis 700 m/s gegen wirklich geflogene Stopps (`core/tests/helm.rs`), Warnung vor Highwatch gegen Handrechnung (`core/tests/sortie.rs`), Balken, Worte und Farben (`app/test/signs.test.ts`), im Browser mit echtem Finger (`flight.mjs … marks`, in der CI)
+- **Grenzen:** Der Kurs gilt geradeaus, ohne Schwerkraft und Schub. Stationen und Schiffe zählen als Kugeln, die Warnung kommt dort also eher zu früh
+- **Abnahme:** 🧑 Beim Anflug ohne Zahlen sehen, ob man näher kommt und wie schnell. Kommt die Warnung zur rechten Zeit?

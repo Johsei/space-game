@@ -3,6 +3,7 @@
 mod common;
 
 use common::assert_near;
+use sim::class::Class;
 use sim::combat::{BOOST, Controls, SIDE, State, ecliptic_north};
 use sim::helm::{self, Around, Jets, REAL_SIDE, REAL_TURN_ACCELERATION, Rules, Steering, TANK};
 use sim::pilot::STEP;
@@ -449,6 +450,33 @@ fn stop_works_with_every_steering_and_a_spinning_ship() {
             s.crafts[0].ship.v = Vec3::new(120.0, 40.0, -90.0);
             s.crafts[0].ship.rate = Vec3::new(0.3, -0.5, 0.4);
             stopped(&mut s, 40.0);
+        }
+    }
+}
+
+/// What the marks in the picture promise, the ship keeps: with this much way left "stop" comes to
+/// rest before, and not very long before, whichever way the nose points.
+#[test]
+fn braking_way_is_enough_for_stop() {
+    for class in Class::ALL {
+        for jets in [Jets::Agile, Jets::Realistic] {
+            for way in [
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.6, -0.8),
+            ] {
+                for speed in [2.0, 9.0, 40.0, 150.0, 700.0] {
+                    let rules = Rules { jets, ..direct() };
+                    let mut s = at_rest(rules);
+                    s.crafts[0].ship.class = class;
+                    s.crafts[0].ship.v = way * speed;
+                    let said = helm::braking(&s.crafts[0].ship, &rules, way * speed).0;
+                    let (_, gone, _) = stopped(&mut s, 200.0);
+                    let what =
+                        format!("{class:?} {jets:?} {way:?} {speed} m/s: {gone} m of {said}");
+                    assert!(gone < said * 1.02 && gone > 0.5 * said - 10.0, "{what}");
+                }
+            }
         }
     }
 }

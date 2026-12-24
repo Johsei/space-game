@@ -1,14 +1,14 @@
 // A running flight as the map wants it (AP-37): the same places as in the flight's picture, turned
 // into the axes of the map. How far that turn goes and which date it is, says the core.
 import { dateToEt } from "@/core";
-import type { Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { type RoomSky, skyForLight } from "@/core/room";
-import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, shipLength, type StationKey, type Vec } from "@/core/scene";
+import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, shipLength, type Vec } from "@/core/scene";
 import { SortiePhase, SortieStation, type ShipModel, type SortieOrbit } from "@/core/sortie";
 
+import { stationOf } from "./contacts";
 import type { Flight } from "./flight";
-import { SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
+import { SHIP_NAME } from "./words";
 
 /** How high the Sun stands in each light of the simulator, degrees: as in the picture (probe3d/stage.ts). */
 export const SUN_HEIGHT = { day: 34.1, dawn: -18.4, night: -64.8 } as const;
@@ -37,15 +37,7 @@ const times = (a: Quaternion, b: Quaternion): Quaternion => ({
 });
 const plus = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const minus = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-/** The order of `passingStations`. */
-const PASSING_ORDER = [SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore] as const;
 const NONE: Vec = { x: 0, y: 0, z: 0 };
-
-const STATIONS: Record<SortieStation, StationKey> = {
-  [SortieStation.Carillon]: "carillon", [SortieStation.Highwatch]: "highwatch", [SortieStation.Longshore]: "longshore",
-};
-export const stationOf = (key: string): SortieStation | undefined =>
-  PASSING_ORDER.find((s) => STATIONS[s] === key);
 
 export class FlightChart {
   private beginning?: RoomSky;
@@ -115,30 +107,6 @@ export class FlightChart {
         levelsRad: now.levelsRad,
       },
     };
-  }
-
-  /** What the ship knows of something on the map; nothing once it is gone. */
-  contact(key: string): { name: string; passing: Passing } | undefined {
-    const { now, view } = this.session;
-    const station = stationOf(key);
-    if (station !== undefined) return { name: STATION_NAME[station], passing: now.passingStations[PASSING_ORDER.indexOf(station)] };
-    const [, kind, id] = /^craft:(\w+?)-(.*)$/.exec(key) ?? [];
-    if (kind === "ship") {
-      const s = now.ships.find((x) => String(x.id) === id);
-      const name = s && this.session.nameOf(s.id);
-      return s && { name: name ? `${name} · ${SHIP_NAME[s.model]}` : SHIP_NAME[s.model], passing: s.passing };
-    }
-    if (kind === "vessel") {
-      const v = now.traffic.find((x) => x.name === id);
-      return v && { name: `${v.name} · ${VESSEL_KIND[v.kind]}`, passing: v.passing };
-    }
-    const [name, all] = kind === "drone" ? ["Drohne", view.drones] : ["Lenkwaffe", view.missiles];
-    const passing = all.find((x) => String(x.id) === id)?.passing;
-    return passing && { name, passing };
-  }
-
-  isStation(key: string): boolean {
-    return stationOf(key) !== undefined;
   }
 
   isGoal(key: string): boolean {
