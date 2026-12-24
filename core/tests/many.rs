@@ -2,8 +2,9 @@
 //! the rule that no direction, place or steady motion is special.
 
 use sim::bots::{Skill, duel};
+use sim::class::Class;
 use sim::combat::{Controls, Event, Happening, TUBES};
-use sim::pilot::{Attitude, STEP, Station};
+use sim::pilot::{Attitude, Port, STEP, Station};
 use sim::sortie::{Cause, HARBOUR, Input, Orders, Phase, Start, State};
 use sim::{Seconds, Vec3};
 
@@ -47,8 +48,8 @@ const IDLE: Input = Input {
 fn pair(seed: u32, gap: f64) -> State {
     let mut s = State::empty(seed);
     s.harbours = true;
-    s.enter(1, Start::Meeting(0));
-    s.enter(2, Start::Meeting(0));
+    s.enter(1, Class::Kestrel, Start::Meeting(0));
+    s.enter(2, Class::Kestrel, Start::Meeting(0));
     let middle = s.meeting();
     let v = s.fight.crafts[0].around.reference;
     for (i, side) in [(0, -0.5), (1, 0.5)] {
@@ -70,8 +71,8 @@ fn game(seed: u32, a: Skill, b: Skill, minutes: u32) -> (State, Vec<Event>) {
     let mut s = State::empty(seed);
     s.harbours = true;
     s.fight.reload = Seconds(12.0);
-    s.enter(1, Start::Meeting(seed));
-    s.enter(2, Start::Meeting(seed + 1 + seed % 3));
+    s.enter(1, Class::Kestrel, Start::Meeting(seed));
+    s.enter(2, Class::Kestrel, Start::Meeting(seed + 1 + seed % 3));
     let mut seen = Vec::new();
     for _ in 0..minutes * 3600 {
         let moves = [duel(&s, 0, a), duel(&s, 1, b)];
@@ -141,7 +142,7 @@ fn the_same_seed_and_input_give_the_same_fight() {
 fn a_ship_far_away_changes_nothing() {
     let mut alone = State::new(3, Start::Approach);
     let mut shared = State::new(3, Start::Approach);
-    shared.enter(2, Start::Meeting(4));
+    shared.enter(2, Class::Kestrel, Start::Meeting(4));
     let x = Input {
         controls: Controls {
             yaw: 0.2,
@@ -230,7 +231,7 @@ fn nobody_fights_in_the_harbour() {
     let target = s.fight.crafts[1].id;
     assert!(s.fight.can_launch(0, target));
     // The same two ships next to the station.
-    let move_by = s.station(Station::Hochwacht).0 - s.meeting() + Vec3::new(0.0, 800.0, 0.0);
+    let move_by = s.station(Station::Highwatch).0 - s.meeting() + Vec3::new(0.0, 800.0, 0.0);
     for c in &mut s.fight.crafts {
         c.ship.r = c.ship.r + move_by;
     }
@@ -253,7 +254,7 @@ fn a_ship_that_reaches_the_harbour_is_left_alone() {
     let target = s.fight.crafts[1].id;
     s.launch(0, target);
     assert_eq!(s.fight.missiles.len(), 1);
-    let home = s.station(Station::Hochwacht).0 + Vec3::new(0.0, 900.0, 0.0);
+    let home = s.station(Station::Highwatch).0 + Vec3::new(0.0, 900.0, 0.0);
     s.fight.crafts[1].ship.r = home;
     for _ in 0..1_200 {
         s.step(&[IDLE, IDLE]);
@@ -264,9 +265,9 @@ fn a_ship_that_reaches_the_harbour_is_left_alone() {
 #[test]
 fn a_port_takes_one_ship() {
     let mut s = State::empty(4);
-    s.enter(1, Start::Docked);
-    s.enter(1, Start::Approach);
-    assert!(s.occupied(1, Station::Hochwacht));
+    s.enter(1, Class::Kestrel, Start::Docked(Port::HIGHWATCH));
+    s.enter(1, Class::Kestrel, Start::Approach);
+    assert!(s.occupied(1, Port::HIGHWATCH));
     assert!(!s.can_berth(1));
     let berth = Input {
         orders: Orders {
@@ -286,7 +287,7 @@ fn a_port_takes_one_ship() {
     for _ in 0..12_000 {
         s.step(&[berth]);
     }
-    assert_eq!(s.flights[0].phase, Phase::Docked(Station::Hochwacht));
+    assert_eq!(s.flights[0].phase, Phase::Docked(Port::HIGHWATCH));
 }
 
 #[test]
@@ -327,11 +328,11 @@ fn a_lost_ship_drifts_on_and_can_start_again() {
 
     let id = s.fight.crafts[1].id;
     let tally = s.fight.crafts[1].tally;
-    s.begin(1, Start::Docked);
+    s.begin(1, Start::Docked(Port::HIGHWATCH));
     assert_eq!(s.fight.crafts[1].id, id);
     assert_eq!(s.fight.crafts[1].tally, tally);
     assert!(s.fight.crafts[1].alive());
-    assert_eq!(s.flights[1].phase, Phase::Docked(Station::Hochwacht));
+    assert_eq!(s.flights[1].phase, Phase::Docked(Port::HIGHWATCH));
 }
 
 #[test]

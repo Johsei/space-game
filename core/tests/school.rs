@@ -3,6 +3,7 @@
 
 use sim::combat::{Controls, level};
 use sim::helm::{Rules, Steering};
+use sim::pilot::Port;
 use sim::school::{School, Step};
 use sim::sortie::{Input, Phase, Start, State};
 use sim::vec3::Vec3;
@@ -16,7 +17,7 @@ struct Pupil {
 impl Pupil {
     fn new(seed: u32) -> Self {
         Self {
-            world: State::new(seed, Start::Docked),
+            world: State::new(seed, Start::Docked(Port::HIGHWATCH)),
             school: School::default(),
             sent: false,
         }

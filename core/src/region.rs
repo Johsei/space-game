@@ -157,9 +157,9 @@ pub fn height(position: Vec3, et: Et) -> (Centre, Meters) {
 }
 
 /// Altitude of Hochwacht above the equatorial radius.
-pub const HOCHWACHT_ALTITUDE: Meters = Meters(400e3);
+pub const HIGHWATCH_ALTITUDE: Meters = Meters(400e3);
 /// Inclination of Hochwacht's orbit.
-pub const HOCHWACHT_INCLINATION: Radians = Radians(51.6 * constants::DEG_TO_RAD);
+pub const HIGHWATCH_INCLINATION: Radians = Radians(51.6 * constants::DEG_TO_RAD);
 /// Geographic longitude of Ankerring.
 pub const ANKERRING_LONGITUDE: Radians = Radians(10.0 * constants::DEG_TO_RAD);
 /// Altitude of Selene above the mean lunar radius.
@@ -184,11 +184,11 @@ fn phase(mean_motion: f64, et: Et) -> f64 {
 
 /// Hochwacht: node at the J2000 equinox, at the node at J2000 (arbitrary but fixed phase).
 fn hochwacht(et: Et) -> StateVector {
-    let r = R_EARTH + HOCHWACHT_ALTITUDE.0;
+    let r = R_EARTH + HIGHWATCH_ALTITUDE.0;
     let n = (GM_EARTH / (r * r * r)).sqrt();
     let (si, ci) = (
-        libm::sin(HOCHWACHT_INCLINATION.0),
-        libm::cos(HOCHWACHT_INCLINATION.0),
+        libm::sin(HIGHWATCH_INCLINATION.0),
+        libm::cos(HIGHWATCH_INCLINATION.0),
     );
     circular(
         r,

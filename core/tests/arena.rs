@@ -2,9 +2,10 @@
 
 use sim::arena::{Arena, BACK_AFTER, BREAK, MOST_BOTS, Mode, Order, Pilot, Setup, fair};
 use sim::bots::{Skill, duel};
+use sim::class::Class;
 use sim::combat::Controls;
 use sim::helm::{Jets, Rules, Steering};
-use sim::pilot::Station;
+use sim::pilot::{Port, Station};
 use sim::sortie::{Cause, HARBOUR, Input, Phase, Start};
 
 fn room(mode: Mode, bots: u32) -> Arena {
@@ -20,6 +21,12 @@ fn room(mode: Mode, bots: u32) -> Arena {
 
 /// Lets the computer play for all players for a while.
 fn play(a: &mut Arena, seconds: u32, skill: Skill) {
+    for i in 0..a.seats.len() {
+        // Cast off and out of the docks already.
+        if matches!(a.world.flights[i].phase, Phase::Docked(_)) {
+            a.world.begin(i, Start::Harbour(i as u32));
+        }
+    }
     for _ in 0..seconds * 60 {
         let mut given = Vec::new();
         for i in 0..a.seats.len() {
@@ -41,7 +48,7 @@ fn play(a: &mut Arena, seconds: u32, skill: Skill) {
 fn players_start_in_the_harbour_apart_from_each_other() {
     let mut a = room(Mode::Everyone, 0);
     for _ in 0..8 {
-        a.enter(Pilot::Player);
+        a.enter(Pilot::Player, Class::Kestrel);
     }
     a.step(&[]);
     for i in 0..8 {
@@ -62,8 +69,8 @@ fn players_start_in_the_harbour_apart_from_each_other() {
 #[test]
 fn a_lost_ship_is_back_after_ten_seconds_as_good_as_new() {
     let mut a = room(Mode::Everyone, 0);
-    let me = a.enter(Pilot::Player);
-    a.enter(Pilot::Player);
+    let me = a.enter(Pilot::Player, Class::Kestrel);
+    a.enter(Pilot::Player, Class::Kestrel);
     a.world.begin(0, Start::Meeting(0));
     a.world.fight.crafts[0].ship.hull = 0.0;
     a.world.fight.crafts[0].ship.decoys = 0;
@@ -103,8 +110,8 @@ fn everybody_flies_with_the_same_thrusters_and_consumption() {
 #[test]
 fn without_a_player_the_ship_holds_still_and_defends_itself() {
     let mut a = room(Mode::Everyone, 0);
-    let me = a.enter(Pilot::Player);
-    a.enter(Pilot::Player);
+    let me = a.enter(Pilot::Player, Class::Kestrel);
+    a.enter(Pilot::Player, Class::Kestrel);
     a.world.begin(0, Start::Meeting(0));
     let full = Input {
         controls: Controls {
@@ -136,16 +143,16 @@ fn without_a_player_the_ship_holds_still_and_defends_itself() {
 #[test]
 fn orders_reach_only_the_own_ship() {
     let mut a = room(Mode::Together, 0);
-    let me = a.enter(Pilot::Player);
-    a.enter(Pilot::Player);
-    a.world.begin(0, Start::Docked);
+    let me = a.enter(Pilot::Player, Class::Kestrel);
+    a.enter(Pilot::Player, Class::Kestrel);
+    a.world.begin(0, Start::Docked(Port::HIGHWATCH));
     let before = a.world.clone();
     a.obey(99, Order::Undock);
     assert_eq!(a.world, before);
     a.obey(me, Order::Undock);
     assert_eq!(a.world.flights[0].phase, Phase::Free);
-    a.obey(me, Order::AimFor(Station::Hochwacht));
-    assert_eq!(a.world.flights[0].goal, Station::Hochwacht);
+    a.obey(me, Order::AimFor(Station::Highwatch));
+    assert_eq!(a.world.flights[0].goal, Port::HIGHWATCH);
     assert_eq!(a.world.flights[1], before.flights[1]);
 }
 
@@ -153,7 +160,7 @@ fn orders_reach_only_the_own_ship() {
 fn opponents_fill_the_room_and_come_back() {
     let mut a = room(Mode::Everyone, 99);
     assert_eq!(a.seats.len(), MOST_BOTS as usize);
-    a.enter(Pilot::Player);
+    a.enter(Pilot::Player, Class::Kestrel);
     play(&mut a, 150, Skill::Hard);
     assert_eq!(a.seats.len(), MOST_BOTS as usize + 1);
     let lost: u32 = a.seats.iter().map(|s| s.lost).sum();
@@ -171,7 +178,7 @@ fn opponents_fill_the_room_and_come_back() {
 fn waves_come_one_after_the_other_and_grow() {
     let mut a = room(Mode::Together, 3);
     assert!(a.seats.is_empty(), "computer opponents come with the waves");
-    let me = a.enter(Pilot::Player);
+    let me = a.enter(Pilot::Player, Class::Kestrel);
     // In the harbour nothing happens.
     for _ in 0..2_000 {
         a.step(&[]);
@@ -214,7 +221,7 @@ fn waves_come_one_after_the_other_and_grow() {
 fn when_all_are_lost_at_once_it_starts_all_over() {
     let mut a = room(Mode::Together, 0);
     for _ in 0..2 {
-        a.enter(Pilot::Player);
+        a.enter(Pilot::Player, Class::Kestrel);
     }
     a.pause = 0.01;
     a.world.begin(0, Start::Meeting(0));
@@ -244,8 +251,8 @@ fn players_can_hold_out_some_waves_but_not_for_ever() {
                 skill,
             },
         );
-        a.enter(Pilot::Player);
-        a.enter(Pilot::Player);
+        a.enter(Pilot::Player, Class::Kestrel);
+        a.enter(Pilot::Player, Class::Kestrel);
         play(&mut a, 420, Skill::Medium);
         println!(
             "{skill:?}: best {} now {} lost {:?}",
@@ -264,8 +271,8 @@ fn waves_do_not_drag_on() {
     for seed in 1..=4 {
         let mut a = room(Mode::Together, 0);
         a.world.fight.steps = seed * 1009;
-        a.enter(Pilot::Player);
-        a.enter(Pilot::Player);
+        a.enter(Pilot::Player, Class::Kestrel);
+        a.enter(Pilot::Player, Class::Kestrel);
         play(&mut a, 300, Skill::Medium);
         waves += a.best.max(a.wave);
     }
@@ -275,7 +282,7 @@ fn waves_do_not_drag_on() {
 #[test]
 fn a_new_choice_starts_all_over_with_the_same_ships() {
     let mut a = room(Mode::Everyone, 2);
-    let me = a.enter(Pilot::Player);
+    let me = a.enter(Pilot::Player, Class::Kestrel);
     play(&mut a, 30, Skill::Medium);
     a.restart(Setup {
         mode: Mode::Together,
@@ -291,7 +298,7 @@ fn a_new_choice_starts_all_over_with_the_same_ships() {
 #[test]
 fn a_ship_without_a_player_waits_in_the_shelter() {
     let mut a = room(Mode::Everyone, 0);
-    a.enter(Pilot::Computer);
+    a.enter(Pilot::Computer, Class::Kestrel);
     let from = a.world.fight.crafts[0].ship.r - a.world.flights[0].origin;
     for _ in 0..60 * 60 {
         a.step(&[]);
@@ -305,7 +312,10 @@ fn a_ship_without_a_player_waits_in_the_shelter() {
 fn ships_start_at_rest() {
     // Without the assistant nothing would stop them from drifting apart.
     let mut a = room(Mode::Everyone, 0);
-    let ids = [a.enter(Pilot::Player), a.enter(Pilot::Player)];
+    let ids = [
+        a.enter(Pilot::Player, Class::Kestrel),
+        a.enter(Pilot::Player, Class::Kestrel),
+    ];
     let gap = |a: &Arena| {
         let c = &a.world.fight.crafts;
         (c[0].ship.r - c[1].ship.r).norm()

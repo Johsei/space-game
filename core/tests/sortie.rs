@@ -4,11 +4,12 @@
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
 use sim::helm::{Jets, Rules, Steering};
-use sim::pilot::{self, STEP, Station};
+use sim::pilot::{self, Port, STEP, Station};
 use sim::sortie::{
     AIR_TOP, Attack, Cause, HEAT_LIMIT, Input, Orbit, Orders, Phase, Pointing, Reference, Start,
     State, TUBES, Warning, air_density, orbit_radius,
 };
+use sim::station;
 use sim::{Meters, Seconds, Vec3};
 
 /// A flight on its own: one input for the one ship.
@@ -60,7 +61,7 @@ fn in_orbit(extra: f64) -> State {
 
 #[test]
 fn a_docked_ship_goes_round_with_the_station() {
-    let mut s = State::new(1, Start::Docked);
+    let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
     let before = s.local(0);
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
     assert!((s.local(0).r - before.r).norm() < 1e-6);
@@ -228,12 +229,12 @@ fn a_shallow_dip_can_be_flown_out_of() {
 
 #[test]
 fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
-    let mut s = State::new(1, Start::Docked);
+    let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
     s.fight.crafts[0].ship.hull = 0.5;
     s.undock(0);
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
     let p = s.local(0);
-    let far = (p.port() - Station::Hochwacht.port()).norm();
+    let far = (p.port() - Port::HIGHWATCH.place()).norm();
     assert!(
         (50.0..150.0).contains(&far) && s.flights[0].phase == Phase::Free,
         "{far}"
@@ -247,8 +248,8 @@ fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
         s.go(&Controls::default(), &lever(), &auto);
         t += STEP.0;
     }
-    assert_eq!(s.flights[0].phase, Phase::Docked(Station::Depot), "{t}");
-    assert_eq!(s.flights[0].goal, Station::Hochwacht);
+    assert_eq!(s.flights[0].phase, Phase::Docked(Port::LONGSHORE), "{t}");
+    assert_eq!(s.flights[0].goal, Port::HIGHWATCH);
     assert!((s.fight.crafts[0].ship.hull - 1.0).abs() < 1e-12 && s.fight.crafts[0].tubes == TUBES);
     assert!(s.flights[0].bump.0 < 0.7);
 }
@@ -260,7 +261,7 @@ fn the_pilot_stops_a_ship_that_is_too_fast_to_dock() {
         autopilot: true,
         ..ORDERS
     };
-    let mut s = State::new(1, Start::Docked);
+    let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
     s.undock(0);
     run(&mut s, &Controls::default(), &ORDERS, 30.0);
     // Away from both stations with 200 m/s, across the line between them.
@@ -272,10 +273,10 @@ fn the_pilot_stops_a_ship_that_is_too_fast_to_dock() {
         s.go(&Controls::default(), &lever(), &auto);
         t += STEP.0;
     }
-    assert_eq!(s.flights[0].phase, Phase::Docked(Station::Depot), "{t}");
+    assert_eq!(s.flights[0].phase, Phase::Docked(Port::LONGSHORE), "{t}");
     assert!(s.flights[0].bump.0 < 0.7);
     // Far from any port it comes to rest and waits.
-    let mut s = State::new(1, Start::Docked);
+    let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
     s.undock(0);
     run(&mut s, &Controls::default(), &ORDERS, 30.0);
     s.fight.crafts[0].ship.r = s.fight.crafts[0].ship.r + Vec3::new(0.0, 0.0, 20_000.0);
@@ -313,8 +314,8 @@ fn the_docking_computer_takes_the_stick_as_a_speed() {
 fn towards_the_ring(gap: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
     let turn = s.station_attitude();
-    let (r, v) = s.station(Station::Hochwacht);
-    s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-gap, pilot::RING_RADIUS.0, 0.0));
+    let (r, v) = s.station(Station::Highwatch);
+    s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-gap, station::RING_RADIUS.0, 0.0));
     s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(speed, 0.0, 0.0));
     s
 }
@@ -486,8 +487,8 @@ fn pictures_are_taken_from_a_place_that_moves_along() {
 #[test]
 fn the_ring_gives_half_a_g() {
     // ω²r on the floor, 7.5 m outside the middle of the section
-    let floor = pilot::RING_RADIUS.0 + 7.5;
-    let g = pilot::RING_RATE * pilot::RING_RATE * floor / 9.80665;
+    let floor = station::RING_RADIUS.0 + 7.5;
+    let g = station::RING_RATE * station::RING_RATE * floor / 9.80665;
     assert!((0.5..0.55).contains(&g), "{g}");
 }
 
@@ -496,7 +497,7 @@ fn the_open_hangar_is_as_solid_as_it_looks() {
     // Beside the neck, straight at the hangar's rim: the ship stops before it.
     let mut s = State::new(1, Start::Approach);
     let turn = s.station_attitude();
-    let (r, v) = s.station(Station::Hochwacht);
+    let (r, v) = s.station(Station::Highwatch);
     s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-260.0, 24.0, 0.0));
     s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(5.0, 0.0, 0.0));
     run(&mut s, &Controls::default(), &ORDERS, 60.0);

@@ -3,7 +3,7 @@
 //! flight alone is the one with a single ship (E-042).
 //!
 //! **Frame.** Origin in the centre of the Earth, axes fixed against the stars. At the start x
-//! points along the flight of Hochwacht, y away from the Earth, z = x × y. The station runs on
+//! points along the flight of Highwatch, y away from the Earth, z = x × y. The station runs on
 //! its circle in the plane z = 0; the [`crate::pilot`] station frame turns with it.
 //!
 //! **What moves the ship.** Gravity of a round Earth, thrust ([`crate::helm`]), air below 200 km.
@@ -13,23 +13,27 @@
 //! **Simplifications**, all on purpose: no Moon, no flattening of the Earth, the air does not
 //! turn with the ground, drag does not depend on the attitude and the crew does not feel it,
 //! turning rates are not converted between the two frames (0.065 degrees per second), missiles and
-//! rounds fly through stations.
+//! rounds fly through stations. The civil traffic ([`crate::civil`]) keeps to its timetable and
+//! gives way to nobody; running into it harms only by the ship's own speed.
 
 use crate::bots;
+use crate::civil::{self, Vessel};
+use crate::class::Class;
 pub use crate::combat::TUBES;
 use crate::combat::{self, Controls};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::helm::{self, Around, Jets, Near, Rules};
-use crate::pilot::{self, Attitude, STEP, Station};
-use crate::region::HOCHWACHT_ALTITUDE;
+use crate::helm::{self, Around, Near, Rules};
+use crate::pilot::{self, Attitude, Port, STEP, Station};
+use crate::region::HIGHWATCH_ALTITUDE;
 use crate::units::{Kilograms, Meters, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
 
 /// Where the harbours are respected ([`State::harbours`]) nobody fights closer than this to a
 /// station.
 pub const HARBOUR: Meters = Meters(2_500.0);
-/// Where ships meet to fight: ahead of Hochwacht on its orbit, clear of the harbour.
-pub const MEETING: Meters = Meters(10_000.0);
+/// Where ships meet to fight: ahead of Highwatch on its orbit, ten kilometres past Carillon and
+/// clear of all harbours and civil traffic.
+pub const MEETING: Meters = Meters(15_000.0);
 /// How far from there each of them starts.
 const APART: f64 = 2_500.0;
 /// Above this there is no air worth calculating.
@@ -46,7 +50,7 @@ pub const BERTH_RANGE: Meters = Meters(1_500.0);
 /// … and below this speed.
 pub const BERTH_SPEED: MetersPerSecond = MetersPerSecond(40.0);
 /// The ship's own pilot finds a port from this far.
-pub const AUTODOCK_RANGE: Meters = Meters(8_000.0);
+pub const AUTODOCK_RANGE: Meters = Meters(12_000.0);
 /// Heat flow the hull can shed for as long as it lasts, W/m²: about 1,070 K at the bow
 /// (Stefan–Boltzmann with emissivity 0.8).
 pub const HEAT_LIMIT: f64 = 60e3;
@@ -65,8 +69,18 @@ const BURN_RATE: f64 = 0.06;
 const COAST_STEP: Seconds = Seconds(1.0);
 /// The station counts as reference within this distance.
 const STATION_REFERENCE: f64 = 20_000.0;
-/// Half the size of a station with a ship before it, m: from afar it is a ball.
-const STATION_SIZE: f64 = 250.0;
+/// Other ships and boats closer than this are in the way of the ship's sensors, m.
+const NEIGHBOURS: f64 = 500.0;
+/// Where the player's own three ships lie at Carillon, in the order of [`Class::ALL`]: on the
+/// side that looks towards the other stations.
+const HOME: [u8; 3] = [4, 3, 5];
+/// The ports of Carillon in the order in which players of a room get them: the side towards
+/// the [`MEETING`] place first.
+const GUESTS: [u8; 8] = [0, 1, 7, 2, 6, 3, 5, 4];
+/// The ship's own pilot gives way to others that would come this close, m, within the next …
+const WIDE_BERTH: f64 = 70.0;
+/// … seconds.
+const FORESIGHT: f64 = 14.0;
 /// How far the ship backs out after undocking, m.
 const BACK_OUT: f64 = 55.0;
 
@@ -87,15 +101,15 @@ const AIR: [(f64, f64); 9] = [
 /// Where the flight begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// Docked at Hochwacht.
-    Docked,
-    /// In front of Hochwacht's port, standing still.
+    /// Docked at this port.
+    Docked(Port),
+    /// In front of Highwatch's port, standing still.
     Approach,
-    /// Fifteen kilometres ahead of the station, with an attack on its way.
+    /// At the [`MEETING`] place, with an attack on its way.
     Raid,
     /// Round the [`MEETING`] place, nose towards it. The number spreads several ships around.
     Meeting(u32),
-    /// At the edge of Hochwacht's harbour, nose towards the meeting place. The number spreads
+    /// At the edge of Carillon's harbour, nose towards the meeting place. The number spreads
     /// several ships around.
     Harbour(u32),
 }
@@ -117,7 +131,7 @@ pub enum Cause {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     /// Fixed to a station.
-    Docked(Station),
+    Docked(Port),
     /// Under way.
     Free,
     /// Lost.
@@ -210,7 +224,7 @@ pub struct Flight {
     /// Where the ship is in its flight.
     pub phase: Phase,
     /// The port to dock at.
-    pub goal: Station,
+    pub goal: Port,
     /// The docking computer has the thrusters.
     pub berthing: bool,
     /// The sticks ask for speeds, see [`helm::fine`].
@@ -225,14 +239,14 @@ pub struct Flight {
     /// where they are as seen from here. For pictures.
     pub origin: Vec3,
     /// Backing out of the port it has just left.
-    pub leaving: Option<Station>,
+    pub leaving: Option<Port>,
 }
 
 impl Flight {
     fn new(phase: Phase) -> Self {
         Self {
             phase,
-            goal: Station::Depot,
+            goal: Port::LONGSHORE,
             berthing: false,
             fine: false,
             heat: 0.0,
@@ -257,7 +271,7 @@ pub struct Input {
 
 /// How a ship has moved in a step, and what is left to do once all have.
 enum Moved {
-    /// By thrust and gravity; `true`: stations are near enough to touch.
+    /// By thrust and gravity; `true`: something is near enough to touch.
     Free(bool),
     /// By the docking computer, which knows where it is.
     Berthed(pilot::State),
@@ -276,6 +290,13 @@ pub struct State {
     pub flights: Vec<Flight>,
     /// Close to a station nobody attacks and nobody is attacked, see [`HARBOUR`].
     pub harbours: bool,
+    /// Ships that nobody flies: the player's own others.
+    pub parked: Vec<(Class, Port)>,
+    /// What the timetable of the civil traffic says at the start, see [`civil::vessels`];
+    /// `None`: there is none.
+    pub traffic: Option<Seconds>,
+    /// The civil traffic now, in the station frame; follows from the two times.
+    pub vessels: Vec<Vessel>,
     /// In a [`combat::State::mirror`]: the number of the one ship whose input is known. All
     /// others go on turning and pushing as they did.
     pub own: u32,
@@ -284,7 +305,7 @@ pub struct State {
 /// Radius of the station's orbit.
 #[must_use]
 pub fn orbit_radius() -> Meters {
-    Meters(R_EARTH + HOCHWACHT_ALTITUDE.0)
+    Meters(R_EARTH + HIGHWATCH_ALTITUDE.0)
 }
 
 /// Density of the air at a height, kg/m³.
@@ -333,21 +354,44 @@ impl State {
             fight: combat::State::empty(seed),
             flights: Vec::new(),
             harbours: false,
+            parked: Vec::new(),
+            traffic: None,
+            vessels: Vec::new(),
             own: 0,
         }
     }
 
-    /// A flight of one ship.
+    /// A flight of one Kestrel, nobody else around.
     #[must_use]
     pub fn new(seed: u32, start: Start) -> Self {
         let mut s = Self::empty(seed);
-        s.enter(1, start);
+        s.enter(1, Class::Kestrel, start);
+        s
+    }
+
+    /// A player's flight alone: the other two of their ships lie in their berths, and there is
+    /// traffic. Without a `start` it begins docked in the ship's own berth.
+    #[must_use]
+    pub fn alone(seed: u32, class: Class, start: Option<Start>) -> Self {
+        let mut s = Self::empty(seed);
+        s.open(civil::opening(seed));
+        for (c, berth) in Class::ALL.into_iter().zip(HOME) {
+            let port = Port::carillon(berth);
+            if c == class {
+                s.enter(1, class, start.unwrap_or(Start::Docked(port)));
+            } else {
+                s.parked.push((c, port));
+            }
+        }
         s
     }
 
     /// Adds a ship of a team; answers its number.
-    pub fn enter(&mut self, team: u32, start: Start) -> u32 {
+    pub fn enter(&mut self, team: u32, class: Class, start: Start) -> u32 {
         let id = self.fight.enter(team);
+        if let Some(c) = self.fight.crafts.last_mut() {
+            c.ship.class = class;
+        }
         self.flights.push(Flight::new(Phase::Free));
         self.begin(self.flights.len() - 1, start);
         id
@@ -358,24 +402,29 @@ impl State {
         self.flights[i] = Flight::new(Phase::Free);
         let craft = &mut self.fight.crafts[i];
         craft.renew();
-        let mut p = pilot::State::docked(Station::Hochwacht);
+        let class = craft.ship.class;
+        let mut p = pilot::State::docked(class, Port::HIGHWATCH);
         p.status = pilot::Status::Free;
         match start {
-            Start::Docked => self.flights[i].phase = Phase::Docked(Station::Hochwacht),
+            Start::Docked(port) => {
+                p = pilot::State::docked(class, port);
+                self.flights[i].phase = Phase::Docked(port);
+            }
             Start::Approach => {
-                let port = Station::Hochwacht;
-                p.r = port.port() + port.axis() * 450.0 + Vec3::new(0.0, 40.0, 25.0);
-                self.flights[i].goal = port;
+                let port = Port::HIGHWATCH;
+                p.r = port.place() + port.axis() * 450.0 + Vec3::new(0.0, 40.0, 25.0);
             }
             Start::Raid => {
-                p.r = Vec3::new(15_000.0, 0.0, 0.0);
+                p.r = Vec3::new(MEETING.0, 0.0, 0.0);
                 p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
                 self.call(i, Attack::Raid);
             }
             Start::Harbour(n) => {
                 let a = f64::from(n) * 2.399_963_229_728_653;
                 let side = Vec3::new(0.0, libm::cos(a), libm::sin(a));
-                p.r = Vec3::new(HARBOUR.0 - 300.0, 0.0, 0.0) + side * 250.0;
+                p.r = Station::Carillon.centre()
+                    + Vec3::new(HARBOUR.0 - 300.0, 0.0, 0.0)
+                    + side * 250.0;
                 p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
             }
             Start::Meeting(n) => {
@@ -393,6 +442,63 @@ impl State {
             c.ship.v = c.around.reference;
             c.was.1 = c.ship.v;
         }
+        self.aim_for(
+            i,
+            match start {
+                Start::Docked(port) => port.station.next(),
+                Start::Approach => Station::Highwatch,
+                Start::Raid | Start::Harbour(_) | Start::Meeting(_) => Station::Carillon,
+            },
+        );
+    }
+
+    /// Chooses the station to dock at next: its port that is free and quickest to reach.
+    pub fn aim_for(&mut self, i: usize, station: Station) {
+        let r = self.local(i).r;
+        let wanted = |p: Port| {
+            let mut others = self.flights.iter().enumerate();
+            others.any(|(k, f)| k != i && f.phase == Phase::Free && f.goal == p)
+        };
+        // One that somebody else is heading for only if there is no other.
+        let cost = |p: Port| {
+            let way = (p.place() + p.axis() * 400.0 - r).norm();
+            let taken = if self.occupied(i, p) {
+                1e9
+            } else if station.berths() > 1 && wanted(p) {
+                1e6
+            } else {
+                0.0
+            };
+            way + taken
+        };
+        let best = station.ports().min_by(|&a, &b| cost(a).total_cmp(&cost(b)));
+        self.flights[i].goal = best.unwrap_or(Port::first(station));
+    }
+
+    /// A free port of Carillon for somebody who joins.
+    #[must_use]
+    pub fn guest_berth(&self) -> Port {
+        let all = GUESTS.map(Port::carillon);
+        let free = all.into_iter().find(|&p| !self.occupied(usize::MAX, p));
+        free.unwrap_or(all[0])
+    }
+
+    /// Changes to another kind of ship, docked at Carillon only; in full order again. Alone, the
+    /// player goes over to where that ship lies, and the other one stays behind.
+    pub fn board(&mut self, i: usize, class: Class) {
+        let Phase::Docked(port) = self.flights[i].phase else {
+            return;
+        };
+        let old = self.fight.crafts[i].ship.class;
+        if port.station != Station::Carillon || class == old {
+            return;
+        }
+        let mut to = port;
+        if let Some(k) = self.parked.iter().position(|p| p.0 == class) {
+            to = std::mem::replace(&mut self.parked[k], (old, port)).1;
+        }
+        self.fight.crafts[i].ship.class = class;
+        self.begin(i, Start::Docked(to));
     }
 
     /// Puts ship `i` somewhere new, as if it had always been there.
@@ -456,6 +562,7 @@ impl State {
                 Phase::Free => pilot::Status::Free,
                 Phase::Lost(_) => pilot::Status::Wrecked,
             },
+            class: ship.class,
             target: self.flights[i].goal,
             r: arm - Vec3::new(0.0, orbit_radius().0, 0.0),
             v: back.apply(ship.v) - station_rate().cross(arm),
@@ -485,12 +592,53 @@ impl State {
         Meters(self.fight.crafts[i].ship.r.norm() - R_EARTH)
     }
 
-    /// Distance of ship `i` from the nearer station.
+    /// Distance of ship `i` from the middle of the nearest station.
     #[must_use]
     pub fn station_distance(&self, i: usize) -> Meters {
         let r = self.fight.crafts[i].ship.r;
-        let far = |s| (self.station(s).0 - r).norm();
-        Meters(far(Station::Hochwacht).min(far(Station::Depot)))
+        let far = Station::ALL.map(|s| (self.station(s).0 - r).norm());
+        Meters(far.into_iter().fold(f64::INFINITY, f64::min))
+    }
+
+    /// Lets the civil traffic run by the timetable from this time on.
+    pub fn open(&mut self, traffic: Seconds) {
+        self.traffic = Some(traffic);
+        self.follow_timetable();
+    }
+
+    /// Brings the civil traffic to where it is at [`State::time`].
+    pub fn follow_timetable(&mut self) {
+        if let Some(t) = self.traffic {
+            self.vessels = civil::vessels(t + self.time);
+        }
+    }
+
+    /// Everything that may touch ship `i` besides walls: balls in the station frame, m, and how
+    /// they move, m/s.
+    fn neighbours(&self, i: usize, p: &pilot::State) -> Vec<(Vec3, f64, Vec3)> {
+        let mut all = Vec::new();
+        let mut add = |r: Vec3, attitude: Attitude, balls: &[(Vec3, f64)], v: Vec3| {
+            if (r - p.r).norm() < NEIGHBOURS {
+                let put = |b: &(Vec3, f64)| (r + attitude.apply(b.0), b.1, v);
+                all.extend(balls.iter().map(put));
+            }
+        };
+        let docked = self
+            .flights
+            .iter()
+            .enumerate()
+            .filter_map(|(k, f)| match f.phase {
+                Phase::Docked(at) if k != i => Some((self.fight.crafts[k].ship.class, at)),
+                _ => None,
+            });
+        for (class, port) in docked.chain(self.parked.iter().copied()) {
+            let there = pilot::State::docked(class, port);
+            add(there.r, there.attitude, class.hull(), Vec3::ZERO);
+        }
+        for x in &self.vessels {
+            add(x.r, x.attitude, x.kind.hull(), x.v);
+        }
+        all
     }
 
     /// Velocity that counts as standing still for ship `i`.
@@ -542,11 +690,13 @@ impl State {
 
     /// Whether another ship than `i` is in this port.
     #[must_use]
-    pub fn occupied(&self, i: usize, port: Station) -> bool {
-        self.flights
-            .iter()
-            .enumerate()
-            .any(|(k, f)| k != i && f.phase == Phase::Docked(port))
+    pub fn occupied(&self, i: usize, port: Port) -> bool {
+        self.parked.iter().any(|p| p.1 == port)
+            || self
+                .flights
+                .iter()
+                .enumerate()
+                .any(|(k, f)| k != i && f.phase == Phase::Docked(port))
     }
 
     /// Whether the docking computer can take over: near a free port, slow, nobody attacks.
@@ -560,7 +710,7 @@ impl State {
         let p = self.local(i);
         let goal = self.flights[i].goal;
         self.flights[i].phase == Phase::Free
-            && (p.port() - goal.port()).norm() < range.0
+            && (p.port() - goal.place()).norm() < range.0
             && p.v.norm() < speed.0
             && !self.occupied(i, goal)
     }
@@ -591,9 +741,9 @@ impl State {
         let p = self.local(i).undock();
         let f = &mut self.flights[i];
         f.phase = Phase::Free;
-        f.goal = at.other();
         f.leaving = Some(at);
         self.take(i, &p, self.time);
+        self.aim_for(i, self.flights[i].goal.station);
     }
 
     /// Calls attackers on ship `i`, unless it is docked or lost.
@@ -630,6 +780,7 @@ impl State {
             .collect();
         self.fight.others(&controls, gravity);
         self.time.0 += STEP.0;
+        self.follow_timetable();
         for (i, moved) in moved.iter().enumerate() {
             self.arrive(i, moved, &inputs[i]);
         }
@@ -682,7 +833,8 @@ impl State {
         match f.phase {
             Phase::Docked(at) => {
                 f.heat = 0.0;
-                let mut p = pilot::State::docked(at);
+                let class = self.fight.crafts[i].ship.class;
+                let mut p = pilot::State::docked(class, at);
                 p.steps = self.ring_steps();
                 self.take(i, &p, self.time + STEP);
                 let craft = &mut self.fight.crafts[i];
@@ -706,6 +858,10 @@ impl State {
         if self.fight.mirror && self.fight.crafts[i].id != self.own {
             self.glide(i);
             return Moved::Held;
+        }
+        let goal = self.flights[i].goal;
+        if goal.station.berths() > 1 && self.occupied(i, goal) {
+            self.aim_for(i, goal.station);
         }
         let threatened = self.fight.threatened(i);
         let craft = &mut self.fight.crafts[i];
@@ -759,7 +915,8 @@ impl State {
     /// The way out of the port it has just left.
     fn back_out(&mut self, i: usize, orders: &Orders) -> Moved {
         let p = self.local(i);
-        let out = (p.port() - self.flights[i].goal.other().port()).norm() > BACK_OUT;
+        let from = self.flights[i].leaving.map_or(p.port(), Port::place);
+        let out = (p.port() - from).norm() > BACK_OUT;
         // The fine control backs the ship out quickly and holds it there.
         let rules = &mut self.fight.crafts[i].rules;
         rules.steering = helm::Steering::Direct;
@@ -781,7 +938,12 @@ impl State {
         let before = self.local(i);
         let was = before.spent;
         let c = &x.controls;
-        let docking = if alone {
+        let docking = if let Some(way) = self.give_way(&before).filter(|_| alone) {
+            pilot::Controls {
+                push: before.attitude.inverse().apply(way),
+                ..pilot::Controls::default()
+            }
+        } else if alone {
             pilot::autopilot(&before)
         } else {
             // Two sticks at full together ask for no more speed than one: above
@@ -793,6 +955,7 @@ impl State {
                 main: false,
                 assist: true,
                 pointing: pilot::Pointing::Dock,
+                course: Vec3::ZERO,
             }
         };
         let p = pilot::step(&before, &docking);
@@ -816,19 +979,38 @@ impl State {
         Moved::Berthed(p)
     }
 
+    /// The way aside, length 1, if somebody of the civil traffic is about to come too close.
+    /// In front of the port the ship has right of way.
+    fn give_way(&self, p: &pilot::State) -> Option<Vec3> {
+        if (p.port() - p.target.place()).norm() < 150.0 {
+            return None;
+        }
+        self.vessels.iter().find_map(|x| {
+            let (to, rel) = (x.r - p.r, x.v - p.v);
+            let t = (-to.dot(rel) / rel.dot(rel).max(1e-9)).clamp(0.0, FORESIGHT);
+            let miss = to + rel * t;
+            let room = WIDE_BERTH + (p.class.length() + x.kind.length()) / 2.0;
+            // Whoever is leaving already needs no push.
+            (miss.norm() < room && t > 0.0).then(|| unit(-miss, Vec3::new(0.0, 0.0, 1.0)))
+        })
+    }
+
     /// Lever and thrusters under gravity.
     fn free_step(&mut self, i: usize, c: &Controls, orders: &Orders) -> Moved {
         let drag = self.air(i);
         let c = &self.hold(i, c, orders);
         let mut around = self.around(i, orders.reference, drag);
-        let near = self.station_distance(i).0 < pilot::SENSOR_RANGE.0;
-        let room = if near {
-            pilot::clearance(&self.local(i))
-        } else {
-            None
-        };
+        let p = self.local(i);
+        let room = pilot::clearance(&p);
         if let Some((gap, out)) = room {
-            around.guard = self.watch(i, c, gap, out);
+            around.guard = self.watch(i, c, &p, gap, out, Vec3::ZERO);
+        }
+        let others = self.neighbours(i, &p);
+        let near = room.is_some() || !others.is_empty();
+        if around.guard.is_none()
+            && let Some((gap, out, v)) = nearest(&p, &others)
+        {
+            around.guard = self.watch(i, c, &p, Meters(gap), out, v);
         }
         if !self.fight.threatened(i) && self.by_station(i, orders.reference) {
             around.near = Some(self.next_to(i, room));
@@ -875,12 +1057,31 @@ impl State {
                 if !latched {
                     p = self.local(i);
                     pilot::collide(&mut p);
+                    self.touch(i, &mut p);
                 }
                 if p.status != pilot::Status::Free || p.bump.0 > 0.0 {
                     self.take(i, &p, self.time);
                     self.settle(i, &p);
                 }
             }
+        }
+    }
+
+    /// Pushes ship `i` away from other ships and boats. Harm comes only from its own speed:
+    /// whoever drifts in the way of the traffic is shoved aside.
+    fn touch(&mut self, i: usize, p: &mut pilot::State) {
+        if p.status != pilot::Status::Free {
+            return;
+        }
+        let others = self.neighbours(i, p);
+        let Some((gap, out, v)) = nearest(p, &others).filter(|x| x.0 < 0.0) else {
+            return;
+        };
+        let own = -p.v.dot(out);
+        pilot::shove(p, -gap, out, v);
+        self.fight.bump(i, own);
+        if self.fight.crafts[i].ship.hull <= 0.0 {
+            p.status = pilot::Status::Wrecked;
         }
     }
 
@@ -895,7 +1096,7 @@ impl State {
             Pointing::In => -ship.r,
             Pointing::Against => self.reference(i, orders.reference) - ship.v,
             Pointing::Goal => {
-                let port = self.flights[i].goal.port() + Vec3::new(0.0, orbit_radius().0, 0.0);
+                let port = self.flights[i].goal.place() + Vec3::new(0.0, orbit_radius().0, 0.0);
                 station_turn(self.time).apply(port) - ship.r
             }
         };
@@ -919,7 +1120,7 @@ impl State {
         out
     }
 
-    /// The nearer station for the helm: its walls if the sensors see them, else its middle.
+    /// The nearest station for the helm: its walls if the sensors see them, else its middle.
     fn next_to(&self, i: usize, room: Option<(Meters, Vec3)>) -> Near {
         if let Some((gap, out)) = room {
             return Near {
@@ -928,38 +1129,41 @@ impl State {
             };
         }
         let r = self.fight.crafts[i].ship.r;
-        let [a, b] = [Station::Hochwacht, Station::Depot].map(|s| r - self.station(s).0);
-        let way = if a.norm() < b.norm() { a } else { b };
+        // From afar every station is a ball, with a ship before it.
+        let ball = Station::ALL.map(|s| {
+            let way = r - self.station(s).0;
+            (way.norm() - s.size() - 45.0, way)
+        });
+        let next = ball.into_iter().min_by(|a, b| a.0.total_cmp(&b.0));
+        let (gap, way) = next.unwrap_or((f64::INFINITY, Vec3::ZERO));
         Near {
-            gap: Meters((way.norm() - STATION_SIZE).max(0.0)),
+            gap: Meters(gap.max(0.0)),
             out: unit(way, Vec3::new(0.0, 1.0, 0.0)),
         }
     }
 
     /// Looks for walls in the way. Slow, the thrusters hold the ship off; fast, only a warning
-    /// is left. The last metres to a port are free.
+    /// is left. The last metres to a port are free. `moving`: the wall itself, m/s.
     fn watch(
         &mut self,
         i: usize,
         c: &Controls,
+        p: &pilot::State,
         Meters(gap): Meters,
         out: Vec3,
+        moving: Vec3,
     ) -> Option<(Vec3, f64)> {
-        let p = self.local(i);
-        let u = -p.v.dot(out);
-        let strong = match self.fight.crafts[i].rules.jets {
-            Jets::Agile => combat::SIDE_WEAK,
-            Jets::Realistic => helm::REAL_SIDE,
-        };
+        let u = -(p.v - moving).dot(out);
+        let strong = helm::side_least(p.class, &self.fight.crafts[i].rules);
         if u > GUARD_SPEED.0 {
             if gap / u < 12.0 {
                 self.flights[i].warning = Warning::Collision;
             }
             return None;
         }
-        let docking = [Station::Hochwacht, Station::Depot].iter().any(|&s| {
-            let a = pilot::approach(&p, s);
-            a.ahead.0 < 40.0 && a.offset().0 < 3.0 && a.angle.0 < 0.3
+        let docking = Port::all().any(|port| {
+            let a = pilot::approach(p, port);
+            a.ahead.0.abs() < 40.0 && a.offset().0 < 3.0 && a.angle.0 < 0.3
         });
         if docking && u < 1.5 {
             return None;
@@ -986,9 +1190,9 @@ impl State {
             pilot::Status::Free => {}
             pilot::Status::Docked(at) => {
                 f.phase = Phase::Docked(at);
-                f.goal = at.other();
                 f.leaving = None;
                 self.fight.crafts[i].supply();
+                self.aim_for(i, at.station.next());
             }
             pilot::Status::Wrecked => self.lose(i, Cause::Crash),
         }
@@ -1048,6 +1252,7 @@ impl State {
             self.time.0 += dt;
             done += dt;
         }
+        self.follow_timetable();
         let f = &mut self.flights[0];
         f.origin = self.fight.crafts[0].ship.r - off;
         f.heat = 0.0;
@@ -1071,6 +1276,22 @@ impl State {
         let ship = &self.fight.crafts[i].ship;
         Orbit::of(ship.r, ship.v, points)
     }
+}
+
+/// The nearest of the `others` to a ship: room, direction away from it, and how it moves.
+fn nearest(p: &pilot::State, others: &[(Vec3, f64, Vec3)]) -> Option<(f64, Vec3, Vec3)> {
+    let hull = p.class.hull().iter();
+    let hull: Vec<(Vec3, f64)> = hull.map(|b| (p.r + p.attitude.apply(b.0), b.1)).collect();
+    others
+        .iter()
+        .flat_map(|&(at, radius, v)| {
+            hull.iter().map(move |&(r, own)| {
+                let away = r - at;
+                let far = away.norm();
+                (far - own - radius, unit(away, Vec3::new(0.0, 1.0, 0.0)), v)
+            })
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 /// Runge–Kutta of fourth order under gravity alone.

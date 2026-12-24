@@ -9,6 +9,7 @@
 use std::collections::VecDeque;
 
 use sim::arena::{Order, Setup, fair, obey};
+use sim::class::Class;
 use sim::combat::Event;
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
@@ -63,6 +64,7 @@ struct Body {
 pub struct Client {
     key: String,
     name: String,
+    class: Class,
     setup: Setup,
     id: Option<u32>,
     refused: Option<Refusal>,
@@ -88,10 +90,11 @@ impl Client {
     /// A player before the first connection. The `key` is this player's secret, 8 to 40
     /// characters.
     #[must_use]
-    pub fn new(key: &str, name: &str, setup: Setup) -> Self {
+    pub fn new(key: &str, name: &str, class: Class, setup: Setup) -> Self {
         Self {
             key: key.to_owned(),
             name: clean(name),
+            class,
             setup,
             id: None,
             refused: None,
@@ -124,6 +127,7 @@ impl Client {
                 version: crate::version(),
                 key: self.key.clone(),
                 name: self.name.clone(),
+                class: self.class,
                 setup: self.setup,
             }
             .encode(),
@@ -179,6 +183,9 @@ impl Client {
 
     /// Orders something with the next step.
     pub fn order(&mut self, order: Order) {
+        if let Order::Board(class) = order {
+            self.class = class;
+        }
         if self.orders.len() < 8 {
             self.orders.push(order);
         }
@@ -359,6 +366,7 @@ impl Client {
         let mut s = self.now.clone()?;
         let dt = self.rest.min(1.0) * STEP.0;
         s.time.0 += dt;
+        s.follow_timetable();
         for (c, f) in s.fight.crafts.iter_mut().zip(&mut s.flights) {
             let o = self.off(c.id);
             f.origin = f.origin + c.around.reference * dt;

@@ -5,6 +5,8 @@
 //! outside of the room.
 
 use crate::bots::{Skill, duel};
+use crate::civil;
+use crate::class::Class;
 use crate::helm::{Jets, Rules, Steering};
 use crate::pilot::{STEP, Station};
 use crate::sortie::{Input, Phase, Pointing, Start, State};
@@ -63,8 +65,10 @@ pub enum Pilot {
 pub enum Order {
     /// Open the latches.
     Undock,
-    /// Choose the port to dock at.
+    /// Choose the station to dock at.
     AimFor(Station),
+    /// Fly another kind of ship: at once when docked at Carillon, else with the next one.
+    Board(Class),
     /// Send a guided missile after this drone or ship.
     Launch(u32),
 }
@@ -76,6 +80,8 @@ pub struct Seat {
     pub id: u32,
     /// Who flies it.
     pub pilot: Pilot,
+    /// The kind of ship it gets the next time.
+    pub class: Class,
     /// Seconds until a lost ship is back; 0 while it flies.
     pub back: f64,
     /// Ships lost.
@@ -115,7 +121,8 @@ pub fn fair(mut x: Input) -> Input {
 pub fn obey(world: &mut State, i: usize, order: Order) {
     match order {
         Order::Undock => world.undock(i),
-        Order::AimFor(port) => world.flights[i].goal = port,
+        Order::AimFor(station) => world.aim_for(i, station),
+        Order::Board(class) => world.board(i, class),
         Order::Launch(target) => world.launch(i, target),
     }
 }
@@ -135,6 +142,7 @@ impl Arena {
         };
         a.world.harbours = true;
         a.world.fight.reload = RELOAD;
+        a.world.open(civil::opening(seed));
         a.restart(setup);
         a
     }
@@ -160,7 +168,7 @@ impl Arena {
         }
         if self.setup.mode == Mode::Everyone {
             for _ in 0..self.setup.bots {
-                self.enter(Pilot::Bot(self.setup.skill));
+                self.enter(Pilot::Bot(self.setup.skill), self.some_class());
             }
         }
     }
@@ -182,14 +190,16 @@ impl Arena {
         }
     }
 
-    /// Adds a ship; answers its number.
-    pub fn enter(&mut self, pilot: Pilot) -> u32 {
-        let id = self.world.enter(0, Start::Docked);
+    /// Adds a ship; answers its number. A player's lies at Carillon's docks until they cast off.
+    pub fn enter(&mut self, pilot: Pilot, class: Class) -> u32 {
+        let berth = Start::Docked(self.world.guest_berth());
+        let id = self.world.enter(0, class, berth);
         let bot = matches!(pilot, Pilot::Bot(_));
         let i = self.seats.len();
         self.seats.push(Seat {
             id,
             pilot,
+            class,
             back: 0.0,
             lost: 0,
         });
@@ -198,19 +208,27 @@ impl Arena {
         } else {
             self.team(id)
         };
-        self.start(i);
+        if bot {
+            self.start(i);
+        }
         id
     }
 
-    /// Players start in the shelter of the station, computer opponents where the fight is.
+    /// A new ship: players start in the shelter of the station, computer opponents where the fight is.
     fn start(&mut self, i: usize) {
         self.started += 1;
         let start = match self.seats[i].pilot {
             Pilot::Bot(_) => Start::Meeting(self.started),
             _ => Start::Harbour(self.started),
         };
+        self.world.fight.crafts[i].ship.class = self.seats[i].class;
         self.world.begin(i, start);
         self.seats[i].back = 0.0;
+    }
+
+    /// Computer opponents fly all kinds in turn.
+    fn some_class(&self) -> Class {
+        Class::ALL[self.started as usize % 3]
     }
 
     /// Takes a ship out.
@@ -235,6 +253,9 @@ impl Arena {
     /// Carries out the order of a player.
     pub fn obey(&mut self, id: u32, order: Order) {
         if let Some(i) = self.index(id) {
+            if let Order::Board(class) = order {
+                self.seats[i].class = class;
+            }
             obey(&mut self.world, i, order);
         }
     }
@@ -397,7 +418,7 @@ impl Arena {
                 skill => skill,
             };
             for _ in 0..((n - 1) / 2 + (players - 1) / 2).min(MOST_ENEMIES) {
-                self.enter(Pilot::Bot(skill));
+                self.enter(Pilot::Bot(skill), self.some_class());
             }
         }
     }

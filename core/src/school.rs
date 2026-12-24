@@ -4,7 +4,7 @@
 
 use crate::combat::{CREEP, TUBES};
 use crate::helm::Steering;
-use crate::pilot::{STEP, Station};
+use crate::pilot::{Port, STEP};
 use crate::sortie::{Phase, Reference, State};
 use crate::units::MetersPerSecond;
 use crate::vec3::Vec3;
@@ -118,7 +118,7 @@ impl School {
                 }
                 let (id, place, v) = (craft.id, craft.ship.r + self.drone, craft.ship.v);
                 if craft.tally.drones_down > self.down {
-                    flight.goal = Station::Hochwacht;
+                    flight.goal = Port::HIGHWATCH;
                     self.step = Step::Dock;
                 } else if !docked {
                     world.fight.hold_drone(id, place, v);
