@@ -6,10 +6,11 @@ import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
-import { LessonStep, replayTrial, SortieAttack, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
+import { LessonStep, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
+import { hailed, markOf, stationKey } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
 import { coach, LESSONS } from "../src/flight/lesson";
-import { alarm, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
+import { alarm, clearance, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
 import { CORE } from "./core-file";
 
 before(() => initCore(CORE));
@@ -255,12 +256,43 @@ describe("three ships and three stations", () => {
   });
 });
 
+describe("what is marked", () => {
+  it("the request goes to the marked station, and that is where the ship may dock then", () => {
+    const s = new SortieSession(1, SortieStart.Docked);
+    s.undock();
+    assert.equal(s.now.goal, SortieStation.Highwatch);
+    assert.equal(hailed(s), SortieStation.Highwatch, "nothing marked: the goal");
+    s.picked = stationKey(SortieStation.Longshore);
+    assert.equal(hailed(s), SortieStation.Longshore);
+    s.ask(SortieStation.Longshore);
+    wait(s, 1);
+    assert.equal(s.now.goal, SortieStation.Longshore);
+    assert.equal(clearance(s.now)?.tone, "wait");
+    wait(s, 3);
+    assert.equal(s.now.clearance, SortieClearance.Granted);
+    assert.match(clearance(s.now)!.text, /Longshore: Andocken frei/);
+    assert.equal(s.now.guided, false, "still 8 km away");
+    assert.equal(hailed(s), undefined, "it has answered");
+  });
+
+  it("the nose finds stations and ships in sight, nothing else", () => {
+    const s = new SortieSession(1, SortieStart.Docked);
+    s.undock();
+    const v = s.now.traffic[0];
+    assert.deepEqual(markOf(s, "carillon"), new SortieMark.Station({ station: SortieStation.Carillon }));
+    assert.deepEqual(markOf(s, `craft:vessel-${v.name}`), new SortieMark.Vessel({ number: v.number }));
+    for (const key of [undefined, "mars", "craft:missile-3", "craft:ship-9", "craft:vessel-Nobody"]) assert.equal(markOf(s, key), undefined, key);
+  });
+});
+
 describe("flight words", () => {
   it("the loudest danger comes first", () => {
     const s = new SortieSession(1, SortieStart.Approach);
     const orbit = s.orbit(1);
     assert.equal(alarm(s.now, orbit), undefined);
     assert.match(alarm({ ...s.now, heat: 0.7, warning: SortieWarning.Collision }, orbit)!.text, /KOLLISION/);
+    const near = alarm({ ...s.now, warning: SortieWarning.Approach }, orbit)!;
+    assert.ok(near.calm && !near.bad && /^Annäherung/.test(near.text), "flying to a station is no danger");
     assert.match(alarm({ ...s.now, heat: 0.7 }, orbit)!.text, /verglüht/);
     assert.match(alarm(s.now, { ...orbit, burns: true, toLowS: 1200 })!.text, /in 20 min/);
     assert.match(dockHint(s.now), /Andockhilfe/);

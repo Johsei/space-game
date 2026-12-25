@@ -1533,7 +1533,6 @@ impl State {
         let f = &mut self.flights[i];
         f.goal = port;
         f.grip = Some(CLAMP_TIME);
-        f.bump = MetersPerSecond(p.v.norm());
         true
     }
 

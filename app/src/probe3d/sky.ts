@@ -4,8 +4,8 @@
 // Everything is drawn around the camera at 1 unit = 100 km, before the cabin and without depth,
 // furthest first. The group's own axes are those of the scene: ecliptic of J2000.
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cross, dot, exp, float, Fn, length, max, mix, modelViewMatrix, normalize,
-  positionGeometry, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
+  cameraPosition, cross, dot, exp, float, Fn, length, max, mix, normalize,
+  positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 

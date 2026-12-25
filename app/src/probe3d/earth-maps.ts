@@ -110,7 +110,7 @@ export class EarthMaps {
   private readonly way = new THREE.Vector3();
   private readonly paintedAt = { up: new THREE.Vector3(), height: 0, sun: new THREE.Vector3() };
 
-  constructor(private readonly folder: string, q: EarthQuality, private readonly onError: (what: string) => void) {
+  constructor(private readonly folder: string, q: EarthQuality, onError: (what: string) => void) {
     const target = (count: number, mips: boolean) => {
       const t = new THREE.RenderTarget(q.size, q.size, {
         count, depthBuffer: false, generateMipmaps: mips, magFilter: THREE.LinearFilter,

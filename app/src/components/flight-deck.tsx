@@ -232,7 +232,7 @@ export function FlightDeck({
   const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
   const target = flying && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
   /** There is somebody to ask who has not said yes yet. */
-  const asking = target !== undefined && (!guide || guide.show === "ask") && !(target === now.goal && now.clearance === SortieClearance.Granted);
+  const asking = target !== undefined && (!guide || guide.show === "ask");
   const mark = flying ? markOf(session, session.picked) : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)

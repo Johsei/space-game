@@ -1,4 +1,4 @@
-// Which sharp pieces of the Earth's map are worth loading (tools/make_earth_region.py world).
+// Which sharp pieces of the Earth's map are worth loading (tools/make_earth_region.py).
 // Plain arithmetic for the picture, shared by the map and the cockpit.
 
 export const TILE = 15; // degrees

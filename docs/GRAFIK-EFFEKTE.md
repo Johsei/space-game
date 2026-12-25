@@ -1,4 +1,4 @@
-# Gas, Rauch und Explosionen auf dem Handy
+# Gas, Rauch, Explosionen, Erde und Himmel auf dem Handy
 
 *Recherche und Beschluss vom 23.12.2026 (E-039). Hier steht, wie wir alles darstellen, was kein fester Körper ist. Technik: three.js mit WebGPU, WebGL 2 als Rückfall, Ziel ist ein iPhone mit 60 Bildern pro Sekunde.*
 
@@ -44,3 +44,25 @@ Gemessen ohne Grafikkarte (Software-Rendering, 420 × 520), Kamera nah am Schiff
 ## Prüfen
 
 `node tools/dev/flight.mjs fight 'hold:{"up":1,"forward":-1}' 'look:{"yaw":1.2,"zoom":0.6}' wait:700 shot`
+
+## Erde, Wolken und Himmel (E-056)
+
+*Recherche vom 25.12.2026. Mit * nur als Suchauszug gelesen.*
+
+| Verfahren | Stand bei uns |
+|---|---|
+| Karte im Blickfeld, neu gemalt, wenn das Schiff weiterzieht | `earth-maps.ts`: Tag, Wolken und Wolkenschatten je einmal gerechnet, das Bild liest nur noch |
+| Wolken mit Höhe: einige Schritte entlang des Blicks durch die Karte | 4 bis 11 Schritte, auf Niedrig flach |
+| Luft nach [Hillaire 2020](https://diglib.eg.org/handle/10.1111/cgf14050)* (vorgerechnete Tabellen) | noch nicht: Unsere einfache Lufthülle reicht aus 400 km Höhe, für Landungen wäre es der Weg |
+| Volumenwolken ([three-geospatial](https://github.com/takram-design-engineering/three-geospatial), [Fassung für WebGPU](https://github.com/johnfewell/three-clouds-webgpu)) | nicht genutzt: teuer, auf dem Handy nicht erprobt |
+| Bild aus mehreren Bildern zusammensetzen (TAAU, in three.js enthalten) | möglicher nächster Schritt: feineres Bild bei weniger Punkten |
+| Texturen, die im Grafikspeicher klein bleiben ([KTX2](https://www.donmccurdy.com/2024/02/11/web-texture-formats/)*) | möglicher nächster Schritt für Schiffe und Räume |
+
+## Speicher
+
+Safari auf dem iPhone beendet eine Seite, die zu viel Speicher nimmt, ohne Fehlermeldung ([Bericht](https://dev.to/speaking-plus/webkits-1-gb-wall-what-on-device-ai-in-a-web-app-runs-into-on-iphone-7n1)*). Ultra lag bei rund 1 GB für Zwischenbilder, Schatten und Texturen, jetzt bei etwa der Hälfte. Weitere Hinweise: [three.js auf dem Handy](https://threejsresources.com/guides/mobile-performance)*. Wer eine Stufe teurer macht, misst vorher und nachher mit `flight.mjs … 'say:Math.round(R.gl.info.memory.texturesSize/1e6)'`.
+
+## Was flimmert und blendet
+
+- **Dünne leuchtende Kästen** werden in der Ferne schmaler als ein Bildpunkt und zerfallen in Striche. Leuchtkanten sind deshalb Linien, die nie schmaler als 1,6 Punkte werden (`lines.ts`).
+- **Ein einziger überlaufender Bildpunkt** macht über den Lichthof das halbe Bild weiß. Das Bild wird davor auf 60 begrenzt.

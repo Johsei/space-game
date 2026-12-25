@@ -6,8 +6,8 @@
 // flights it is a stage set: place and lighting are chosen for the look, not taken from the core.
 // In the universe Sun, stars and ground stand as they do at that moment (`Place.sky`).
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, color, cross, dFdx, dFdy, dot, exp, Fn, float,
-  length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec2, vec3,
+  cameraPosition, dFdx, dFdy, dot, exp, Fn, float,
+  length, max, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec3,
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";

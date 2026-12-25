@@ -11,7 +11,7 @@ import type { FightSource } from "@/combat/session";
 
 import { Blasts } from "./blasts";
 import { Glows, Streaks } from "./effects";
-import { HOLO, holoMaterial, holoRing } from "./holo";
+import { HOLO } from "./holo";
 import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
 import { Scope, type ScopeSpot } from "./scope";
@@ -52,8 +52,6 @@ const RED = new THREE.Color(1, 0.25, 0.12);
 const OWN = new THREE.Color(0.45, 1, 0.75);
 const GOLD = new THREE.Color(1, 0.78, 0.3);
 const TRAIL = 46;
-/** The parts of the hologram map that stay are built for this reach, m. */
-const BUILT = 5000;
 const SCOPE_RED = new THREE.Color(HOLO.warn);
 const SCOPE_BLUE = new THREE.Color(HOLO.line);
 /** The turn from (ahead, up, right) to the map's (right, up, towards the viewer). */

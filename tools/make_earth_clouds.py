@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real clouds of one day for the whole Earth, about 1.7 km per pixel, on the same tiles as the ground
-(make_earth_region.py world).
+(make_earth_region.py).
 
     python3 -I tools/make_earth_clouds.py CACHE app/public/textures
 
@@ -29,7 +29,7 @@ from scipy import ndimage
 BUCKET = "https://noaa-nesdis-n20-pds.s3.amazonaws.com"
 DAY = "2026/10/01"
 POLES = 69.0  # degrees; beyond, the Sun was too low for the sensor
-TILE = 15  # degrees, as in app/src/probe3d/tiles.ts
+TILE = 15  # degrees, as in app/src/scene3d/tiles-below.ts
 PX = 64  # per degree
 W, H = 360 * PX, 180 * PX
 
@@ -61,12 +61,11 @@ def one(key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     with h5py.File(raw) as f:
         if f["DayTimePixPct"][()] < 5:
             return None
-        depth, flag = f["CloudMicroVisOD"][:], f["EQualityFlag"][:]
+        depth = f["CloudMicroVisOD"][:]
         lat, lon = f["Latitude"][:], f["Longitude"][:]
     across = np.linspace(-1, 1, depth.shape[1])[None, :]
     weight = np.broadcast_to((1 - 0.97 * np.abs(across)) ** 6, depth.shape)
     there = (lat >= -90) & (depth >= 0) & (depth < 1000)
-    del flag
     tau = np.clip(depth[there], 0, 160)
     bright = 0.15 * tau / (2 + 0.15 * tau)
     row = np.clip(((90 - lat[there]) * PX).astype(np.int64), 0, H - 1)

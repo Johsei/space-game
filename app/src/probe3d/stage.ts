@@ -5,7 +5,7 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
-  clamp, dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
+  clamp, dot, exp, Fn, mix, normalize, pass, positionWorld,
   renderOutput, smoothstep, step, texture, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";

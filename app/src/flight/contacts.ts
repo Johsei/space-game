@@ -1,7 +1,7 @@
 // What the ship knows of the things in sight, by the names the map has for them.
 import type { Passing } from "@/core/combat";
 import type { StationKey } from "@/core/scene";
-import { SortieMark, SortieStation } from "@/core/sortie";
+import { SortieClearance, SortieMark, SortieStation } from "@/core/sortie";
 
 import type { Flight } from "./flight";
 import { SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
@@ -26,10 +26,12 @@ export function markOf(session: Flight, key: string | undefined): SortieMark | u
   return vessel && new SortieMark.Vessel({ number: vessel.number });
 }
 
-/** The station a request for a port would go to: the marked one, else the goal. Nothing if it would not hear it. */
+/** The station a request for a port would go to: the marked one, else the goal. Nothing if it would not hear it or has said yes. */
 export function hailed(session: Flight): SortieStation | undefined {
-  const s = stationOf(session.picked ?? "") ?? session.now.goal;
-  return session.now.canAsk[PASSING_ORDER.indexOf(s)] ? s : undefined;
+  const { now } = session;
+  const s = stationOf(session.picked ?? "") ?? now.goal;
+  if (s === now.goal && now.clearance === SortieClearance.Granted) return undefined;
+  return now.canAsk[PASSING_ORDER.indexOf(s)] ? s : undefined;
 }
 
 export interface Contact {

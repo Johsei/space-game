@@ -1,6 +1,6 @@
 // What the displays on a bridge say (AP-33). Everything comes from the core's view of the flight;
 // this only picks, sorts and words it. The same state feeds the gauges outside, so both agree.
-import { type ShipModel, type SortieOrbit, SortiePhase, SortieReference, SortieStation, VesselKind } from "@/core/sortie";
+import { type ShipModel, type SortieOrbit, SortiePhase, SortieReference, SortieStation } from "@/core/sortie";
 import type { Quaternion, Vector } from "@/core/pilot";
 
 import type { Flight } from "./flight";

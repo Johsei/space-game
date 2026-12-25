@@ -9,9 +9,9 @@ Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erl
 | `ENTSCHEIDUNGEN.md` | Register: eine Zeile je Entscheidung, Einzelheiten in `entscheidungen/E-0NN.md` | vor Änderungen an Aufbau oder Regeln |
 | `KONZEPT.md` | Vision, Designregeln, Physik, Architektur, Roadmap, offene Fragen (§13) | den passenden Abschnitt |
 | `KONZEPT-LANDUNG.md` | Vorschlag für Landungen auf Planeten, noch nicht entschieden | bei Arbeit daran |
-| `KONZEPT-NATIV.md` | Browser oder native App: Vergleich, Vorschlag, woran wir den Zeitpunkt merken (noch nicht entschieden) | bei Fragen zu Plattform und Leistung |
+| `KONZEPT-NATIV.md` | Browser oder native App: Vergleich, Vorschlag, woran wir den Zeitpunkt merken (vorerst Browser) | bei Fragen zu Plattform und Leistung |
 | `KONZEPT-MULTIPLAYER.md` | Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
-| `GRAFIK-EFFEKTE.md` | Gas, Rauch und Explosionen auf dem Handy | vor neuen Effekten |
+| `GRAFIK-EFFEKTE.md` | Gas, Rauch, Explosionen, Erde und Himmel auf dem Handy, Speicher | vor neuen Effekten |
 | `GESTALTUNG.md` | Formen, Farben, Symbole und Anordnung in App und Flug | vor allem Sichtbaren |
 | `FORMATE.md` | Ephemeriden, Golden-CSV, Menschen, Spielstand | bei Arbeit an diesen Dateien |
 | `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |

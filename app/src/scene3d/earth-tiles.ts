@@ -1,5 +1,5 @@
 // Sharp pieces of the Earth's map for the 3D view: tiles of 15 degrees, loaded where the camera
-// is low, laid over the globe as patches of the same sphere (tools/make_earth_region.py world).
+// is low, laid over the globe as patches of the same sphere (tools/make_earth_region.py).
 import * as THREE from "three";
 
 import { COLS, FADE_S, RAD, ROWS, TILE, tilesBelow } from "./tiles-below";

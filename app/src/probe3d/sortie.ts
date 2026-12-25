@@ -718,7 +718,7 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moreMarks(data: HudData): void {
     const { session } = this.opt;
-    const { now, around } = session;
+    const { now } = session;
     const here = vec(session.view.position);
     this.contacts = [];
     // The ship's own pilot brakes and gives way by itself; in a fight only what cannot be stopped any more counts.
