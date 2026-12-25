@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use net::client::Client;
 use net::host::Host;
-use net::message::{Ask, Hello, Refusal};
+use net::message::{Ask, Hello, Refusal, rounded};
 use sim::arena::{Mode, Order, Pilot, Setup};
 use sim::bots::{Skill, duel};
 use sim::class::Class;
@@ -723,4 +723,23 @@ fn ships_and_traffic_are_the_same_for_everybody() {
     let w = &net.host.arena().world;
     assert_eq!(w.flights[0].phase, Phase::Free);
     assert_eq!(w.flights[0].bump.0, 0.0);
+}
+
+#[test]
+fn a_mark_survives_the_wire() {
+    use sim::sortie::{Mark, Orders, Pointing};
+    for mark in [
+        Mark::Station(Station::Longshore),
+        Mark::Vessel(11),
+        Mark::Ship(70_000),
+    ] {
+        let x = Input {
+            orders: Orders {
+                pointing: Pointing::Mark(mark),
+                ..Orders::default()
+            },
+            ..Input::default()
+        };
+        assert_eq!(rounded(&x).orders.pointing, x.orders.pointing);
+    }
 }

@@ -5,7 +5,7 @@
 use crate::combat::{CREEP, TUBES};
 use crate::helm::Steering;
 use crate::pilot::{Port, STEP};
-use crate::sortie::{Phase, Reference, State};
+use crate::sortie::{Clearance, Phase, Reference, State};
 use crate::units::MetersPerSecond;
 use crate::vec3::Vec3;
 
@@ -22,6 +22,8 @@ pub enum Step {
     Halt,
     /// Bring down the practice drone.
     Shoot,
+    /// Ask the station for a port.
+    Ask,
     /// Back to the port.
     Dock,
     /// That was all.
@@ -119,9 +121,14 @@ impl School {
                 let (id, place, v) = (craft.id, craft.ship.r + self.drone, craft.ship.v);
                 if craft.tally.drones_down > self.down {
                     flight.goal = Port::HIGHWATCH;
-                    self.step = Step::Dock;
+                    self.step = Step::Ask;
                 } else if !docked {
                     world.fight.hold_drone(id, place, v);
+                }
+            }
+            Step::Ask => {
+                if docked || flight.clearance == Clearance::Granted {
+                    self.step = Step::Dock;
                 }
             }
             Step::Dock => {

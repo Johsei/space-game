@@ -3,9 +3,9 @@
 
 use sim::combat::{Controls, level};
 use sim::helm::{Rules, Steering};
-use sim::pilot::Port;
+use sim::pilot::{Port, Station};
 use sim::school::{School, Step};
-use sim::sortie::{Input, Phase, Start, State};
+use sim::sortie::{Clearance, Input, Phase, Start, State};
 use sim::vec3::Vec3;
 
 struct Pupil {
@@ -69,6 +69,11 @@ impl Pupil {
                     }
                 }
             }
+            Step::Ask => {
+                if self.world.flights[0].clearance == Clearance::None {
+                    self.world.ask(0, Station::Highwatch);
+                }
+            }
             Step::Dock => x.orders.autopilot = true,
             Step::Done => {}
         }
@@ -99,6 +104,7 @@ fn a_willing_pupil_is_through_in_three_minutes() {
             Step::Thrust,
             Step::Halt,
             Step::Shoot,
+            Step::Ask,
             Step::Dock,
             Step::Done,
         ];

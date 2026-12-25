@@ -42,6 +42,8 @@ pub enum LessonStep {
     Halt,
     /// Bring down the practice drone.
     Shoot,
+    /// Ask the station for a port.
+    Ask,
     /// Back to the port.
     Dock,
     /// That was all.
@@ -83,8 +85,45 @@ pub enum SortieWarning {
     None,
     /// The ship holds itself off a wall.
     Avoiding,
-    /// On the way into a station and too fast to be held.
+    /// Coming close to a station in good time to stop.
+    Approach,
+    /// Now is the time to brake.
+    Brake,
+    /// Too late to stop before it.
     Collision,
+}
+
+/// Whether the ship may dock at its goal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieClearance {
+    /// Nobody has asked.
+    None,
+    /// The station is about to answer.
+    Asked,
+    /// It may.
+    Granted,
+    /// Every port is taken.
+    Full,
+}
+
+/// Something in sight that can be marked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieMark {
+    /// A station.
+    Station {
+        /// Which one.
+        station: SortieStation,
+    },
+    /// A civil vessel.
+    Vessel {
+        /// See [`SortieVessel::number`].
+        number: u32,
+    },
+    /// Another ship.
+    Ship {
+        /// See [`SortieShip::id`].
+        id: u32,
+    },
 }
 
 /// What speed is measured against.
@@ -115,6 +154,8 @@ pub enum SortiePointing {
     Against,
     /// At the port to dock at.
     Goal,
+    /// At [`SortieOrders::mark`].
+    Mark,
 }
 
 /// An attack the player can call.
@@ -251,6 +292,8 @@ impl From<Kind> for VesselKind {
 /// A civil vessel on its way.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SortieVessel {
+    /// The same at any time.
+    pub number: u32,
     /// What it is.
     pub kind: VesselKind,
     /// Its name.
@@ -330,6 +373,8 @@ pub struct SortieOrders {
     pub reference: SortieReference,
     /// Where the nose is held.
     pub pointing: SortiePointing,
+    /// What the player has marked, for [`SortiePointing::Mark`].
+    pub mark: Option<SortieMark>,
 }
 
 impl From<SortieOrders> for core::Orders {
@@ -351,6 +396,15 @@ impl From<SortieOrders> for core::Orders {
                 SortiePointing::In => core::Pointing::In,
                 SortiePointing::Against => core::Pointing::Against,
                 SortiePointing::Goal => core::Pointing::Goal,
+                SortiePointing::Mark => o.mark.map_or(core::Pointing::Free, |m| {
+                    core::Pointing::Mark(match m {
+                        SortieMark::Station { station } => core::Mark::Station(station.into()),
+                        SortieMark::Vessel { number } => {
+                            core::Mark::Vessel(u8::try_from(number).unwrap_or(u8::MAX))
+                        }
+                        SortieMark::Ship { id } => core::Mark::Ship(id),
+                    })
+                }),
             },
         }
     }
@@ -460,6 +514,14 @@ pub struct SortieView {
     pub heat: f64,
     /// Collision avoidance.
     pub warning: SortieWarning,
+    /// Whether it may dock at the goal.
+    pub clearance: SortieClearance,
+    /// Stations that would hear it ask for a port, in the order of `passing_stations`.
+    pub can_ask: Vec<bool>,
+    /// It may dock and is near: time for the docking gauges.
+    pub guided: bool,
+    /// The clamps of the port have closed around the ship so far, 0 to 1.
+    pub clamps: f64,
     /// The docking computer flies.
     pub berthing: bool,
     /// Close to a station: the sticks ask for speeds and let go means stop.
@@ -720,6 +782,12 @@ impl Sortie {
         self.after(|s| s.aim_for(0, station.into()))
     }
 
+    /// Asks a station for a port and heads for it.
+    #[must_use]
+    pub fn ask(&self, station: SortieStation) -> Arc<Self> {
+        self.after(|s| s.ask(0, station.into()))
+    }
+
     /// Goes over to another ship; only docked at Carillon.
     #[must_use]
     pub fn board(&self, model: ShipModel) -> Arc<Self> {
@@ -780,6 +848,7 @@ impl Sortie {
                 Step::Thrust => LessonStep::Thrust,
                 Step::Halt => LessonStep::Halt,
                 Step::Shoot => LessonStep::Shoot,
+                Step::Ask => LessonStep::Ask,
                 Step::Dock => LessonStep::Dock,
                 Step::Done => LessonStep::Done,
             },
@@ -874,6 +943,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         }
     });
     let traffic = s.vessels.iter().map(|x| SortieVessel {
+        number: x.number.into(),
         kind: x.kind.into(),
         name: x.name.to_owned(),
         position: place(x.r),
@@ -907,11 +977,11 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         highwatch: station.into(),
         longshore: (s.station(Station::Longshore).0 - ship.r).into(),
         passing_stations: [Station::Carillon, Station::Highwatch, Station::Longshore]
-            .map(|x| past(s.station(x), x.size()))
+            .map(|x| Passing::from(s.sees_station(i, x)))
             .to_vec(),
         // Its port lies at its walls: there is danger as long as there is from the station.
         passing_goal: Passing {
-            danger: past(s.station(flight.goal.station), flight.goal.station.size()).danger,
+            danger: Passing::from(s.sees_station(i, flight.goal.station)).danger,
             ..past(s.by_wheel(flight.goal.place(), sim::Vec3::ZERO), 0.0)
         },
         station_attitude: turn.into(),
@@ -925,7 +995,22 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
         warning: match flight.warning {
             core::Warning::None => SortieWarning::None,
             core::Warning::Avoiding => SortieWarning::Avoiding,
+            core::Warning::Approach => SortieWarning::Approach,
+            core::Warning::Brake => SortieWarning::Brake,
             core::Warning::Collision => SortieWarning::Collision,
+        },
+        clearance: match flight.clearance {
+            core::Clearance::None => SortieClearance::None,
+            core::Clearance::Asked(_) => SortieClearance::Asked,
+            core::Clearance::Granted => SortieClearance::Granted,
+            core::Clearance::Full => SortieClearance::Full,
+        },
+        can_ask: Station::ALL.map(|x| s.can_ask(i, x)).to_vec(),
+        guided: s.is_guided(i),
+        clamps: match (flight.phase, flight.grip) {
+            (core::Phase::Docked(_), _) => 1.0,
+            (_, Some(left)) => 1.0 - left.0 / core::CLAMP_TIME.0,
+            _ => 0.0,
         },
         berthing: flight.berthing,
         fine: flight.fine,

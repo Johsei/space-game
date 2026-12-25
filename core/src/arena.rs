@@ -79,6 +79,8 @@ pub enum Order {
     Undock,
     /// Choose the station to dock at.
     AimFor(Station),
+    /// Ask a station for a port and head for it.
+    Ask(Station),
     /// Fly another kind of ship: at once when docked at Carillon, else with the next one.
     Board(Class),
     /// Send a guided missile after this drone or ship.
@@ -146,9 +148,10 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
     let at_helm = world.flights[i].person.seated;
     match order {
         // From the helm only
-        Order::Undock | Order::Launch(_) | Order::AimFor(_) if !at_helm => {}
+        Order::Undock | Order::Launch(_) | Order::AimFor(_) | Order::Ask(_) if !at_helm => {}
         Order::Undock => world.undock(i),
         Order::AimFor(station) => world.aim_for(i, station),
+        Order::Ask(station) => world.ask(i, station),
         Order::Board(class) => world.board(i, class),
         Order::Launch(target) => world.launch(i, target),
         Order::Refit if world.universe.is_some() => world.refit(i),

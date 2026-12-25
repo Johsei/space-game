@@ -5,7 +5,7 @@
 use crate::class::Class;
 use crate::pilot::{self, Attitude, Port, STEP};
 use crate::rng::Rng;
-use crate::sortie::{Input, Phase, Start, State};
+use crate::sortie::{Clearance, Input, Mark, Phase, Pointing, Start, State};
 use crate::units::Seconds;
 use crate::vec3::Vec3;
 
@@ -52,6 +52,7 @@ pub fn task(day: u32) -> State {
     p.v = drift * rng.range(1.0, 6.0);
     p.attitude = Attitude::facing(nose);
     world.flights[0].goal = goal;
+    world.flights[0].clearance = Clearance::Granted;
     world.put(0, &p);
     world
 }
@@ -63,6 +64,13 @@ pub fn allow(mut input: Input) -> Input {
     input.orders.defence = false;
     input.controls.decoy = false;
     input.controls.fire = false;
+    // There is nobody else to look at.
+    if matches!(
+        input.orders.pointing,
+        Pointing::Mark(Mark::Vessel(_) | Mark::Ship(_))
+    ) {
+        input.orders.pointing = Pointing::Free;
+    }
     input
 }
 
