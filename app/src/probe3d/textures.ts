@@ -75,7 +75,13 @@ function pack(n: number, height: Float32Array, tint: Float32Array, rough: Float3
       orm.set([byte(occ[i]), byte(rough[i]), byte(metal[i]), 255], 4 * i);
     }
   }
-  return { map: texture(map, n, true), normalMap: texture(nor, n, false), orm: texture(orm, n, false) };
+  const made = { map: texture(map, n, true), normalMap: texture(nor, n, false), orm: texture(orm, n, false) };
+  // What is left of them from afar (far.ts)
+  const mean = (of: (i: number) => number) => tint.reduce((s, _, i) => s + of(i), 0) / tint.length;
+  const light = mean((i) => Math.max(0, Math.min(1, tint[i])) ** 2.2);
+  made.map.userData.mean = [light, light, light];
+  made.orm.userData.mean = [mean((i) => occ[i]), mean((i) => rough[i]), mean((i) => metal[i])];
+  return made;
 }
 
 interface Rect { x: number; y: number; w: number; h: number }

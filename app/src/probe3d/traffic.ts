@@ -7,7 +7,7 @@ import type { Quaternion, Vector } from "@/core/pilot";
 
 import type { Glows } from "./effects";
 import type { Place } from "./fleet";
-import { detail } from "./kit";
+import type { Afar } from "./far";
 import type { Materials } from "./models";
 import { type Nozzle, Plumes } from "./plumes";
 import type { Quality } from "./quality";
@@ -37,7 +37,7 @@ export class Traffic {
   private readonly hulls = new Map<VesselKind, THREE.Group>();
   private readonly flames = Array.from({ length: WITH_GAS }, () => ({ gas: new Plumes([], SOFT, MOST_NOZZLES), of: "" }));
 
-  constructor(private readonly scene: THREE.Scene, private readonly materials: Materials, private readonly quality: Quality) {
+  constructor(private readonly scene: THREE.Scene, private readonly materials: Materials, private readonly afar: Afar, private readonly quality: Quality) {
     for (const f of this.flames) scene.add(f.gas.mesh);
   }
 
@@ -70,7 +70,7 @@ export class Traffic {
       g.visible = d < HULL_NEAR;
       place(g, p);
       g.quaternion.copy(turnOf(v.attitude)).multiply(MODEL_TURN);
-      detail(g, d < DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, d, DETAIL_NEAR * this.quality.detail);
       const look = VESSELS[v.kind];
       // Red to port, green to starboard, a white flash behind: whoever sees them knows which way
       // the vessel points.

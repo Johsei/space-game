@@ -92,7 +92,7 @@ export const live = (page, frames, dt = 1 / 60) => page.evaluate(async ([frames,
   watch(R, "step", "scene");
   watch(R, "drawMarks", "marks");
   watch(R, "buildEnvironment", "mirror");
-  watch(R.inner ? R.innerPicture.pipeline : R.pipeline, "render", "draw");
+  watch(R.pipeline, "render", "draw");
   cancelAnimationFrame(R.raf);
   R.last = window.clock;
   for (let i = 0; i < frames; i++) {
@@ -179,7 +179,8 @@ export function totals(c) {
     uploads: (take.bufferWrites + take.textureWrites + take.copies) / n,
     uploadsB: (take.bufferB + take.textureB) / n,
     pipelines: take.pipelines.length,
-    ms: sum(all) / n,
+    // The middle one: a few wait seconds for the software graphics chip.
+    ms: all[Math.floor(n / 2)],
     slowMs: all[Math.floor(0.98 * n)],
     garbageB: sum(c.garbage, ([, b]) => b) / n,
   };

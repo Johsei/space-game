@@ -352,6 +352,7 @@ export function buildCarillon(m: Materials): Carillon {
     const g = level(m, r, i === CARILLON_LEVELS.length - 1, i * 3);
     g.position.y = y;
     g.rotation.y = i * 0.55 + 0.35;
+    g.userData.turns = true;
     group.add(g);
     return g;
   });

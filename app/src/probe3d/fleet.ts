@@ -7,7 +7,8 @@ import { type ParkedShip, type ShipModel, type SortieShip, SortiePhase } from "@
 import type { Quaternion, Vector } from "@/core/pilot";
 
 import type { Glows } from "./effects";
-import { detail, forget } from "./kit";
+import type { Afar } from "./far";
+import { forget } from "./kit";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
 import type { Quality } from "./quality";
@@ -67,7 +68,7 @@ export class Fleet {
   private readonly parked = new Map<ShipModel, THREE.Group>();
   private readonly flames: Flames[];
 
-  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, look: ShipLook, private readonly quality: Quality) {
+  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, private readonly afar: Afar, look: ShipLook, private readonly quality: Quality) {
     this.flames = Array.from({ length: WITH_GAS }, () => new Flames(look));
     for (const f of this.flames) scene.add(f.group);
   }
@@ -85,6 +86,7 @@ export class Fleet {
 
   private hull(id: number, look: ShipLook): Hull {
     const h: Hull = { group: this.yard.hull(look), look, wounds: new Wounds(look, this.yard.wounds(look)), turn: new THREE.Quaternion() };
+    h.wounds.group.userData.apart = true;
     h.group.add(h.wounds.group);
     this.ships.set(id, h);
     this.scene.add(h.group);
@@ -110,7 +112,7 @@ export class Fleet {
       const p = vec(s.position);
       place(g, p);
       g.quaternion.copy(turnOf(s.attitude)).multiply(MODEL_TURN);
-      detail(g, p.length() < DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, p.length(), DETAIL_NEAR * this.quality.detail);
     }
   }
 
@@ -129,7 +131,7 @@ export class Fleet {
       const g = h.group;
       const d = p.length();
       place(g, p);
-      detail(g, d < DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, d, DETAIL_NEAR * this.quality.detail);
       const q = turnOf(s.attitude);
       g.quaternion.copy(q).multiply(MODEL_TURN);
       h.turn.copy(q);
