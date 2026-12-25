@@ -382,7 +382,8 @@ function shuttle(k: Kit<Mat>, at: [number, number, number], stripe: Mat): void {
   });
 }
 
-/** Highwatch, 310 m long: hangar with docking neck at +y, command deck, turning ring where
+/** Windows are panes that show only outwards: from the rooms inside one looks through the hull, and boxes would float there.
+ *  Highwatch, 310 m long: hangar with docking neck at +y, command deck, turning ring where
  *  people live, tanks, and far behind them the reactor with its radiators. */
 export function buildStation(m: Materials): Station {
   const spin = buildRing().build(m, true, FINE.station);
@@ -399,7 +400,7 @@ export function buildStation(m: Materials): Station {
   k.torus("dark", 3.2, 0.24, [0, 114.3, 0], flat, 8);
   around(12, (i) => {
     k.box(i % 3 ? "lamp" : "green", 0.3, 0.16, 0.3, [0, 112.1, 4.4]);
-    for (const y of [96, 100, 104]) k.box("window", 1.1, 0.7, 0.12, [0, y, 6]);
+    for (const y of [96, 100, 104]) k.pane("window", 1.1, 0.7, [0, y, 6.06]);
   });
 
   // Hangar, open towards whoever arrives
@@ -414,9 +415,9 @@ export function buildStation(m: Materials): Station {
     k.box("lamp", 0.5, 0.3, 0.5, [0, 90, 29.6]);
     // Galleries above the hangar floor
     k.box("dark", 5.2, 0.3, 2.6, [5.4, 60, 26.6]);
-    if (i % 4 !== 2) k.box("window", 4, 1.6, 0.2, [5.4, 62, 27.8]);
+    if (i % 4 !== 2) k.pane("window", 4, 1.6, [5.4, 62, 27.3], [0, Math.PI, 0]);
     // Crew quarters in the outer wall
-    if (i % 4) for (const y of [58, 63]) k.box("window", 5.6, 0.9, 0.2, [0, y, 31]);
+    if (i % 4) for (const y of [58, 63]) k.pane("window", 5.6, 0.9, [0, y, 31.1]);
   });
   around(5, (i) => {
     k.torus("orange", 4.4, 0.14, [0, 50.2, 17.5], flat, 6, 40);
@@ -430,8 +431,8 @@ export function buildStation(m: Materials): Station {
   k.torus("dark", 49.75, 0.5, [0, 34, 0], flat, 8, 128);
   around(48, (i) => {
     if (i % 8) {
-      k.box("window", 4.6, 1, 0.3, [0, 32.1, 48.9], [0.42, 0, 0]);
-      if (i % 3) k.box("window", 4.6, 1, 0.3, [0, 35.9, 48.9], [-0.42, 0, 0]);
+      k.pane("window", 4.6, 1, [0, 32.04, 49.04], [0.42, 0, 0]);
+      if (i % 3) k.pane("window", 4.6, 1, [0, 35.96, 49.04], [-0.42, 0, 0]);
     }
     if (i % 4 === 0) k.box("panel", 0.5, 0.2, 5, [0, 39.6, 40.5], [0.32, 0, 0]);
   });
@@ -447,7 +448,7 @@ export function buildStation(m: Materials): Station {
   k.lathe("dark", [[17, -14], [17, 22]], [0, 0, 0], [0, 0, 0], 64);
   k.lathe("shell", [[17, 11.4], [21.4, 11.8], [22, 13], [22, 18], [17, 22.4]], [0, 0, 0], [0, 0, 0], 96);
   k.lathe("shell", [[12, -16.4], [21, -15.6], [22, -14.6], [22, -12.6], [17, -11.4]], [0, 0, 0], [0, 0, 0], 96);
-  around(24, (i) => { if (i % 6) k.box("window", 3.4, 0.9, 0.2, [0, 15.5, 22]); });
+  around(24, (i) => { if (i % 6) k.pane("window", 3.4, 0.9, [0, 15.5, 22.1]); });
 
   // Tanks: six in a ring around the spine
   around(6, (i) => {
@@ -537,7 +538,7 @@ function buildRing(): Kit<Mat> {
         for (const z of [-0.9, 1.5]) {
           for (let w = 0; w < 5; w++) {
             if (rnd() < 0.3) continue;
-            k.box("window", 3.4, 0.16, 1.05, [(w - 2) * 4.1, face * 15, z]);
+            k.pane("window", 3.4, 1.05, [(w - 2) * 4.1, face * 15.08, z], [-face * Math.PI / 2, 0, 0]);
           }
         }
       }
@@ -561,7 +562,7 @@ function buildRing(): Kit<Mat> {
         for (const y of [44, 91, 138]) k.torus("dark", 4.5, 0.3, [0, y, 0], flat, 8, 40);
         // Lift shaft with windows
         for (let j = 0; j < 9; j++) {
-          for (const s of [-1, 1]) k.box("window", 0.9, 5, 0.2, [0, 49 + j * 10.5, s * 4.25]);
+          for (const s of [-1, 1]) k.pane("window", 0.9, 5, [0, 49 + j * 10.5, s * 4.35], [0, s > 0 ? 0 : Math.PI, 0]);
         }
       });
     });

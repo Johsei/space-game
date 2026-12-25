@@ -139,7 +139,7 @@ export class Fleet {
       // Lamps above and below in the colour of its side, flashing by turns.
       const flash = (time * 1.1 + s.id * 0.37) % 1;
       for (const [side, on] of [[1, flash < 0.12], [-1, flash > 0.5 && flash < 0.62]] as const) {
-        if (on) glows.dot(p.clone().addScaledVector(up, side), Math.max(4, d * 0.007), color, 7, camera);
+        if (on) glows.lamp(p.clone().addScaledVector(up, side), Math.max(4, d * 0.007), color, 7, camera);
       }
       const push = s.engineMPerS2 / look.enginePush;
       if (push > 0.02) {

@@ -8,6 +8,9 @@ import { TILE_M } from "./textures";
 
 export type V3 = readonly [number, number, number];
 
+/** Thin lights: drawn as lines (`line`), or they would break up into dashes a few metres away. */
+const LINES: ReadonlySet<string> = new Set(["strip"]);
+
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Scales the texture coordinates to metres: `u` and `v` are the lengths one unit covers. */
@@ -130,6 +133,7 @@ export class Kit<M extends string> {
 
   /** Pipe along a smooth curve; `every` > 0 puts ribs of `rib` around it at that distance. */
   pipe(material: M, points: readonly V3[], r: number, seg = 10, every = 0, rib: M = material): void {
+    if (LINES.has(material)) return this.line(material, new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal").getPoints(8 * points.length).map((p) => p.toArray()), 2 * r);
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal");
     const long = curve.getLength();
     const steps = Math.max(4, Math.min(64, Math.round(long / (r * 2)))) * (points.length > 2 ? 1 : 0) || 1;
@@ -140,6 +144,29 @@ export class Kit<M extends string> {
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangentAt(t)));
       this.add(rib, g, curve.getPointAt(t).toArray());
     }
+  }
+
+  /** A line `width` m thick through these points for a material of lines.ts: a corner carries the way of the line as its
+   *  normal, and its side and the width as texture coordinates. */
+  line(material: M, points: readonly V3[], width: number): void {
+    const [at, way, side, index]: number[][] = [[], [], [], []];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const n = at.length / 3;
+      for (const p of [a, b]) for (const s of [-1, 1]) {
+        at.push(...p);
+        way.push(...b.map((x, k) => (x - a[k]) / long));
+        side.push(s, width);
+      }
+      index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(way, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(side, 2));
+    g.setIndex(index);
+    this.add(material, g);
   }
 
   /** Only the front of a flat box: for windows and lights in a wall, of which nobody sees more. */
@@ -154,6 +181,12 @@ export class Kit<M extends string> {
   }
 
   box(material: M, w: number, h: number, d: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], round = 0): void {
+    if (LINES.has(material)) {
+      const size = [w, h, d];
+      const long = size.indexOf(Math.max(...size));
+      const end = (s: number) => size.map((x, i) => (i === long ? (s * x) / 2 : 0)) as unknown as V3;
+      return this.within(at, rot, () => this.line(material, [end(-1), end(1)], Math.max(...size.filter((_, i) => i !== long))));
+    }
     const g: THREE.BufferGeometry = round > 0 ? new RoundedBoxGeometry(w, h, d, 1, round) : new THREE.BoxGeometry(w, h, d);
     const uv = g.getAttribute("uv");
     const per = uv.count / 6; // six sides: +x -x +y -y +z -z
@@ -168,6 +201,7 @@ export class Kit<M extends string> {
 
   /** Straight rod between two points. */
   rod(material: M, a: V3, b: V3, r: number, seg = 6): void {
+    if (LINES.has(material)) return this.line(material, [a, b], 2 * r);
     const from = new THREE.Vector3(...a);
     const dir = new THREE.Vector3(...b).sub(from);
     const g = metric(new THREE.CylinderGeometry(r, r, dir.length(), seg, 1, true), 1, dir.length());
@@ -203,6 +237,10 @@ export class Kit<M extends string> {
   }
 
   torus(material: M, radius: number, tube: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 12, seg = this.corners(radius, 64)): void {
+    if (LINES.has(material)) {
+      const points = Array.from({ length: seg + 1 }, (_, i): V3 => [radius * Math.cos((i * 2 * Math.PI) / seg), radius * Math.sin((i * 2 * Math.PI) / seg), 0]);
+      return this.within(at, rot, () => this.line(material, points, 2 * tube));
+    }
     this.add(material, metric(new THREE.TorusGeometry(radius, tube, sides, seg), 2 * Math.PI * radius, 2 * Math.PI * tube, true), at, rot);
   }
 

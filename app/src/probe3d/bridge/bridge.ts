@@ -136,6 +136,8 @@ export class Bridge implements Inner {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
     this.sun.shadow.autoUpdate = false;
+    // Low sun draws out every texel of its map into a saw-tooth: soften it over some of them.
+    this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun, this.sun.target, this.fill);
     // Always the same number, or every material would be compiled anew for another ship.
     for (let i = 0; i < 5; i++) {

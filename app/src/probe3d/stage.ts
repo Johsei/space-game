@@ -5,7 +5,7 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
-  dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
+  clamp, dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
   renderOutput, smoothstep, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -105,6 +105,9 @@ export interface Inner {
   readonly exposure: number;
   readonly contactRadius: number;
 }
+
+/** Nothing in the picture counts as brighter: white is 1, the Sun itself far above. */
+const BRIGHTEST = 60;
 
 /** So long a new picture waits for the memory of the one before it, ms. */
 const FREEING_MS = 500;
@@ -234,9 +237,13 @@ export abstract class View {
   }
 
   /** Glow around bright things, and smooth edges where the passes have none. */
-  private finish(image: THREE.Node<"vec4">, picture: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+  private finish(raw: THREE.Node<"vec4">, drawn: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+    // The Sun on polished metal can exceed what the picture is able to hold. One such pixel is infinitely bright, and the
+    // glow spreads it over a third of the screen.
+    const held = (x: THREE.Node<"vec4">) => vec4(clamp(x.rgb, 0, BRIGHTEST), x.a);
+    const [image, picture] = [held(raw), held(drawn)];
     const pipeline = new THREE.RenderPipeline(this.gl);
-    let sum = picture;
+    let sum: THREE.Node<"vec4"> = picture;
     if (qualityOf(this.opt.quality).bloom) {
       const glow = bloom(image, 0.32, 0.55, 1.6);
       this.passes.push(glow);

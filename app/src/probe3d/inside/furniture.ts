@@ -8,7 +8,7 @@ import type { CabinMat } from "../cabin";
 import type { Kit, V3 } from "../kit";
 import type { Board } from "./board";
 
-export type RoomMat = CabinMat | "leaf" | "screen" | "deck" | "base";
+export type RoomMat = CabinMat | "leaf" | "screen" | "deck" | "base" | "seam" | "groove";
 export type RoomKit = Kit<RoomMat>;
 
 /** What builds a thing: `w` along the wall, `d` out of it, both m; x along, y up, z into the room. */

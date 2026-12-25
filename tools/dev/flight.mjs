@@ -51,6 +51,7 @@ const option = (name, or) => {
 const [width, height] = option("size", "390x700").split("x").map(Number);
 const name = option("name", "flight");
 const setup = option("setup");
+const craft = option("ship");
 const graphics = option("graphics");
 
 const { origin, close } = await serve();

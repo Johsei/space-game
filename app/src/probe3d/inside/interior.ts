@@ -11,6 +11,7 @@ import { buildCabinMaterials, type CabinMat, type cabinSurfaces, glassMaterial }
 import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
 import { detail, Kit } from "../kit";
+import { seam } from "../lines";
 import type { People } from "../people/person";
 import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
@@ -24,6 +25,13 @@ interface Style extends Taste {
   tint: Partial<Record<CabinMat, string>>;
   ink: Ink;
 }
+
+/** The hulls of the stations around their axis, as in `buildStation` and `buildLongshore` (models.ts): place along it and radius, m.
+ *  Behind Highwatch's hangar floor (50 m) one would look past it into the rooms below. */
+const HULL: Partial<Record<SortieStation, readonly (readonly [number, number])[]>> = {
+  [SortieStation.Highwatch]: [[22, 17], [25.6, 22], [27.8, 32], [29.4, 44], [31.4, 48.6], [34, 50], [36.6, 48.6], [38.4, 44], [41.4, 35], [44.6, 31.4], [48.2, 31], [54, 31], [54.01, 6], [110, 6]],
+  [SortieStation.Longshore]: [[16, 4.4], [31.6, 4.4]],
+};
 
 const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] }> = {
   [SortieStation.Carillon]: {
@@ -118,6 +126,8 @@ const hashed = (n: number, m: number) => ((n * 7919 + 13) % 104729) % m;
 
 export class Interior {
   readonly group = new THREE.Group();
+  private readonly seam = seam(true);
+  private readonly groove = seam(false);
   /** Of what is seen now: whether anything shows the outside, and whether the own bridge is among it. */
   windows = true;
   /** The Sun shines into the room where the player is. */
@@ -169,8 +179,8 @@ export class Interior {
     const [deck, base] = [coat(rest.deck, 0.8), coat(rest.base, 1)];
     const leaf = new THREE.MeshStandardMaterial({ color: "#4a8238", roughness: 0.6, side: THREE.DoubleSide });
     k = {
-      taste: { ...rest, tint, ink }, layout: layout(station !== undefined ? stationPlan(station) : shipPlan(model!)), board,
-      mats: { ...materials, leaf, deck, base, screen: board.material }, built: new Map(), leaves: new Map(),
+      taste: { ...rest, tint, ink, hull: station === undefined ? undefined : HULL[station] }, layout: layout(station !== undefined ? stationPlan(station) : shipPlan(model!)), board,
+      mats: { ...materials, leaf, deck, base, screen: board.material, seam: this.seam, groove: this.groove }, built: new Map(), leaves: new Map(),
       cloth: typeof rest.cloth === "string" ? [rest.cloth] : rest.cloth, name: station !== undefined ? STATION_NAME[station] : SHIP_NAME[model!],
       free: () => {
         dispose();
@@ -520,6 +530,8 @@ export class Interior {
   }
 
   dispose(): void {
+    this.seam.dispose();
+    this.groove.dispose();
     this.walkers.dispose();
     this.body.dispose();
     for (const k of this.kinds.values()) {

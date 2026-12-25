@@ -5,6 +5,7 @@ import { dot, float, Fn, normalize, normalView, positionViewDirection, smoothste
 import * as THREE from "three/webgpu";
 
 import { Kit, type V3 } from "./kit";
+import { LightLine } from "./lines";
 import { leather, paintwork, plating, random, type Surface } from "./textures";
 import { ADDED, KEEP_NORMALS } from "./normals";
 
@@ -66,7 +67,7 @@ export function buildCabinMaterials(size: number, tint: Partial<Record<CabinMat,
     green: glow("#5dff9d", 1.8),
     white: glow("#fff1da", 3.2),
     red: glow("#ff3a26", 2),
-    strip: glow("#3fb6ff", 1.5),
+    strip: new LightLine("#3fb6ff", 1.5) as unknown as THREE.MeshStandardMaterial,
   };
   for (const [name, color] of Object.entries(tint) as [CabinMat, string][]) {
     const m = materials[name];

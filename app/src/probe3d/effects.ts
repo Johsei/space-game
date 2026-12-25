@@ -70,6 +70,11 @@ export class Glows extends Pool {
     this.m.compose(at, camera.quaternion, this.s.setScalar(size));
     this.put(color, power);
   }
+
+  /** A lamp on a hull: right beside it, it is a small bright thing and not a cloud of light. */
+  lamp(at: THREE.Vector3, size: number, color: THREE.Color, power: number, camera: THREE.Camera): void {
+    this.dot(at, Math.min(size, 0.1 * at.distanceTo(camera.position)), color, power, camera);
+  }
 }
 
 export class Streaks extends Pool {
