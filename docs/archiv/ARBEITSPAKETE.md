@@ -556,6 +556,8 @@
 - **Highwatch von innen:** Fenster nur noch, wo man wirklich hinaussieht, ruhige Leuchtkanten statt zerfallender Striche
 - **Tests:** Sterne gegen bekannte Orte (`app/test/sky.test.ts`), Stufen (`app/test/probe.test.ts`)
 
+**Erkenntnis:** Der Zwei-Spieler-Test brach ab, weil die neue Erdkarte je nachgeladener Kachel Speicher liegen ließ (4 GB nach wenigen Minuten Flugzeit). Kacheln nutzen jetzt zwei feste Texturen.
+
 **Abnahme:** 🧑 Läuft Ultra ohne Absturz? Gefallen Erde und Sterne, ist der Himmel hell genug?
 
 ## AP-43 Andocken mit Freigabe `[x]` bis auf 🧑 (Wunsch von Jojo, 25.12.2026)

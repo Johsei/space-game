@@ -23,6 +23,8 @@ const EARTH_R = 6371;
 export const CLOUD_TOP = 9;
 /** Painted anew after flying this share of the height. */
 const DRIFT = 0.8;
+/** Side of a tile, as tools/make_earth_region.py paints them. */
+const TILE_PX = 960;
 /** So many tiles are fetched at the same time, and so long the map waits for the slowest, s. */
 const AT_ONCE = 6;
 const PATIENCE_S = 20;
@@ -103,11 +105,14 @@ export class EarthMaps {
   private readonly eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly trash: { dispose(): void }[] = [];
   private globe?: { day: THREE.Texture; clouds: THREE.Texture };
-  private job?: { waiting: string[]; loading: number; ready: { name: string; day: THREE.Texture; clouds: THREE.Texture }[]; since: number };
+  private job?: { waiting: string[]; loading: number; ready: { name: string; day: ImageBitmap; clouds: ImageBitmap }[]; since: number };
   private seen = false;
   private gone = false;
   private readonly was = new THREE.Vector3();
   private readonly way = new THREE.Vector3();
+  /** Where each tile goes on its way into the map, the same two all the time. A new texture per tile, filled by the
+   *  browser straight from the picture, left about 12 MB behind each time: 4 GB after five minutes (Chromium, 25.12.2026). */
+  private readonly tile = { day: pixels(true), clouds: pixels(false) };
   private readonly paintedAt = { up: new THREE.Vector3(), height: 0, sun: new THREE.Vector3() };
 
   constructor(private readonly folder: string, q: EarthQuality, onError: (what: string) => void) {
@@ -147,7 +152,7 @@ export class EarthMaps {
     this.far = { ...far, quad: new THREE.QuadMesh(farMat) };
 
     // A tile is a piece of the globe that bends into the map with its corners.
-    const near = { day: texture(blank), clouds: texture(blank), west: uniform(0), top: uniform(0) };
+    const near = { day: texture(this.tile.day), clouds: texture(this.tile.clouds), west: uniform(0), top: uniform(0) };
     const nearMat = flat();
     nearMat.vertexNode = Fn(() => {
       const lon = near.west.add(uv().x.mul(TILE * RAD));
@@ -157,7 +162,7 @@ export class EarthMaps {
     nearMat.fragmentNode = Fn(() => vec4(root(near.day.sample(uv()).rgb), near.clouds.sample(uv()).r))();
     const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 24), nearMat);
     patch.frustumCulled = false;
-    this.trash.push(patch.geometry);
+    this.trash.push(patch.geometry, this.tile.day, this.tile.clouds);
     this.near = { ...near, mesh: patch };
 
     const raw = texture(this.raw.texture);
@@ -276,9 +281,9 @@ export class EarthMaps {
     while (job.loading < AT_ONCE && job.waiting.length > 0) {
       const name = job.waiting.shift()!;
       job.loading++;
-      Promise.all([this.load(`earth/${name}.jpg`, true), this.load(`clouds/${name}.webp`, false)])
+      Promise.all([this.decode(`earth/${name}.jpg`), this.decode(`clouds/${name}.webp`)])
         .then(([day, clouds]) => {
-          if (this.gone || this.job !== job) for (const t of [day, clouds]) t.dispose();
+          if (this.gone || this.job !== job) for (const b of [day, clouds]) b.close();
           else job.ready.push({ name, day, clouds });
         })
         .catch(() => {})
@@ -290,14 +295,12 @@ export class EarthMaps {
       const [row, col] = tile.name.slice(1).split("c").map(Number);
       near.west.value = (col / COLS - 0.5) * 2 * Math.PI;
       near.top.value = (0.5 - row / ROWS) * Math.PI;
-      near.day.value = tile.day;
-      near.clouds.value = tile.clouds;
+      fill(this.tile.day, tile.day);
+      fill(this.tile.clouds, tile.clouds);
       const { autoClear } = gl;
       gl.autoClear = false;
       this.paint(gl, this.raw, () => gl.render(near.mesh, this.eye));
       gl.autoClear = autoClear;
-      tile.day.dispose();
-      tile.clouds.dispose();
       return;
     }
     if ((job.loading === 0 && job.waiting.length === 0) || time - job.since > PATIENCE_S) this.finish(gl);
@@ -320,11 +323,15 @@ export class EarthMaps {
     gl.setRenderTarget(before);
   }
 
-  private async load(file: string, colour: boolean, width?: number): Promise<THREE.Texture> {
+  private async decode(file: string, width?: number): Promise<ImageBitmap> {
     const answer = await fetch(`${this.folder}/${file}`);
     if (!answer.ok) throw new Error(String(answer.status));
     const how = { colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "flipY" } as const;
-    const image = await createImageBitmap(await answer.blob(), width ? { ...how, resizeWidth: width, resizeHeight: width / 2 } : how);
+    return createImageBitmap(await answer.blob(), width ? { ...how, resizeWidth: width, resizeHeight: width / 2 } : how);
+  }
+
+  private async load(file: string, colour: boolean, width: number): Promise<THREE.Texture> {
+    const image = await this.decode(file, width);
     const t = new THREE.Texture(image);
     t.flipY = false;
     // Clouds have one channel only: a quarter of the memory.
@@ -341,6 +348,33 @@ export class EarthMaps {
     this.gone = true;
     for (const t of this.trash) t.dispose();
   }
+}
+
+/** An empty texture for `fill`; clouds have one channel only: a quarter of the memory. */
+function pixels(colour: boolean): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(TILE_PX * TILE_PX * (colour ? 4 : 1)), TILE_PX, TILE_PX, colour ? THREE.RGBAFormat : THREE.RedFormat);
+  t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+let desk: CanvasRenderingContext2D | undefined;
+
+/** Puts a tile into its texture, and lets go of the picture. */
+function fill(t: THREE.DataTexture, picture: ImageBitmap): void {
+  if (!desk) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = TILE_PX;
+    desk = canvas.getContext("2d", { willReadFrequently: true })!;
+  }
+  desk.drawImage(picture, 0, 0, TILE_PX, TILE_PX);
+  picture.close();
+  const { data } = desk.getImageData(0, 0, TILE_PX, TILE_PX);
+  const to = t.image.data as Uint8Array;
+  if (t.format === THREE.RGBAFormat) to.set(data);
+  else for (let i = 0; i < to.length; i++) to[i] = data[4 * i];
+  t.needsUpdate = true;
 }
 
 /** A picture laid on the globe from three sides, `km` wide. No poles, no seams, no stretching. */
