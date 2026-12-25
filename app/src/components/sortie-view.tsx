@@ -12,6 +12,8 @@ import { colors, space } from "@/theme";
 export interface SortieViewProps {
   session: Flight;
   quality: QualityKey;
+  /** Every pixel of the screen is drawn. */
+  full?: boolean;
   light: LightKey;
   camera: CameraKey;
   /** The map covers the picture: the flight goes on, but nothing of it is drawn. */

@@ -2,6 +2,7 @@
 // pass writes travels to the memory and back, and that costs time, heat and room (docs/LEISTUNG.md). Leans on the insides
 // of three.js 0.188: look here first after an update, `tools/dev/perf.mjs` shows whether it still works.
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import { float, Fn, If, lightShadowMatrix, max, mix, positionWorld, rtt, sample, shadow, smoothstep, unpackRGBToNormal, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -54,6 +55,20 @@ export function smooth(of: ReturnType<typeof asOnScreen>) {
     return own._materialBlend.fragmentNode;
   };
   return node;
+}
+
+/** Enlarges the finished picture to the screen and follows its edges in doing so (the first half of AMD's FSR 1), on the
+ *  way to the screen instead of in pictures of its own. */
+export function enlarged(of: ReturnType<typeof asOnScreen>) {
+  const node = fsr1(of);
+  const own = node as unknown as { _easuMaterial: THREE.NodeMaterial; setup(builder: unknown): unknown; updateBefore(): undefined };
+  const setup = own.setup.bind(own);
+  own.setup = (builder) => {
+    setup(builder);
+    return own._easuMaterial.fragmentNode;
+  };
+  own.updateBefore = () => undefined;
+  return node as unknown as Picture;
 }
 
 /** Glow in pictures of 4 bytes, where the chip can draw into them. */

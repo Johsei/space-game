@@ -23,7 +23,7 @@ import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
 import { Ready } from "./ready";
 import { Shade, SUN_M } from "./shade";
-import { asOnScreen, glow, normalsOf, smooth, thriftyShadow, Wide } from "./thrift";
+import { asOnScreen, enlarged, glow, normalsOf, smooth, thriftyShadow, Wide } from "./thrift";
 
 /** The model has its nose along y, the core along x. */
 export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
@@ -46,6 +46,8 @@ export interface StageInfo {
 
 export interface ViewOptions {
   quality: QualityKey;
+  /** Every pixel of the screen is drawn, however long it takes. */
+  full?: boolean;
   /** Draw with WebGL 2 even where WebGPU works, to compare. */
   forceWebGL: boolean;
   onInfo: (info: StageInfo) => void;
@@ -169,7 +171,11 @@ export abstract class View implements Bench {
   /** Only `burst` draws. */
   private halted = false;
   private scripts = 0;
-  private readonly adaptive = new AdaptiveScale();
+  private readonly adaptive: AdaptiveScale;
+  /** The scene is drawn in this share of the pixels of the screen, along each side. */
+  private share = 1;
+  /** Of the picture before it is enlarged. */
+  private readonly drawnSize = new THREE.Vector2();
   private told = 0;
   private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
   private readonly recent: number[] = [];
@@ -186,6 +192,7 @@ export abstract class View implements Bench {
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
+    this.adaptive = new AdaptiveScale(opt.full ? 1 : undefined);
     this.gl = new THREE.WebGPURenderer({
       // The scene is drawn into a texture that has its own anti-aliasing.
       antialias: false,
@@ -300,7 +307,7 @@ export abstract class View implements Bench {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!at || w === 0 || h === 0) return;
     inset.place.value.set(at.x / w, at.y / h, at.width / w, at.height / h);
-    const ratio = Math.min(2, this.gl.getPixelRatio());
+    const ratio = Math.min(2, this.gl.getPixelRatio() * this.share);
     inset.target.setSize(Math.round(at.width * ratio), Math.round(at.height * ratio));
     this.second.aspect = at.width / at.height;
     this.second.updateProjectionMatrix();
@@ -373,10 +380,36 @@ export abstract class View implements Bench {
       pipeline.outputColorTransform = false;
       const ready = asOnScreen(renderOutput(sum));
       this.finishing.push(ready.renderTarget!);
-      pipeline.outputNode = this.withInset(this.own("edges", smooth(ready)) as unknown as THREE.Node<"vec4">, true);
+      const smoothed = this.own("edges", smooth(ready)) as unknown as THREE.Node<"vec4">;
+      pipeline.outputNode = this.withInset(this.enlarges ? this.toScreen(smoothed) : smoothed, true);
+    } else if (this.enlarges) {
+      pipeline.outputColorTransform = false;
+      pipeline.outputNode = this.withInset(this.toScreen(renderOutput(sum)), true);
     } else pipeline.outputNode = this.withInset(sum, false);
     this.pipeline = pipeline;
     for (const o of old) o.dispose();
+  }
+
+  private get enlarges(): boolean {
+    return !this.opt.full && qualityOf(this.opt.quality).enlarge;
+  }
+
+  /** The finished picture in all pixels of the screen. Everything before this has only as many as are drawn. */
+  private toScreen(finished: THREE.Node<"vec4">): THREE.Node<"vec4"> {
+    const small = asOnScreen(finished);
+    this.finishing.push(small.renderTarget!);
+    const draw = small.updateBefore.bind(small);
+    const { gl } = this;
+    small.updateBefore = (frame) => {
+      const all = gl.getDrawingBufferSize;
+      gl.getDrawingBufferSize = (to) => to.copy(this.drawnSize);
+      try {
+        return draw(frame);
+      } finally {
+        gl.getDrawingBufferSize = all;
+      }
+    };
+    return enlarged(small);
   }
 
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
@@ -466,7 +499,7 @@ export abstract class View implements Bench {
 
   /** Of the picture, in real pixels. */
   get size(): { width: number; height: number } {
-    const { x, y } = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    const { x, y } = this.drawnSize;
     return { width: x, height: y };
   }
 
@@ -490,9 +523,12 @@ export abstract class View implements Bench {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0 || this.disposed) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, qualityOf(this.opt.quality).maxPixelRatio);
-    this.gl.setPixelRatio(ratio * this.adaptive.scale);
+    const all = window.devicePixelRatio || 1;
+    const ratio = this.opt.full ? all : Math.min(all, qualityOf(this.opt.quality).maxPixelRatio);
+    this.share = this.enlarges ? (ratio * this.adaptive.scale) / all : 1;
+    this.gl.setPixelRatio((ratio * this.adaptive.scale) / this.share);
     this.gl.setSize(w, h, false);
+    this.gl.getDrawingBufferSize(this.drawnSize).multiplyScalar(this.share).floor();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.inset.at) this.setInset(this.inset.at);

@@ -3,8 +3,11 @@
 export type QualityKey = "low" | "medium" | "high" | "ultra";
 
 export interface Quality {
-  /** Upper limit of the device pixel ratio. */
+  /** Upper limit of the device pixel ratio the scene is drawn in, unless the player wants all of it. */
   maxPixelRatio: number;
+  /** The picture is then enlarged to every pixel of the screen, along its edges. The weakest devices leave that to the
+   *  browser, which blurs it. */
+  enlarge: boolean;
   /** Side of the shadow map around the ship in texels, and of the wide one for stations and whatever else is near. */
   shadowMap: number;
   wideShadow: number;
@@ -26,10 +29,10 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, wideShadow: 1024, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, wideShadow: 1536, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, wideShadow: 2048, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
-  ultra: { maxPixelRatio: 3, shadowMap: 4096, wideShadow: 3072, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
+  low: { maxPixelRatio: 1.25, enlarge: false, shadowMap: 1024, wideShadow: 1024, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, enlarge: true, shadowMap: 2048, wideShadow: 1536, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.25, enlarge: true, shadowMap: 4096, wideShadow: 2048, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, enlarge: true, shadowMap: 4096, wideShadow: 3072, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
 
 /** What a phone draws at the highest level: every effect, but pictures of a size it has the memory for. All of it at once
@@ -112,6 +115,10 @@ const STEADY_MS = 36;
  *  that save power ended at the lowest level, one flight after the other). */
 export class AdaptiveScale {
   scale = 1;
+
+  /** `least`: with 1 the picture keeps all of its pixels, and the level is what gives way. */
+  constructor(private readonly least = MIN_SCALE) {}
+
   /** What counts as keeping up, ms. */
   private pace = SMOOTH_MS;
   private times: number[] = [];
@@ -150,21 +157,21 @@ export class AdaptiveScale {
     this.sum = 0;
     this.times = [];
     const slow = mean > this.pace;
-    this.tried = slow && this.scale === MIN_SCALE ? this.tried + seconds : 0;
-    this.crawled = this.scale < 0.62 && mean > CRAWL_MS ? this.crawled + seconds : 0;
+    this.tried = slow && this.scale === this.least ? this.tried + seconds : 0;
+    this.crawled = (this.scale < 0.62 || this.scale === this.least) && mean > CRAWL_MS ? this.crawled + seconds : 0;
     if (slow) {
       if (this.scale === 1) this.full = mean;
       if (this.raised) this.patience = Math.min(this.patience * 2, 64);
       this.raised = false;
       this.calm = 0;
-      if (this.scale === MIN_SCALE) {
+      if (this.scale === this.least) {
         if (mean > STEADY_MS || mean < this.full * (1 - WORTH) || this.tried < 2) return false;
         this.pace = Math.max(this.pace, mean * 1.12);
         this.tried = 0;
         this.scale = 1;
         return true;
       }
-      this.scale = Math.max(MIN_SCALE, this.scale * (mean > 1.5 * this.pace ? 0.8 : 0.9));
+      this.scale = Math.max(this.least, this.scale * (mean > 1.5 * this.pace ? 0.8 : 0.9));
       return true;
     }
     this.calm++;
@@ -220,10 +227,16 @@ export interface GraphicsSettings {
   graphicsLimit?: Held;
   /** The level that made the browser give up, until the player chooses again. */
   graphicsFell?: QualityKey;
+  /** Every pixel of the screen is drawn, whatever it costs. */
+  fullResolution?: boolean;
+  /** It was that which made the browser give up. */
+  fullFell?: boolean;
 }
 
-/** The settings after the page has died while it drew `was`: one level lower, whoever had chosen it. */
+/** The settings after the page has died while it drew `was`: without the full resolution, or else one level lower, whoever
+ *  had chosen it. */
 export function afterCrash(s: GraphicsSettings, was: Drawing, now: number): GraphicsSettings {
+  if (s.fullResolution) return { ...s, fullResolution: undefined, fullFell: true };
   if (was.level === "low") return s;
   return { ...s, graphics: undefined, graphicsLimit: { level: below(was.level), at: now }, graphicsFell: was.level };
 }

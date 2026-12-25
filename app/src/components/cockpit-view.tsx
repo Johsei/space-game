@@ -13,6 +13,8 @@ export interface CockpitViewProps {
   data: CockpitData;
   dimmed: boolean;
   quality: QualityKey;
+  /** Every pixel of the screen is drawn. */
+  full?: boolean;
   /** Moment to show: now, or later in a preview of the voyage. */
   et: () => number;
   onAct: (action: string) => void;

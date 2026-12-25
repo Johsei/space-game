@@ -11,6 +11,8 @@ import { colors, space } from "@/theme";
 export interface CombatViewProps {
   session: CombatSession;
   quality: QualityKey;
+  /** Every pixel of the screen is drawn. */
+  full?: boolean;
   light: LightKey;
   shipName: string;
   /** Where the hologram map stands; undefined = off. */

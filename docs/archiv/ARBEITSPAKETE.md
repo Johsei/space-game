@@ -596,3 +596,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** `hitch.mjs` im Nachtlauf (auch mit WebGL), Rollen und Tippen im Menü (`flight.mjs … touch`), `app/test/chip.test.ts`, `server/test/lab.test.ts`
 
 **Abnahme:** 🧑 Explosion flüssig, Hebel immer da, Messflug kommt mit WebGPU an.
+
+## AP-47 Schatten der Stationen, volle Auflösung `[x]` (Wunsch von Jojo, 25.12.2026)
+
+- **Schatten der Station auf sich selbst:** Der Fehler war systematisch. Schatten gab es nur im Umkreis von 60 m um das eigene Schiff (110 m beim Andocken), auch andere Schiffe hatten weiter weg keine. Jetzt gibt es eine zweite, weite Schattenkarte für die nächste Station, sonst für 250 m um das Schiff
+- **Scharfes Bild bei jeder Auflösung:** ab Stufe Mittel wird das fertige Bild an den Kanten entlang hochgerechnet
+- **Volle Auflösung** als Schalter neben der Grafikstufe (E-059)
+- **Tests:** `shade.test.ts`, `probe.test.ts`. Neu für alle Browser-Werkzeuge: `FULL=1`
+
+**Grenzen:** Die weite Karte zeigt an Carillon etwa 70 cm je Bildpunkt (Hoch), Ränder sind dort weicher als am eigenen Schiff. In der Nähe einer Station gehört sie ganz der Station: Ein anderes Schiff mehr als 60 m entfernt und außerhalb davon bekommt dann keinen Schatten auf sich selbst.
+
+**Abnahme:** 🧑 Schatten beim Vorbeiflug sichtbar, Kanten glatt, volle Auflösung auf dem iPhone brauchbar.

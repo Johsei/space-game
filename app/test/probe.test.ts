@@ -150,6 +150,19 @@ describe("graphics probe", () => {
     assert.equal(levelFor(again.graphics, stillHeld(again.graphicsLimit, 4000), "high"), "medium");
   });
 
+  it("with all pixels it is the level that gives way, and after a crash the pixels go first", () => {
+    const a = new AdaptiveScale(1);
+    play(a, 60, 20);
+    assert.equal(a.scale, 1);
+    assert.ok(a.strained && !a.hopeless);
+    const steady = new AdaptiveScale(1);
+    play(steady, 33, 60);
+    assert.ok(!steady.strained, "30 pictures a second are what was asked for");
+    const after = afterCrash({ graphics: "ultra", fullResolution: true }, { level: "ultra", at: 5 }, 1000);
+    assert.deepEqual(after, { graphics: "ultra", fullResolution: undefined, fullFell: true });
+    assert.equal(afterCrash(after, { level: "ultra", at: 6 }, 3000).graphicsFell, "ultra");
+  });
+
   it("the highest level fits into the memory of a phone", () => {
     const mb = (phone: boolean) => {
       const q = qualityOf("ultra", phone);
