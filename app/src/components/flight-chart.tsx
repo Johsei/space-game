@@ -5,8 +5,9 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { SCENE_NAMES } from "@/bodies";
 import type { Passing } from "@/core/combat";
+import { SortieClearance } from "@/core/sortie";
 import type { FlightChart } from "@/flight/chart";
-import { contactOf, stationOf } from "@/flight/contacts";
+import { contactOf, hailed, stationOf } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -43,10 +44,12 @@ export interface FlightChartViewProps {
   narrow?: boolean;
   /** Make this the station to dock at. */
   onGoal?: (key: FocusKey) => void;
+  /** Ask this station for a port. */
+  onAsk?: (key: FocusKey) => void;
   onReady?: (r: SolarRenderer) => void;
 }
 
-export function FlightChartView({ chart, room, side, narrow = false, onGoal, onReady }: FlightChartViewProps) {
+export function FlightChartView({ chart, room, side, narrow = false, onGoal, onAsk, onReady }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
   // What was picked in the flight's picture is so here, and the other way round.
@@ -108,6 +111,10 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onR
             <TouchButton icon="centre" label="In die Mitte" testID="chart-centre" width={42} height={40} active={focus === picked} onTap={() => go(picked)} />
             {onGoal && stationOf(picked) !== undefined && (
               <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(picked)} onTap={() => onGoal(picked)} />
+            )}
+            {onAsk && hailed(session) !== undefined && hailed(session) === stationOf(picked) && (
+              <TouchButton icon="hail" label="Andocken anfragen" testID="chart-ask" width={42} height={40}
+                active={chart.isGoal(picked) && session.now.clearance !== SortieClearance.None} onTap={() => onAsk(picked)} />
             )}
             <TouchButton icon="close" label="Schließen" testID="chart-drop" width={42} height={40} onTap={() => setPicked(undefined)} />
           </View>

@@ -11,6 +11,7 @@ import {
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
+import { markOf } from "./contacts";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
 /** What the picture needs besides the fight: where things are at this very moment, from the ship, m. */
@@ -63,7 +64,7 @@ export abstract class Flight implements FightSource {
   paused = false;
   rules: HelmRules = rulesOf(DEFAULT_SETUP);
   readonly orders: SortieOrders = {
-    berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free,
+    berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free, mark: undefined,
   };
   /** Weapons are unlocked. */
   armed = false;
@@ -87,6 +88,8 @@ export abstract class Flight implements FightSource {
   abstract undock(): void;
   /** Chooses the station to dock at. */
   abstract aimFor(station: SortieStation): void;
+  /** Asks a station for a port and heads for it; the answer takes a moment. */
+  abstract ask(station: SortieStation): void;
   /** Goes over to another ship; only docked at Carillon. */
   abstract board(model: ShipModel): void;
   /** Leaves the seat at the helm; the ship's computer takes over. */
@@ -228,6 +231,9 @@ export abstract class Flight implements FightSource {
   }
 
   protected ordersNow(): SortieOrders {
+    // The nose follows whatever is marked now; without a mark it is free again.
+    this.orders.mark = markOf(this, this.picked);
+    if (this.orders.pointing === SortiePointing.Mark && !this.orders.mark) this.order({ pointing: SortiePointing.Free });
     return { ...this.orders, defence: this.armed && this.guns };
   }
 

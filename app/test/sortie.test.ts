@@ -346,6 +346,7 @@ describe("the guided first flight", () => {
           assert.ok(s.armed);
           s.fire();
         }
+        if (c?.show === "ask") s.ask(s.now.goal);
         if (c?.autopilot && !s.orders.autopilot) s.order({ autopilot: true });
         wait(s, 0.25);
       }

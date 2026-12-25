@@ -194,7 +194,7 @@ export default function FlightScreen() {
       )}
       {width > 900 && (
         <Text style={styles.small}>
-          Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Stopp, B Andockhilfe,
+          Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Stopp, N auf die Markierung ausrichten, H Andocken anfragen, B Andockhilfe,
           P Autopilot, M Karte, C Blick, Leertaste Köder, V Rakete. Ein Gamepad geht auch.
         </Text>
       )}

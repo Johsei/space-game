@@ -184,6 +184,11 @@ export abstract class OnlineSession extends Flight {
     this.onChange();
   }
 
+  ask(station: SortieStation): void {
+    this.client.ask(station);
+    this.onChange();
+  }
+
   board(model: ShipModel): void {
     this.client.board(model);
     this.onChange();

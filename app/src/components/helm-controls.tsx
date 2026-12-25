@@ -64,11 +64,13 @@ export interface HelmControlsProps extends LeverProps {
   fine?: boolean;
   /** Only what has changed. */
   onInput: (part: Partial<CombatInput>) => void;
-  /** Above the right stick: what the moment needs. */
+  /** Beside the right stick: what the moment needs. */
   children?: React.ReactNode;
+  /** In a row of its own above that: what there is to do with the thing that is marked. */
+  marked?: React.ReactNode;
 }
 
-export function HelmControls({ wide, width, height, bottom, fine, onInput, children, ...engine }: HelmControlsProps) {
+export function HelmControls({ wide, width, height, bottom, fine, onInput, children, marked, ...engine }: HelmControlsProps) {
   const { setup, show } = engine;
   const lever = setup.control !== "assist";
   const swipe = lever && setup.stick === "swipe";
@@ -115,14 +117,17 @@ export function HelmControls({ wide, width, height, bottom, fine, onInput, child
           <TouchButton icon="rollRight" label="Rechts" testID="helm-roll-right" height={44} onHold={(d) => onInput({ roll: d ? 1 : 0 })} />
         </View>
       )}
-      <View style={[styles.buttons, { bottom: bottom + (wide ? 24 : 196) + (setup.roll && !wide ? 24 : 0) }, wide && styles.middle]} pointerEvents="box-none">
+      <View style={[styles.buttons, { bottom: bottom + (wide ? 24 : 196) + (setup.roll && !wide ? 24 : 0) }, wide && styles.middle, wide && setup.roll && { right: 224 }]} pointerEvents="box-none">
         <View style={styles.group} pointerEvents="box-none">
           {lever ? pair.map(([icon, name, on], i) => (
             <TouchButton key={icon} icon={icon} label={name} testID={`helm-pair-${"ab"[i]}`} height={46}
               onHold={(d) => onInput(d ? on : { [Object.keys(on)[0]!]: 0 })} />
           )) : <TouchButton icon="drift" label="Drift" testID="combat-drift" height={46} onHold={(d) => onInput({ drift: d })} />}
         </View>
-        <View style={styles.group} pointerEvents="box-none">{children}</View>
+        <View style={styles.rows} pointerEvents="box-none">
+          <View style={styles.group} pointerEvents="box-none">{marked}</View>
+          <View style={styles.group} pointerEvents="box-none">{children}</View>
+        </View>
       </View>
     </View>
   );
@@ -138,5 +143,6 @@ const styles = StyleSheet.create({
   middle: { left: 228, right: 184, paddingLeft: 0, paddingRight: 0 },
   ring: { position: "absolute", inset: -7, borderRadius: 999, borderWidth: 3, borderColor: colors.sun },
   frame: { position: "absolute", inset: -5, borderWidth: 3, borderColor: colors.sun },
+  rows: { alignItems: "flex-end", gap: 6 },
   group: { flexDirection: "row", gap: 6 },
 });

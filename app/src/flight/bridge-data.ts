@@ -128,7 +128,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     speed: pace(fight.speedMPerS), against: station ? "gegen Station" : "gegen Umlaufbahn", height: metres(now.heightM),
     push: fight.engineMPerS2 / 9.80665, engine: fight.engineMPerS2 / enginePush,
     goal: STATION_NAME[now.goal], distance: metres(a.distanceM), closing: pace(a.closingMPerS),
-    dock: now.canBerth && !now.threatened && a.distanceM < 900 ? {
+    dock: now.guided && !now.threatened ? {
       x: a.rightM * k, y: a.upM * k, ring: Math.max(0.08, session.place.offsetLimitM / full), angle: a.angleRad,
       offsetOk: a.offsetOk, angleOk: a.angleOk, speedOk: a.speedOk,
     } : undefined,

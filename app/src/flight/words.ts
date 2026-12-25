@@ -1,6 +1,6 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
 import {
-  type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
+  type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
 import { Danger, type Passing } from "@/core/combat";
 import { distance } from "@/format";
@@ -89,16 +89,34 @@ export function duration(s: number): string {
   return min < 100 ? `in ${min} min` : `in ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
 }
 
-/** What the player must know now; `bad` in red. */
-export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: string; bad: boolean } | undefined {
+/** The station the ship comes close to first. */
+function ahead(v: SortieView): string {
+  const [i] = v.passingStations.map((p, i) => [i, p.distanceM] as const).sort((a, b) => a[1] - b[1])[0];
+  return STATION_NAME[[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore][i]];
+}
+
+/** What the player must know now; `bad` in red, `calm` only by the way. */
+export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: string; bad: boolean; calm?: boolean } | undefined {
   if (v.phase !== SortiePhase.Free) return undefined;
   if (v.warning === SortieWarning.Collision) return { text: "KOLLISION – ausweichen!", bad: true };
+  if (v.warning === SortieWarning.Brake) return { text: `${ahead(v)} voraus: jetzt bremsen`, bad: false };
   if (v.warning === SortieWarning.Avoiding) return { text: "Kollisionsschutz hält Abstand", bad: false };
   if (v.heat > 0.6) return { text: "Das Schiff verglüht – hochziehen!", bad: true };
   if (v.heat > 0.02) return { text: `Atmosphäre: Hitzeschild bei ${Math.round(v.heat * 100)} %`, bad: v.heat > 0.3 };
   // In a fight only what comes soon matters.
   if (orbit?.burns && (!v.threatened || orbit.toLowS < 600)) return { text: `Diese Bahn führt in die Atmosphäre (${duration(orbit.toLowS)})`, bad: orbit.toLowS < 600 };
   if (v.fight.fuel <= 0) return { text: "Tank leer", bad: true };
+  if (v.warning === SortieWarning.Approach) return { text: `Annäherung an ${ahead(v)}`, bad: false, calm: true };
+  return undefined;
+}
+
+/** What the station has said to the request for a port. */
+export function clearance(v: SortieView): { text: string; tone: "wait" | "good" | "bad" } | undefined {
+  const station = STATION_NAME[v.goal];
+  if (v.phase !== SortiePhase.Free) return undefined;
+  if (v.clearance === SortieClearance.Asked) return { text: `${station}: Anfrage läuft …`, tone: "wait" };
+  if (v.clearance === SortieClearance.Full) return { text: `${station}: kein Platz frei`, tone: "bad" };
+  if (v.clearance === SortieClearance.Granted) return { text: `${station}: Andocken frei${v.goal === SortieStation.Carillon ? `, Platz ${v.berth + 1}` : ""}`, tone: "good" };
   return undefined;
 }
 
@@ -112,8 +130,9 @@ export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> =
 /** The next move on the way to the port. */
 export function dockHint(v: SortieView): string {
   const a = v.approach;
-  if (!v.berthing) return `${STATION_NAME[v.goal]} ist nah: „Andockhilfe“ stoppt das Schiff und richtet es aus.`;
+  if (v.clamps > 0) return "Die Klammern haben das Schiff und ziehen es ins Dock.";
+  if (!v.berthing) return a.distanceM < 60 && a.angleRad < 0.4 ? "Langsam vor: Der Leitstrahl hält dich in der Mitte." : `„Andockhilfe“ stoppt das Schiff und richtet es aus.`;
   if (!a.angleOk) return "Einen Moment: Das Schiff richtet sich zum Dock aus.";
   if (!a.offsetOk && a.distanceM < 12 * Math.hypot(a.rightM, a.upM)) return "Schiebe links zum Punkt, bis er in der Mitte steht.";
-  return "Halte „Vor“ bis zum Einrasten. Der Punkt bleibt dabei in der Mitte.";
+  return "Halte „Vor“, bis die Klammern zugreifen.";
 }

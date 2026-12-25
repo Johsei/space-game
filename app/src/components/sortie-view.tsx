@@ -6,7 +6,7 @@ import type { Flight } from "@/flight/flight";
 import type { QualityKey } from "@/probe3d/quality";
 import type { ScopeSpot } from "@/probe3d/scope";
 import type { CameraKey, Cover, SortieRenderer } from "@/probe3d/sortie";
-import type { LightKey } from "@/probe3d/stage";
+import type { Inset, LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
 
 export interface SortieViewProps {
@@ -18,6 +18,8 @@ export interface SortieViewProps {
   map: boolean;
   /** Where the hologram map stands; undefined = off. */
   scope: ScopeSpot | undefined;
+  /** Where the picture of the camera at the bow lies; undefined = none. */
+  bow?: Inset;
   /** What a card hides at the right and at the bottom, px: the docked ship is shown beside it. */
   cover: Cover | undefined;
   onLook: (moved: boolean) => void;

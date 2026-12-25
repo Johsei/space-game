@@ -6,7 +6,7 @@ import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
   clamp, dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
-  renderOutput, smoothstep, uniform, uv, vec3, vec4,
+  renderOutput, smoothstep, step, texture, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -106,6 +106,14 @@ export interface Inner {
   readonly contactRadius: number;
 }
 
+/** Where a small second picture lies over the first, CSS pixels. */
+export interface Inset {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** Nothing in the picture counts as brighter: white is 1, the Sun itself far above. */
 const BRIGHTEST = 60;
 
@@ -130,6 +138,12 @@ export abstract class View {
   private inner?: Inner;
   private innerPicture?: { of: Inner; room: ReturnType<typeof pass>; pipeline: THREE.RenderPipeline };
   private readonly innerPower = uniform(1);
+  /** A camera of its own for a small picture of the same scene over the first one; whoever shows it points it. */
+  protected readonly second = new THREE.PerspectiveCamera(58, 1.4, 0.1, 14_000);
+  private readonly inset = {
+    target: new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), place: uniform(new THREE.Vector4(0, 0, 1, 1)), on: uniform(0),
+    turn: 0, at: undefined as Inset | undefined,
+  };
   private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number };
   private readonly passes: { dispose(): void }[] = [];
   private readonly adaptive = new AdaptiveScale();
@@ -236,6 +250,48 @@ export abstract class View {
     return mix(0.25, 1, contact.getTextureNode().r);
   }
 
+  /** Shows the small picture there, or puts it away. */
+  protected setInset(at: Inset | undefined): void {
+    const { inset, host } = this;
+    inset.at = at;
+    inset.on.value = 0;
+    const [w, h] = [host.clientWidth, host.clientHeight];
+    if (!at || w === 0 || h === 0) return;
+    inset.place.value.set(at.x / w, at.y / h, at.width / w, at.height / h);
+    const ratio = Math.min(2, this.gl.getPixelRatio());
+    inset.target.setSize(Math.round(at.width * ratio), Math.round(at.height * ratio));
+    this.second.aspect = at.width / at.height;
+    this.second.updateProjectionMatrix();
+    inset.turn = 0;
+  }
+
+  /** Every second time is enough for it, and the shadows are those of the big picture. */
+  private drawInset(): void {
+    const { inset, gl } = this;
+    if (!inset.at || inset.turn++ % 2) return;
+    const [target, shown] = [gl.getRenderTarget(), this.scene.visible];
+    this.scene.visible = true;
+    gl.setRenderTarget(inset.target);
+    this.withoutShadows(() => gl.render(this.scene, this.second));
+    gl.setRenderTarget(target);
+    this.scene.visible = shown;
+    inset.on.value = 1;
+  }
+
+  /** Draws without working out the shadows anew. */
+  protected withoutShadows(draw: () => void): void {
+    draw();
+  }
+
+  /** The picture with the small one over it. `ready`: its colours are already those of the screen. */
+  private withInset(picture: THREE.Node<"vec4">, ready: boolean): THREE.Node<"vec4"> {
+    const { place, on, target } = this.inset;
+    const at = uv().sub(place.xy).div(place.zw);
+    const inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(on);
+    const seen = vec4(clamp(texture(target.texture, at).rgb, 0, BRIGHTEST), 1);
+    return mix(picture, ready ? renderOutput(seen) : seen, inside);
+  }
+
   /** Glow around bright things, and smooth edges where the passes have none. */
   private finish(raw: THREE.Node<"vec4">, drawn: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
     // The Sun on polished metal can exceed what the picture is able to hold. One such pixel is infinitely bright, and the
@@ -255,8 +311,8 @@ export abstract class View {
       pipeline.outputColorTransform = false;
       const smooth = smaa(renderOutput(sum));
       this.passes.push(smooth);
-      pipeline.outputNode = smooth;
-    } else pipeline.outputNode = sum;
+      pipeline.outputNode = this.withInset(smooth as unknown as THREE.Node<"vec4">, true);
+    } else pipeline.outputNode = this.withInset(sum, false);
     return pipeline;
   }
 
@@ -364,6 +420,7 @@ export abstract class View {
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.inset.at) this.setInset(this.inset.at);
   }
 
   private readonly loop = (now: number): void => {
@@ -383,6 +440,7 @@ export abstract class View {
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
     this.rehearseSome();
+    this.drawInset();
     (this.inner ? this.innerPicture!.pipeline : this.pipeline!).render();
   };
 
@@ -426,6 +484,7 @@ export abstract class View {
     });
     this.tearDown();
     for (const p of this.passes) p.dispose();
+    this.inset.target.dispose();
     this.pipeline?.dispose();
     this.innerPicture?.pipeline.dispose();
     // Before init() has finished it cleans up itself.
@@ -527,6 +586,12 @@ export abstract class Stage extends View {
     this.backdrop?.dispose();
     this.freeMaterials?.();
     this.environment?.dispose();
+  }
+
+  protected override withoutShadows(draw: () => void): void {
+    this.sun.shadow.autoUpdate = false;
+    draw();
+    this.sun.shadow.autoUpdate = true;
   }
 
   protected addLamp(at: THREE.Vector3, target: THREE.Vector3): void {

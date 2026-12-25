@@ -583,7 +583,7 @@ export class CombatRenderer extends Stage {
     return [w, h];
   }
 
-  private disc(): HudData["disc"] {
+  protected disc(): HudData["disc"] {
     const spot = this.scopeSpot();
     return spot && { x: spot.x, y: spot.y, r: spot.size / 2 };
   }

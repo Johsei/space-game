@@ -58,6 +58,10 @@ export class SortieSession extends Flight {
     this.become(this.flight.aimFor(station));
   }
 
+  ask(station: SortieStation): void {
+    this.become(this.flight.ask(station));
+  }
+
   board(model: ShipModel): void {
     this.become(this.flight.board(model));
   }

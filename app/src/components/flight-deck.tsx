@@ -8,23 +8,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { headline } from "@/combat/words";
 import { FlightChartView } from "@/components/flight-chart";
 import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
-import { DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
+import { BOW_NOTES, BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { type SortieOrbit, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
+import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
-import { stationOf } from "@/flight/contacts";
+import { hailed, markOf, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
 import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
-import { alarm, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
+import { alarm, clearance, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
 import type { SortieRenderer } from "@/probe3d/sortie";
 import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
@@ -119,6 +119,8 @@ export function FlightDeck({
     if (code === "KeyM") toggleMap();
     else if (code === "KeyC") toggleBridge();
     else if (code === "KeyB") session.order({ berth: !session.orders.berth });
+    else if (code === "KeyN") align();
+    else if (code === "KeyH") hail();
     else if (code === "KeyP") session.order({ autopilot: !session.orders.autopilot });
     else return false;
     return true;
@@ -132,6 +134,15 @@ export function FlightDeck({
   const toggleBridge = () => setCamera(camera === "bridge" ? "chase" : "bridge");
 
   const now = session.now;
+  /** The nose goes to what is marked and stays there; again, and it is free. */
+  const align = () => {
+    const on = session.orders.pointing === SortiePointing.Mark;
+    if (on || markOf(session, session.picked)) session.order({ pointing: on ? SortiePointing.Free : SortiePointing.Mark });
+  };
+  const hail = () => {
+    const station = session.pilot ? hailed(session) : undefined;
+    if (station !== undefined) session.ask(station);
+  };
   const { fight, phase } = now;
   const free = phase === SortiePhase.Free;
   const berthed = phase === SortiePhase.Docked && session.manned;
@@ -192,7 +203,14 @@ export function FlightDeck({
     }
   };
 
-  const spot = map ? undefined : scopeSpot(setup, width, height, insets, zoom);
+  const docking = begun && free && !session.onFoot && !menu && !map && !now.threatened && now.guided;
+  // Right before the port the camera at the bow takes the place of the hologram.
+  const place = scopeSpot({ ...setup, holo: "small", holoPlace: setup.holoPlace === "left" ? "left" : "right" }, width, height, insets, 0)!;
+  const bowSize = { width: Math.round(place.size * 1.16), height: Math.round(place.size * 0.8) };
+  const bow = docking && setup.bowCamera ? {
+    ...bowSize, x: Math.round(setup.holoPlace === "left" ? insets.left + 8 : width - insets.right - 8 - bowSize.width), y: insets.top + 8,
+  } : undefined;
+  const spot = map || (bow && camera !== "bridge") ? undefined : scopeSpot(setup, width, height, insets, zoom);
   // On the bridge the hologram stands in the room, not in a corner of the screen.
   const corner = camera === "bridge" || session.onFoot ? undefined : spot;
   const station = session.orders.reference === SortieReference.Station
@@ -210,9 +228,12 @@ export function FlightDeck({
   const flying = manned && free && !onFoot;
   const warning = !begun ? undefined : free ? status ?? alarm(now, orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
-  const { approach } = now;
-  const docking = flying && !map && !now.threatened && now.canBerth && approach.distanceM < 900;
   const hint = docking && (!guide || now.berthing) ? dockHint(now) : undefined;
+  const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
+  const target = flying && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
+  /** There is somebody to ask who has not said yes yet. */
+  const asking = target !== undefined && (!guide || guide.show === "ask") && !(target === now.goal && now.clearance === SortieClearance.Granted);
+  const mark = flying ? markOf(session, session.picked) : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
@@ -253,7 +274,7 @@ export function FlightDeck({
   const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
     : { top: besideTop, left: 12, right: 12 };
   /** Above the row of symbols between the sticks. */
-  const row = insets.bottom + (wide ? 78 : setup.roll ? 274 : 250);
+  const row = insets.bottom + (asking || mark ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
     auto: session.orders.autopilot || session.orders.berth, show: guide?.show,
@@ -320,7 +341,7 @@ export function FlightDeck({
     <View style={styles.root}>
       {visible && (
         <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={covered}
-          scope={spot} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
+          scope={spot} bow={bow} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
           onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {
             renderer.current = r;
@@ -331,6 +352,7 @@ export function FlightDeck({
       {visible && ready && map && (
         <FlightChartView chart={chart} room={chartRoom} narrow={flying && helmOnMap} onReady={() => setCovered(true)}
           onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
+          onAsk={session.pilot && flying ? (key) => session.ask(stationOf(key)!) : undefined}
           side={flying && <TouchButton icon="burn" label="Bahn ändern" testID="map-helm" width={44} height={44} active={helmOnMap} onTap={() => setHelmOnMap(!helmOnMap)} />} />
       )}
       {!ready && !problem?.fatal && (
@@ -341,7 +363,18 @@ export function FlightDeck({
       )}
 
       {flying && !map && (
-        <HelmControls {...engine} wide={wide} width={width} height={height} bottom={insets.bottom} fine={now.fine} onInput={thumbs}>
+        <HelmControls {...engine} wide={wide} width={width} height={height} bottom={insets.bottom} fine={now.fine} onInput={thumbs} marked={<>
+          {docking && !setup.bowCamera && (
+            <TouchButton icon="camera" label="Bugkamera" testID="bow-open" height={46} onTap={() => helm.change({ ...setup, bowCamera: true })} />
+          )}
+          {asking && (
+            <TouchButton icon="hail" label="Andocken anfragen" testID="flight-ask" height={46} lit={guide?.show === "ask"}
+              active={target === now.goal && now.clearance === SortieClearance.Asked} onTap={hail} />
+          )}
+          {mark && (
+            <TouchButton icon="align" label="Ausrichten" testID="flight-align" height={46} active={session.orders.pointing === SortiePointing.Mark} onTap={align} />
+          )}
+        </>}>
           {now.canBerth && !now.threatened && (
             <TouchButton icon="dock" label="Andockhilfe" testID="flight-berth" height={46} active={session.orders.berth} lit={guide?.show === "berth"}
               onTap={() => {
@@ -399,13 +432,25 @@ export function FlightDeck({
               )}
             </View>
           )}
-          {warning && <Text style={[styles.banner, warning.bad ? styles.bad : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
+          {warning && <Text style={[styles.banner, warning.bad ? styles.bad : "calm" in warning && warning.calm ? styles.calm : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
+          {heard && (
+            <View style={styles.clearance} testID="flight-clearance" pointerEvents="none">
+              <View style={[styles.lampOf, { backgroundColor: { wait: colors.warn, good: colors.good, bad: "#ff7a6b" }[heard.tone] }]} />
+              <Text style={styles.value}>{heard.text}</Text>
+            </View>
+          )}
           {banner && <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>}
         </View>
       )}
 
       {manned && onFoot && !map && (
         <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} wide={wide} />
+      )}
+
+      {bow && manned && (
+        <View style={{ position: "absolute", left: bow.x, top: bow.y }} pointerEvents="box-none">
+          <BowCamera session={session} width={bow.width} height={bow.height} onClose={() => helm.change({ ...setup, bowCamera: false })} />
+        </View>
       )}
 
       {corner && manned && (
@@ -418,9 +463,9 @@ export function FlightDeck({
       {docking && (
         wide ? <>
           {/* Beside the station, not in front of it */}
-          <View style={[styles.actions, { top: insets.top + 90 }]} pointerEvents="none"><DockGauge session={session} /></View>
+          {!bow && <View style={[styles.actions, { top: insets.top + 90 }]} pointerEvents="none"><DockGauge session={session} /></View>}
           {hint && <View style={[styles.actions, styles.middle, { bottom: row }]} pointerEvents="none"><Text style={styles.hint}>{hint}</Text></View>}
-        </> : <View style={[styles.actions, { bottom: row }]} pointerEvents="none"><DockGauge session={session} hint={hint} /></View>
+        </> : <View style={[styles.actions, { bottom: row }]} pointerEvents="none">{bow ? hint && <Text style={styles.hint}>{hint}</Text> : <DockGauge session={session} hint={hint} />}</View>
       )}
 
       {flying && map && helmOnMap && (

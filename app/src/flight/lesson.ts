@@ -1,12 +1,12 @@
 // German words for the guided first flight. What is to be done, and when it is done, is up to
 // the core (sim::school).
-import { type Lesson, LessonStep } from "@/core/sortie";
+import { type Lesson, LessonStep, SortieClearance } from "@/core/sortie";
 
 import type { Flight } from "./flight";
 import type { HelmSetup } from "./setup";
 
 /** Which control the words are about. */
-export type Shown = "steer" | "lever" | "thrust" | "stop" | "fire" | "berth";
+export type Shown = "steer" | "lever" | "thrust" | "stop" | "fire" | "berth" | "ask";
 
 export interface Coach {
   /** Step, counted from 1. */
@@ -54,6 +54,9 @@ export function coach(f: Flight, { step, fastMPerS }: Lesson, setup: HelmSetup, 
       if (view.own.length > 0) return { n: 5, title: "Übungsdrohne", text: "Lenkwaffe unterwegs. Sie findet ihr Ziel allein." };
       if (now.targets.length === 0) return { n: 5, title: "Übungsdrohne", show: "steer", text: "Dreh die Nase zur Drohne, sie ist rechts von dir. Sie schießt nicht zurück." };
       return { n: 5, title: "Übungsdrohne", show: "fire", text: `Sie ist vor dem Bug: Drück „Rakete“${key("V")}. Bei mehreren Gegnern tippst du vorher an, wen du meinst.` };
+    case LessonStep.Ask:
+      if (now.clearance === SortieClearance.Asked) return { n: 6, title: "Andocken", text: "Highwatch prüft, ob ein Platz frei ist …" };
+      return { n: 6, title: "Andocken", show: "ask", text: `Ohne Erlaubnis lässt dich keine Station herein. Tipp auf „Andocken anfragen“${key("H")}.` };
     case LessonStep.Dock:
       if (f.orders.autopilot) return { n: 6, title: "Andocken", text: "Der Autopilot bringt dich ins Dock. Ein Finger auf die Steuerung, und du fliegst wieder selbst." };
       if (now.berthing) return { n: 6, title: "Andocken", text: "Die Andockhilfe hält das Schiff gerade. Schieben musst du.", autopilot: true };

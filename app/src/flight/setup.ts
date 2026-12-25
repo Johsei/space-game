@@ -31,13 +31,15 @@ export interface HelmSetup {
   reference: "auto" | "orbit" | "station";
   /** Names beside the symbols of the controls. */
   names: boolean;
+  /** Close to a port that is open to the ship a camera at the bow takes the place of the hologram. */
+  bowCamera: boolean;
   /** Which figure the player is, see `FIGURES`; without a choice it goes by the player. */
   figure?: number;
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false,
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false, bowCamera: true,
 };
 
 /** Whom one can be, by the number that others are told; keys of `probe3d/people`. */
@@ -130,6 +132,7 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
         key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
         hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Stopp“ bremst gegen dasselbe.",
       },
+      { key: "bowCamera", name: "Beim Andocken", options: [[true, "Bugkamera"], [false, "Hologramm"]] },
       {
         key: "figure", name: "Deine Figur", options: FIGURES.map((_, i) => [i, String(i + 1)]),
         hint: "So sehen dich die anderen, ab dem nächsten Mal an Bord. 1 bis 4 sind Frauen, 5 bis 9 Männer.",
