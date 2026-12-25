@@ -119,7 +119,6 @@ export class CombatRenderer extends Stage {
     this.puffs = new Puffs(this.look);
     this.ship.add(this.puffs.plumes.mesh);
     this.wrecks = new Wrecks(this.materials, this.yard, WRECKS);
-    this.wrecks.prepare(this.look);
     this.wounds = new Wounds(this.look, this.yard.wounds(this.look));
     this.leaks = leakPlumes(this.look);
     this.ship.add(this.wounds.group, this.leaks.mesh);
@@ -127,12 +126,28 @@ export class CombatRenderer extends Stage {
     this.scene.add(this.blasts.mesh, this.wrecks.group);
     this.scene.add(this.glows.mesh, this.streaks.mesh, this.flash);
     this.light(LIGHTS[this.opt.light]);
+    this.soon.add(this.blasts.mesh, this.wrecks.metal);
+    this.expect(this.look);
+    this.readyGas();
+  }
+
+  /** Pieces of such a ship may be needed at any time. */
+  protected expect(look: ShipLook): void {
+    this.soon.add(...this.wrecks.prepare(look));
+  }
+
+  /** What may come out of the own ship. */
+  private readyGas(): void {
+    this.soon.add(...this.wounds!.group.children, this.leaks!.mesh, this.puffs!.plumes.mesh);
   }
 
   protected override dress(look: ShipLook): void {
     super.dress(look);
     this.puffs?.dress(look);
-    this.wounds?.dress(look, this.yard.wounds(look));
+    if (!this.wounds) return;
+    this.wounds.dress(look, this.yard.wounds(look));
+    this.expect(look);
+    this.readyGas();
     if (this.wounds) this.ship.add(this.wounds.group);
     this.leaks?.place(look.leaks, look.hole);
     this.hull = undefined;

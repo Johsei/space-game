@@ -1,5 +1,6 @@
 // What a test flight has found, as words for the player and as numbers for whoever works on the speed. The numbers
 // carry nothing that tells who it was: kind of device and browser, no name, no address (docs/LEISTUNG.md).
+import { chip } from "@/probe3d/chip";
 import { SERVER } from "@/online/link";
 import type { FrameStats, QualityKey } from "@/probe3d/quality";
 
@@ -25,7 +26,7 @@ export interface Report {
   heat?: { s: number; ms: number; fps: number }[];
 }
 
-export interface Device { os: string; version: string; browser: string; gpu: string; screen: string; ratio: number }
+export interface Device { os: string; version: string; browser: string; gpu: string; /** What the pictures were really drawn with. */ backend: string; /** So often the graphics chip gave up on this page. */ losses: number; screen: string; ratio: number }
 
 const PARTS: Record<string, string> = {
   scene: "Alles in der Szene", room: "Raum", shadows: "Schatten der Sonne", contact: "Kontaktschatten", glow: "Leuchten",
@@ -45,12 +46,13 @@ export function systemOf(agent: string, touch: boolean): Pick<Device, "os" | "ve
   return { os, version, browser: browser ? `${browser[1]}-${browser[2]}` : /Safari/.test(agent) ? "Safari" : "unknown" };
 }
 
-export async function device(): Promise<Device> {
+/** `backend`: as the renderer names it. A phone may know WebGPU and refuse it for a while, after its graphics have crashed. */
+export async function device(backend: string): Promise<Device> {
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
   const { vendor = "", architecture = "" } = adapter?.info ?? {};
   return {
     ...systemOf(navigator.userAgent, navigator.maxTouchPoints > 1),
-    gpu: adapter ? short(`${vendor}-${architecture}`) : "WebGL", screen: `${screen.width}x${screen.height}`, ratio: devicePixelRatio,
+    gpu: adapter ? short(`${vendor}-${architecture}`) : navigator.gpu ? "refused" : "none", backend: short(backend), losses: chip.losses, screen: `${screen.width}x${screen.height}`, ratio: devicePixelRatio,
   };
 }
 
@@ -72,5 +74,5 @@ export async function send(r: Report): Promise<void> {
   } catch {
     throw new Error("Der Server ist nicht erreichbar.");
   }
-  if (body.error !== undefined) throw new Error(WHY[body.error] ?? "Der Server hat es nicht angenommen.");
+  if (body.error !== undefined) throw new Error(WHY[body.error] ?? `Der Server hat es nicht angenommen (${body.error}).`);
 }

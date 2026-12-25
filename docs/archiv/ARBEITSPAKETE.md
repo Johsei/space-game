@@ -585,3 +585,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - `[x]` Die Methoden auf den heutigen Stand angewendet: halb so viele Daten je Bild, gut 40 % weniger Texturspeicher in der Außenansicht, vor der Station ein Drittel der Zeichenaufträge, dasselbe Bild
 
 **Abnahme:** 🧑 Der Messflug läuft auf Jojos Handy durch. Kein bekanntes Speicherleck, die Grenzen stehen im Nachtlauf.
+
+## AP-45 Ruckler, Standbild und Gashebel `[x]` (Meldung von Jojo, 25.12.2026)
+
+- **Explosion ohne Standbild:** keine neuen Shader mehr mitten im Flug (Ursache und Behebung in `docs/LEISTUNG.md`), ebenso bei Sonnenuntergang, Brücke, Karte und fremden Schiffen
+- **Erdkarte in Streifen** statt alle 42 Sekunden in einem Bild
+- **Zugang zum Grafikchip:** höchstens drei Bilder im Voraus, bei einer Absage von Safari noch einmal fragen, Hinweis in den Einstellungen, wenn nur WebGL übrig bleibt
+- **Gashebel immer da:** Er fehlte, weil „Assistent“ gewählt war. Tasten in Menüs schalteten schon beim Berühren, also auch beim Rollen. Jetzt zählt erst das Tippen, auch der Assistent hat einen Hebel, und wer ihn anfasst, fliegt wieder mit der Hand
+- **Messflug kommt an:** Der Server lehnte Berichte ohne Längenangabe ab, ebenso Ergebnisse der Aufgabe des Tages. Ob das beim iPhone der Grund war, zeigt der nächste Versuch
+- **Tests:** `hitch.mjs` im Nachtlauf (auch mit WebGL), Rollen und Tippen im Menü (`flight.mjs … touch`), `app/test/chip.test.ts`, `server/test/lab.test.ts`
+
+**Abnahme:** 🧑 Explosion flüssig, Hebel immer da, Messflug kommt mit WebGPU an.

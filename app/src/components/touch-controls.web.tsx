@@ -8,9 +8,9 @@ import { colors, typeface } from "@/theme";
 
 import { frame, type FrameLook, heat, LOOKS } from "./frame";
 import { Icon } from "./icon";
-import { LEVER, Named, type PressAreaProps, STICK, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
+import { LEVER, Named, Scrolled, type PressAreaProps, STICK, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
 
-export { Named, type PressAreaProps, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
+export { Named, Scrolled, type PressAreaProps, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
 
 const BASE: CSSProperties = {
   touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none",
@@ -237,6 +237,7 @@ export function TouchButton({
 }: TouchButtonProps) {
   const [down, setDown] = useState(false);
   const named = use(Named) && icon !== undefined && !both;
+  const listed = use(Scrolled) && !onHold;
   const hold = useRef(onHold);
   hold.current = onHold;
   const finger = useFinger<HTMLButtonElement>(() => {
@@ -254,13 +255,15 @@ export function TouchButton({
   return (
     <button type="button" data-testid={testID} disabled={disabled} aria-pressed={onHold ? down : active}
       aria-label={alone || count !== undefined ? (count === undefined ? label : `${label}: ${count}`) : undefined}
-      {...finger}
-      // From the keyboard or a screen reader: a click without a pointer.
+      {...(listed ? {
+        onPointerDown: () => setDown(true), onPointerUp: () => setDown(false), onPointerCancel: () => setDown(false), onPointerLeave: () => setDown(false),
+      } : finger)}
+      // From the keyboard or a screen reader: a click without a pointer. In a list every click counts: there is none after scrolling.
       onClick={(e) => {
-        if (e.detail === 0) onTap?.();
+        if (listed || e.detail === 0) onTap?.();
       }}
       style={{
-        ...BASE, width: width ?? (alone && !named ? Math.max(46, height) : undefined), minWidth: alone ? 46 : undefined, height,
+        ...BASE, ...(listed && { touchAction: "manipulation" }), width: width ?? (alone && !named ? Math.max(46, height) : undefined), minWidth: alone ? 46 : undefined, height,
         alignSelf: named ? "flex-start" : undefined, padding: named ? "0 6px" : alone ? 0 : both ? "0 14px 0 10px" : "0 13px", fontSize: 14, fontWeight: 700, whiteSpace: "nowrap",
         opacity: disabled ? 0.42 : 1, cursor: "pointer", color, position: "relative",
         display: "flex", alignItems: "center", justifyContent: both ? "flex-start" : "center", gap: both ? 9 : 0,

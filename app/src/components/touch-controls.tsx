@@ -2,7 +2,7 @@
 // yet, so nothing is drawn there; the real ones are in touch-controls.web.tsx.
 import type { PressAreaProps, ThrottleLeverProps, ThumbStickProps, TouchButtonProps } from "./touch-controls-types";
 
-export { Named, type PressAreaProps, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
+export { Named, Scrolled, type PressAreaProps, type ThrottleLeverProps, type ThumbStickProps, type TouchButtonProps } from "./touch-controls-types";
 
 export function PressArea(_: PressAreaProps) {
   return null;

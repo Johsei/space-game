@@ -94,7 +94,7 @@ export async function launch() {
 }
 
 /** A phone of its own, with nothing saved yet. */
-export async function phone(browser, { width = 390, height = 700, graphics = "high", dpr = 1, onError = (t) => console.log("PAGE ERROR", t) } = {}) {
+export async function phone(browser, { width = 390, height = 700, graphics = "high", dpr = 1, webgl = process.env.WEBGL === "1", onError = (t) => console.log("PAGE ERROR", t) } = {}) {
   const context = await browser.newContext({
     viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
@@ -106,6 +106,8 @@ export async function phone(browser, { width = 390, height = 700, graphics = "hi
       localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g }));
     }, graphics);
   }
+  // Phones without WebGPU draw with WebGL 2: one that is not told about it has to do the same (`WEBGL=1` for every tool).
+  if (webgl) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "gpu", { get: () => undefined }));
   // Without its graphics chip a picture stands still, and everything else goes on.
   await context.addInitScript(() => {
     if (!globalThis.GPUDevice) return;

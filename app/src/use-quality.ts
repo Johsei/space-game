@@ -2,6 +2,7 @@
 // keeps up with (AP-34).
 import { useEffect, useRef, useState } from "react";
 
+import { chip, granted, isSafari } from "@/probe3d/chip";
 import { afterCrash, below, bestQuality, type Drawing, levelFor, Losses, type QualityKey, stillHeld } from "@/probe3d/quality";
 import { loadSettings, storeSettings } from "@/save";
 
@@ -14,6 +15,8 @@ export interface Graphics {
   chosen?: QualityKey;
   /** The level that made the browser close the page last time. */
   fell?: QualityKey;
+  /** The browser could draw with WebGPU but does not at the moment. */
+  refused: boolean;
   choose: (q: QualityKey | undefined) => void;
   /** For `onStrain` of a picture. */
   strained: (hopeless: boolean) => void;
@@ -24,7 +27,7 @@ export interface Graphics {
 const browser = (typeof navigator === "undefined" ? {} : navigator) as { userAgent?: string; gpu?: { requestAdapter(): Promise<unknown> } };
 let webgpu = browser.gpu !== undefined;
 /** Many phones know the interface but have no graphics chip that goes with it. */
-const asked = browser.gpu?.requestAdapter().then((chip) => void (webgpu = Boolean(chip)), () => void (webgpu = false));
+const asked = browser.gpu && granted(browser.gpu, isSafari(browser.userAgent ?? "")).then((yes) => void (webgpu = yes));
 
 /** Kept outside the settings: it is written all the time, and gone when all is well. */
 const DRAWING = "lichtminuten.drawing";
@@ -95,6 +98,7 @@ export function useQuality(busy: boolean): Graphics {
     picture: `${drawn} ${built}`,
     chosen: state.chosen,
     fell: state.fell,
+    refused: (chip.had || isSafari(browser.userAgent ?? "")) && browser.gpu !== undefined && (chip.backend === "WebGL 2" || !webgpu),
     choose: (graphics) => {
       // Whoever asks for "by itself" gets a new try at the best level.
       storeSettings({ ...loadSettings(), graphics, graphicsLimit: undefined, graphicsFell: undefined });

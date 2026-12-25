@@ -9,7 +9,7 @@ import type { Graphics } from "@/use-quality";
 const NAME: Record<QualityKey, string> = { low: "Niedrig", medium: "Mittel", high: "Hoch", ultra: "Ultra" };
 
 export function GraphicsChoice({ graphics }: { graphics: Graphics }) {
-  const { chosen, choose, quality, fell } = graphics;
+  const { chosen, choose, quality, fell, refused } = graphics;
   return (
     <View style={styles.box}>
       <View style={styles.row}>
@@ -22,6 +22,9 @@ export function GraphicsChoice({ graphics }: { graphics: Graphics }) {
           : chosen === "ultra" ? "Für Computer mit guter Grafikkarte und die neuesten Handys. Braucht viel Strom." : chosen ? "Fest eingestellt. Wird es zu langsam, sinkt nur die Auflösung."
           : `Gerade „${NAME[quality]}“. Schafft dein Gerät das nicht flüssig, geht es von selbst eine Stufe tiefer.`}
       </Text>
+      {refused && <Text style={[styles.hint, { color: colors.warn }]} testID="graphics-refused">
+        Dein Browser gibt den Grafikchip gerade nur eingeschränkt frei (WebGL statt WebGPU), das Bild ist dadurch langsamer. Lade die Seite neu. Hilft das nicht, schließe den Browser ganz.
+      </Text>}
     </View>
   );
 }

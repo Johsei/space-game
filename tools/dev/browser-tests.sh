@@ -32,6 +32,8 @@ else
   step alone bridge "$flight bridge --graphics high --size 300x420 --setup '{\"view\":\"bridge\"}' tap:ship-Heron undock run:4 bridge"
   step speed perf "node tools/dev/perf.mjs --check"
   step speed leaks "node tools/dev/leaks.mjs --check"
+  step speed hitch "node tools/dev/hitch.mjs --check"
+  step speed webgl "WEBGL=1 node tools/dev/hitch.mjs --ways lost-Heron,fight,bridge --check"
   step speed bench "node tools/dev/bench.mjs port,hall --size 300x500"
   step together room "node tools/dev/room.mjs --shots"
   step together universe "node tools/dev/universe.mjs --shots"

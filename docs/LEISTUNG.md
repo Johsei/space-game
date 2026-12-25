@@ -15,7 +15,7 @@ Für ein flüssiges Bild (60 pro Sekunde) sind 16,7 ms da. Rechenkern und Grafik
 | **Zeichenaufträge:** jeder kostet den Rechenkern etwa 10 µs | weniger Bildpunkte helfen nicht, „Rechnen“ ist hoch | „draws“, „uploads“, „ms scripts“ | feste Teile zu einem Netz, gleiche Teile als `InstancedMesh`, Kleinteile ausblenden |
 | **Speicher:** Safari schließt Seiten um 1 GB | das Spiel ist plötzlich weg | „MB textures“, „MB pictures“ | kleinere Karten, `handOver`, nur bauen, was man braucht |
 | **Lecks:** Weggeworfenes bleibt liegen | nach Minuten langsamer oder Absturz | `leaks.mjs` | `forget`, `dispose`, Vorrat statt Neubau |
-| **Ruckler:** neue Shader, große Uploads, Müllabfuhr | es hakt kurz, die Bildrate ist sonst gut | „ms slow“, „pipelines“, „kB garbage“; Messflug: „im Stocken“ | Werkzeuge behalten, vorab bauen (`rehearse`), Objekte wiederverwenden |
+| **Ruckler:** neue Shader, große Uploads, Müllabfuhr | es hakt kurz, die Bildrate ist sonst gut | `hitch.mjs`; „ms slow“, „pipelines“, „kB garbage“; Messflug: „im Stocken“ | Werkzeuge behalten, vorab bauen (`rehearse`), Objekte wiederverwenden |
 | **Wärme:** das Handy drosselt sich selbst | erst nach Minuten langsamer | Messflug: Dauertest | weniger von allem, vor allem Bandbreite; Auflösung senken wirkt am stärksten |
 
 Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher kostet rund 120 mW ([Arm](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/how-low-can-you-go-building-low-power-low-bandwidth-arm-mali-gpus)). 200 MB je Bild sind bei 60 Bildern 12 GB/s, also etwa 1,4 W: Das allein macht ein Handy warm.
@@ -30,6 +30,8 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | `node tools/dev/lab.mjs` | Was haben echte Handys gemessen? | vor und nach Arbeit an der Leistung |
 | `node tools/dev/perf.mjs` | Was kostet jede Szene in zählbaren Dingen? | vor und nach jeder Änderung am Bild |
 | `node tools/dev/leaks.mjs` | Bleibt etwas liegen? | nachts, und nach Neuem, das kommt und geht |
+| `node tools/dev/hitch.mjs` | Steht das Bild, wenn im Flug etwas zum ersten Mal passiert (Explosion, Sonnenuntergang, Brücke)? | nachts, und nach Neuem, das plötzlich erscheint |
+| `WEBGL=1` vor jedem Browser-Werkzeug | Dasselbe auf dem Weg über WebGL, den Geräte ohne WebGPU gehen | nach Änderungen an Shadern |
 | `node tools/dev/flight.mjs … cost:name` | Dasselbe wie `perf.mjs` an einer beliebigen Stelle | bei der Suche |
 
 **Messflug: die eigene Methode.** Ein Bildschirm zeigt höchstens 60 Bilder pro Sekunde, deshalb sieht man einem Handy nicht an, wie viel Luft es hat. Der Messflug zeichnet deshalb viele Bilder hintereinander ohne Pause und wartet, bis der Grafikchip fertig ist. Was ein Effekt kostet, ist der Unterschied zwischen mit und ohne ihn. Warum nicht einfach die Zeit jedes Durchgangs ablesen? Safari rundet sie auf ganze Millisekunden ([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/HardwareCapabilities.mm)), und Handychips arbeiten an mehreren Durchgängen zugleich. Jede Messung „ohne“ steht zwischen zwei Messungen „mit“, damit die Wärme nicht als Kosten erscheint. Ein warmes Handy bleibt trotzdem ein langsameres: Vergleiche nur kalte mit kalten.
@@ -60,6 +62,22 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Bandbreite:** Der Weg vom Szenenbild zum Bildschirm war doppelt da (draußen und drinnen), speicherte 8 Byte je Bildpunkt und Tiefen, die niemand liest | eine Kette (`compose` in `stage.ts`), kleine Formate (`thrift.ts`): von 218 auf 105 MB je Bild, das Bild ist dasselbe |
 | 25.12.2026 | **Schatten:** Die Schattenkarte war mit 67 MB das größte Bild und wurde immer neu gezeichnet, auch wenn alles stand | 16 Bit, neu nur bei einer Bewegung um mehr als einen halben Bildpunkt der Karte (`shade.ts`), an Bord halb so fein |
 | 25.12.2026 | **Zeichenaufträge:** Ferne Schiffe kosteten je 7 bis 17, die große Station 96, auch wenn sie wenige Bildpunkte groß waren | in der Ferne ein einziges Netz je Modell (`far.ts`), das Material steht als Nummer an jeder Ecke: vor der Station 163 statt 460 |
+| 25.12.2026 | **Standbild von Sekunden bei der Explosion** (Jojo, iPhone und Pixel): Mit dem Schiff verschwand auch das Licht seiner Triebwerke. three.js baut alle Shader neu, sobald sich die Zahl der Lichter ändert, 19 auf einmal. Dazu kamen die Shader der Trümmer. Beim Sonnenuntergang dasselbe | Lichter gehen nie an oder aus, sie werden nur dunkel. Was plötzlich erscheint, wird vorher einmal unsichtbar klein gezeichnet (`Ready`). Auf allen Wegen von `hitch.mjs` null neue Shader |
+| 25.12.2026 | **Kurzer Ruckler alle 42 Sekunden:** Die Karte der Erde unter dem Schiff entstand in einem einzigen Bild neu | in Streifen, einer je Bild, mit fertigem Tausch am Ende |
+| 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
+
+**Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
+
+**Erster Messflug eines echten Handys** (iPhone, iOS 27.0, Stufe Hoch, 2130 × 982, ohne WebGPU, Fassung von PR #57):
+
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| ms je Bild | 13,7 | 10,3 | 7,8 | 27,2 | 22,8 |
+| Bilder pro Sekunde | 2,9 (Start) | 60 | 59 | 26 | 31 |
+| davon Bildpunkte, ms (halbe Zahl spart) | 5,3 | 4,1 | 3,3 | 9,5 | 7,1 |
+| davon Raum, ms | – | – | – | 8,4 | 10,3 |
+
+Draußen ist also Luft, drinnen nicht: Dort lohnt sich Arbeit am meisten. Die 2,9 Bilder am Anfang sind vermutlich das Übersetzen der Shader, das WebGL nicht nebenher kann.
 
 ## 5. Stand und Plan
 
@@ -77,7 +95,7 @@ Stufe Hoch, iPhone (975 × 2110), gezählt am 25.12.2026:
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Messflüge echter Handys ansehen (`lab.mjs`): Die Zählung sagt, was weniger wurde, nicht, was jetzt bremst.
+1. Ein Messflug mit WebGPU auf demselben iPhone, zum Vergleich mit der Tabelle oben. Danach Brücke und Halle.
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU), sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).

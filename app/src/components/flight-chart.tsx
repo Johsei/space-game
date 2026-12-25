@@ -1,9 +1,10 @@
 // The map over a running flight (AP-37): from the ship's hull out to the whole solar system, with
 // everything the ship sees, where it is going and a plane to measure by. The flight goes on under it.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { SCENE_NAMES } from "@/bodies";
+import { Scroll } from "@/components/scroll";
 import type { Passing } from "@/core/combat";
 import { SortieClearance } from "@/core/sortie";
 import type { FlightChart } from "@/flight/chart";
@@ -120,11 +121,11 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
           </View>
         )}
         <Text style={styles.scale} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>
-        {!narrow && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
+        {!narrow && <Scroll horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
           {[{ key: "own" as const, label: ship }, ...PLACES].map((c) => (
             <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
           ))}
-        </ScrollView>}
+        </Scroll>}
       </View>
     </View>
   );

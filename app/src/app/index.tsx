@@ -2,11 +2,12 @@
 // be flown (E-051). Whatever happens under "Simulator" does not touch the ship.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Segmented } from "@/components/controls";
 import { Doors, IconButton, Newcomer, Section, ShipPicture, ShipState, type Tile, Tiles, Way, whereabouts } from "@/components/home-parts";
+import { Scroll } from "@/components/scroll";
 import { lastShip } from "@/components/ship-picker";
 import { Joining, ShipArrives, UniverseCard } from "@/components/universe-parts";
 import { combatScene } from "@/core/combat";
@@ -94,14 +95,14 @@ export default function StartScreen() {
   return wide ? (
     <View style={styles.wide}>
       <View style={[styles.left, { paddingTop: insets.top + space.m }]}>{picture}</View>
-      <ScrollView style={[styles.right, { width: Math.min(480, 0.54 * width) }]} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
+      <Scroll style={[styles.right, { width: Math.min(480, 0.54 * width) }]} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>{column}</View>
-      </ScrollView>
+      </Scroll>
     </View>
   ) : (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
+    <Scroll style={styles.root} contentContainerStyle={[styles.content, room]} keyboardShouldPersistTaps="handled">
       <View style={styles.inner}>{column}</View>
-    </ScrollView>
+    </Scroll>
   );
 }
 

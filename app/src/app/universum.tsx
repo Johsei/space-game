@@ -2,13 +2,14 @@
 // under way or docked, on the bridge or from outside. The server decides everything (net::host).
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Button } from "@/components/button";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles } from "@/components/flight-parts";
 import { Crowd, UniverseInvitation } from "@/components/universe-parts";
 import { Screen } from "@/components/screen";
+import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
@@ -106,7 +107,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
   };
 
   const long = (body: Panel["body"]): Panel["body"] => (close) => (
-    <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>{body(close)}</ScrollView>
+    <Scroll style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>{body(close)}</Scroll>
   );
   const panels: Record<string, Panel> = {
     universe: {

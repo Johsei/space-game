@@ -29,7 +29,8 @@
 
 | Frage | Paket |
 |---|---|
-| Messflug (Einstellungen → Grafik): einmal messen und senden, am besten auch den Dauertest. Läuft er durch? Sieht das Spiel nach dem Umbau der Grafik (PR #57) aus wie vorher? | AP-44 |
+| Explosion des eigenen Schiffs: Erscheint sie sofort und flüssig? Bleibt der Gashebel immer da, und passt es, dass man mit ihm den Assistenten beendet? | AP-45 |
+| Messflug (Einstellungen → Grafik) noch einmal nach dem Neuladen: Kommt „Senden“ an, und steht dort jetzt „WebGPU“? Am besten auch den Dauertest | AP-44, AP-45 |
 | Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |

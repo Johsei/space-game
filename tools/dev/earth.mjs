@@ -3,7 +3,7 @@
 //   node tools/dev/earth.mjs "lat,lon,height[,heading,pitch,sun,from]" … [--graphics high] [--size 1400x650] [--fov 45] [--name x]
 //
 // Degrees and km. pitch: camera below the horizontal (default 22). sun: height above the horizontal, from: its
-// direction off the heading (default 45,60). Pictures go to target/shots/earth-<name>-<n>.png.
+// direction off the heading (default 45,60). `--again`: with the second map, which is painted during the flight. Pictures go to target/shots/earth-<name>-<n>.png.
 import fs from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
@@ -21,6 +21,8 @@ const [width, height] = option("size", "1400x650").split("x").map(Number);
 const graphics = option("graphics", "high");
 const fov = Number(option("fov", "45"));
 const name = option("name", graphics);
+const again = args.includes("--again");
+if (again) args.splice(args.indexOf("--again"), 1);
 
 const page = `
 import * as THREE from "three/webgpu";
@@ -55,10 +57,20 @@ window.start = async (o) => {
     cam.rotation.x = -pitch * RAD;
     cam.updateMatrixWorld();
     // Until the map with all its tiles is painted
-    for (let i = 0; i < 400 && !back.maps.settled; i++) {
-      back.update(gl, i * 0.05, cam);
-      await new Promise((r) => setTimeout(r, 50));
+    const paint = async (from) => {
+      for (let i = 0; i < 400 && !back.maps.settled; i++) {
+        back.update(gl, from + i * 0.05, cam);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    if (o.again) {
+      // Comes down from high above: the second map goes strip by strip.
+      back.place = { ...back.place, height: 3 * km };
+      await paint(0);
+      back.place = { ...back.place, height: km };
+      back.update(gl, 30, cam);
     }
+    await paint(30);
     const t = performance.now();
     back.update(gl, 99, cam);
     gl.render(scene, cam);
@@ -92,7 +104,7 @@ try {
   });
   tab.on("console", (m) => (m.type() === "error" || m.type() === "log") && console.log(m.text().slice(0, 600)));
   await tab.goto(`http://localhost:${server.address().port}/`);
-  await tab.evaluate((o) => window.start(o), { width, height, graphics, fov });
+  await tab.evaluate((o) => window.start(o), { width, height, graphics, fov, again });
   for (const [i, view] of args.entries()) {
     console.log(view, JSON.stringify(await tab.evaluate((v) => window.look(v), view.split(",").map(Number))));
     const file = path.join(shots, `earth-${name}-${i}.png`);

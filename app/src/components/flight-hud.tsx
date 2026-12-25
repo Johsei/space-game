@@ -2,11 +2,12 @@
 // for hull, tank, crew and guns. Words appear only when something needs attention; everything
 // else is in the menu that folds out beside it.
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Path } from "react-native-svg";
 
 import { frame, LOOKS } from "@/components/frame";
 import type { IconName } from "@/components/icon";
+import { Scroll } from "@/components/scroll";
 import { TouchButton } from "@/components/touch-controls";
 import { CONTROL_HINT, CONTROLS, type HelmSetup } from "@/flight/setup";
 import { colors, space, typeface } from "@/theme";
@@ -121,7 +122,7 @@ export function FlightMenu({ arcs, items, setup, onSetup, onClose, style, maxHei
 }) {
   return (
     <View style={[styles.menu, style, { maxHeight }]} testID="flight-menu-panel">
-      <ScrollView contentContainerStyle={styles.list}>
+      <Scroll contentContainerStyle={styles.list}>
         <View style={styles.head}>
           <View style={styles.legend}>
             {arcs.map((a) => (
@@ -151,7 +152,7 @@ export function FlightMenu({ arcs, items, setup, onSetup, onClose, style, maxHei
           ))}
         </View>
         <Text style={styles.hint}>{CONTROL_HINT[setup.control]}</Text>
-      </ScrollView>
+      </Scroll>
     </View>
   );
 }

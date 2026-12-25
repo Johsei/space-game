@@ -34,6 +34,10 @@ it("keeps what phones have measured, the newest first, and nothing that reads li
     assert.equal(await send(bad), 400, JSON.stringify(bad));
   }
   assert.equal(await send({ a: Array<number>(20_000).fill(1) }), 413);
+  // Without a word about how long it is.
+  const stream = async (x: unknown) => (await fetch(new URL("/lab", url), { method: "POST", body: new Blob([JSON.stringify(x)]).stream(), duplex: "half" } as RequestInit)).status;
+  assert.equal(await stream({ a: Array<number>(20_000).fill(1) }), 413);
+  assert.equal(await stream({ a: "two words" }), 400);
   assert.equal((await fetch(new URL("/lab", url), { method: "DELETE" })).status, 405);
   assert.equal((await fetch(new URL("/lab/1", url))).status, 404);
   assert.equal((await read()).length, 2);

@@ -143,6 +143,34 @@ async function touch() {
   const speed = await page.evaluate(() => S.view.speedMPerS);
   if (speed > 0.01) throw new Error(`still moving after stop: ${speed} m/s`);
   await shoot("stop");
+
+  // A menu that is higher than its place: scrolling switches nothing, tapping does.
+  const chosen = () => page.evaluate(() => ["free", "follow", "cruise", "assist"].find((m) => document.querySelector(`[data-testid=mode-${m}]`)?.ariaPressed === "true"));
+  const open = async () => {
+    if (!await page.getByTestId("mode-assist").count()) await page.getByTestId("flight-menu").click();
+    await page.getByTestId("mode-assist").scrollIntoViewIfNeeded();
+  };
+  await open();
+  const before = await chosen();
+  const finger = { ...await at("mode-assist"), id: 3 };
+  await send("touchStart", [finger]);
+  for (const y of [15, 30, 60]) await send("touchMove", [{ ...finger, y: finger.y - y }]);
+  await send("touchEnd", []);
+  if (await chosen() !== before) throw new Error(`scrolling the menu has switched to ${await chosen()}`);
+  await open();
+  const tap = { ...await at("mode-assist"), id: 4 };
+  await send("touchStart", [tap]);
+  await send("touchEnd", []);
+  if (await chosen() !== "assist") throw new Error("a tap in the menu does nothing");
+  await page.getByTestId("flight-menu-close").click();
+  // The assistant has a lever, too, and whoever takes it flies by hand again.
+  await shoot("assist");
+  const grip = { ...await at("helm-throttle"), id: 5 };
+  await send("touchStart", [grip]);
+  await send("touchEnd", []);
+  if (await page.evaluate(() => S.controls(false).throttle) < 0.2) throw new Error("the lever does not take over from the assistant");
+  await open();
+  if (await chosen() !== before) throw new Error(`after the lever: ${await chosen()}`);
   await send("touchStart", [steer]);
   await send("touchMove", [pushed]);
   await expect("a new touch takes over", (c) => !c.stop && c.yaw > 0.5);

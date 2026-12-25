@@ -1,8 +1,9 @@
 // The gear menu over a flight: every choice as a row of buttons, stored at once.
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { GraphicsChoice } from "@/components/graphics-choice";
 import { frame, LOOKS } from "@/components/frame";
+import { Scroll } from "@/components/scroll";
 import { TouchButton } from "@/components/touch-controls";
 import { type HelmSetup, MENU } from "@/flight/setup";
 import { colors, space, typeface } from "@/theme";
@@ -22,13 +23,13 @@ export function HelmMenu({ setup, graphics, onChange, onClose, bottom }: {
           <Text style={styles.title}>Einstellungen</Text>
           <TouchButton icon="close" label="Schließen" testID="helm-menu-close" height={40} onTap={onClose} />
         </View>
-        <ScrollView contentContainerStyle={styles.list}>
+        <Scroll contentContainerStyle={styles.list}>
           <HelmChoices setup={setup} onChange={onChange} />
           <View style={styles.part}>
             <Text style={styles.heading}>Grafik</Text>
             <GraphicsChoice graphics={graphics} />
           </View>
-        </ScrollView>
+        </Scroll>
       </View>
     </View>
   );

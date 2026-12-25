@@ -6,7 +6,7 @@ import { type CombatInput, IDLE } from "@/combat/session";
 import { cruiseSpeed, type HelmRules } from "@/core/combat";
 import type { ScopeSpot } from "@/probe3d/scope";
 
-import { type HelmSetup, loadSetup, rulesOf, storeSetup } from "./setup";
+import { DEFAULT_SETUP, type HelmSetup, loadSetup, rulesOf, storeSetup } from "./setup";
 import { pace } from "./words";
 
 interface Flown {
@@ -27,6 +27,8 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
   const touch = useRef<CombatInput>(IDLE);
   const keys = useRef(new Set<string>());
   const last = useRef(0);
+  /** How thrust was given before the assistant took over. */
+  const byHand = useRef(setup.control === "assist" ? DEFAULT_SETUP.control : setup.control);
   const lever = setup.control !== "assist";
   session.rules = rulesOf(setup);
   session.paused = menu;
@@ -78,12 +80,6 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     thumbs({ throttle: x });
   };
 
-  /** A finger on the lever: it takes over where it finds it, also at off. */
-  const grab = (x: number) => {
-    session.takeOver();
-    setLever(x);
-  };
-
   /** Pressed once, the ship comes to rest by itself; pressed again, it does not. */
   const stop = (down: boolean) => {
     if (down && !session.stopping) setLever(0);
@@ -94,9 +90,17 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     storeSetup(next);
     setSetup(next);
     if (next.control === "assist") setLever(0);
+    else byHand.current = next.control;
     // A thumb that was held while its control vanished must not push on.
     touch.current = { ...IDLE, throttle: next.control !== "assist" ? latest.current.throttle : 0 };
     session.setInput("touch", touch.current);
+  };
+
+  /** A finger on the lever: it takes over where it finds it, also at off, and also from the assistant. */
+  const grab = (x: number) => {
+    session.takeOver();
+    if (!lever) change({ ...setup, control: byHand.current });
+    setLever(x);
   };
 
   /** Where the player looks from. Changes nothing about what the hands are doing. */

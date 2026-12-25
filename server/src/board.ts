@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { upTo } from "./body";
 import { cleanName, longestTape, replayTrial } from "./core";
 
 /** What a player sends after docking. */
@@ -105,10 +106,11 @@ export async function trial(request: Request, day: number, boards: DurableObject
   if (request.method !== "POST") return say({ error: "method" }, 405);
   // As text/plain, so that the browser does not ask twice.
   const longest = Math.ceil(longestTape() * 4 / 3) + 1000;
-  if (Number(request.headers.get("Content-Length") ?? Infinity) > longest) return say({ error: "too long" }, 413);
+  const body = await upTo(longest, request);
+  if (body === undefined) return say({ error: "too long" }, 413);
   let flown: unknown;
   try {
-    flown = JSON.parse(await request.text());
+    flown = JSON.parse(body);
   } catch {
     return say({ error: "not understood" }, 400);
   }
