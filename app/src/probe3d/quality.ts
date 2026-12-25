@@ -5,8 +5,9 @@ export type QualityKey = "low" | "medium" | "high" | "ultra";
 export interface Quality {
   /** Upper limit of the device pixel ratio. */
   maxPixelRatio: number;
-  /** Side of the shadow map in texels. */
+  /** Side of the shadow map around the ship in texels, and of the wide one for stations and whatever else is near. */
   shadowMap: number;
+  wideShadow: number;
   /** Glow around bright things. */
   bloom: boolean;
   /** Soft contact shadows, costs a normal buffer and gives up hardware anti-aliasing. */
@@ -25,16 +26,16 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
-  ultra: { maxPixelRatio: 3, shadowMap: 4096, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, wideShadow: 1024, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, wideShadow: 1536, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, wideShadow: 2048, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, shadowMap: 4096, wideShadow: 3072, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
 
 /** What a phone draws at the highest level: every effect, but pictures of a size it has the memory for. All of it at once
  *  took about 1 GB, and Safari on an iPhone closes a page long before that (25.12.2026). Nobody sees the difference on a
  *  screen that small. */
-const PHONE_ULTRA: Partial<Quality> = { maxPixelRatio: 2.5, shadowMap: 3072, earth: { size: 2048, shadows: 14, steps: 11 }, texels: 1024 };
+const PHONE_ULTRA: Partial<Quality> = { maxPixelRatio: 2.5, shadowMap: 3072, wideShadow: 2048, earth: { size: 2048, shadows: 14, steps: 11 }, texels: 1024 };
 
 /** The settings of a level, for this kind of device. */
 export const qualityOf = (level: QualityKey, phone = isPhone()): Quality =>

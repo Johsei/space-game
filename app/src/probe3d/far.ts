@@ -65,6 +65,18 @@ export class Afar {
     });
   }
 
+  /** From now on this model throws its shadows as the one mesh it is from afar, whatever is shown of it: a station has a
+   *  hundred meshes, and all of its shadow has to be drawn again whenever something of it turns. */
+  cast(model: THREE.Object3D): void {
+    model.userData.farReady = model.userData.casts = true;
+    model.updateMatrixWorld(true);
+    this.merge(model);
+    model.traverse((o) => {
+      if (o.userData.near) o.castShadow = false;
+      if (o.userData.afar) o.layers.set(1);
+    });
+  }
+
   /** Shows a model as well as it can be told apart at this distance; small parts vanish at `fine`. */
   show(model: THREE.Object3D, distance: number, fine: number): void {
     if (this.first(model)) return;
@@ -101,7 +113,8 @@ export class Afar {
       this.merge(model);
     }
     model.traverse((o) => {
-      if (o.userData.afar) o.visible = far;
+      if (o.userData.afar && model.userData.casts) o.layers.set(far ? 0 : 1);
+      else if (o.userData.afar) o.visible = far;
       else if (o.userData.near) o.visible = !far;
     });
   }
@@ -134,6 +147,7 @@ export class Afar {
       if (!form) this.forms.set(key, form = mergeGeometries(parts.map(({ mesh, number }, i) => this.plain(mesh, at[i], number))));
       const mesh = new THREE.Mesh(form, this.material);
       mesh.userData.afar = true;
+      mesh.castShadow = mesh.receiveShadow = true;
       root.add(mesh);
     }
     turning.forEach((o) => this.merge(o));
