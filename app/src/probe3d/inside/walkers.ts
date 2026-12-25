@@ -122,11 +122,33 @@ export class Walkers {
   }
 }
 
+/** How wide around the neck, and how far below it, the own body is left out, m. */
+const COLLAR = [0.15, 0.02] as const;
+
+/** The body without its collar, which would stand right before the eyes. */
+function open(person: Person, body: THREE.BufferGeometry): THREE.BufferGeometry {
+  person.rig.solve();
+  const [x, y, z] = person.rig.joint("Neck");
+  const at = body.getAttribute("position");
+  const out = (v: number) => Math.hypot(at.getX(v) - x, at.getZ(v) - z) < COLLAR[0] && at.getY(v) > y - COLLAR[1];
+  const all = body.index!.array;
+  const kept: number[] = [];
+  for (let i = 0; i < all.length; i += 3) if (![0, 1, 2].some((k) => out(all[i + k]))) kept.push(all[i], all[i + 1], all[i + 2]);
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, a);
+  g.setIndex(kept);
+  g.boundingSphere = body.boundingSphere;
+  return g;
+}
+
 /** The player's own body: all of it but the head, which would be in the way of the eyes. */
 export class OwnBody {
   readonly group = new THREE.Group();
   private person?: Person;
   private wears = "";
+  private cut?: THREE.BufferGeometry;
+  /** What one sees of the shirt under the open collar. */
+  private readonly shirt = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), new THREE.MeshStandardMaterial({ color: "#14181f", roughness: 1 }));
   private gone = false;
   private speed = 0;
 
@@ -140,8 +162,13 @@ export class OwnBody {
       if (this.gone || this.wears !== key) return;
       this.person?.dispose();
       this.person = person;
+      const skin = person.group.children[0] as THREE.SkinnedMesh;
+      this.cut?.dispose();
+      this.cut = skin.geometry = open(person, skin.geometry);
+      this.shirt.scale.set(0.1, 0.02, 0.07);
+      person.group.add(this.shirt);
       person.play("stand", 0, 0);
-      person.group.children.forEach((o, i) => (o.visible = i === 0));
+      person.group.children.forEach((o, i) => (o.visible = i === 0 || o === this.shirt));
       // Always right before the eyes: no need to ask whether it is in the picture.
       person.group.children[0].frustumCulled = false;
       this.group.add(person.group);
@@ -160,10 +187,15 @@ export class OwnBody {
     person.group.position.set(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     person.group.rotation.y = yaw + Math.PI;
     animate(person, dt, { speed: this.speed, seat });
+    const [x, y, z] = person.rig.joint("Neck");
+    this.shirt.position.set(x, y - 0.13, z);
   }
 
   dispose(): void {
     this.gone = true;
     this.person?.dispose();
+    this.cut?.dispose();
+    this.shirt.geometry.dispose();
+    this.shirt.material.dispose();
   }
 }

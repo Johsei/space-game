@@ -45,11 +45,15 @@ window.start = async (o) => {
   gl.toneMappingExposure = bridge.exposure;
   bridge.scene.background = new THREE.Color("#0a1830");
   const model = ShipModel[cap(o.ship)];
-  const s = new SortieSession(3, SortieStart.Docked, model);
+  // At Highwatch really docked. Longshore gets its own people only in the game.
+  const s = new SortieSession(3, o.station === "highwatch" ? SortieStart.Approach : SortieStart.Docked, model);
+  s.order({ autopilot: o.station === "highwatch" });
+  for (let i = 0; i < 12000 && !s.docked; i++) s.advance(0.05);
   s.getUp();
   for (let i = 0; i < 30; i++) s.advance(0.05);
   const base = s.now.foot;
-  const station = base.places.find((p) => p.station !== undefined);
+  const station = { ...base.places.find((p) => p.station !== undefined), station: SortieStation[cap(o.station)] };
+  if (o.station === "longshore") base.people = [];
   bridge.board({ model });
   bridge.setData(${/* the same as in bridge.mjs */ ""}{ model, ship: cap(o.ship), speed: "0 m/s", against: "gegen Carillon", height: "402 km", push: 0, engine: 0, goal: "Carillon", distance: "0 m", closing: "0", state: "Angedockt",
     hull: 1, tank: 0.7, crew: 1, tubes: 6, decoys: 4, most: { tubes: 6, decoys: 5 }, threatened: false, range: "5 km", blips: [], near: [] });

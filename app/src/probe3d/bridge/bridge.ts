@@ -291,7 +291,7 @@ export class Bridge implements Inner {
     this.camera.position.copy(eye).add(this.pushed)
       .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
     if (onFoot) this.camera.rotation.set(walk.pitch, walk.yaw, 0, "YXZ");
-    else this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -1.35, 1.35), yaw, 0, "YXZ");
+    else this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -0.85, 1.35), yaw, 0, "YXZ");
     this.camera.fov = THREE.MathUtils.clamp(onFoot ? (aspect < 1 ? 80 : 62) : view.fov * zoom, 22, 96);
     this.camera.far = onFoot ? 180 : 40;
     this.camera.aspect = aspect;
