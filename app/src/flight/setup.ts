@@ -33,13 +33,15 @@ export interface HelmSetup {
   names: boolean;
   /** Close to a port that is open to the ship a camera at the bow takes the place of the hologram. */
   bowCamera: boolean;
+  /** Pictures per second in the corner. */
+  frameRate: boolean;
   /** Which figure the player is, see `FIGURES`; without a choice it goes by the player. */
   figure?: number;
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false, bowCamera: true,
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false, bowCamera: true, frameRate: true,
 };
 
 /** Whom one can be, by the number that others are told; keys of `probe3d/people`. */
@@ -137,6 +139,7 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
         key: "figure", name: "Deine Figur", options: FIGURES.map((_, i) => [i, String(i + 1)]),
         hint: "So sehen dich die anderen, ab dem nächsten Mal an Bord. 1 bis 4 sind Frauen, 5 bis 9 Männer.",
       },
+      { key: "frameRate", name: "Bildrate", options: [[true, "Zeigen"], [false, "Aus"]], hint: "Bilder pro Sekunde oben rechts. Grün ist flüssig." },
       { key: "names", name: "Tasten im Flug", options: [[false, "Nur Symbole"], [true, "Mit Namen"]], hint: "Im Einstieg stehen die Namen immer dabei." },
     ],
   },

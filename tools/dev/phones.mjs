@@ -67,6 +67,7 @@ export async function start({ width, height, graphics, name, pictures }) {
     // Without a net the browser complains, and rightly so.
     const page = await phone(browser, { width, height, graphics, onError: (t) => (open || !t.includes("ERR_FAILED")) && errors.push(t) });
     page.setDefaultNavigationTimeout(PATIENCE);
+    await page.addInitScript(() => void (window.crowded = true)); // for `paint`
     const lines = new Set();
     await page.routeWebSocket(/\/(room|universe)\//, (ws) => {
       if (!open) {

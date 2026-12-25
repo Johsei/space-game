@@ -74,6 +74,9 @@ export interface FrameStats {
   frames: number;
 }
 
+/** What a frame rate feels like: smooth, playable (also a phone that saves power and shows only 30), or neither. */
+export const rateTone = (fps: number): "good" | "warn" | "bad" => (fps >= 50 ? "good" : fps >= 28 ? "warn" : "bad");
+
 /** Statistics over frame times in ms; undefined without frames. */
 export function frameStats(times: readonly number[]): FrameStats | undefined {
   if (times.length === 0) return undefined;
