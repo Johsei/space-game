@@ -15,6 +15,12 @@ export async function instrument(page, { stacks = false } = {}) {
     bundle: true, write: false, format: "iife", target: "es2022",
   });
   await page.addInitScript(js.text);
+  // A flight begins with a number by chance, and with it the others around it. The same number each time, so that the same
+  // code gives the same count.
+  await page.addInitScript(() => {
+    const chance = Math.random;
+    Math.random = () => (/\/flug-/.test(new Error().stack ?? "") ? 0.25 : chance());
+  });
   // React works in messages the page sends to itself.
   await page.addInitScript(() => {
     const { set } = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage");

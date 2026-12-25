@@ -3,15 +3,15 @@
 // probe; subclasses build their scene in `build` and move it in `frame`.
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import {
-  clamp, dot, exp, Fn, mix, normalize, pass, positionWorld,
-  renderOutput, smoothstep, step, texture, uniform, uv, vec3, vec4,
+  clamp, dot, exp, Fn, mix, normalize, pass, positionGeometry, positionWorld,
+  renderOutput, screenUV, smoothstep, step, texture, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
-import { chip, granted, isSafari, Queue } from "./chip";
+import { BEHIND, chip, granted, inSight, isSafari, noteLoss, Queue } from "./chip";
 import { cinema } from "./lens";
 import { Afar } from "./far";
 import { forget } from "./kit";
@@ -152,6 +152,7 @@ export abstract class View implements Bench {
   /** The room the camera sits in, and the picture with it. */
   private inner?: Inner;
   private room?: { of: Inner; pass: ReturnType<typeof pass> };
+  private walls?: THREE.Mesh;
   private readonly innerPower = uniform(1);
   /** 1 while the camera is in the room. */
   private readonly within = uniform(0);
@@ -183,6 +184,7 @@ export abstract class View implements Bench {
   private readonly recent: number[] = [];
   private raf = 0;
   private last = 0;
+  private pictures = 0;
   /** Seconds since the start, without pauses. */
   protected time = 0;
   private infoAt = 0;
@@ -261,8 +263,7 @@ export abstract class View implements Bench {
   private lose(message: string): void {
     if (this.disposed || this.gone) return;
     this.gone = true;
-    chip.losses++;
-    chip.why = message;
+    noteLoss(message, this.halted);
     cancelAnimationFrame(this.raf);
     if (!this.opt.onLost?.()) this.opt.onProblem(`Der Grafikchip gibt immer wieder auf: ${message || "Grund unbekannt"}. Lade die Seite neu.`, true);
   }
@@ -280,11 +281,11 @@ export abstract class View implements Bench {
   }
 
   /** The picture of a scene, drawn while `needed` says so. */
-  private passOf(scene: THREE.Scene, camera: THREE.PerspectiveCamera, needed: () => boolean): ReturnType<typeof pass> {
+  private passOf(scene: THREE.Scene, camera: THREE.PerspectiveCamera, needed: (frame: THREE.NodeFrame) => boolean): ReturnType<typeof pass> {
     const made = pass(scene, camera, this.shadowed ? { samples: 0 } : { samples: 4, ...FORGETFUL });
     if (this.shadowed) made.setMRT(sceneOutputs());
     const draw = made.updateBefore.bind(made);
-    made.updateBefore = (frame) => (needed() ? draw(frame) : undefined);
+    made.updateBefore = (frame) => (needed(frame) ? draw(frame) : undefined);
     return made;
   }
 
@@ -346,7 +347,9 @@ export abstract class View implements Bench {
     this.steps.clear();
     const { room, within, shadowed } = this;
     const { bloom, cinema: fine } = qualityOf(this.opt.quality);
-    this.scenePass ??= this.passOf(this.scene, this.camera, () => {
+    this.scenePass ??= this.passOf(this.scene, this.camera, (frame) => {
+      if (this.inner) this.room!.pass.updateBefore(frame);
+      if (this.walls) this.walls.visible = this.drawsRoom;
       // Behind closed walls once is enough: nothing.
       const again = this.scene.visible || !this.empty;
       this.empty = !this.scene.visible;
@@ -465,6 +468,19 @@ export abstract class View implements Bench {
     return this.inner !== undefined || this.rehearsal?.now === true;
   }
 
+  /** Covers the scene outside where the room has walls, so that nothing is worked out there: they are most of the picture. */
+  private wallsOf(room: ReturnType<typeof pass>): THREE.Mesh {
+    const nearest = this.gl.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
+    const m = new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthFunc: THREE.AlwaysDepth });
+    m.vertexNode = vec4(positionGeometry.xy, nearest, 1);
+    m.maskNode = room.getTextureNode("output").sample(screenUV).a.greaterThan(0.999).and(this.within.greaterThan(0)) as never;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -100;
+    mesh.visible = false;
+    return mesh;
+  }
+
   /** Adds this room to the picture. */
   private furnish(inner: Inner): void {
     if (this.room?.of === inner) return;
@@ -474,8 +490,12 @@ export abstract class View implements Bench {
     // for it, and each of them leaves an opaque colour of its own to clear with.
     const draw = room.updateBefore.bind(room);
     const was = new THREE.Color();
+    let drawn = -1;
     room.updateBefore = (frame) => {
       const { gl } = this;
+      // The scene outside asks for it first, then the effects.
+      if (drawn === this.pictures) return undefined;
+      drawn = this.pictures;
       room.setResolutionScale(this.inner ? 1 : 0.02);
       const alpha = gl.getClearAlpha();
       gl.getClearColor(was);
@@ -485,6 +505,8 @@ export abstract class View implements Bench {
       return done;
     };
     this.room = { of: inner, pass: room };
+    if (this.walls) forget(this.walls);
+    this.scene.add(this.walls = this.wallsOf(room));
     this.compose();
   }
 
@@ -568,9 +590,18 @@ export abstract class View implements Bench {
   async burst(n: number): Promise<{ all: number; scripts: number }> {
     if (this.disposed || this.gone || !this.started) throw new Error("no picture");
     const { backend } = this.gl as unknown as { backend: { device?: GPUDevice; gl?: WebGL2RenderingContext } };
+    await inSight();
     const from = performance.now();
-    for (let i = 0; i < n; i++) this.picture(1 / 60);
-    const scripts = performance.now() - from;
+    let scripts = 0;
+    const done: Promise<unknown>[] = [];
+    for (let i = 0; i < n; i++) {
+      if (i >= BEHIND) await done[i - BEHIND];
+      if (this.disposed || this.gone) throw new Error("no picture");
+      const start = performance.now();
+      this.picture(1 / 60);
+      scripts += performance.now() - start;
+      if (backend.device) done.push(backend.device.queue.onSubmittedWorkDone());
+    }
     if (backend.device) await backend.device.queue.onSubmittedWorkDone();
     // Reading a pixel waits for everything before it.
     else backend.gl?.readPixels(0, 0, 1, 1, backend.gl.RGBA, backend.gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -642,12 +673,14 @@ export abstract class View implements Bench {
     // Between scene and screen three.js draws once in each of its own turns; several pictures can fall into one.
     if (this.halted) (this.gl as unknown as { _nodes: { nodeFrame: { update(dt: number): void } } })._nodes.nodeFrame.update(dt);
     this.time += dt;
+    this.pictures++;
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
     const tidy = this.rehearseSome();
     this.drawInset();
     this.pipeline!.render();
+    if (this.walls) this.walls.visible = false;
     tidy?.();
   }
 

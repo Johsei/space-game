@@ -32,7 +32,7 @@
 | Wirft die große Station jetzt Schatten auf sich selbst, und wirken sie echt? | AP-47 |
 | „Volle Auflösung“ (Einstellungen → Grafik): Sieht man einen Unterschied zu „aus“? Bleibt es flüssig, wird das Handy warm? | AP-47 |
 | Explosion des eigenen Schiffs: Erscheint sie sofort und flüssig? Bleibt der Gashebel immer da, und passt es, dass man mit ihm den Assistenten beendet? | AP-45 |
-| Messflug (Einstellungen → Grafik) noch einmal ohne Stromsparmodus, am besten auch den Dauertest. „Senden“ und WebGPU klappen (25.12.2026) | AP-44, AP-45 |
+| Messflug (Einstellungen → Grafik) mit geladenem Akku, ohne Stromsparmodus: Bleibt es bei WebGPU? Am besten auch den Dauertest | AP-44, AP-45 |
 | Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |

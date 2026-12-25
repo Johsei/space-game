@@ -114,7 +114,7 @@ export class Sky {
           .mul(smoothstep(-0.14, 0.25, ndl)).mul(1.05);
         return mix(lit.add(vec3(1, 0.68, 0.36).mul(city).mul(1.5)).add(moonlit), haze, air);
       })();
-      mat.depthTest = mat.depthWrite = false;
+      mat.depthWrite = false;
       return mat;
     };
     const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), this.ground());
@@ -122,7 +122,7 @@ export class Sky {
     globe.frustumCulled = false;
     this.earth.add(globe);
 
-    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
+    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthWrite: false });
     airMat.colorNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition)).toVar();
       const c = this.earthAt.sub(cameraPosition).toVar();
@@ -141,7 +141,7 @@ export class Sky {
     this.air.renderOrder = -13;
 
     const moonMap = load("moon.jpg", true);
-    const moonMat = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
+    const moonMat = new THREE.MeshBasicNodeMaterial({ depthWrite: false });
     moonMat.colorNode = Fn(() => {
       const N = normalize(positionWorld.sub(this.moonAt)).toVar();
       const at = uv();
@@ -153,7 +153,7 @@ export class Sky {
     })();
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), moonMat);
 
-    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
+    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthWrite: false });
     discMat.colorNode = Fn(() => {
       const d = length(uv().sub(0.5)).mul(2);
       const core = smoothstep(0.047, 0.04, d).mul(60);
@@ -167,7 +167,7 @@ export class Sky {
 
     for (const [key, [color, size]] of Object.entries(PLANETS)) {
       const c = new THREE.Color(color);
-      const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
+      const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthWrite: false });
       mat.colorNode = Fn(() => {
         const d = length(uv().sub(0.5)).mul(2);
         return vec3(c.r, c.g, c.b).mul(exp(d.mul(d).mul(-9)).mul(1.5)).mul(smoothstep(1, 0.7, d));
