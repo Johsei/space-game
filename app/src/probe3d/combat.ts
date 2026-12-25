@@ -51,7 +51,6 @@ const ICE = new THREE.Color(0.62, 0.8, 1);
 const RED = new THREE.Color(1, 0.25, 0.12);
 const OWN = new THREE.Color(0.45, 1, 0.75);
 const GOLD = new THREE.Color(1, 0.78, 0.3);
-const DUST = new THREE.Color(0.55, 0.62, 0.75);
 const TRAIL = 46;
 /** The parts of the hologram map that stay are built for this reach, m. */
 const BUILT = 5000;
@@ -59,8 +58,6 @@ const SCOPE_RED = new THREE.Color(HOLO.warn);
 const SCOPE_BLUE = new THREE.Color(HOLO.line);
 /** The turn from (ahead, up, right) to the map's (right, up, towards the viewer). */
 const MAP_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-const DUST_BOX = 420;
-const DUST_COUNT = 260;
 /** Things further away than this are drawn closer and smaller: they keep their place in the picture. */
 const FAR = 9000;
 
@@ -79,11 +76,6 @@ export class CombatRenderer extends Stage {
   protected puffs?: Puffs;
   protected readonly glows = new Glows(1500);
   protected readonly streaks = new Streaks(1100);
-  private readonly dust = new Streaks(DUST_COUNT);
-  protected set dustOn(on: boolean) {
-    this.dust.mesh.visible = on;
-  }
-  private readonly dustAt: THREE.Vector3[] = [];
   private readonly blasts = new Blasts();
   private wrecks!: Wrecks;
   private wounds?: Wounds;
@@ -133,11 +125,7 @@ export class CombatRenderer extends Stage {
     this.ship.add(this.wounds.group, this.leaks.mesh);
     this.gases.push(this.puffs.plumes, this.leaks, this.blasts);
     this.scene.add(this.blasts.mesh, this.wrecks.group);
-    for (let i = 0; i < DUST_COUNT; i++) {
-      const f = (k: number) => ((i * k) % 1) * DUST_BOX;
-      this.dustAt.push(new THREE.Vector3(f(0.7548776662), f(0.5698402910), f(0.3819660113)));
-    }
-    this.scene.add(this.glows.mesh, this.streaks.mesh, this.dust.mesh, this.flash);
+    this.scene.add(this.glows.mesh, this.streaks.mesh, this.flash);
     this.light(LIGHTS[this.opt.light]);
   }
 
@@ -278,7 +266,6 @@ export class CombatRenderer extends Stage {
     this.drawSparks(here, v, live);
     this.glows.end();
     this.streaks.end();
-    this.drawDust(here, v);
 
     this.blast = Math.max(0, this.blast - dt * 3);
     this.flash.intensity = this.blast * 30000;
@@ -528,22 +515,6 @@ export class CombatRenderer extends Stage {
     this.sparks.length = keep;
   }
 
-  /** Dust that stays where it is; it turns into streaks with speed. */
-  private drawDust(here: THREE.Vector3, v: THREE.Vector3): void {
-    this.dust.begin();
-    const c = this.camera.position.clone().add(here);
-    const way = v.clone().multiplyScalar(-1 / 30);
-    const wrap = (x: number, at: number) => x + DUST_BOX * Math.round((at - x) / DUST_BOX);
-    const p = new THREE.Vector3();
-    for (const d of this.dustAt) {
-      p.set(wrap(d.x, c.x), wrap(d.y, c.y), wrap(d.z, c.z)).sub(here);
-      const far = p.distanceTo(this.camera.position);
-      if (far < 12) continue;
-      this.dust.line(p, way, 0.05 + far * 0.0011, DUST, 1.5 * (1 - far / DUST_BOX));
-    }
-    this.dust.end();
-  }
-
   // --- camera and marks ------------------------------------------------------------------
 
   protected moveCamera(view: CombatView, nose: THREE.Vector3, thrust: THREE.Vector3, dt: number): void {
@@ -653,7 +624,7 @@ export class CombatRenderer extends Stage {
   }
 
   override dispose(): void {
-    for (const p of [this.glows, this.streaks, this.dust, this.wrecks]) p?.dispose();
+    for (const p of [this.glows, this.streaks, this.wrecks]) p?.dispose();
     super.dispose();
   }
 }

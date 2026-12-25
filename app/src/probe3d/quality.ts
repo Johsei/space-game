@@ -15,8 +15,9 @@ export interface Quality {
   /** Ships in the other berths throw shadows, and small parts are drawn from this share of the usual distance on. */
   parkedShadows: boolean;
   detail: number;
-  /** Fine cloud structure and cloud shadows on the Earth. */
-  cloudDetail: boolean;
+  /** The Earth: side of its maps in texels, looks towards the Sun for the shadows of its clouds, and steps down
+   *  through the clouds along the line of sight (0: they lie flat). */
+  earth: { size: number; shadows: number; steps: number };
   /** Everything a computer with a real graphics card has time for: contact shadows in full resolution, metal that
    *  mirrors the true Earth, and what a good lens adds. */
   cinema: boolean;
@@ -25,10 +26,10 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, cloudDetail: false, cinema: false, texels: 512 },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, cloudDetail: true, cinema: false, texels: 1024 },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, cloudDetail: true, cinema: false, texels: 1024 },
-  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, cloudDetail: true, cinema: true, texels: 2048 },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
 
 export const LEVELS: readonly QualityKey[] = ["low", "medium", "high", "ultra"];

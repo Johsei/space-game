@@ -54,7 +54,6 @@ export interface ViewOptions {
 
 export interface StageOptions extends ViewOptions {
   textures: string;
-  starsUrl: string;
   /** The name on a Kestrel; without one its class. */
   shipName?: string;
 }
@@ -76,11 +75,11 @@ export interface Light {
 export const LIGHTS: Record<LightKey, Light> = {
   day: {
     sun: new THREE.Vector3(0.62, 0.5, 0.4), earth: "#86a8dc", earthPower: 0.8,
-    below: [43, 3, 266], stars: 0.12, exposure: 0.8, windows: 0.22, lamps: 0,
+    below: [43, 3, 266], stars: 0.4, exposure: 0.8, windows: 0.22, lamps: 0,
   },
   dawn: {
     sun: new THREE.Vector3(0.92, -0.32, -0.27), earth: "#4a5c94", earthPower: 0.75,
-    below: [43, 3, 266], stars: 0.45, exposure: 1.2, windows: 2.2, lamps: 420,
+    below: [43, 3, 266], stars: 0.75, exposure: 1.2, windows: 2.2, lamps: 420,
   },
   night: {
     sun: new THREE.Vector3(-0.3, -0.9, 0.3), earth: "#2a3654", earthPower: 0.28,
@@ -481,7 +480,7 @@ export abstract class Stage extends View {
 
   protected setUp(): void {
     const q = QUALITY[this.opt.quality];
-    this.backdrop = new Backdrop(this.opt.textures, this.opt.starsUrl, q.cloudDetail, (file) =>
+    this.backdrop = new Backdrop(this.opt.textures, q.earth, (file) =>
       this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.backdrop.group);
     const { materials, dispose } = buildMaterials(q.texels);
@@ -502,7 +501,7 @@ export abstract class Stage extends View {
     this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
     this.engineLight.intensity = 900 * this.look.flame ** 2 * this.thrust;
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
-    this.backdrop.update(this.time, this.camera);
+    this.backdrop.update(this.gl, this.time, this.camera);
     this.shine();
     this.aimSun();
   }

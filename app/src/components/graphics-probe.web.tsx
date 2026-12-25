@@ -22,7 +22,6 @@ export function GraphicsProbe({ quality, forceWebGL, shipName, onReady, onInfo, 
         if (gone || !host.current) return;
         const r = new m.ProbeRenderer(host.current, {
           textures: "/textures",
-          starsUrl: "/stars.bin",
           shipName,
           quality,
           forceWebGL,

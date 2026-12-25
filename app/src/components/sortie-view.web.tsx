@@ -22,7 +22,7 @@ export function SortieView(props: SortieViewProps) {
       if (gone || !host.current || !overlay.current) return;
       const p = latest.current;
       const r = new m.SortieRenderer(host.current, {
-        textures: "/textures", starsUrl: "/stars.bin", quality: p.quality, light: p.light,
+        textures: "/textures", quality: p.quality, light: p.light,
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),

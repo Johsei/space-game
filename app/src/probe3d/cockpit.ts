@@ -29,7 +29,6 @@ export interface ChartData {
 
 export interface CockpitOptions extends ViewOptions {
   textures: string;
-  starsUrl: string;
   /** Moment to show, TDB seconds since J2000. */
   et: () => number;
   sample: (et: number) => SceneSnapshot;
@@ -123,7 +122,7 @@ export class CockpitRenderer extends View {
     this.materials = materials;
     this.freeMaterials = dispose;
     this.cabin = buildCabin(materials);
-    this.sky = new Sky(this.opt.textures, this.opt.starsUrl, (file) => this.opt.onProblem(`Bild fehlt: ${file}`, false));
+    this.sky = new Sky(this.opt.textures, (file) => this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.sky.group, this.cabin.group, this.cabin.glass);
 
     this.sun.castShadow = true;
