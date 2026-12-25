@@ -36,6 +36,8 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 
 **Messflug: die eigene Methode.** Ein Bildschirm zeigt höchstens 60 Bilder pro Sekunde, deshalb sieht man einem Handy nicht an, wie viel Luft es hat. Der Messflug zeichnet deshalb viele Bilder hintereinander ohne Pause und wartet, bis der Grafikchip fertig ist. Was ein Effekt kostet, ist der Unterschied zwischen mit und ohne ihn. Warum nicht einfach die Zeit jedes Durchgangs ablesen? Safari rundet sie auf ganze Millisekunden ([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebGPU/WebGPU/HardwareCapabilities.mm)), und Handychips arbeiten an mehreren Durchgängen zugleich. Jede Messung „ohne“ steht zwischen zwei Messungen „mit“, damit die Wärme nicht als Kosten erscheint. Ein warmes Handy bleibt trotzdem ein langsameres: Vergleiche nur kalte mit kalten.
 
+**Nur ohne Stromsparmodus messen.** Er deckelt Safari auf 30 Bilder pro Sekunde ([WebKit](https://bugs.webkit.org/show_bug.cgi?id=215745)) und bremst Rechenkern und Grafikchip. Der Messflug misst deshalb zuerst, wie viele Bilder der Browser ohne jede Arbeit erlaubt (`hz`), und warnt. „left out“ in `lab.mjs` zählt Bilder, die wir selbst ausließen, weil der Chip im Rückstand war (`Queue`). Beides zusammen sagt, wer bremst.
+
 **Senden ist freiwillig.** Es gehen nur Zahlen, Art des Geräts, Chip und Browser an unseren Server (`/lab`), kein Name und keine genaue Kennung. Der Server nimmt nur Zahlen und kurze Wörter an, die Liste ist öffentlich lesbar.
 
 **Zählen statt stoppen.** Im Container gibt es keinen Grafikchip, Zeiten sind dort wertlos. `perf.mjs` zählt deshalb an der Schnittstelle zum Grafikchip (`perf/ledger.ts`), was auf jedem Gerät gleich ist: bewegte Megabytes, Texturen, Aufträge, Uploads. Die Grenzen stehen in `tools/dev/perf-limits.json`, der Nachtlauf prüft sie.
@@ -81,6 +83,8 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 
 Draußen ist also Luft, drinnen nicht: Dort lohnt sich Arbeit am meisten. Die 2,9 Bilder am Anfang sind vermutlich das Übersetzen der Shader, das WebGL nicht nebenher kann.
 
+**Zweiter Messflug, mit WebGPU** (dasselbe iPhone, Stufe Hoch, 1917 × 884, PR #59, 25.12.2026 abends): WebGPU läuft, kein Verlust des Chips. Das Handy war aber im **Stromsparmodus** (Jojo), die Zeiten sind deshalb mit der Tabelle oben nicht vergleichbar. 20,4 / 16,8 / 11,2 / 29,4 / 26,4 ms, fast überall genau 30 Bilder pro Sekunde. Was sich trotzdem ablesen lässt: An Bord ist der Raum der größte Posten (11,1 und 9,3 ms), und die halbe Zahl Bildpunkte spart dort die Hälfte der Zeit. Es sind also die Bildpunkte, nicht die Zeichenaufträge.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
@@ -97,7 +101,7 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Ein Messflug mit WebGPU auf demselben iPhone, zum Vergleich mit der Tabelle oben. Danach Brücke und Halle.
+1. Ein Messflug mit WebGPU ohne Stromsparmodus auf demselben iPhone. Er nennt jetzt auch, was das Hochrechnen und die Menschen kosten. Danach Brücke und Halle, zuerst die Bildpunkte im Raum.
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).

@@ -126,6 +126,11 @@ export class Bridge implements Inner {
   private time = 0;
   private alert = 0;
 
+  /** Everybody in here. */
+  get persons(): THREE.Object3D[] {
+    return [...this.interior.persons, ...[...this.rooms.values(), ...this.theirCrews].map((r) => r.crew.group)];
+  }
+
   constructor(gl: THREE.WebGPURenderer, private readonly quality: QualityKey) {
     this.reflections = cabinReflections(gl);
     this.people = new People(qualityOf(quality).texels);

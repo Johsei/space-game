@@ -58,14 +58,19 @@ export function smooth(of: ReturnType<typeof asOnScreen>) {
 }
 
 /** Enlarges the finished picture to the screen and follows its edges in doing so (the first half of AMD's FSR 1), on the
- *  way to the screen instead of in pictures of its own. */
-export function enlarged(of: ReturnType<typeof asOnScreen>) {
+ *  way to the screen instead of in pictures of its own. Without `on` it is only stretched. */
+export function enlarged(of: ReturnType<typeof asOnScreen>, on: THREE.Node<"bool">) {
   const node = fsr1(of);
   const own = node as unknown as { _easuMaterial: THREE.NodeMaterial; setup(builder: unknown): unknown; updateBefore(): undefined };
   const setup = own.setup.bind(own);
   own.setup = (builder) => {
     setup(builder);
-    return own._easuMaterial.fragmentNode;
+    const sharp = own._easuMaterial.fragmentNode as Picture;
+    return Fn(() => {
+      const out = (of as unknown as Picture).toVar();
+      If(on, () => void out.assign(sharp));
+      return out;
+    })();
   };
   own.updateBefore = () => undefined;
   return node as unknown as Picture;

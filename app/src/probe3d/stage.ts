@@ -163,7 +163,7 @@ export abstract class View implements Bench {
     target: new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, ...FORGETFUL }), place: uniform(new THREE.Vector4(0, 0, 1, 1)), on: uniform(0),
     turn: 0, at: undefined as Inset | undefined,
   };
-  private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number; now: boolean };
+  private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number; now: boolean; done: boolean };
   /** What comes after the scenes; made anew when a room is added. */
   private finishing: { dispose(): void }[] = [];
   /** Those of them that can be left out, see `parts`. */
@@ -174,6 +174,8 @@ export abstract class View implements Bench {
   private readonly adaptive: AdaptiveScale;
   /** The scene is drawn in this share of the pixels of the screen, along each side. */
   private share = 1;
+  /** Off only to measure what it costs. */
+  private readonly sharp = uniform(true, "bool");
   /** Of the picture before it is enlarged. */
   private readonly drawnSize = new THREE.Vector2();
   private told = 0;
@@ -409,7 +411,7 @@ export abstract class View implements Bench {
         gl.getDrawingBufferSize = all;
       }
     };
-    return enlarged(small);
+    return enlarged(small, this.sharp as unknown as THREE.Node<"bool">);
   }
 
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
@@ -426,7 +428,7 @@ export abstract class View implements Bench {
    *  Also what comes later, like the crew, until somebody goes in. */
   protected rehearse(inner: Inner): void {
     this.furnish(inner);
-    this.rehearsal = { inner, known: new WeakSet(), at: 0, now: false };
+    this.rehearsal = { inner, known: new WeakSet(), at: 0, now: false, done: false };
   }
 
   /** Prepares some of the room with the next picture; answers how to tidy up after it. */
@@ -436,7 +438,8 @@ export abstract class View implements Bench {
     const parts: THREE.Mesh[] = [];
     r.inner.scene.traverseVisible((o) => o instanceof THREE.Mesh && parts.push(o));
     const next = parts.filter((o) => !r.known.has(o)).slice(0, PARTS_AT_ONCE);
-    if (next.length === 0) {
+    r.done = next.length === 0;
+    if (r.done) {
       r.at = this.time + 0.5;
       return undefined;
     }
@@ -548,6 +551,16 @@ export abstract class View implements Bench {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  /** Pictures left out so far because the graphics chip was behind. */
+  get skipped(): number {
+    return this.queue.skipped;
+  }
+
+  /** Nothing is being prepared for later. */
+  get settled(): boolean {
+    return this.inner !== undefined || !this.rehearsal || this.rehearsal.done;
+  }
+
   get backend(): StageInfo["backend"] {
     return (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2";
   }
@@ -576,6 +589,10 @@ export abstract class View implements Bench {
         };
       },
     };
+    if (this.enlarges) all.enlarge = () => {
+      this.sharp.value = false;
+      return () => void (this.sharp.value = true);
+    };
     for (const [name, steps] of this.steps) {
       // Whoever smooths the edges also asks for everything before it: without it nothing would be drawn at all.
       if (name === "edges" || (name === "room" && !this.inner)) continue;
@@ -599,7 +616,10 @@ export abstract class View implements Bench {
   private readonly loop = (now: number): void => {
     if (this.disposed || this.gone) return;
     this.raf = requestAnimationFrame(this.loop);
-    if (this.queue.full && !this.resting) return;
+    if (this.queue.full && !this.resting) {
+      this.queue.skipped++;
+      return;
+    }
     const ms = now - this.last;
     this.last = now;
     // Five pictures a second still keep pace with a room, which waits for nobody.
@@ -797,6 +817,10 @@ export abstract class Stage extends View {
     this.afar?.dispose();
     this.freeMaterials?.();
     this.mirror?.dispose();
+  }
+
+  override get settled(): boolean {
+    return super.settled && this.soon.done && this.backdrop.settled;
   }
 
   override parts(): Record<string, () => () => void> {

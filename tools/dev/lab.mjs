@@ -7,7 +7,7 @@ const { reports } = await (await fetch(`${host}/lab?n=${many}`)).json();
 if (process.argv.includes("--json")) console.log(JSON.stringify(reports, null, 1));
 else for (const { at, report: r } of reports) {
   const d = r.device ?? {};
-  console.log(`\n${new Date(at).toISOString().slice(0, 16)}  ${d.os} ${d.version} ${d.browser} ${d.gpu} ${d.backend ?? ""} ${d.losses ? `${d.losses} lost` : ""}  ${r.level} ${r.width}x${r.height}  build ${r.build}`);
+  console.log(`\n${new Date(at).toISOString().slice(0, 16)}  ${d.os} ${d.version} ${d.browser} ${d.gpu} ${d.backend ?? ""} ${d.losses ? `${d.losses} lost` : ""}  ${r.level} ${r.width}x${r.height}${r.hz ? `  ${Math.round(r.hz)} Hz${r.hz < 45 ? " (saves power)" : ""}` : ""}  build ${r.build}`);
   const scenes = r.scenes ?? [];
   const row = (name, of) => console.log(name.padEnd(14) + scenes.map((s) => String(of(s) ?? "").padStart(9)).join(""));
   if (scenes.length) {
@@ -15,6 +15,7 @@ else for (const { at, report: r } of reports) {
     for (const key of ["ms", "scripts", "draws"]) row(key, (s) => s[key]);
     row("fps", (s) => s.pace?.fps);
     row("slowest 1 %", (s) => s.pace?.low);
+    row("left out", (s) => s.skipped);
     for (const part of new Set(scenes.flatMap((s) => Object.keys(s.parts)))) row(`- ${part}`, (s) => s.parts[part]);
   }
   for (const h of r.heat ?? []) console.log(`${String(Math.round(h.s)).padStart(5)} s  ${h.ms} ms  ${h.fps} fps`);

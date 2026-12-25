@@ -32,6 +32,22 @@ export const median = (list: readonly number[]): number => {
   return all.length % 2 ? all[mid] : (all[mid - 1] + all[mid]) / 2;
 };
 
+/** Pictures a second the browser asks for. Drawing nothing meanwhile shows what it allows at most. */
+export async function screenRate(ms = 700): Promise<number> {
+  const gaps: number[] = [];
+  let last = await new Promise<number>(requestAnimationFrame);
+  for (const end = last + ms; last < end;) {
+    const now = await new Promise<number>(requestAnimationFrame);
+    gaps.push(now - last);
+    last = now;
+  }
+  return 1000 / median(gaps);
+}
+
+/** A phone that saves power shows half as many pictures as its screen could, and its chips are slower, too: what is
+ *  measured then can only be compared with the same. */
+export const saving = (hz: number): boolean => hz < 45;
+
 /** Measures one scene. `tell` hears how far it is, 0 to 1. */
 export async function costs(b: Bench, tell: (share: number) => void = () => {}, turns = TURNS): Promise<Costs> {
   // What is only made once is made here, and the chip wakes up.
