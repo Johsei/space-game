@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Scroll } from "@/components/scroll";
 import { colors, maxContentWidth, space, typeface } from "@/theme";
 
 import { Icon } from "./icon";
@@ -17,7 +18,7 @@ export function Screen({ title, subtitle, aside, onBack, backTo = "Start", child
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView style={styles.scroll}
+    <Scroll style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.l }]}>
       <View style={styles.inner}>
         {onBack !== undefined && (
@@ -33,7 +34,7 @@ export function Screen({ title, subtitle, aside, onBack, backTo = "Start", child
         {subtitle !== undefined && <Text style={styles.subtitle}>{subtitle}</Text>}
         {children}
       </View>
-    </ScrollView>
+    </Scroll>
   );
 }
 

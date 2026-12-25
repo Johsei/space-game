@@ -78,6 +78,11 @@ export class Fleet {
     return this.flames.flatMap((f) => [f.main, f.puffs.plumes, f.leaks]);
   }
 
+  /** Flames and leaks for ships close by, unseen until then. */
+  get gas(): THREE.Object3D[] {
+    return this.flames.map((f) => f.group);
+  }
+
   /** Something hit ship `id` at this place, seen from its middle. */
   hit(id: number, at: THREE.Vector3): void {
     const h = this.ships.get(id);

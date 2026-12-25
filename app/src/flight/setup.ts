@@ -4,7 +4,7 @@ import { HelmMode, type HelmRules } from "@/core/combat";
 import { loadSettings, storeSettings } from "@/save";
 
 export interface HelmSetup {
-  /** What giving thrust means: from pure Newton (free) to the assistant without a lever (E-038). */
+  /** What giving thrust means: from pure Newton (free) to the assistant, who works the lever (E-038). */
   control: "free" | "follow" | "cruise" | "assist";
   /** What the left thumb does with the small thrusters. The other pair of directions gets buttons. */
   stick: "height" | "ahead" | "swipe";
@@ -66,7 +66,7 @@ export const CONTROL_HINT: Record<HelmSetup["control"], string> = {
   free: "Der Hebel gibt Schub, das Schiff behält Tempo und Richtung. Echt, und am besten für Umlaufbahnen.",
   follow: "Der Hebel gibt Schub, kleine Düsen drehen die Flugrichtung der Nase nach. Dein Tempo bleibt.",
   cruise: "Der Hebel stellt das Tempo, bis 400 m/s. Hebel auf Aus heißt anhalten.",
-  assist: "Ohne Hebel: Das Schiff fliegt mit 130 m/s der Nase nach und bremst vor Stationen von selbst. Daumen hoch ist Vollschub, runter bremst.",
+  assist: "Das Schiff fliegt mit 130 m/s der Nase nach und bremst vor Stationen von selbst. Linker Daumen hoch ist Vollschub, runter bremst. Fasst du den Hebel an, fliegst du wieder frei.",
 };
 
 export function loadSetup(): HelmSetup {

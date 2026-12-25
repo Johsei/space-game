@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { upTo } from "./body";
 
 const DAY = 86_400_000;
 /** Reports that are kept; the oldest makes room, unless all of them are from today. */
@@ -56,10 +57,11 @@ export async function lab(request: Request, labs: DurableObjectNamespace<Lab>): 
   const it = labs.get(labs.idFromName("lab"), { locationHint: "weur" });
   if (request.method === "GET") return say({ reports: await it.list(Number(new URL(request.url).searchParams.get("n")) || SHOWN) });
   if (request.method !== "POST") return say({ error: "method" }, 405);
-  if (Number(request.headers.get("Content-Length") ?? Infinity) > LONGEST) return say({ error: "too long" }, 413);
+  const body = await upTo(LONGEST, request);
+  if (body === undefined) return say({ error: "too long" }, 413);
   let report: unknown;
   try {
-    report = JSON.parse(await request.text());
+    report = JSON.parse(body);
   } catch {
     return say({ error: "not understood" }, 400);
   }

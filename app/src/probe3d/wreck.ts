@@ -55,7 +55,8 @@ export class Wrecks {
   private readonly busy: Wreck[] = [];
   private readonly rnd = random(90210);
   private readonly chips: Chip[] = [];
-  private readonly metal: THREE.InstancedMesh;
+  /** Splinters. */
+  readonly metal: THREE.InstancedMesh;
   private shown = 0;
 
   /** `count`: how many ships of a class can lie in pieces at once. */
@@ -68,10 +69,9 @@ export class Wrecks {
     this.group.add(this.metal);
   }
 
-  /** Builds the pieces of this class, better before the first one is lost. */
-  prepare(look: ShipLook): Wreck[] {
-    const there = this.free.get(look.model);
-    if (there) return there;
+  /** Builds the pieces of this class, better before the first one is lost. Answers those that are new. */
+  prepare(look: ShipLook): THREE.Object3D[] {
+    if (this.free.has(look.model)) return [];
     const model = this.yard.wreck(look);
     const all = Array.from({ length: this.count }, () => ({
       look, age: 0, pops: [],
@@ -85,7 +85,7 @@ export class Wrecks {
       }),
     }));
     this.free.set(look.model, all);
-    return all;
+    return all.flatMap((w) => w.parts.map((p) => p.mesh));
   }
 
   private any(): THREE.Vector3 {
@@ -107,7 +107,8 @@ export class Wrecks {
 
   /** The ship at `at` (fight's frame) falls apart. */
   begin(look: ShipLook, at: THREE.Vector3, v: THREE.Vector3, q: THREE.Quaternion, rate: THREE.Vector3): void {
-    const free = this.prepare(look);
+    this.prepare(look);
+    const free = this.free.get(look.model)!;
     if (free.length === 0) this.put(this.busy.find((b) => b.look === look)!);
     const w = free.pop()!;
     this.busy.push(w);

@@ -1,0 +1,147 @@
+// Where the picture stands still for a moment (docs/LEISTUNG.md): plays what can happen in a flight for the first time and
+// lists every picture that has to get something ready first. New shaders are the worst, a phone compiles each of them for
+// a tenth of a second and longer while the picture stands; then big uploads, new textures, long scripts. A chip that is
+// only imitated compiles in no time, so a hitch does not show here by looking, only by counting.
+//
+//   node tools/dev/hitch.mjs [--level high] [--ways lost-Heron,map] [--check] [--all]
+//
+// `--all`: every picture with something new, also the small ones. `--check` ends with 1 if anything compiles shaders in
+// flight (the nightly run). `WEBGL=1` as on phones without WebGPU: there shaders, scripts and nothing else are counted. Needs `npx expo export -p web` in app/.
+import { launch, phone, reach, serve } from "./browser.mjs";
+import { instrument, live, quick } from "./cost.mjs";
+
+const args = process.argv.slice(2);
+const option = (name, or) => {
+  const i = args.indexOf(`--${name}`);
+  return i < 0 ? or : args.splice(i, 2)[1];
+};
+const level = option("level", "high");
+const all = args.includes("--all");
+/** What a picture may bring to the chip, bytes, and how long its scripts may take here, ms: a phone needs about five times as long. */
+const BIG = { uploadB: 1_000_000, ms: 25 };
+
+const until = (page, f, arg) => page.waitForFunction(f, arg, { timeout: 60_000 });
+const tap = async (page, id) => {
+  if (!await page.getByTestId(id).count()) await page.getByTestId("flight-menu").click();
+  await page.getByTestId(id).first().click();
+};
+/** Shot at until the first hits have come; the end then comes in pictures. False if the first one was the last. */
+const wounded = (page) => page.evaluate(() => {
+  S.guns = false;
+  for (let i = 0; i < 40_000 && S.running && S.view.hull > 0.75; i++) S.advance(0.05);
+  return S.running;
+});
+/** Whoever has shot down all attackers gets new ones. */
+const isLost = (page) => page.evaluate(() => {
+  if (S.running && S.now.targets.length === 0 && S.now.timeS - (window.called ?? -99) > 20) {
+    window.called = S.now.timeS;
+    S.call(2);
+  }
+  return S.view.hull <= 0;
+});
+const lost = (ship, view) => ({ ship, start: "flight-start-fight", setup: view && { view }, act: wounded, s: 240, end: isLost });
+
+/** The ship, how the flight begins, what happens, and how many seconds of pictures belong to it (`end`: 4 s after that is true). */
+const WAYS = {
+  "lost-Kestrel": lost("Kestrel"),
+  "lost-Heron": lost("Heron"),
+  "lost-Albatross": lost("Albatross"),
+  "lost-bridge": lost("Heron", "bridge"),
+  fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => S.call(2)), s: 40 },
+  // Out of the light of the Sun and back, at a hundred times the pace.
+  night: { ship: "Kestrel", start: "flight-start", act: quick, s: 60, end: (page) => page.evaluate(() => {
+    if (R.sun.intensity === 0) window.wasDark = true;
+    return window.wasDark && R.sun.intensity > 0;
+  }) },
+  bridge: { ship: "Heron", start: "flight-start", act: (page) => tap(page, "flight-bridge"), s: 3 },
+  up: { ship: "Kestrel", start: "flight-stay", act: async (page) => {
+    if (await page.getByTestId("walk-stand").count()) await tap(page, "walk-stand");
+  }, s: 3 },
+  dock: { ship: "Kestrel", start: "flight-start-dock", act: () => {}, s: 30 },
+  // Whoever else comes and goes at a big station, in three minutes.
+  traffic: { ship: "Kestrel", start: "flight-start-dock", act: (page) => page.evaluate(() => S.setInput("tool", {
+    yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: true, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
+  })), s: 30, dt: 0.2 },
+  map: { ship: "Kestrel", start: "flight-start", act: async (page) => {
+    await tap(page, "flight-map");
+    await page.getByTestId("flight-chart").waitFor();
+    await tap(page, "flight-map-close");
+    await until(page, () => !R.resting);
+  }, s: 1 },
+};
+
+const { origin, close } = await serve();
+const browser = await launch();
+let bad = false;
+const names = option("ways", Object.keys(WAYS).join()).split(",");
+let tries = 0;
+for (const name of names) {
+  const way = WAYS[name];
+  const page = await phone(browser, { width: 844, height: 390, graphics: level, setup: way.setup, onError: (t) => {
+    bad = true;
+    console.log("PAGE ERROR", t);
+  } });
+  try {
+    await instrument(page);
+    await page.addInitScript(() => {
+      window.ledger && (window.ledger.mute = true);
+      // Phones without WebGPU link their shaders one by one, and wait for each.
+      window.linked = [];
+      for (const name of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+        const draw = WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name] = function (...a) {
+          // The picture has to be complete once before the game goes on.
+          if (window.R?.gl?.backend?.gl !== this) draw.apply(this, a);
+        };
+      }
+      const { linkProgram } = WebGL2RenderingContext.prototype;
+      WebGL2RenderingContext.prototype.linkProgram = function (p) {
+        if (window.R?.gl?.backend?.gl === this) window.linked.push("program");
+        linkProgram.call(this, p);
+      };
+    });
+    await page.goto(`${origin}/flug`);
+    await page.getByTestId("flight-start").waitFor({ timeout: 60_000 });
+    await until(page, () => pictures().some((r) => r.recent?.length > 3));
+    await page.getByTestId(`ship-${way.ship}`).click();
+    await page.getByTestId(way.start).click();
+    await until(page, () => document.querySelector("[data-testid=flight-menu]"));
+    await reach(page);
+    // Whatever is made ready at the beginning may take its time.
+    await live(page, 240, 1 / 30);
+    if (await way.act(page) === false && ++tries < 8) {
+      names.push(name);
+      continue;
+    }
+    await page.evaluate(() => void (ledger.take(), window.linked.length = 0));
+    const rows = [];
+    let over = Infinity;
+    for (let i = 0; i < way.s * 30 && i < over; i++) {
+      const [time] = await live(page, 1, way.dt ?? 1 / 30);
+      const take = await page.evaluate(() => {
+        const t = ledger.take();
+        t.pipelines.push(...window.linked.splice(0));
+        return t;
+      });
+      if (over === Infinity && way.end && await way.end(page)) over = i + 120;
+      rows.push({ at: i / 30, ms: time.picture, split: time, pipelines: take.pipelines, uploadB: take.bufferB + take.textureB, copies: take.copies, end: over < Infinity });
+    }
+    if (way.end && over === Infinity) throw new Error(`it never came to that: ${await page.evaluate(() => `hull ${S.view.hull}, ${S.now.targets.length} attackers, ${S.now.timeS} s, ${S.running ? "flying" : "over"}`)}`);
+    const news = rows.filter((r) => r.pipelines.length || r.uploadB > BIG.uploadB || r.ms > BIG.ms || (all && r.copies));
+    const shaders = rows.reduce((n, r) => n + r.pipelines.length, 0);
+    bad ||= shaders > 0;
+    console.log(`${shaders ? "HITCH" : "ok   "} ${name.padEnd(15)} ${shaders} new shaders, longest scripts ${Math.max(...rows.map((r) => r.ms)).toFixed(0)} ms, most uploads ${(Math.max(...rows.map((r) => r.uploadB)) / 1e6).toFixed(2)} MB`);
+    if (news.length > 12) console.log(`        ${news.length} pictures, the worst:`);
+    for (const r of news.length > 12 ? [...news].sort((a, b) => b.ms - a.ms).slice(0, 12).sort((a, b) => a.at - b.at) : news) {
+      console.log(`        ${r.at.toFixed(2)} s${r.end ? " (after)" : ""}: ${r.ms.toFixed(0)} ms (${Object.entries(r.split).filter(([k, v]) => k !== "picture" && v > 1).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}), ${(r.uploadB / 1e6).toFixed(2)} MB${r.copies ? `, ${r.copies} pictures` : ""}${r.pipelines.length ? `, shaders: ${r.pipelines.join(", ")}` : ""}`);
+    }
+  } catch (e) {
+    bad = true;
+    console.log(`FAILED ${name}: ${e.message.split("\n")[0]}`);
+  } finally {
+    await page.context().close();
+  }
+}
+await browser.close();
+close();
+if (bad && args.includes("--check")) process.exitCode = 1;

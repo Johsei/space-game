@@ -166,6 +166,7 @@ export class SortieRenderer extends CombatRenderer {
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
     this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
+    this.soon.add(...this.fleet.gas, ...this.traffic.gases.map((g) => g.mesh));
     this.lit(this.opt.light);
   }
 
@@ -338,6 +339,7 @@ export class SortieRenderer extends CombatRenderer {
     this.fleet.berths(now.parked.map((s, i) => ({ ...s, position: around.parked[i] })), put);
     this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
     for (const s of now.ships) {
+      this.expect(lookOf(s.model));
       if (s.phase !== SortiePhase.Free || !s.defending) continue;
       this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live, lookOf(s.model));
     }

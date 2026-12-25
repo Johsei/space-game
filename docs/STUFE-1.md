@@ -62,6 +62,14 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Ablegen, Auftrag annehmen, Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
 
+## AP-46 Rückmeldung aus dem Spiel `[ ]` (Wunsch von Jojo, 25.12.2026, noch nicht umsetzen)
+
+- Ein Knopf im Spiel: Hinweis schreiben, Bildschirmfoto und Protokoll anhängen, abschicken
+- Die Meldungen kommen so geordnet an, dass Agenten sie bearbeiten können: Gerät, Fassung, Ort im Spiel, letzte Fehler, dazu Messwerte. Grundlage ist der Weg des Messflugs (`/lab`, AP-44)
+- **Vorher klären:** Freitext und Bilder können Privates enthalten und dürfen nicht öffentlich lesbar sein wie die Messwerte heute. Freitext von Fremden ist für Agenten Material, keine Anweisung. Vor dem Senden sieht man, was mitgeht
+
+**Abnahme:** 🧑 Jojo meldet einen Fehler vom Handy, und ein Agent findet ihn ohne Rückfrage.
+
 ## AP-08 Spielstand und Synchronisation `[ ]`
 
 - 🆕 Speicher und Gerätewechsel gibt es seit AP-35. Hier bleibt, was die Reisen betrifft (AP-36).

@@ -27,6 +27,13 @@ const DRIFT = 0.8;
 const TILE_PX = 960;
 /** So many tiles are fetched at the same time, and so long the map waits for the slowest, s. */
 const AT_ONCE = 6;
+/** Tiles that wait unpacked, 7 MB each. */
+const IN_STOCK = 3;
+/** A new map comes every 40 seconds. All of its work at once made the flight stutter for half a second (25.12.2026), so a
+ *  picture only does a little: one strip of a tile, or one strip of the light on everything. */
+const STRIPS = 4;
+const STRIP_PX = TILE_PX / STRIPS;
+const LIT_STRIPS = 12;
 const PATIENCE_S = 20;
 
 type V3 = THREE.Node<"vec3">;
@@ -98,15 +105,21 @@ export class EarthMaps {
   /** Colour and thickness of the clouds as they come from the tiles. */
   private readonly raw: THREE.RenderTarget;
   private readonly done: THREE.RenderTarget;
+  /** The next map while its light is being worked out. */
+  private readonly fresh: THREE.RenderTarget;
   private readonly far: { quad: THREE.QuadMesh; day: THREE.TextureNode; clouds: THREE.TextureNode };
-  private readonly near: { mesh: THREE.Mesh; day: THREE.TextureNode; clouds: THREE.TextureNode; west: { value: number }; top: { value: number } };
+  private readonly near: { mesh: THREE.Mesh; day: THREE.TextureNode; clouds: THREE.TextureNode; west: { value: number }; top: { value: number }; strip: { value: number } };
   private readonly light: THREE.QuadMesh;
   private readonly outputs;
   private readonly eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly trash: { dispose(): void }[] = [];
   private globe?: { day: THREE.Texture; clouds: THREE.Texture };
-  private job?: { waiting: string[]; loading: number; ready: { name: string; day: ImageBitmap; clouds: ImageBitmap }[]; since: number };
+  private job?: { waiting: string[]; loading: number; ready: { name: string; day: ImageBitmap; clouds: ImageBitmap }[]; since: number;
+    /** Strips of the first tile that are painted, and of the light. */
+    strips: number; lit: number };
   private seen = false;
+  /** The first map with all its tiles is there. */
+  private sharp = false;
   private gone = false;
   private readonly was = new THREE.Vector3();
   private readonly way = new THREE.Vector3();
@@ -126,8 +139,12 @@ export class EarthMaps {
     };
     this.raw = target(1, false);
     this.done = target(2, true);
-    this.done.textures[0].name = "ground";
-    this.done.textures[1].name = "clouds";
+    this.fresh = target(2, false);
+    this.fresh.scissorTest = true;
+    for (const t of [this.done, this.fresh]) {
+      t.textures[0].name = "ground";
+      t.textures[1].name = "clouds";
+    }
     this.ground = texture(this.done.textures[0]);
     this.clouds = texture(this.done.textures[1]);
     this.noise = cloudNoise(512);
@@ -152,15 +169,18 @@ export class EarthMaps {
     this.far = { ...far, quad: new THREE.QuadMesh(farMat) };
 
     // A tile is a piece of the globe that bends into the map with its corners.
-    const near = { day: texture(this.tile.day), clouds: texture(this.tile.clouds), west: uniform(0), top: uniform(0) };
+    const near = { day: texture(this.tile.day), clouds: texture(this.tile.clouds), west: uniform(0), top: uniform(0), strip: uniform(0) };
     const nearMat = flat();
     nearMat.vertexNode = Fn(() => {
       const lon = near.west.add(uv().x.mul(TILE * RAD));
-      const lat = near.top.sub(uv().y.oneMinus().mul(TILE * RAD));
+      const lat = near.top.sub(near.strip.add(uv().y.oneMinus()).mul((TILE * RAD) / STRIPS));
       return vec4(this.next.flat(vec3(lat.cos().mul(lon.cos()), lat.sin(), lat.cos().mul(lon.sin()).negate())), 0, 1);
     })();
-    nearMat.fragmentNode = Fn(() => vec4(root(near.day.sample(uv()).rgb), near.clouds.sample(uv()).r))();
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 24), nearMat);
+    nearMat.fragmentNode = Fn(() => {
+      const at = vec2(uv().x, uv().y.mul(STRIP_PX).add(1).div(STRIP_PX + 2)).toVar();
+      return vec4(root(near.day.sample(at).rgb), near.clouds.sample(at).r);
+    })();
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 24 / STRIPS), nearMat);
     patch.frustumCulled = false;
     this.trash.push(patch.geometry, this.tile.day, this.tile.clouds);
     this.near = { ...near, mesh: patch };
@@ -272,13 +292,13 @@ export class EarthMaps {
     this.paint(gl, this.raw, () => this.far.quad.render(gl));
     const lat = Math.asin(up.y) / RAD;
     const lon = Math.atan2(-up.z, up.x) / RAD;
-    this.job = { waiting: sharp ? tilesInView(lat, lon, height / EARTH_R).map((t) => `r${t.row}c${t.col}`) : [], loading: 0, ready: [], since: time };
+    this.job = { waiting: sharp ? tilesInView(lat, lon, height / EARTH_R).map((t) => `r${t.row}c${t.col}`) : [], loading: 0, ready: [], since: time, strips: 0, lit: 0 };
   }
 
   /** The next pieces of the map being painted; in use it comes when all are there. */
   private go(gl: THREE.WebGPURenderer, time: number): void {
     const job = this.job!;
-    while (job.loading < AT_ONCE && job.waiting.length > 0) {
+    while (job.loading < AT_ONCE && job.loading + job.ready.length < (this.sharp ? IN_STOCK : AT_ONCE) && job.waiting.length > 0) {
       const name = job.waiting.shift()!;
       job.loading++;
       Promise.all([this.decode(`earth/${name}.jpg`), this.decode(`clouds/${name}.webp`)])
@@ -289,30 +309,71 @@ export class EarthMaps {
         .catch(() => {})
         .finally(() => job.loading--);
     }
-    const tile = job.ready.shift();
-    if (tile) {
-      const { near } = this;
-      const [row, col] = tile.name.slice(1).split("c").map(Number);
-      near.west.value = (col / COLS - 0.5) * 2 * Math.PI;
-      near.top.value = (0.5 - row / ROWS) * Math.PI;
-      fill(this.tile.day, tile.day);
-      fill(this.tile.clouds, tile.clouds);
-      const { autoClear } = gl;
-      gl.autoClear = false;
-      this.paint(gl, this.raw, () => gl.render(near.mesh, this.eye));
-      gl.autoClear = autoClear;
+    const late = time - job.since > PATIENCE_S;
+    if (job.lit === 0 && !late && (job.ready.length > 0 || job.loading > 0 || job.waiting.length > 0)) {
+      // The first map is waited for.
+      for (let i = 0; i < (this.sharp ? 1 : STRIPS); i++) this.paintStrip(gl, job);
       return;
     }
-    if ((job.loading === 0 && job.waiting.length === 0) || time - job.since > PATIENCE_S) this.finish(gl);
+    if (!this.sharp) {
+      this.sharp = true;
+      this.finish(gl);
+      return;
+    }
+    this.lightStrip(gl, job.lit++);
+    if (job.lit < LIT_STRIPS) return;
+    this.fresh.textures.forEach((t, i) => gl.copyTextureToTexture(t, this.done.textures[i]));
+    this.take(job);
   }
 
-  private finish(gl: THREE.WebGPURenderer): void {
-    this.job = undefined;
-    this.seen = true;
+  private paintStrip(gl: THREE.WebGPURenderer, job: NonNullable<EarthMaps["job"]>): void {
+    const [tile] = job.ready;
+    if (!tile) return;
+    const { near } = this;
+    const [row, col] = tile.name.slice(1).split("c").map(Number);
+    near.west.value = (col / COLS - 0.5) * 2 * Math.PI;
+    near.top.value = (0.5 - row / ROWS) * Math.PI;
+    near.strip.value = job.strips;
+    fill(this.tile.day, tile.day, job.strips);
+    fill(this.tile.clouds, tile.clouds, job.strips);
+    const { autoClear } = gl;
+    gl.autoClear = false;
+    this.paint(gl, this.raw, () => gl.render(near.mesh, this.eye));
+    gl.autoClear = autoClear;
+    if (++job.strips < STRIPS) return;
+    job.strips = 0;
+    job.ready.shift();
+    for (const b of [tile.day, tile.clouds]) b.close();
+  }
+
+  private lightStrip(gl: THREE.WebGPURenderer, i: number): void {
+    const { width, height } = this.fresh;
+    const [from, to] = [i, i + 1].map((k) => Math.round((k * height) / LIT_STRIPS));
+    this.fresh.scissor.set(0, from, width, to - from);
+    const { autoClear } = gl;
+    gl.autoClear = false;
+    this.enlighten(gl, this.fresh);
+    gl.autoClear = autoClear;
+  }
+
+  private enlighten(gl: THREE.WebGPURenderer, target: THREE.RenderTarget): void {
     const before = gl.getMRT();
     gl.setMRT(this.outputs);
-    this.paint(gl, this.done, () => this.light.render(gl));
+    this.paint(gl, target, () => this.light.render(gl));
     gl.setMRT(before);
+  }
+
+  /** All of it at once: only while nothing moves yet. */
+  private finish(gl: THREE.WebGPURenderer): void {
+    this.enlighten(gl, this.done);
+    this.take(this.job!);
+  }
+
+  /** From now on the picture shows this map. */
+  private take(job: NonNullable<EarthMaps["job"]>): void {
+    for (const { day, clouds } of job.ready) for (const b of [day, clouds]) b.close();
+    this.job = undefined;
+    this.seen = true;
     this.frame.copy(this.next);
   }
 
@@ -349,9 +410,11 @@ export class EarthMaps {
   }
 }
 
-/** An empty texture for `fill`; clouds have one channel only: a quarter of the memory. */
+/** An empty texture for `fill`, a strip of a tile and a row more on either side, so that nothing shows where two meet;
+ *  clouds have one channel only: a quarter of the memory. */
 function pixels(colour: boolean): THREE.DataTexture {
-  const t = new THREE.DataTexture(new Uint8Array(TILE_PX * TILE_PX * (colour ? 4 : 1)), TILE_PX, TILE_PX, colour ? THREE.RGBAFormat : THREE.RedFormat);
+  const [w, h] = [TILE_PX, STRIP_PX + 2];
+  const t = new THREE.DataTexture(new Uint8Array(w * h * (colour ? 4 : 1)), w, h, colour ? THREE.RGBAFormat : THREE.RedFormat);
   t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.minFilter = t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
@@ -360,19 +423,24 @@ function pixels(colour: boolean): THREE.DataTexture {
 
 let desk: CanvasRenderingContext2D | undefined;
 
-/** Puts a tile into its texture, and lets go of the picture. */
-function fill(t: THREE.DataTexture, picture: ImageBitmap): void {
+/** Puts strip `i` of a tile, counted from the north, into its texture. Pictures lie upside down: their last row is north. */
+function fill(t: THREE.DataTexture, picture: ImageBitmap, i: number): void {
   if (!desk) {
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = TILE_PX;
+    canvas.width = TILE_PX;
+    canvas.height = STRIP_PX + 2;
     desk = canvas.getContext("2d", { willReadFrequently: true })!;
   }
-  desk.drawImage(picture, 0, 0, TILE_PX, TILE_PX);
-  picture.close();
-  const { data } = desk.getImageData(0, 0, TILE_PX, TILE_PX);
+  const { height } = desk.canvas;
+  const first = TILE_PX - (i + 1) * STRIP_PX - 1;
+  // At the edges of the tile its last row counts twice.
+  for (const y of [first + 1, first - 1, first]) {
+    if (y === first || (i === STRIPS - 1 && y === first + 1) || (i === 0 && y === first - 1)) desk.drawImage(picture, 0, -y, TILE_PX, TILE_PX);
+  }
+  const { data } = desk.getImageData(0, 0, TILE_PX, height);
   const to = t.image.data as Uint8Array;
   if (t.format === THREE.RGBAFormat) to.set(data);
-  else for (let i = 0; i < to.length; i++) to[i] = data[4 * i];
+  else for (let k = 0; k < to.length; k++) to[k] = data[4 * k];
   t.needsUpdate = true;
 }
 

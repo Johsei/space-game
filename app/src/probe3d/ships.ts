@@ -150,7 +150,7 @@ function shatter(hull: THREE.Group, dark: Materials, m: Materials, half: number)
   const names = new Map(Object.entries(m).map(([name, material]) => [material as THREE.Material, name as keyof Materials]));
   const cells = new Map<string, { group: THREE.Group; box: THREE.Box3 }>();
   hull.updateMatrixWorld(true);
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const a = new THREE.Vector3();
   hull.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const name = names.get(o.material as THREE.Material);
@@ -159,18 +159,21 @@ function shatter(hull: THREE.Group, dark: Materials, m: Materials, half: number)
     const pos = from.getAttribute("position");
     const index = from.index!;
     const lists = new Map<string, { list: number[]; box: THREE.Box3 }>();
+    // Every corner once: a big ship has a hundred thousand triangles, and a phone would stop for them.
+    const at = new Float32Array(3 * pos.count);
+    for (let i = 0; i < pos.count; i++) a.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).toArray(at, 3 * i);
     for (let i = 0; i < index.count; i += 3) {
       const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-      [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, ids[k]).applyMatrix4(o.matrixWorld));
-      const y = (a.y + b.y + c.y) / 3;
-      const z = (a.z + b.z + c.z) / 3;
+      const [p, q, r] = ids.map((id) => 3 * id);
+      const y = (at[p + 1] + at[q + 1] + at[r + 1]) / 3;
+      const z = (at[p + 2] + at[q + 2] + at[r + 2]) / 3;
       // A ragged edge: neighbours do not agree about where it runs.
-      const slice = Math.floor(((y / half + 1) * 2.5) + 0.12 * Math.sin(z * 1.7 + a.x * 2.3));
+      const slice = Math.floor(((y / half + 1) * 2.5) + 0.12 * Math.sin(z * 1.7 + at[p] * 2.3));
       const key = slice < 2 && Math.abs(z) > 0.17 * half ? `${slice > 0 ? 1 : 0}${Math.sign(z)}` : `${Math.min(4, Math.max(0, slice))}`;
       let cell = lists.get(key);
       if (!cell) lists.set(key, cell = { list: [], box: new THREE.Box3() });
       cell.list.push(...ids);
-      cell.box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+      for (const k of [p, q, r]) cell.box.expandByPoint(a.fromArray(at, k));
     }
     for (const [key, { list, box }] of lists) {
       const g = new THREE.BufferGeometry();

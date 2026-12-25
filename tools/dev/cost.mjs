@@ -101,6 +101,8 @@ export const live = (page, frames, dt = 1 / 60) => page.evaluate(async ([frames,
     // three.js draws what lies between scene and screen once in each of its own turns.
     R.gl._nodes.nodeFrame.update(dt);
     let from = real();
+    // Nobody tells the renderer in between that a picture is through: it would wait for the chip and leave some out.
+    R.queue.under = 0;
     R.loop(window.clock);
     cancelAnimationFrame(R.raf);
     time.picture = real() - from;
@@ -119,6 +121,18 @@ export const live = (page, frames, dt = 1 / 60) => page.evaluate(async ([frames,
   return pictures;
 }, [frames, dt]);
 
+/** Lets the time of the flight run a hundred times faster. That needs some room around the ship: first it flies there, sideways: that leaves the height as it is. */
+export const quick = (page) => page.evaluate(() => {
+  const hands = { yaw: 0, pitch: 0, roll: 0, right: 1, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false };
+  S.setInput("tool", hands);
+  for (let i = 0; i < 4000 && !S.now.canWarp; i++) S.advance(0.05);
+  S.setInput("tool", { ...hands, right: 0 });
+  S.advance(0.05);
+  S.setWarp(100);
+  S.advance(0.05);
+  if (S.warp !== 100) throw new Error("the time does not run any faster");
+});
+
 /** Counts what the flight in sight costs. Needs `R` and `S` (see `grab`), `instrument`, and a picture that is complete. */
 export async function cost(page, { frames = 180 } = {}) {
   const cdp = await page.context().newCDPSession(page);
@@ -133,6 +147,14 @@ export async function cost(page, { frames = 180 } = {}) {
   });
   // What is only made once, like the textures of the full size.
   await live(page, 30);
+  // What is made ready for later, and a new map of the ground, come once in a while and are nothing a picture costs.
+  const busy = () => page.evaluate(() => [R.soon.waiting.length, R.backdrop.maps?.settled === false].join());
+  for (let i = 0, before; i < 40; i++) {
+    const now = await busy();
+    if (now === before && now.endsWith("false")) break;
+    before = now;
+    await live(page, 30);
+  }
   await cdp.send("HeapProfiler.collectGarbage");
   // Objects, and the arrays outside of them: corners of models, the memory of the core.
   const { usedSize, backingStorageSize = 0 } = await cdp.send("Runtime.getHeapUsage");

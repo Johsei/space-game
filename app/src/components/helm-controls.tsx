@@ -36,19 +36,18 @@ export interface LeverProps {
   show?: Shown;
 }
 
-/** The lever of the main engine with the stop button under it. While the ship brakes or flies by
- *  itself the lever moves along with what the engine does; a finger on it takes over. */
+/** The lever of the main engine with the stop button under it. While the ship brakes, flies by itself
+ *  or leaves the engine to the assistant the lever moves along with what the engine does; a finger on it takes over. */
 export function EngineLever({ setup, view, throttle, onThrottle, onStop, stopping, auto = false, show, height }: LeverProps & { height: number }) {
-  const alone = stopping || auto;
+  // The assistant works the engine itself. Its lever used to be missing, and whoever had not chosen that looked for it.
+  const alone = stopping || auto || setup.control === "assist";
   return (
     <View style={styles.engine} pointerEvents="box-none">
-      {setup.control !== "assist" && (
-        <View>
-          <ThrottleLever height={height - STOP - GAP} value={alone ? view.lever : throttle} burn={view.lever} auto={alone}
-            note={leverNote(setup, throttle, view.engineMPerS2, alone)} testID="helm-throttle" onChange={onThrottle} />
-          {show === "lever" && <View style={styles.frame} pointerEvents="none" testID="show-lever" />}
-        </View>
-      )}
+      <View>
+        <ThrottleLever height={height - STOP - GAP} value={alone ? view.lever : throttle} burn={view.lever} auto={alone}
+          note={leverNote(setup, throttle, view.engineMPerS2, alone)} testID="helm-throttle" onChange={onThrottle} />
+        {show === "lever" && <View style={styles.frame} pointerEvents="none" testID="show-lever" />}
+      </View>
       <TouchButton label="Stopp" testID="helm-stop" width={LEVER} height={STOP} active={stopping} lit={show === "stop"} onHold={onStop} />
     </View>
   );

@@ -2,11 +2,12 @@
 // the best times. The core sets the task, the server flies every flight again.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { FlightDeck } from "@/components/flight-deck";
 import { flightStyles as styles } from "@/components/flight-parts";
 import { frame, LOOKS } from "@/components/frame";
+import { Scroll } from "@/components/scroll";
 import { TouchButton } from "@/components/touch-controls";
 import { roomScene } from "@/core/room";
 import { trialScene } from "@/core/sortie";
@@ -96,7 +97,7 @@ export default function TrialScreen() {
   };
 
   const card = (
-    <ScrollView style={{ maxHeight: height * 0.72 }} contentContainerStyle={own.card} keyboardShouldPersistTaps="handled">
+    <Scroll style={{ maxHeight: height * 0.72 }} contentContainerStyle={own.card} keyboardShouldPersistTaps="handled">
       {!begun ? (
         <>
           <Text style={styles.title}>Aufgabe des Tages</Text>
@@ -131,7 +132,7 @@ export default function TrialScreen() {
       {problem !== "" ? <Text style={styles.warn} testID="trial-problem">{problem}</Text>
         : list ? <Best board={list} /> : <Text style={styles.small}>Die Bestenliste lädt …</Text>}
       <Text style={styles.small}>Dein Name ist für alle sichtbar, die hier spielen. Nach einer Woche wird er gelöscht.</Text>
-    </ScrollView>
+    </Scroll>
   );
 
   return (

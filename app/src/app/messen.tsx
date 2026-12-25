@@ -66,7 +66,7 @@ export default function BenchScreen() {
       const r = await built;
       here();
       const found: Report = {
-        v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(), level: graphics.quality, width: 0, height: 0, scenes: [],
+        v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(r.backend), level: graphics.quality, width: 0, height: 0, scenes: [],
       };
       if (long) {
         const [from, heat] = [performance.now(), [] as NonNullable<Report["heat"]>];
@@ -76,8 +76,10 @@ export default function BenchScreen() {
           here();
           r.halt(true);
           Object.assign(found, r.size);
-          await r.burst(10);
-          const ms = (await r.burst(30)).all / 30;
+          const few = (await r.burst(4)).all / 4;
+          // Never much more than a second at once: Safari takes the chip away from whoever keeps it busy.
+          const n = Math.round(Math.min(30, Math.max(4, 1000 / few)));
+          const ms = (await r.burst(n)).all / n;
           r.halt(false);
           heat.push({ s: (performance.now() - from) / 1000, ms, fps: pace?.fps ?? 0 });
         }
@@ -165,7 +167,7 @@ function Found({ report }: { report: Report }) {
   const { device: d, width, height, scenes, heat } = report;
   return (
     <Panel>
-      <Text style={text.note} testID="bench-found">{d.os} {d.version} · {d.browser} · {d.gpu} · {width} × {height}</Text>
+      <Text style={text.note} testID="bench-found">{d.os} {d.version} · {d.browser} · {d.gpu}, {d.backend} · {width} × {height}</Text>
       {scenes.map((s) => <SceneRows key={s.scene} s={s} />)}
       {heat?.map((h) => <Row key={h.s} name={`nach ${num(h.s / 60, 1)} min`} value={`${ms(h.ms)} · ${Math.round(h.fps)} FPS`} share={h.ms / FRAME_MS} />)}
       <Text style={text.note}>

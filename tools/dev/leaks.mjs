@@ -10,7 +10,7 @@
 // `--check` ends with 1 if something leaks (the nightly run). Needs `npx expo export -p web` in app/; names are readable with
 // `DIST=dist-names` and an export with `--no-minify --output-dir dist-names`.
 import { launch, phone, reach, serve } from "./browser.mjs";
-import { instrument, live } from "./cost.mjs";
+import { instrument, live, quick } from "./cost.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -61,7 +61,7 @@ const fly = async (page, s) => {
 const WAYS = {
   // Nothing but time, at a hundred times its pace: the ground below changes with every round.
   time: { start: "flight-start", round: async (page) => {
-    await page.evaluate(() => S.setWarp(100));
+    await quick(page);
     await fly(page, 10);
   } },
   map: { start: "flight-start", round: async (page) => {

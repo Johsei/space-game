@@ -2,7 +2,7 @@
 // The room on the server decides everything (net::host), this page only asks and shows.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { weapon } from "@/combat/fate";
 import { Button } from "@/components/button";
@@ -13,6 +13,7 @@ import { flightStyles } from "@/components/flight-parts";
 import { frame, LOOKS } from "@/components/frame";
 import { Invitation, SetupPicker, Table } from "@/components/room-parts";
 import { Screen } from "@/components/screen";
+import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "@/core/room";
@@ -175,11 +176,11 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   const panel: Panel = {
     title: setupText(room.setup),
     body: () => (
-      <ScrollView style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>
+      <Scroll style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>
         <Table room={room} nameOf={nameOf} />
         <Invitation code={session.code} link={link} small />
         {rules}
-      </ScrollView>
+      </Scroll>
     ),
   };
 
@@ -193,7 +194,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   };
   const card = !begun ? (
     <>
-      <ScrollView style={{ maxHeight: height * 0.72 - 60 }} contentContainerStyle={styles.list}>
+      <Scroll style={{ maxHeight: height * 0.72 - 60 }} contentContainerStyle={styles.list}>
         <Text style={flightStyles.title}>{setupText(room.setup)}</Text>
         <Invitation code={session.code} link={link} />
         {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
@@ -202,7 +203,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
         <Text style={text.note}>
           Du startest angedockt an Carillon, im Schutz der Station. Ab zweieinhalb Kilometern Abstand wird geschossen. Gegner antippen, dann „Rakete“.
         </Text>
-      </ScrollView>
+      </Scroll>
       <Button title="Losfliegen" testID="room-start" onPress={() => {
         sound.wake();
         session.waiting = false;

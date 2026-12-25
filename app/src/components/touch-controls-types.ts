@@ -6,6 +6,10 @@ import type { IconName } from "./icon";
 /** Whether the names of the controls stand beside their symbols (docs/GESTALTUNG.md). */
 export const Named = createContext(false);
 
+/** Inside of a list that scrolls. A button in flight answers as soon as a finger touches it; in a list that switched
+ *  whatever the finger happened to lie on when it only wanted to scroll (Jojo's throttle was gone, 25.12.2026). */
+export const Scrolled = createContext(false);
+
 /** Diameter of a stick, px. */
 export const STICK = 124;
 

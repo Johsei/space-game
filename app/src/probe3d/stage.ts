@@ -11,6 +11,7 @@ import * as THREE from "three/webgpu";
 import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
+import { chip, granted, isSafari, Queue } from "./chip";
 import { cinema } from "./lens";
 import { Afar } from "./far";
 import { forget } from "./kit";
@@ -20,6 +21,7 @@ import type { Bench } from "@/perf/bench";
 import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
+import { Ready } from "./ready";
 import { Shade } from "./shade";
 import { asOnScreen, glow, normalsOf, smooth, thriftyShadow } from "./thrift";
 
@@ -180,6 +182,7 @@ export abstract class View implements Bench {
   protected disposed = false;
   /** The graphics chip has given up. */
   private gone = false;
+  private readonly queue = new Queue();
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
@@ -223,6 +226,7 @@ export abstract class View implements Bench {
 
   private async init(): Promise<void> {
     await new Promise((r) => setTimeout(r, Math.max(0, View.freedAt + FREEING_MS - performance.now())));
+    if (!this.opt.forceWebGL) await granted((navigator as { gpu?: Parameters<typeof granted>[0] }).gpu, isSafari(navigator.userAgent));
     if (this.disposed) return;
     await this.gl.init();
     if (this.disposed) {
@@ -233,6 +237,8 @@ export abstract class View implements Bench {
     // its graphics process has gone: the picture stood still, and nobody noticed.
     const { device } = this.gl.backend as { device?: { lost: Promise<{ message: string }> } };
     void device?.lost.then((info) => this.lose(info.message));
+    chip.backend = this.backend;
+    if (device) chip.had = true;
     this.setUp();
     this.compose();
     this.resize.observe(this.host);
@@ -246,6 +252,8 @@ export abstract class View implements Bench {
   private lose(message: string): void {
     if (this.disposed || this.gone) return;
     this.gone = true;
+    chip.losses++;
+    chip.why = message;
     cancelAnimationFrame(this.raf);
     if (!this.opt.onLost?.()) this.opt.onProblem(`Der Grafikchip gibt immer wieder auf: ${message || "Grund unbekannt"}. Lade die Seite neu.`, true);
   }
@@ -504,6 +512,10 @@ export abstract class View implements Bench {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  get backend(): StageInfo["backend"] {
+    return (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2";
+  }
+
   async burst(n: number): Promise<{ all: number; scripts: number }> {
     if (this.disposed || this.gone || !this.started) throw new Error("no picture");
     const { backend } = this.gl as unknown as { backend: { device?: GPUDevice; gl?: WebGL2RenderingContext } };
@@ -551,6 +563,7 @@ export abstract class View implements Bench {
   private readonly loop = (now: number): void => {
     if (this.disposed || this.gone) return;
     this.raf = requestAnimationFrame(this.loop);
+    if (this.queue.full && !this.resting) return;
     const ms = now - this.last;
     this.last = now;
     // Five pictures a second still keep pace with a room, which waits for nobody.
@@ -562,6 +575,8 @@ export abstract class View implements Bench {
     this.count(ms, now);
     const from = performance.now();
     this.picture(dt);
+    const { device } = this.gl.backend as { device?: GPUDevice };
+    if (device) this.queue.add(device.queue.onSubmittedWorkDone());
     // The mean over about a second
     this.scripts += (performance.now() - from - this.scripts) / 60;
   };
@@ -599,7 +614,7 @@ export abstract class View implements Bench {
     this.infoAt = now;
     const { width, height } = this.size;
     this.opt.onInfo({
-      backend: (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2",
+      backend: this.backend,
       stats: frameStats(this.recent),
       width,
       height,
@@ -657,13 +672,18 @@ export abstract class Stage extends View {
   private thrust = 0;
   /** 0..1, where the flame of the main engine is going. */
   protected thrustGoal = 0;
+  /** In the scene and not in the ship: whenever the number of lights changes, three.js compiles every shader anew, and the
+   *  picture stands still. So lights never come, go or hide, they only get dark. */
   private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
+  private readonly engineAt = new THREE.Vector3();
   protected readonly sun = new THREE.DirectionalLight("#fff", 1);
   protected readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
   protected readonly lamps: THREE.SpotLight[] = [];
   private mirror?: Mirror;
   private shadowHalf = 0;
   private readonly shade = new Shade();
+  /** What shows up suddenly, see there. */
+  protected readonly soon = new Ready();
   /** Shadows stay as they are. */
   private dimmed = false;
   private readonly haze = new THREE.Color();
@@ -688,7 +708,7 @@ export abstract class Stage extends View {
     this.ship.add(this.body);
     this.shade.forget();
     this.plume.place(look.engines, look.flame);
-    this.engineLight.position.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
+    this.engineAt.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
     this.engineLight.distance = 70 * look.flame;
   }
 
@@ -709,25 +729,28 @@ export abstract class Stage extends View {
     this.freeMaterials = dispose;
     this.afar = new Afar(materials);
     this.yard = new Shipyard(materials);
-    this.ship.add(this.plume.mesh, this.engineLight);
+    this.ship.add(this.plume.mesh);
     this.dress(this.firstLook());
     this.sun.castShadow = true;
     this.sun.shadow.autoUpdate = false;
     thriftyShadow(this.sun);
-    this.scene.add(this.ship, this.sun, this.sun.target, this.earthshine);
+    this.scene.add(this.ship, this.engineLight, this.sun, this.sun.target, this.earthshine);
     this.build();
   }
 
   protected step(dt: number): void {
+    this.soon.end();
     this.afar.begin(this.camera);
     this.frame(dt);
     this.thrust += (this.thrustGoal - this.thrust) * Math.min(1, dt * 6);
     this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
-    this.engineLight.intensity = 900 * this.look.flame ** 2 * this.thrust;
+    this.engineLight.intensity = this.ship.visible ? 900 * this.look.flame ** 2 * this.thrust : 0;
+    this.engineLight.position.copy(this.engineAt).applyQuaternion(this.ship.quaternion).add(this.ship.position);
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
     this.backdrop.update(this.gl, this.time, this.camera);
     this.shine();
     this.aimSun();
+    this.soon.begin(this.scene);
   }
 
   protected tearDown(): void {
@@ -778,7 +801,6 @@ export abstract class Stage extends View {
   private shine(): void {
     const height = sunHeight(this.backdrop.sun.value, this.sky.up, this.sky.height);
     const up = THREE.MathUtils.smoothstep(height, -0.4, 0.8);
-    this.sun.visible = up > 0;
     this.sun.intensity = SUN_LIGHT * up;
     this.sun.color.set("#ffb070").lerp(WHITE_SUN, THREE.MathUtils.smoothstep(height, 0, 9));
     // Gas scatters a small part of the light evenly.
@@ -806,7 +828,7 @@ export abstract class Stage extends View {
     }
     this.sun.target.position.copy(at);
     this.sun.position.copy(at).addScaledVector(this.backdrop.sun.value, 300);
-    if (!this.dimmed && this.sun.visible && this.shade.stale(this.scene, this.backdrop.sun.value, half, texels)) shadow.needsUpdate = true;
+    if (!this.dimmed && this.sun.intensity > 0 && this.shade.stale(this.scene, this.backdrop.sun.value, half, texels)) shadow.needsUpdate = true;
     if (half === this.shadowHalf) return;
     this.shadowHalf = half;
     const cam = shadow.camera;
