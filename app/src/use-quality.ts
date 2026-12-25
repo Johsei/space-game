@@ -15,6 +15,11 @@ export interface Graphics {
   chosen?: QualityKey;
   /** The level that made the browser close the page last time. */
   fell?: QualityKey;
+  /** Every pixel of the screen is drawn. */
+  full: boolean;
+  /** That made the browser close the page last time. */
+  fullFell: boolean;
+  setFull: (on: boolean) => void;
   /** The browser could draw with WebGPU but does not at the moment. */
   refused: boolean;
   choose: (q: QualityKey | undefined) => void;
@@ -56,8 +61,8 @@ function note(level: QualityKey | undefined): void {
 }
 
 const now = () => {
-  const { graphics, graphicsLimit, graphicsFell } = loadSettings();
-  return { fell: graphicsFell, chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
+  const { graphics, graphicsLimit, graphicsFell, fullResolution, fullFell } = loadSettings();
+  return { full: fullResolution === true, fullFell: fullFell === true, fell: graphicsFell, chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
 };
 
 /** `busy`: a new picture takes a moment to build, so a level that turns out to be too much is only
@@ -87,6 +92,11 @@ export function useQuality(busy: boolean): Graphics {
   }, [drawn]);
   const strained = (hopeless: boolean) => {
     const s = loadSettings();
+    if (hopeless && s.fullResolution) {
+      storeSettings({ ...s, fullResolution: undefined });
+      setState(now());
+      return;
+    }
     if (s.graphics !== undefined) return;
     storeSettings({ ...s, graphicsLimit: { level: below(drawn), at: Date.now() } });
     const next = now();
@@ -95,9 +105,15 @@ export function useQuality(busy: boolean): Graphics {
   };
   return {
     quality: drawn,
-    picture: `${drawn} ${built}`,
+    picture: `${drawn} ${built}${state.full ? " full" : ""}`,
     chosen: state.chosen,
     fell: state.fell,
+    full: state.full,
+    fullFell: state.fullFell,
+    setFull: (on) => {
+      storeSettings({ ...loadSettings(), fullResolution: on || undefined, fullFell: undefined });
+      setState(now());
+    },
     refused: (chip.had || isSafari(browser.userAgent ?? "")) && browser.gpu !== undefined && (chip.backend === "WebGL 2" || !webgpu),
     choose: (graphics) => {
       // Whoever asks for "by itself" gets a new try at the best level.

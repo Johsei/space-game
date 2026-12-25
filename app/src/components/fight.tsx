@@ -86,7 +86,7 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
   return (
     <View style={styles.root}>
       {visible && (
-        <CombatView key={graphics.picture} session={session} quality={graphics.quality} light={light} scope={spot} shipName={shipName}
+        <CombatView key={graphics.picture} session={session} quality={graphics.quality} full={graphics.full} light={light} scope={spot} shipName={shipName}
           onFrame={onFrame} onReady={onReady} onProblem={(text, fatal) => setProblem({ text, fatal })} onLost={graphics.lost} />
       )}
       {!ready && !problem?.fatal && (

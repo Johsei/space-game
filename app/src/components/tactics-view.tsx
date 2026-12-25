@@ -9,6 +9,8 @@ import { colors, space } from "@/theme";
 export interface TacticsViewProps {
   session: TacticsSession;
   quality: QualityKey;
+  /** Every pixel of the screen is drawn. */
+  full?: boolean;
   margins: Margins;
   onFrame: () => void;
   onTap: (at: { contact?: number; x: number; y: number }) => void;

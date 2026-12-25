@@ -2,6 +2,9 @@
 // time nothing in it moves: the ship lies docked, flies straight on, or drifts beside a station. Then the last one is as good.
 import * as THREE from "three";
 
+/** From so far away the Sun looks at the middle of a map, m: a whole station fits in between. */
+export const SUN_M = 1000;
+
 interface Caster {
   of: THREE.Object3D;
   /** Reach around its middle, m. */
@@ -15,29 +18,32 @@ export class Shade {
   private newest?: THREE.Object3D;
   private readonly sun = new THREE.Vector3();
   private half = 0;
-  /** Where everything stood in the last shadow map. */
+  /** Where everything stood in the last shadow map, from the middle of it. */
   private readonly last = new Map<THREE.Object3D, THREE.Matrix4>();
   private known = new WeakMap<THREE.Object3D, Caster[]>();
 
-  /** Whether shadows of what is in this square around the origin have changed by more than half a texel. */
-  stale(scene: THREE.Scene, sun: THREE.Vector3, half: number, texels: number): boolean {
+  /** Whether shadows of what is in this square around `at` have changed by more than half a texel. */
+  stale(scene: THREE.Scene, sun: THREE.Vector3, at: THREE.Vector3, half: number, texels: number): boolean {
     const least = half / texels;
     this.look(scene);
     const near = this.casters.filter(({ of, reach, middle }) => {
       if (!shown(of)) return false;
       of.updateWorldMatrix(true, false);
-      return P.copy(middle).applyMatrix4(of.matrixWorld).length() < 1.75 * half + reach;
+      // As the Sun sees it: something a long way before the square throws its shadow into it, too.
+      P.copy(middle).applyMatrix4(of.matrixWorld).sub(at);
+      const along = P.dot(sun);
+      return Math.abs(along) < SUN_M + reach && P.addScaledVector(sun, -along).length() < 1.45 * half + reach;
     });
     const still = half === this.half && near.length === this.last.size && sun.distanceTo(this.sun) * half < least
-      && near.every(({ of }) => {
+      && near.every(({ of, reach, middle }) => {
         const was = this.last.get(of);
-        return was !== undefined && moved(was, of.matrixWorld, half) < least;
+        return was !== undefined && moved(was, from(at, of), Math.min(half, middle.length() + reach)) < least;
       });
     if (still) return false;
     this.half = half;
     this.sun.copy(sun);
     this.last.clear();
-    for (const { of } of near) this.last.set(of, of.matrixWorld.clone());
+    for (const { of } of near) this.last.set(of, from(at, of).clone());
     return true;
   }
 
@@ -63,8 +69,13 @@ export class Shade {
 
 const P = new THREE.Vector3();
 const M = new THREE.Matrix4();
+const N = new THREE.Matrix4();
 
-const shown = (o: THREE.Object3D): boolean => o.visible && !o.userData.far && (o.parent === null || shown(o.parent));
+/** Where something stands, seen from `at`. */
+const from = (at: THREE.Vector3, o: THREE.Object3D): THREE.Matrix4 =>
+  N.copy(o.matrixWorld).setPosition(P.setFromMatrixPosition(o.matrixWorld).sub(at));
+
+const shown = (o: THREE.Object3D): boolean => o.visible && (o.parent === null || shown(o.parent));
 
 /** What moves as one: the thing itself and everything in it that turns. */
 function casters(root: THREE.Object3D): Caster[] {
@@ -89,7 +100,7 @@ function casters(root: THREE.Object3D): Caster[] {
   return all;
 }
 
-/** How far what was at the origin, or `half` beside it, has moved. */
+/** How far the middle of a thing, or what is `half` beside it, has moved. */
 function moved(was: THREE.Matrix4, is: THREE.Matrix4, half: number): number {
   M.copy(was).invert().premultiply(is);
   let most = 0;

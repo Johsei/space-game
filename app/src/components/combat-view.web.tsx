@@ -22,7 +22,7 @@ export function CombatView(props: CombatViewProps) {
       if (gone || !host.current || !overlay.current) return;
       const p = latest.current;
       const r = new m.CombatRenderer(host.current, {
-        textures: "/textures", shipName: p.shipName, quality: p.quality, light: p.light,
+        textures: "/textures", shipName: p.shipName, quality: p.quality, full: p.full, light: p.light,
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),

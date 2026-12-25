@@ -22,7 +22,7 @@ export function TacticsMap(props: TacticsViewProps) {
       if (gone || !host.current || !overlay.current) return;
       const p = latest.current;
       const r = new m.TacticsRenderer(host.current, {
-        session: p.session, quality: p.quality, overlay: overlay.current, forceWebGL: false,
+        session: p.session, quality: p.quality, full: p.full, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
         onLost: () => latest.current.onLost(),

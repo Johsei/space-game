@@ -22,8 +22,8 @@ import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey 
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
 import { Ready } from "./ready";
-import { Shade } from "./shade";
-import { asOnScreen, glow, normalsOf, smooth, thriftyShadow } from "./thrift";
+import { Shade, SUN_M } from "./shade";
+import { asOnScreen, enlarged, glow, normalsOf, smooth, thriftyShadow, Wide } from "./thrift";
 
 /** The model has its nose along y, the core along x. */
 export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
@@ -46,6 +46,8 @@ export interface StageInfo {
 
 export interface ViewOptions {
   quality: QualityKey;
+  /** Every pixel of the screen is drawn, however long it takes. */
+  full?: boolean;
   /** Draw with WebGL 2 even where WebGPU works, to compare. */
   forceWebGL: boolean;
   onInfo: (info: StageInfo) => void;
@@ -169,7 +171,11 @@ export abstract class View implements Bench {
   /** Only `burst` draws. */
   private halted = false;
   private scripts = 0;
-  private readonly adaptive = new AdaptiveScale();
+  private readonly adaptive: AdaptiveScale;
+  /** The scene is drawn in this share of the pixels of the screen, along each side. */
+  private share = 1;
+  /** Of the picture before it is enlarged. */
+  private readonly drawnSize = new THREE.Vector2();
   private told = 0;
   private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
   private readonly recent: number[] = [];
@@ -186,6 +192,7 @@ export abstract class View implements Bench {
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
+    this.adaptive = new AdaptiveScale(opt.full ? 1 : undefined);
     this.gl = new THREE.WebGPURenderer({
       // The scene is drawn into a texture that has its own anti-aliasing.
       antialias: false,
@@ -300,7 +307,7 @@ export abstract class View implements Bench {
     const [w, h] = [host.clientWidth, host.clientHeight];
     if (!at || w === 0 || h === 0) return;
     inset.place.value.set(at.x / w, at.y / h, at.width / w, at.height / h);
-    const ratio = Math.min(2, this.gl.getPixelRatio());
+    const ratio = Math.min(2, this.gl.getPixelRatio() * this.share);
     inset.target.setSize(Math.round(at.width * ratio), Math.round(at.height * ratio));
     this.second.aspect = at.width / at.height;
     this.second.updateProjectionMatrix();
@@ -373,10 +380,36 @@ export abstract class View implements Bench {
       pipeline.outputColorTransform = false;
       const ready = asOnScreen(renderOutput(sum));
       this.finishing.push(ready.renderTarget!);
-      pipeline.outputNode = this.withInset(this.own("edges", smooth(ready)) as unknown as THREE.Node<"vec4">, true);
+      const smoothed = this.own("edges", smooth(ready)) as unknown as THREE.Node<"vec4">;
+      pipeline.outputNode = this.withInset(this.enlarges ? this.toScreen(smoothed) : smoothed, true);
+    } else if (this.enlarges) {
+      pipeline.outputColorTransform = false;
+      pipeline.outputNode = this.withInset(this.toScreen(renderOutput(sum)), true);
     } else pipeline.outputNode = this.withInset(sum, false);
     this.pipeline = pipeline;
     for (const o of old) o.dispose();
+  }
+
+  private get enlarges(): boolean {
+    return !this.opt.full && qualityOf(this.opt.quality).enlarge;
+  }
+
+  /** The finished picture in all pixels of the screen. Everything before this has only as many as are drawn. */
+  private toScreen(finished: THREE.Node<"vec4">): THREE.Node<"vec4"> {
+    const small = asOnScreen(finished);
+    this.finishing.push(small.renderTarget!);
+    const draw = small.updateBefore.bind(small);
+    const { gl } = this;
+    small.updateBefore = (frame) => {
+      const all = gl.getDrawingBufferSize;
+      gl.getDrawingBufferSize = (to) => to.copy(this.drawnSize);
+      try {
+        return draw(frame);
+      } finally {
+        gl.getDrawingBufferSize = all;
+      }
+    };
+    return enlarged(small);
   }
 
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
@@ -466,7 +499,7 @@ export abstract class View implements Bench {
 
   /** Of the picture, in real pixels. */
   get size(): { width: number; height: number } {
-    const { x, y } = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    const { x, y } = this.drawnSize;
     return { width: x, height: y };
   }
 
@@ -490,9 +523,12 @@ export abstract class View implements Bench {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0 || this.disposed) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, qualityOf(this.opt.quality).maxPixelRatio);
-    this.gl.setPixelRatio(ratio * this.adaptive.scale);
+    const all = window.devicePixelRatio || 1;
+    const ratio = this.opt.full ? all : Math.min(all, qualityOf(this.opt.quality).maxPixelRatio);
+    this.share = this.enlarges ? (ratio * this.adaptive.scale) / all : 1;
+    this.gl.setPixelRatio((ratio * this.adaptive.scale) / this.share);
     this.gl.setSize(w, h, false);
+    this.gl.getDrawingBufferSize(this.drawnSize).multiplyScalar(this.share).floor();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.inset.at) this.setInset(this.inset.at);
@@ -680,8 +716,9 @@ export abstract class Stage extends View {
   protected readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
   protected readonly lamps: THREE.SpotLight[] = [];
   private mirror?: Mirror;
-  private shadowHalf = 0;
-  private readonly shade = new Shade();
+  private readonly shadeClose = new ShadowMap(this.sun);
+  private readonly wide = new Wide(this.sun);
+  private readonly shadeWide = new ShadowMap(this.wide);
   /** What shows up suddenly, see there. */
   protected readonly soon = new Ready();
   /** Shadows stay as they are. */
@@ -706,7 +743,8 @@ export abstract class Stage extends View {
     const { shipName } = this.opt;
     this.body = shipName !== undefined && look.model === ShipModel.Kestrel ? (this.named ??= buildShip(this.materials, shipName)) : this.yard.hull(look);
     this.ship.add(this.body);
-    this.shade.forget();
+    this.shadeClose.forget();
+    this.shadeWide.forget();
     this.plume.place(look.engines, look.flame);
     this.engineAt.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
     this.engineLight.distance = 70 * look.flame;
@@ -733,8 +771,8 @@ export abstract class Stage extends View {
     this.dress(this.firstLook());
     this.sun.castShadow = true;
     this.sun.shadow.autoUpdate = false;
-    thriftyShadow(this.sun);
-    this.scene.add(this.ship, this.engineLight, this.sun, this.sun.target, this.earthshine);
+    thriftyShadow(this.sun, this.wide);
+    this.scene.add(this.ship, this.engineLight, this.sun, this.sun.target, this.wide, this.wide.target, this.earthshine);
     this.build();
   }
 
@@ -817,29 +855,72 @@ export abstract class Stage extends View {
   }
 
   private aimSun(): void {
-    const { at, half } = this.shadowArea();
-    const { shadow } = this.sun;
+    const { level, dark } = { level: qualityOf(this.opt.quality), dark: this.dimmed || this.sun.intensity === 0 };
+    const sun = this.backdrop.sun.value;
     // Through a window nobody sees the edge of a shadow as sharply.
-    const texels = qualityOf(this.opt.quality).shadowMap / (this.indoors ? 2 : 1);
+    this.shadeClose.aim(this.scene, sun, this.shadowArea(), level.shadowMap / (this.indoors ? 2 : 1), dark);
+    this.shadeWide.rest = this.indoors ? 7 : 1;
+    this.shadeWide.aim(this.scene, sun, this.wideArea(), level.wideShadow, dark);
+  }
+
+  /** Where there are shadows beyond those around the ship. */
+  protected wideArea(): { at: THREE.Vector3; half: number } {
+    return { at: this.ship.position, half: 250 };
+  }
+}
+
+/** The map of the shadows in a square, drawn anew only when it has to be. */
+class ShadowMap {
+  private half = 0;
+  private readonly shade = new Shade();
+  /** Where the square was when the map was drawn, and the way from the world into it. */
+  private readonly at = new THREE.Vector3();
+  private readonly into = new THREE.Matrix4();
+  private readonly still = new THREE.Matrix4();
+  private fresh = false;
+  private age = 0;
+
+  /** At least so many pictures lie between two maps. */
+  rest = 0;
+
+  constructor(private readonly light: THREE.DirectionalLight | Wide) {}
+
+  forget(): void {
+    this.shade.forget();
+  }
+
+  aim(scene: THREE.Scene, sun: THREE.Vector3, { at, half }: { at: THREE.Vector3; half: number }, texels: number, dark: boolean): void {
+    const { shadow, target, position } = this.light;
+    // Drawn with the last picture
+    if (this.fresh) this.into.copy(shadow.matrix);
+    this.fresh = false;
     if (shadow.mapSize.x !== texels) {
       shadow.mapSize.setScalar(texels);
-      this.shade.forget();
-      this.shadowHalf = 0;
+      this.forget();
+      this.half = 0;
     }
-    this.sun.target.position.copy(at);
-    this.sun.position.copy(at).addScaledVector(this.backdrop.sun.value, 300);
-    if (!this.dimmed && this.sun.intensity > 0 && this.shade.stale(this.scene, this.backdrop.sun.value, half, texels)) shadow.needsUpdate = true;
-    if (half === this.shadowHalf) return;
-    this.shadowHalf = half;
+    target.position.copy(at);
+    position.copy(at).addScaledVector(sun, SUN_M);
+    this.age++;
+    if (!dark && (this.age > this.rest || half !== this.half) && this.shade.stale(scene, sun, at, half, texels)) {
+      shadow.needsUpdate = this.fresh = true;
+      this.age = 0;
+      this.at.copy(at);
+    } else {
+      // The ship is where the world begins: what the map shows has moved on with it.
+      shadow.matrix.copy(this.into).multiply(this.still.makeTranslation(this.at.x - at.x, this.at.y - at.y, this.at.z - at.z));
+    }
+    if (half === this.half) return;
+    this.half = half;
     const cam = shadow.camera;
     cam.left = cam.bottom = -half;
     cam.right = cam.top = half;
     cam.near = 10;
-    cam.far = 600;
+    cam.far = 2 * SUN_M - 10;
     cam.updateProjectionMatrix();
     // Offsets against self-shadowing in proportion to the size of a texel.
     shadow.normalBias = (3 * half) / texels;
-    shadow.bias = -0.0003;
+    shadow.bias = -0.18 / (cam.far - cam.near);
   }
 }
 

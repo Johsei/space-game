@@ -341,7 +341,7 @@ export function FlightDeck({
     <Named value={named}>
     <View style={styles.root}>
       {visible && (
-        <SortieView key={picture} session={session} quality={quality} light={light} camera={camera} map={covered}
+        <SortieView key={picture} session={session} quality={quality} full={graphics.full} light={light} camera={camera} map={covered}
           scope={spot} bow={bow} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
           onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {

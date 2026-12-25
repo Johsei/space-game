@@ -128,7 +128,7 @@ export default function BenchScreen() {
 
   if (running) return (
     <View style={styles.root}>
-      <SortieView key={graphics.picture} session={session} quality={graphics.quality} light="day" camera={SCENES[scene].camera} map={false} scope={undefined}
+      <SortieView key={graphics.picture} session={session} quality={graphics.quality} full={graphics.full} light="day" camera={SCENES[scene].camera} map={false} scope={undefined}
         cover={undefined} onLook={() => {}} onScope={() => {}} onFrame={() => {}} onReady={(r) => ready.current?.(r)}
         onProblem={(t, fatal) => fatal && stop(t)} onStrain={() => {}} onLost={() => {
           stop("Der Grafikchip hat das Bild fallen gelassen. Versuch es mit einer niedrigeren Stufe.");

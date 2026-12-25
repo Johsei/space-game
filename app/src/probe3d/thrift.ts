@@ -2,8 +2,9 @@
 // pass writes travels to the memory and back, and that costs time, heat and room (docs/LEISTUNG.md). Leans on the insides
 // of three.js 0.188: look here first after an update, `tools/dev/perf.mjs` shows whether it still works.
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
-import { rtt, sample, shadow, unpackRGBToNormal } from "three/tsl";
+import { float, Fn, If, lightShadowMatrix, max, mix, positionWorld, rtt, sample, shadow, smoothstep, unpackRGBToNormal, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 type Picture = THREE.Node<"vec4">;
@@ -56,6 +57,20 @@ export function smooth(of: ReturnType<typeof asOnScreen>) {
   return node;
 }
 
+/** Enlarges the finished picture to the screen and follows its edges in doing so (the first half of AMD's FSR 1), on the
+ *  way to the screen instead of in pictures of its own. */
+export function enlarged(of: ReturnType<typeof asOnScreen>) {
+  const node = fsr1(of);
+  const own = node as unknown as { _easuMaterial: THREE.NodeMaterial; setup(builder: unknown): unknown; updateBefore(): undefined };
+  const setup = own.setup.bind(own);
+  own.setup = (builder) => {
+    setup(builder);
+    return own._easuMaterial.fragmentNode;
+  };
+  own.updateBefore = () => undefined;
+  return node as unknown as Picture;
+}
+
 /** Glow in pictures of 4 bytes, where the chip can draw into them. */
 export function glow(of: Picture, gl: THREE.WebGPURenderer, strength: number, radius: number, threshold: number) {
   const node = bloom(of, strength, radius, threshold);
@@ -76,14 +91,40 @@ export function normalsOf(of: ReturnType<typeof import("three/tsl").pass>): THRE
   return sample((at) => unpackRGBToNormal(packed.sample(at).rgb)) as unknown as THREE.Node;
 }
 
-/** Shadows from depths of 2 bytes. Over the 600 m the Sun looks at that is a centimetre. */
-export function thriftyShadow(light: THREE.DirectionalLight): void {
-  const node = shadow(light) as unknown as { setupRenderTarget(...a: unknown[]): { depthTexture: THREE.DepthTexture } };
-  const make = node.setupRenderTarget.bind(node);
-  node.setupRenderTarget = (...a) => {
-    const made = make(...a);
-    made.depthTexture.type = THREE.UnsignedShortType;
-    return made;
-  };
-  (light.shadow as unknown as { shadowNode: unknown }).shadowNode = node;
+/** What throws the shadows a second time, over a wider area; no light of its own. */
+export class Wide extends THREE.Object3D {
+  readonly target = new THREE.Object3D();
+  readonly shadow: THREE.DirectionalLightShadow;
+
+  constructor(sun: THREE.DirectionalLight) {
+    super();
+    this.castShadow = true;
+    this.shadow = sun.shadow.clone();
+    this.shadow.autoUpdate = false;
+  }
+}
+
+/** Shadows from depths of 2 bytes, over the 2 km the Sun looks at that is 3 cm. Fine ones around the ship, those of `wide`
+ *  beyond: with one map alone a station had no shadows of its own as soon as the ship was a hundred metres away. */
+export function thriftyShadow(sun: THREE.DirectionalLight, wide?: Wide): void {
+  const [near, far] = [sun, ...(wide ? [wide as unknown as THREE.DirectionalLight] : [])].map((light) => {
+    const node = shadow(light, light.shadow) as unknown as THREE.Node<"float"> & { setupRenderTarget(...a: unknown[]): { depthTexture: THREE.DepthTexture } };
+    const make = node.setupRenderTarget.bind(node);
+    node.setupRenderTarget = (...a) => {
+      const made = make(...a);
+      made.depthTexture.type = THREE.UnsignedShortType;
+      return made;
+    };
+    // Layer 1 is only for shadows, see `Afar.cast`.
+    light.shadow.camera.layers.enable(1);
+    return node;
+  });
+  (sun.shadow as unknown as { shadowNode: unknown }).shadowNode = !far ? near : Fn(() => {
+    const at = (lightShadowMatrix(sun) as unknown as THREE.Node<"mat4">).mul(vec4(positionWorld, 1)).xy.sub(0.5).abs().toVar();
+    const out = smoothstep(0.42, 0.49, max(at.x, at.y)).toVar();
+    const lit = float(1).toVar();
+    If(out.lessThan(1), () => void lit.assign(near));
+    If(out.greaterThan(0), () => void lit.assign(mix(lit, far, out)));
+    return lit;
+  })();
 }

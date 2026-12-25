@@ -64,6 +64,8 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Zeichenaufträge:** Ferne Schiffe kosteten je 7 bis 17, die große Station 96, auch wenn sie wenige Bildpunkte groß waren | in der Ferne ein einziges Netz je Modell (`far.ts`), das Material steht als Nummer an jeder Ecke: vor der Station 163 statt 460 |
 | 25.12.2026 | **Standbild von Sekunden bei der Explosion** (Jojo, iPhone und Pixel): Mit dem Schiff verschwand auch das Licht seiner Triebwerke. three.js baut alle Shader neu, sobald sich die Zahl der Lichter ändert, 19 auf einmal. Dazu kamen die Shader der Trümmer. Beim Sonnenuntergang dasselbe | Lichter gehen nie an oder aus, sie werden nur dunkel. Was plötzlich erscheint, wird vorher einmal unsichtbar klein gezeichnet (`Ready`). Auf allen Wegen von `hitch.mjs` null neue Shader |
 | 25.12.2026 | **Kurzer Ruckler alle 42 Sekunden:** Die Karte der Erde unter dem Schiff entstand in einem einzigen Bild neu | in Streifen, einer je Bild, mit fertigem Tausch am Ende |
+| 25.12.2026 | **Kein Schatten der Station auf sich selbst** (Jojo): Die einzige Schattenkarte reichte 60 m um das eigene Schiff, also fehlten Schatten überall sonst | eine zweite, weite Karte für die nächste Station, sonst 250 m um das Schiff. Stationen werfen ihren Schatten als ein einziges Netz (`Afar.cast`), die Karte entsteht höchstens jedes zweite Bild neu |
+| 25.12.2026 | **Pixelige Kanten** (Jojo): Bei zu wenig Tempo sank die Auflösung bis auf die Hälfte, und der Browser zog das Bild einfach groß | Hochrechnen an den Kanten entlang (`enlarged` in `thrift.ts`, der erste Teil von AMDs FSR 1) auf jeden Bildpunkt des Displays. Hoch zeichnet dafür mit 2,25 statt 2,5: Das Bild ist schärfer und kostet trotzdem nicht mehr (108 statt 110 MB je Bild, beides mit der zweiten Schattenkarte) |
 | 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
 
 **Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
@@ -81,24 +83,24 @@ Draußen ist also Luft, drinnen nicht: Dort lohnt sich Arbeit am meisten. Die 2,
 
 ## 5. Stand und Plan
 
-Stufe Hoch, iPhone (975 × 2110), gezählt am 25.12.2026:
+Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
 
 | | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
 |---|---|---|---|---|---|
-| Bewegt je Bild, MB | 105 | 72 | 72 | 117 | 116 |
-| Texturen, MB | 337 | 337 | 337 | 373 | 381 |
-| Bilder im Hauptspeicher, MB | 44 | 44 | 44 | 48 | 58 |
-| Durchgänge | 19 | 18 | 18 | 23 | 20 |
-| Zeichenaufträge | 189 | 164 | 56 | 212 | 217 |
-| Ecken, Tausend | 1681 | 3437 | 728 | 2395 | 2674 |
-| Uploads | 261 | 279 | 52 | 308 | 252 |
+| Bewegt je Bild, MB | 108 | 75 | 70 | 110 | 106 |
+| Texturen, MB | 336 | 337 | 337 | 367 | 408 |
+| Bilder im Hauptspeicher, MB | 52 | 52 | 52 | 56 | 66 |
+| Durchgänge | 21 | 20 | 19 | 24 | 21 |
+| Zeichenaufträge | 209 | 203 | 57 | 224 | 192 |
+| Ecken, Tausend | 2387 | 3567 | 728 | 2743 | 2873 |
+| Uploads | 277 | 366 | 52 | 330 | 231 |
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
 1. Ein Messflug mit WebGPU auf demselben iPhone, zum Vergleich mit der Tabelle oben. Danach Brücke und Halle.
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
-4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU), sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
+4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
 5. An Bord draußen nur dort zeichnen, wo Fenster sind.
 6. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
 

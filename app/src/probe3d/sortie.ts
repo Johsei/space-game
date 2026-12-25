@@ -158,6 +158,7 @@ export class SortieRenderer extends CombatRenderer {
       this.harbours.push(harbour);
       this.near[s].add(models[s], harbour.group, buildPiers(m, piers.filter((p) => p.station === s)));
       this.scene.add(this.near[s]);
+      this.afar.cast(this.near[s]);
     }
     // The first lamp is the floodlight at the port ahead, the second the headlight.
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
@@ -876,6 +877,13 @@ export class SortieRenderer extends CombatRenderer {
   protected override tearDown(): void {
     this.bridge?.dispose();
     super.tearDown();
+  }
+
+  /** Of the next station as soon as one can see its shadows. */
+  protected override wideArea() {
+    const { stations } = this.opt.session.around;
+    const [next] = STATIONS.map((s) => ({ at: vec(stations[s]), half: 1.05 * STATION_M[s] })).sort((a, b) => a.at.length() - a.half - (b.at.length() - b.half));
+    return next.at.length() < next.half + 2500 ? next : super.wideArea();
   }
 
   protected override shadowArea() {

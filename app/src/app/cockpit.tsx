@@ -181,7 +181,7 @@ export default function CockpitScreen() {
   return (
     <View style={styles.root}>
       {visible && (
-        <CockpitView key={graphics.picture} save={save} data={data} dimmed={dimmed} quality={graphics.quality} et={et} onAct={act} onLook={setLook}
+        <CockpitView key={graphics.picture} save={save} data={data} dimmed={dimmed} quality={graphics.quality} full={graphics.full} et={et} onAct={act} onLook={setLook}
           onReady={(r) => {
             renderer.current = r;
             setReady(true);

@@ -94,19 +94,26 @@ export async function launch() {
 }
 
 /** A phone of its own, with nothing saved yet. */
-export async function phone(browser, { width = 390, height = 700, graphics = "high", dpr = 1, webgl = process.env.WEBGL === "1", onError = (t) => console.log("PAGE ERROR", t) } = {}) {
+export async function phone(browser, { width = 390, height = 700, graphics = "high", full = process.env.FULL === "1", dpr = 1, webgl = process.env.WEBGL === "1", onError = (t) => console.log("PAGE ERROR", t) } = {}) {
   const context = await browser.newContext({
     viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
   // Without a graphics chip the best picture takes half a second; by itself the app would go down to
   // a lower level, and build a new picture, in the middle of a test.
   if (graphics !== "auto") {
-    await context.addInitScript((g) => {
+    await context.addInitScript(([g, f]) => {
       const key = "spacegame.settings.v1";
-      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g }));
-    }, graphics);
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), graphics: g, fullResolution: f || undefined }));
+      if (!f) return;
+      // Without a graphics chip this is far too slow, and the app would soon do without it.
+      const keep = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        keep.call(this, k, k === key ? JSON.stringify({ ...JSON.parse(v), fullResolution: true }) : v);
+      };
+    }, [graphics, full]);
   }
-  // Phones without WebGPU draw with WebGL 2: one that is not told about it has to do the same (`WEBGL=1` for every tool).
+  // Phones without WebGPU draw with WebGL 2: one that is not told about it has to do the same (`WEBGL=1` for every tool, just as `FULL=1`
+  // stands for the full resolution).
   if (webgl) await context.addInitScript(() => Object.defineProperty(Navigator.prototype, "gpu", { get: () => undefined }));
   // Without its graphics chip a picture stands still, and everything else goes on.
   await context.addInitScript(() => {

@@ -120,6 +120,9 @@ export interface Settings {
   graphicsLimit?: Held;
   /** The level that made the browser close the page, until the player chooses again. */
   graphicsFell?: QualityKey;
+  /** Every pixel of the screen is drawn; the same with it. */
+  fullResolution?: boolean;
+  fullFell?: boolean;
   /** Hologram map in flight and fight; unset = small. */
   scope?: "off" | "small" | "large";
   /** The guided first flight has been flown to its end. */

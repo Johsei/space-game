@@ -1,9 +1,9 @@
 {
   "high": {
-    "free": {"passes": 19, "draws": 210, "movedB": 120000000, "texturesB": 380000000, "buffersB": 38000000, "picturesB": 49000000, "scriptsB": 160000000, "uploads": 290, "pipelines": 0},
-    "port": {"passes": 19, "draws": 190, "movedB": 80000000, "texturesB": 380000000, "buffersB": 51000000, "picturesB": 49000000, "scriptsB": 170000000, "uploads": 340, "pipelines": 0},
-    "fight": {"passes": 18, "draws": 70, "movedB": 80000000, "texturesB": 380000000, "buffersB": 38000000, "picturesB": 49000000, "scriptsB": 170000000, "uploads": 60},
-    "bridge": {"passes": 23, "draws": 240, "movedB": 130000000, "texturesB": 420000000, "buffersB": 45000000, "picturesB": 53000000, "scriptsB": 160000000, "uploads": 340, "pipelines": 0},
-    "hall": {"passes": 21, "draws": 240, "movedB": 130000000, "texturesB": 420000000, "buffersB": 48000000, "picturesB": 64000000, "scriptsB": 190000000, "uploads": 280, "pipelines": 0}
+    "free": {"passes": 22, "draws": 210, "movedB": 120000000, "texturesB": 380000000, "buffersB": 45000000, "picturesB": 57000000, "scriptsB": 160000000, "uploads": 290, "pipelines": 0},
+    "port": {"passes": 21, "draws": 220, "movedB": 80000000, "texturesB": 380000000, "buffersB": 53000000, "picturesB": 57000000, "scriptsB": 170000000, "uploads": 390, "pipelines": 0},
+    "fight": {"passes": 20, "draws": 70, "movedB": 80000000, "texturesB": 380000000, "buffersB": 45000000, "picturesB": 57000000, "scriptsB": 170000000, "uploads": 60},
+    "bridge": {"passes": 25, "draws": 240, "movedB": 130000000, "texturesB": 420000000, "buffersB": 52000000, "picturesB": 61000000, "scriptsB": 160000000, "uploads": 340, "pipelines": 0},
+    "hall": {"passes": 22, "draws": 240, "movedB": 130000000, "texturesB": 420000000, "buffersB": 54000000, "picturesB": 72000000, "scriptsB": 190000000, "uploads": 280, "pipelines": 0}
   }
 }
