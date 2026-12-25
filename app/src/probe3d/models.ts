@@ -120,9 +120,9 @@ export function decal(text: string, color: string, r: number, size: number): THR
 }
 
 /** Flat text, `size` m high, on a wall that looks along z; it reads along x. */
-export function sign(text: string, color: string, size: number): THREE.Mesh {
+export function sign(text: string, color: string, size: number, texels?: number): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * 6.4, size), new THREE.MeshStandardMaterial({
-    map: lettering(text, color), transparent: true, roughness: 0.6, metalness: 0,
+    map: lettering(text, color, texels), transparent: true, roughness: 0.6, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
   mesh.receiveShadow = true;
@@ -680,62 +680,6 @@ export function shipNozzles(): { at: THREE.Vector3; blow: THREE.Vector3 }[] {
     }
   }
   return all;
-}
-
-/** Torn plates and struts, tumbling freely around the scene. */
-export class Debris {
-  readonly group = new THREE.Group();
-  private readonly meshes: THREE.InstancedMesh[] = [];
-  private readonly bits: { p: THREE.Vector3; axis: THREE.Vector3; rate: number; phase: number; size: THREE.Vector3 }[][] = [];
-
-  constructor(m: Materials, count: number) {
-    const rnd = random(99);
-    const shapes = [torn(1), torn(2), torn(3), new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6)];
-    const mats = [m.hull, m.dark, m.foil, m.steel];
-    shapes.forEach((g, s) => {
-      const n = Math.ceil(count / shapes.length);
-      const mesh = new THREE.InstancedMesh(g, mats[s], n);
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      this.meshes.push(mesh);
-      this.group.add(mesh);
-      this.bits.push(Array.from({ length: n }, () => {
-        const p = new THREE.Vector3();
-        do {
-          p.set((rnd() - 0.5) * 420, (rnd() - 0.5) * 170, (rnd() - 0.5) * 420);
-        } while (Math.hypot(p.y, p.z) < 26 && p.x > -60 && p.x < 230);
-        const big = rnd() < 0.04 ? 3 : 1;
-        const size = 0.15 + 0.75 * rnd() * rnd() * big;
-        return {
-          p,
-          axis: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(),
-          rate: (rnd() - 0.5) * 0.9,
-          phase: rnd() * 6.28,
-          size: new THREE.Vector3(size, size * (0.6 + rnd()), size),
-        };
-      }));
-    });
-  }
-
-  private readonly q = new THREE.Quaternion();
-  private readonly m4 = new THREE.Matrix4();
-
-  update(t: number): void {
-    this.meshes.forEach((mesh, s) => {
-      this.bits[s].forEach((b, i) => {
-        this.q.setFromAxisAngle(b.axis, b.phase + b.rate * t);
-        mesh.setMatrixAt(i, this.m4.compose(b.p, this.q, b.size));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    });
-  }
-
-  dispose(): void {
-    for (const mesh of this.meshes) {
-      mesh.geometry.dispose();
-      mesh.dispose();
-    }
-  }
 }
 
 /** A bent plate with ragged outline. */

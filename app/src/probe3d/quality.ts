@@ -1,4 +1,4 @@
-// Quality levels and frame statistics of flight mode and graphics probe (AP-11a). Plain logic, no three.js.
+// Quality levels and frame statistics of the flight (AP-11a). Plain logic, no three.js.
 
 export type QualityKey = "low" | "medium" | "high" | "ultra";
 
@@ -7,7 +7,6 @@ export interface Quality {
   maxPixelRatio: number;
   /** Side of the shadow map in texels. */
   shadowMap: number;
-  debris: number;
   /** Glow around bright things. */
   bloom: boolean;
   /** Soft contact shadows, costs a normal buffer and gives up hardware anti-aliasing. */
@@ -26,10 +25,10 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
-  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, shadowMap: 4096, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
 
 /** What a phone draws at the highest level: every effect, but pictures of a size it has the memory for. All of it at once

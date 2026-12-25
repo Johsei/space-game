@@ -271,6 +271,13 @@ export class Kit<M extends string> {
   }
 }
 
+/** Takes a copy of a model out of the picture for good. Copies share geometry and material, and the renderer keeps what it
+ *  has prepared for a mesh, buffers on the graphics chip among it, for as long as these two live. */
+export function forget(copy: THREE.Object3D): void {
+  copy.removeFromParent();
+  copy.traverse((o) => o.dispatchEvent({ type: "dispose" } as never));
+}
+
 /** Shows or hides the small parts of a model. */
 export function detail(model: THREE.Object3D, on: boolean): void {
   if (model.userData.detail === on) return;

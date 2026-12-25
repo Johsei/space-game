@@ -14,8 +14,10 @@ import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { cinema } from "./lens";
+import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
+import type { Bench } from "@/perf/bench";
 import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
@@ -35,6 +37,8 @@ export interface StageInfo {
   scale: number;
   drawCalls: number;
   triangles: number;
+  /** Time of the scripts for a picture, ms. */
+  scripts: number;
 }
 
 export interface ViewOptions {
@@ -123,8 +127,11 @@ const FREEING_MS = 500;
 /** Parts of a room that are prepared in one picture. */
 const PARTS_AT_ONCE = 3;
 
+/** A step between the scene and the screen; three.js lets it draw when a picture needs it. */
+type Drawer = { dispose(): void; updateBefore: (...a: never[]) => unknown };
+
 /** Renderer, effects, the loop and frame statistics, without a scene of its own. */
-export abstract class View {
+export abstract class View implements Bench {
   protected readonly gl: THREE.WebGPURenderer;
   protected readonly scene = new THREE.Scene();
   protected readonly camera = new THREE.PerspectiveCamera(45, 1, 0.4, 14_000);
@@ -146,6 +153,11 @@ export abstract class View {
   };
   private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number };
   private readonly passes: { dispose(): void }[] = [];
+  /** Those of them that can be left out, see `parts`. */
+  private readonly steps = new Map<string, Drawer[]>();
+  /** Only `burst` draws. */
+  private halted = false;
+  private scripts = 0;
   private readonly adaptive = new AdaptiveScale();
   private told = 0;
   private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
@@ -227,13 +239,20 @@ export abstract class View {
     if (!this.opt.onLost?.()) this.opt.onProblem(`Der Grafikchip gibt immer wieder auf: ${message || "Grund unbekannt"}. Lade die Seite neu.`, true);
   }
 
+  private own<T extends { dispose(): void }>(name: string, step: T): T {
+    this.passes.push(step);
+    const all = this.steps.get(name);
+    if (all) all.push(step as unknown as Drawer);
+    else this.steps.set(name, [step as unknown as Drawer]);
+    return step;
+  }
+
   /** The scene as a texture; shared by the picture with a room and the one without. */
   private sceneTexture() {
     const q = qualityOf(this.opt.quality);
     const shadows = q.ambientOcclusion && this.surfaces;
     if (!this.scenePass) {
-      this.scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
-      this.passes.push(this.scenePass);
+      this.scenePass = this.own("scene", pass(this.scene, this.camera, { samples: shadows ? 0 : 4 }));
       if (shadows) this.scenePass.setMRT(sceneOutputs());
     }
     return this.scenePass;
@@ -246,7 +265,7 @@ export abstract class View {
     contact.resolutionScale = fine ? 1 : 0.5;
     if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
-    this.passes.push(contact);
+    this.own("contact", contact);
     return mix(0.25, 1, contact.getTextureNode().r);
   }
 
@@ -301,16 +320,14 @@ export abstract class View {
     const pipeline = new THREE.RenderPipeline(this.gl);
     let sum: THREE.Node<"vec4"> = picture;
     if (qualityOf(this.opt.quality).bloom) {
-      const glow = bloom(image, 0.32, 0.55, 1.6);
-      this.passes.push(glow);
+      const glow = this.own("glow", bloom(image, 0.32, 0.55, 1.6));
       sum = vec4(picture.rgb.add(glow.rgb), 1);
       if (qualityOf(this.opt.quality).cinema) sum = cinema(sum, glow, this.passes);
     }
     if (shadows) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
       pipeline.outputColorTransform = false;
-      const smooth = smaa(renderOutput(sum));
-      this.passes.push(smooth);
+      const smooth = this.own("edges", smaa(renderOutput(sum)));
       pipeline.outputNode = this.withInset(smooth as unknown as THREE.Node<"vec4">, true);
     } else pipeline.outputNode = this.withInset(sum, false);
     return pipeline;
@@ -380,7 +397,7 @@ export abstract class View {
       gl.setClearColor(was, alpha);
       return done;
     };
-    this.passes.push(room);
+    this.own("room", room);
     if (shadows) room.setMRT(sceneOutputs());
     const inside = room.getTextureNode("output");
     const own = shadows ? inside.rgb.mul(mix(1, this.contact(room, inner.camera, inner.contactRadius), inside.a)) : inside.rgb;
@@ -399,6 +416,18 @@ export abstract class View {
       const from = performance.now() + 1000;
       this.measuring = { times: [], from, until: from + 1000 * seconds, done };
     });
+  }
+
+  /** Of the picture, in real pixels. */
+  get size(): { width: number; height: number } {
+    const { x, y } = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    return { width: x, height: y };
+  }
+
+  /** What went into the last picture. */
+  get drawn(): { draws: number; corners: number } {
+    const { drawCalls, triangles } = this.gl.info.render;
+    return { draws: drawCalls, corners: 3 * triangles };
   }
 
   /** Resolves with the first picture on the screen. */
@@ -423,6 +452,64 @@ export abstract class View {
     if (this.inset.at) this.setInset(this.inset.at);
   }
 
+  // --- measuring (docs/LEISTUNG.md) -------------------------------------------------------
+
+  /** Stops the pictures; from now on only `burst` draws. */
+  halt(on: boolean): void {
+    if (this.disposed || this.halted === on) return;
+    this.halted = on;
+    cancelAnimationFrame(this.raf);
+    this.adaptive.scale = 1;
+    this.fit();
+    if (on) return;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  async burst(n: number): Promise<{ all: number; scripts: number }> {
+    if (this.disposed || this.gone || !this.started) throw new Error("no picture");
+    const { backend } = this.gl as unknown as { backend: { device?: GPUDevice; gl?: WebGL2RenderingContext } };
+    const from = performance.now();
+    for (let i = 0; i < n; i++) this.picture(1 / 60);
+    const scripts = performance.now() - from;
+    if (backend.device) await backend.device.queue.onSubmittedWorkDone();
+    // Reading a pixel waits for everything before it.
+    else backend.gl?.readPixels(0, 0, 1, 1, backend.gl.RGBA, backend.gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return { all: performance.now() - from, scripts };
+  }
+
+  parts(): Record<string, () => () => void> {
+    const all: Record<string, () => () => void> = {
+      // Half of the pixels: what remains of the time hangs on things, not on pixels.
+      pixels: () => {
+        this.adaptive.scale = Math.SQRT1_2;
+        this.fit();
+        return () => {
+          this.adaptive.scale = 1;
+          this.fit();
+        };
+      },
+    };
+    for (const [name, steps] of this.steps) {
+      // Whoever smooths the edges also asks for everything before it: without it nothing would be drawn at all.
+      if (name === "edges" || (name === "room" && !this.inner)) continue;
+      // Their last picture stays, so nothing else changes.
+      all[name] = () => {
+        const drawn = steps.map((s) => s.updateBefore);
+        for (const s of steps) s.updateBefore = () => {};
+        return () => steps.forEach((s, i) => (s.updateBefore = drawn[i]));
+      };
+    }
+    return all;
+  }
+
+  /** Takes these out of the scene; answers how to put them back. */
+  protected static without(things: readonly THREE.Object3D[]): () => void {
+    const homes = things.map((x) => x.parent);
+    for (const x of things) x.removeFromParent();
+    return () => things.forEach((x, i) => homes[i]?.add(x));
+  }
+
   private readonly loop = (now: number): void => {
     if (this.disposed || this.gone) return;
     this.raf = requestAnimationFrame(this.loop);
@@ -434,15 +521,25 @@ export abstract class View {
       this.rest(dt);
       return;
     }
-    this.time += dt;
     this.count(ms, now);
+    const from = performance.now();
+    this.picture(dt);
+    // The mean over about a second
+    this.scripts += (performance.now() - from - this.scripts) / 60;
+  };
+
+  /** Draws one picture, `dt` seconds after the last one. */
+  private picture(dt: number): void {
+    // Between scene and screen three.js draws once in each of its own turns; several pictures can fall into one.
+    if (this.halted) (this.gl as unknown as { _nodes: { nodeFrame: { update(dt: number): void } } })._nodes.nodeFrame.update(dt);
+    this.time += dt;
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
     this.rehearseSome();
     this.drawInset();
     (this.inner ? this.innerPicture!.pipeline : this.pipeline!).render();
-  };
+  }
 
   private count(ms: number, now: number): void {
     if (ms > 0) this.recent.push(ms);
@@ -461,15 +558,16 @@ export abstract class View {
     }
     if (now - this.infoAt < 500) return;
     this.infoAt = now;
-    const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    const { width, height } = this.size;
     this.opt.onInfo({
       backend: (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2",
       stats: frameStats(this.recent),
-      width: size.x,
-      height: size.y,
+      width,
+      height,
       scale: this.adaptive.scale,
       drawCalls: this.gl.info.render.drawCalls,
       triangles: this.gl.info.render.triangles,
+      scripts: this.scripts,
     });
   }
 
@@ -510,6 +608,8 @@ export abstract class Stage extends View {
   /** What the ship is. */
   protected look!: ShipLook;
   private body?: THREE.Group;
+  /** The Kestrel with its own name on it. */
+  private named?: THREE.Group;
   /** All gas that the Sun lights up. */
   protected readonly gases: Gas[] = [this.plume];
   private thrust = 0;
@@ -519,7 +619,7 @@ export abstract class Stage extends View {
   protected readonly sun = new THREE.DirectionalLight("#fff", 1);
   protected readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
   protected readonly lamps: THREE.SpotLight[] = [];
-  private environment?: THREE.RenderTarget;
+  private mirror?: Mirror;
   private shadowHalf = 0;
   private readonly haze = new THREE.Color();
   /** Away from the Earth and height in km, for all light. */
@@ -537,9 +637,9 @@ export abstract class Stage extends View {
   /** Makes the ship one of this class. */
   protected dress(look: ShipLook): void {
     this.look = look;
-    this.body?.removeFromParent();
+    if (this.body) forget(this.body);
     const { shipName } = this.opt;
-    this.body = shipName !== undefined && look.model === ShipModel.Kestrel ? buildShip(this.materials, shipName) : this.yard.hull(look);
+    this.body = shipName !== undefined && look.model === ShipModel.Kestrel ? (this.named ??= buildShip(this.materials, shipName)) : this.yard.hull(look);
     this.ship.add(this.body);
     this.plume.place(look.engines, look.flame);
     this.engineLight.position.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
@@ -585,13 +685,26 @@ export abstract class Stage extends View {
     for (const g of this.gases) g.dispose();
     this.backdrop?.dispose();
     this.freeMaterials?.();
-    this.environment?.dispose();
+    this.mirror?.dispose();
   }
 
   protected override withoutShadows(draw: () => void): void {
-    this.sun.shadow.autoUpdate = false;
+    const { shadow } = this.sun;
+    const { autoUpdate } = shadow;
+    shadow.autoUpdate = false;
     draw();
-    this.sun.shadow.autoUpdate = true;
+    shadow.autoUpdate = autoUpdate;
+  }
+
+  override parts(): Record<string, () => () => void> {
+    return {
+      ...super.parts(),
+      shadows: () => {
+        this.sun.shadow.autoUpdate = false;
+        return () => (this.sun.shadow.autoUpdate = true);
+      },
+      earth: () => View.without([this.backdrop.group]),
+    };
   }
 
   protected addLamp(at: THREE.Vector3, target: THREE.Vector3): void {
@@ -633,39 +746,10 @@ export abstract class Stage extends View {
 
   /** What metal reflects: dark space, the lit Earth below, the glare of the Sun. */
   protected buildEnvironment(l: Light, dir: THREE.Vector3): void {
-    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-    const c = new THREE.Color(l.earth);
     const { up, height } = this.sky;
-    // The rim of the Earth in the sphere of all directions
-    const edge = -Math.sin(THREE.MathUtils.degToRad(rimBelow(height)));
-    mat.colorNode = Fn(() => {
-      const d = normalize(positionWorld);
-      const y = dot(d, vec3(up.x, up.y, up.z));
-      const down = smoothstep(edge + 0.06, edge - 0.08, y);
-      const rim = smoothstep(edge - 0.1, edge - 0.01, y).mul(down);
-      const sunny = exp(dot(d, vec3(dir.x, dir.y, dir.z)).sub(1).mul(260)).mul(sunHeight(dir, up, height) > 0 ? SUN_LIGHT * 3 : 0);
-      const mottle = d.x.mul(17).sin().mul(d.z.mul(13).add(d.x.mul(5)).sin()).mul(0.35).add(0.9);
-      return vec3(c.r, c.g, c.b).mul(l.earthPower).mul(down.mul(mottle).add(rim)).add(vec3(1, 0.95, 0.88).mul(sunny)).add(0.004);
-    })();
-    const room = new THREE.Scene();
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat);
-    room.add(ball);
-    const generator = new THREE.PMREMGenerator(this.gl);
-    let next: THREE.RenderTarget;
-    if (qualityOf(this.opt.quality).cinema) {
-      // The true sky with land and clouds, for a moment in a scene of its own
-      const { group } = this.backdrop;
-      const open = new THREE.Scene();
-      open.add(group);
-      next = generator.fromScene(open, 0, 0.4, 14_000);
-      this.scene.add(group);
-    } else next = generator.fromScene(room, 0.01);
-    this.environment?.dispose();
-    this.environment = next;
-    this.scene.environment = next.texture;
-    generator.dispose();
-    ball.geometry.dispose();
-    mat.dispose();
+    this.mirror ??= new Mirror(this.gl);
+    const { mirror } = this;
+    this.scene.environment = qualityOf(this.opt.quality).cinema ? mirror.sky(this.backdrop.group) : mirror.plain(l, up, height, dir);
   }
 
   private aimSun(): void {
@@ -687,3 +771,62 @@ export abstract class Stage extends View {
 }
 
 const WHITE_SUN = new THREE.Color("#fff6ea");
+
+/** Makes what metal reflects, again and again with the same tools: new ones every time meant new shaders, and the
+ *  picture stood still for up to a second in the middle of a fight (25.12.2026). */
+class Mirror {
+  private readonly earth = uniform(new THREE.Color());
+  private readonly up = uniform(new THREE.Vector3());
+  private readonly sun = uniform(new THREE.Vector3());
+  private readonly sunPower = uniform(0);
+  private readonly edge = uniform(0);
+  private readonly room = new THREE.Scene();
+  private readonly open = new THREE.Scene();
+  private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicNodeMaterial>;
+  private readonly generator: THREE.PMREMGenerator;
+  private made?: THREE.CubeRenderTarget;
+
+  constructor(gl: THREE.WebGPURenderer) {
+    this.generator = new THREE.PMREMGenerator(gl);
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+    mat.colorNode = Fn(() => {
+      const d = normalize(positionWorld);
+      const y = dot(d, this.up);
+      const down = smoothstep(this.edge.add(0.06), this.edge.sub(0.08), y);
+      const rim = smoothstep(this.edge.sub(0.1), this.edge.sub(0.01), y).mul(down);
+      const sunny = exp(dot(d, this.sun).sub(1).mul(260)).mul(this.sunPower);
+      const mottle = d.x.mul(17).sin().mul(d.z.mul(13).add(d.x.mul(5)).sin()).mul(0.35).add(0.9);
+      return this.earth.mul(down.mul(mottle).add(rim)).add(vec3(1, 0.95, 0.88).mul(sunny)).add(0.004);
+    })();
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat);
+    this.room.add(this.ball);
+  }
+
+  /** A simple Earth in this light. */
+  plain(l: Light, up: THREE.Vector3, height: number, dir: THREE.Vector3): THREE.Texture {
+    this.earth.value.set(l.earth).multiplyScalar(l.earthPower);
+    this.up.value.copy(up);
+    this.sun.value.copy(dir);
+    this.sunPower.value = sunHeight(dir, up, height) > 0 ? SUN_LIGHT * 3 : 0;
+    // The rim of the Earth in the sphere of all directions
+    this.edge.value = -Math.sin(THREE.MathUtils.degToRad(rimBelow(height)));
+    this.made = this.generator.fromScene(this.room, 0.01, 0.1, 100, { renderTarget: this.made ?? null }) as THREE.CubeRenderTarget;
+    return this.made.texture;
+  }
+
+  /** The true sky with land and clouds, for a moment in a scene of its own. */
+  sky(group: THREE.Object3D): THREE.Texture {
+    const home = group.parent;
+    this.open.add(group);
+    this.made = this.generator.fromScene(this.open, 0, 0.4, 14_000, { renderTarget: this.made ?? null }) as THREE.CubeRenderTarget;
+    home?.add(group);
+    return this.made.texture;
+  }
+
+  dispose(): void {
+    this.made?.dispose();
+    this.generator.dispose();
+    this.ball.geometry.dispose();
+    this.ball.material.dispose();
+  }
+}

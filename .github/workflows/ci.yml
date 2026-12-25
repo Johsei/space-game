@@ -140,6 +140,7 @@ jobs:
         env:
           # Previews of the app talk to the preview of the server.
           EXPO_PUBLIC_SERVER: ${{ github.event_name == 'pull_request' && 'wss://spacegame-preview.lichtminuten-gamy.workers.dev' || 'wss://spacegame.lichtminuten-gamy.workers.dev' }}
+          EXPO_PUBLIC_BUILD: ${{ github.sha }}
         run: npx expo export -p web
       - name: Deploy (EAS Hosting)
         id: deploy

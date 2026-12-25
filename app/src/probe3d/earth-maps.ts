@@ -16,7 +16,7 @@ import * as THREE from "three/webgpu";
 
 import { COLS, RAD, ROWS, TILE, tilesInView } from "@/scene3d/tiles-below";
 
-import { cloudNoise } from "./textures";
+import { cloudNoise, handOver } from "./textures";
 
 const EARTH_R = 6371;
 /** Height of the tallest clouds in km. */
@@ -340,8 +340,7 @@ export class EarthMaps {
     t.minFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
     t.needsUpdate = true;
-    t.addEventListener("dispose", () => image.close());
-    return t;
+    return handOver(t);
   }
 
   dispose(): void {

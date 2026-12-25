@@ -162,7 +162,7 @@ describe("graphics probe", () => {
   });
 
   it("each level costs at least as much as the one below", () => {
-    for (const key of ["maxPixelRatio", "shadowMap", "debris", "detail", "texels"] as const) {
+    for (const key of ["maxPixelRatio", "shadowMap", "detail", "texels"] as const) {
       LEVELS.slice(1).forEach((q, i) => assert.ok(QUALITY[LEVELS[i]][key] <= QUALITY[q][key], `${key} of ${q}`));
     }
   });

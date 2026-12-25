@@ -1,14 +1,16 @@
 // The way in. No game rules here: they live in the Rust core (E-041).
 import { Board, trial } from "./board";
 import { ROOM } from "./core";
+import { Lab, lab } from "./lab";
 import { Room } from "./room";
 import { Universe } from "./universe";
 
-export { Board, Room, Universe };
+export { Board, Lab, Room, Universe };
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>;
   BOARDS: DurableObjectNamespace<Board>;
+  LABS: DurableObjectNamespace<Lab>;
   UNIVERSES: DurableObjectNamespace<Universe>;
 }
 
@@ -29,6 +31,7 @@ export default {
       return world.get(world.idFromName(code), { locationHint: "weur" }).fetch(request);
     }
     if (what === "trial" && /^\d{5}$/.test(code ?? "")) return trial(request, Number(code), env.BOARDS, ROOM.version);
+    if (what === "lab" && code === undefined) return lab(request, env.LABS);
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

@@ -82,7 +82,7 @@ function AppTabs() {
         <TabTrigger name="raum" href="/raum" style={styles.hidden} />
         <TabTrigger name="universum" href="/universum" style={styles.hidden} />
         <TabTrigger name="lagebild" href="/lagebild" style={styles.hidden} />
-        <TabTrigger name="grafikprobe" href="/grafikprobe" style={styles.hidden} />
+        <TabTrigger name="messen" href="/messen" style={styles.hidden} />
       </TabList>
     </Tabs>
   );

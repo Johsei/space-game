@@ -82,7 +82,9 @@ export class CombatRenderer extends Stage {
   private hull?: number;
   private readonly sparks: Spark[] = [];
   private readonly trails = new Map<number, THREE.Vector3[]>();
-  private readonly models = new Map<number, THREE.Group>();
+  /** Missiles and drones by their number, and the copies nobody needs right now, by what they are copies of. */
+  private readonly models = new Map<number, { g: THREE.Group; of: THREE.Group }>();
+  private readonly spare = new Map<THREE.Group, THREE.Group[]>();
   private missileModel!: THREE.Group;
   private droneModel!: THREE.Group;
   private readonly rnd = random(4711);
@@ -277,14 +279,14 @@ export class CombatRenderer extends Stage {
 
   /** The model for a thing with this number. */
   private model(id: number, of: THREE.Group): THREE.Group {
-    let g = this.models.get(id);
-    if (!g) {
-      g = of.clone();
-      this.models.set(id, g);
-      this.scene.add(g);
+    let m = this.models.get(id);
+    if (!m) {
+      let g = this.spare.get(of)?.pop();
+      if (!g) this.scene.add(g = of.clone());
+      g.visible = true;
+      this.models.set(id, m = { g, of });
     }
-    g.userData.seen = this.time;
-    return g;
+    return m.g;
   }
 
   /** Puts far things inside the camera's range without changing how they look. */
@@ -342,7 +344,7 @@ export class CombatRenderer extends Stage {
       this.place(this.model(m.id, this.missileModel), p);
       const way = vec(m.velocity).sub(vec(view.velocity));
       const course = way.clone().normalize();
-      this.models.get(m.id)!.quaternion.setFromUnitVectors(X, course);
+      this.models.get(m.id)!.g.quaternion.setFromUnitVectors(X, course);
       const tail = p.clone().addScaledVector(course, -6);
       this.glows.dot(tail, Math.max(12, p.length() * 0.018), OWN, m.burning ? 7 : 2, this.camera);
       if (m.burning) this.streaks.line(tail, course.multiplyScalar(-70 - p.length() * 0.03), 1.2 + p.length() * 0.002, OWN, 2.5);
@@ -365,10 +367,13 @@ export class CombatRenderer extends Stage {
   /** Takes away what is gone. */
   private sweep(view: CombatView): void {
     const there = new Set([...view.missiles, ...view.drones, ...view.own].map((b) => b.id));
-    for (const [id, g] of this.models) {
+    for (const [id, { g, of }] of this.models) {
       if (there.has(id)) continue;
-      this.scene.remove(g);
+      g.visible = false;
       this.models.delete(id);
+      const spare = this.spare.get(of);
+      if (spare) spare.push(g);
+      else this.spare.set(of, [g]);
     }
   }
 

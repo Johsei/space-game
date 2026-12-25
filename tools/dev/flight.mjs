@@ -1,6 +1,6 @@
-// Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/.
+// Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/ (`DIST=x` takes app/x instead).
 //
-//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--ship heron] [--setup 'json of HelmSetup'] step step …
+//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--ship heron] [--setup 'json of HelmSetup'] [--dpr 3] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
 //         stay                         out of the seat while docked (AP-41)
@@ -35,13 +35,16 @@
 //         size:760x350                 turns or resizes the screen
 //         drawn                        waits until nothing is missing in the picture any more
 //         shot | shot:name             picture to target/shots/, listed at the end
+//         cost:name                    what a picture costs here, in numbers (docs/LEISTUNG.md); the picture is black after it
 //         say:S.now.heightM            prints an expression; S = SortieSession, R = renderer
 //
 // Example: node tools/dev/flight.mjs fight run:5 'hold:{"up":1}' 'look:{"yaw":1}' wait:700 shot
 // The container has no GPU: a picture takes half a second, so never run two of these at once.
+import fs from "node:fs";
 import path from "node:path";
 
 import { draw, drawn, grab, launch, phone, reach, serve, shots } from "./browser.mjs";
+import { cost, instrument, report } from "./cost.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, or) => {
@@ -53,14 +56,18 @@ const name = option("name", "flight");
 const setup = option("setup");
 const craft = option("ship");
 const graphics = option("graphics");
+const dpr = Number(option("dpr", "1"));
 
 const { origin, close } = await serve();
 const browser = await launch();
 let failed = false;
-const page = await phone(browser, { width, height, graphics, onError: (t) => {
+const page = await phone(browser, { width, height, graphics, dpr, onError: (t) => {
   failed = true;
   console.log("PAGE ERROR", t);
 } });
+
+const counted = args.some((a) => a.startsWith("cost"));
+if (counted) await instrument(page);
 
 const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flight-start-fight", stay: "flight-stay" };
 const pictures = [];
@@ -282,6 +289,12 @@ async function flown() {
   }
   throw new Error("no flight has begun");
 }
+/** Counting needs a complete picture, not a fine one: that would take minutes. */
+const coarse = () => page.evaluate(() => {
+  R.adaptive.frame = () => false;
+  R.adaptive.scale = 0.2;
+  R.fit();
+});
 /** One picture while drawing is off otherwise. */
 async function picture(what) {
   await draw(page, true);
@@ -600,6 +613,7 @@ try {
     if (STARTS[what]) {
       await page.getByTestId(STARTS[what]).click();
       await flown();
+      if (counted) await coarse();
     } else if (what === "lesson") await lesson();
     else if (what === "touch") await touch();
     else if (what === "gas") await gas();
@@ -660,6 +674,13 @@ try {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(500);
     } else if (what === "drawn") await drawn(page);
+    else if (what === "cost") {
+      await reach(page);
+      const c = await cost(page);
+      fs.mkdirSync(path.join(shots, "../perf"), { recursive: true });
+      fs.writeFileSync(path.join(shots, "../perf", `${arg || name}.json`), JSON.stringify(c));
+      console.log(`== ${arg || name}\n${report(c)}`);
+    }
     else if (what === "wait") await page.waitForTimeout(Number(arg));
     else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));
     else if (what === "shot") await shoot(arg || pictures.length);

@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [alone, together]
+        part: [alone, together, speed]
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
