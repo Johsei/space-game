@@ -147,6 +147,14 @@ export async function cost(page, { frames = 180 } = {}) {
   });
   // What is only made once, like the textures of the full size.
   await live(page, 30);
+  // What is made ready for later, and a new map of the ground, come once in a while and are nothing a picture costs.
+  const busy = () => page.evaluate(() => [R.soon.waiting.length, R.backdrop.maps?.settled === false].join());
+  for (let i = 0, before; i < 40; i++) {
+    const now = await busy();
+    if (now === before && now.endsWith("false")) break;
+    before = now;
+    await live(page, 30);
+  }
   await cdp.send("HeapProfiler.collectGarbage");
   // Objects, and the arrays outside of them: corners of models, the memory of the core.
   const { usedSize, backingStorageSize = 0 } = await cdp.send("Runtime.getHeapUsage");

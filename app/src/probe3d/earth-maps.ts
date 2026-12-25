@@ -31,7 +31,7 @@ const AT_ONCE = 6;
 const IN_STOCK = 3;
 /** A new map comes every 40 seconds. All of its work at once made the flight stutter for half a second (25.12.2026), so a
  *  picture only does a little: one strip of a tile, or one strip of the light on everything. */
-const STRIPS = 8;
+const STRIPS = 4;
 const STRIP_PX = TILE_PX / STRIPS;
 const LIT_STRIPS = 12;
 const PATIENCE_S = 20;
