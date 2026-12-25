@@ -96,6 +96,8 @@ await run(async () => {
     await a.tap("flight-back");
   }
   await a.has("ship-state", "Tank");
+  // A new page shows what the phone knew last, until the server has answered.
+  await a.page.getByTestId("ship-where").filter({ hasNotText: "Carillon" }).waitFor({ timeout: 30_000 }).catch(() => {});
   check(!(await text(a, "ship-where")).includes("Carillon"), `off board: the start page shows the ship on its orbit, "${await text(a, "ship-where")}"`);
   await a.shot("back");
   if (!quick) {
