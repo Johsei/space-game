@@ -59,9 +59,9 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen kann. Dafür regelmäßig anwendbare Methoden statt einzelner Reparaturen.
 
 - `[x]` Bildrate oben rechts, farbig, für die Testphase von Anfang an an
-- Recherche und Doku: was ein Handy bremst (Rechenzeit, Bandbreite, Speicher, Ruckler, Wärme), wie man es findet, behebt und vermeidet
-- Messen auf dem echten Handy, ohne Kabel und Entwicklerwerkzeug, und so, dass die Werte bei den Agenten ankommen
-- Labor im Container: was zählbar ist, wird gezählt und nachts gegen feste Grenzen geprüft, dazu eine Suche nach Speicherlecks
+- `[x]` Recherche und Doku (`docs/LEISTUNG.md`, E-058): was ein Handy bremst (Rechenzeit, Bandbreite, Speicher, Ruckler, Wärme), wie man es findet, behebt und vermeidet
+- `[x]` Messflug auf dem echten Handy, ohne Kabel und Entwicklerwerkzeug, und so, dass die Werte bei den Agenten ankommen
+- `[x]` Labor im Container: was zählbar ist, wird gezählt und nachts gegen feste Grenzen geprüft, dazu eine Suche nach Speicherlecks
 - Die Methoden auf den heutigen Stand anwenden, vorher und nachher belegen
 
 **Abnahme:** 🧑 Der Messflug läuft auf Jojos Handy durch. Kein bekanntes Speicherleck, die Grenzen stehen im Nachtlauf.

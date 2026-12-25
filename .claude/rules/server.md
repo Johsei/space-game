@@ -21,3 +21,4 @@ paths:
 - Seiten, die nur etwas anzeigen, fragen mit `GET` und halten keine Verbindung: Eine offene Verbindung hält das Universum wach und verbraucht das Tageskontingent.
 - Erste Prüfung: `cargo test -p sim-net` (unter einer Sekunde).
 - **Verlassene Schiffe docken von selbst:** Nahe einer Station übernimmt nach drei Sekunden Stille der Bordcomputer und ist aus 40 m in etwa einer Minute wieder am Liegeplatz. Tests, die ein Schiff vor Carillon zurücklassen, müssen gleich danach nachsehen.
+- **Messwerte (`src/lab.ts`, E-058):** Alles, was dort ankommt, lesen später Agenten. Deshalb nur Zahlen und kurze Wörter ohne Leerzeichen (`plain`), nie freien Text zulassen.

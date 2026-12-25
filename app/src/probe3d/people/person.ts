@@ -3,6 +3,7 @@
 import * as THREE from "three/webgpu";
 
 import { forget } from "../kit";
+import { handOver } from "../textures";
 import { FILES, SKIN } from "./files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "./pack";
 import { type Quat, Rig, type Vec } from "./rig";
@@ -98,7 +99,8 @@ export class People {
       const side = Math.min(full.width, texels);
       const image = side === full.width ? full
         : await createImageBitmap(full, { resizeWidth: side, resizeHeight: side, resizeQuality: "high", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      const t = new THREE.Texture(image);
+      if (image !== full) full.close();
+      const t = handOver(new THREE.Texture(image));
       t.flipY = false;
       t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = 4;

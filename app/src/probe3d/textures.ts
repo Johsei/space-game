@@ -370,12 +370,32 @@ export function plates(seed: number, n: number): Surface {
   return pack(n, height, tint, rough, metal, occ);
 }
 
-/** White or coloured lettering on a transparent ground. */
-export function lettering(text: string, color: string): THREE.CanvasTexture {
+/** Lets go of the picture as soon as the graphics chip has its own copy. Otherwise every picture lies in the memory
+ *  twice, and that is what a phone has least of (docs/LEISTUNG.md). Not for what is drawn again. */
+export function handOver<T extends THREE.Texture>(t: T): T {
+  const drop = () => {
+    const image = t.image as ImageBitmap | HTMLCanvasElement | { width: number; height: number };
+    const { width, height } = image;
+    t.image = { width, height } as never;
+    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+    else if (typeof HTMLCanvasElement !== "undefined" && image instanceof HTMLCanvasElement) image.width = image.height = 0;
+  };
+  t.onUpdate = () => {
+    t.onUpdate = null;
+    drop();
+  };
+  // Never drawn
+  t.addEventListener("dispose", () => t.onUpdate && drop());
+  return t;
+}
+
+/** White or coloured lettering on a transparent ground, `width` texels wide. */
+export function lettering(text: string, color: string, width = 1024): THREE.CanvasTexture {
   const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 160;
+  c.width = width;
+  c.height = Math.round(width / 6.4);
   const g = c.getContext("2d")!;
+  g.scale(width / 1024, width / 1024);
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -388,7 +408,7 @@ export function lettering(text: string, color: string): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
+  return handOver(t);
 }
 
 /** Tiling noise in four independent channels for the clouds. */

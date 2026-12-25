@@ -12,6 +12,7 @@ Das Repo ist die einzige Quelle (E-019). Vorn steht nur, was heute gilt. Was erl
 | `KONZEPT-NATIV.md` | Browser oder native App: Vergleich, Vorschlag, woran wir den Zeitpunkt merken (vorerst Browser) | bei Fragen zu Plattform und Leistung |
 | `KONZEPT-MULTIPLAYER.md` | Mehrspieler: Optionen, Server, Weg zum persistenten Universum | bei Arbeit daran |
 | `GRAFIK-EFFEKTE.md` | Gas, Rauch, Explosionen, Erde und Himmel auf dem Handy, Speicher | vor neuen Effekten |
+| `LEISTUNG.md` | Was Handys bremst, wie man es misst, findet und vermeidet, Funde und Plan | vor und nach jeder Änderung am 3D-Bild |
 | `GESTALTUNG.md` | Formen, Farben, Symbole und Anordnung in App und Flug | vor allem Sichtbaren |
 | `FORMATE.md` | Ephemeriden, Golden-CSV, Menschen, Spielstand | bei Arbeit an diesen Dateien |
 | `ARBEITSWEISE.md` | Ablauf, Orte, Umgebung | selten |

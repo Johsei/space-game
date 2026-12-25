@@ -38,8 +38,8 @@ export default function SettingsScreen() {
       </Foldable>
       <Card title="Grafik">
         <GraphicsChoice graphics={graphics} />
-        <Button title="Grafikprobe" kind="secondary" testID="open-probe" onPress={() => router.navigate("/grafikprobe")} />
-        <Text style={text.note}>Zum Ansehen und Messen, wie schnell dein Gerät zeichnet. Lädt etwa 11 MB.</Text>
+        <Button title="Messflug" kind="secondary" testID="open-bench" onPress={() => router.navigate("/messen")} />
+        <Text style={text.note}>Misst in gut zwei Minuten, wie viel Luft dein Gerät hat und welcher Effekt wie viel kostet.</Text>
       </Card>
       <PlayerCard />
       <Text style={styles.heading} accessibilityRole="header">Frachtfahrt</Text>

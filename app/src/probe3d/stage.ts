@@ -418,6 +418,18 @@ export abstract class View implements Bench {
     });
   }
 
+  /** Of the picture, in real pixels. */
+  get size(): { width: number; height: number } {
+    const { x, y } = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    return { width: x, height: y };
+  }
+
+  /** What went into the last picture. */
+  get drawn(): { draws: number; corners: number } {
+    const { drawCalls, triangles } = this.gl.info.render;
+    return { draws: drawCalls, corners: 3 * triangles };
+  }
+
   /** Resolves with the first picture on the screen. */
   async ready(): Promise<void> {
     while (!this.disposed && this.recent.length < 3) await new Promise((r) => setTimeout(r, 50));
@@ -479,6 +491,8 @@ export abstract class View implements Bench {
       },
     };
     for (const [name, steps] of this.steps) {
+      // Whoever smooths the edges also asks for everything before it: without it nothing would be drawn at all.
+      if (name === "edges" || (name === "room" && !this.inner)) continue;
       // Their last picture stays, so nothing else changes.
       all[name] = () => {
         const drawn = steps.map((s) => s.updateBefore);
@@ -544,12 +558,12 @@ export abstract class View implements Bench {
     }
     if (now - this.infoAt < 500) return;
     this.infoAt = now;
-    const size = this.gl.getDrawingBufferSize(new THREE.Vector2());
+    const { width, height } = this.size;
     this.opt.onInfo({
       backend: (this.gl.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2",
       stats: frameStats(this.recent),
-      width: size.x,
-      height: size.y,
+      width,
+      height,
       scale: this.adaptive.scale,
       drawCalls: this.gl.info.render.drawCalls,
       triangles: this.gl.info.render.triangles,
@@ -605,7 +619,7 @@ export abstract class Stage extends View {
   protected readonly sun = new THREE.DirectionalLight("#fff", 1);
   protected readonly earthshine = new THREE.HemisphereLight("#05070c", "#86a8dc", 1);
   protected readonly lamps: THREE.SpotLight[] = [];
-  private environment?: THREE.RenderTarget;
+  private mirror?: Mirror;
   private shadowHalf = 0;
   private readonly haze = new THREE.Color();
   /** Away from the Earth and height in km, for all light. */
@@ -671,7 +685,7 @@ export abstract class Stage extends View {
     for (const g of this.gases) g.dispose();
     this.backdrop?.dispose();
     this.freeMaterials?.();
-    this.environment?.dispose();
+    this.mirror?.dispose();
   }
 
   protected override withoutShadows(draw: () => void): void {
@@ -690,10 +704,6 @@ export abstract class Stage extends View {
         return () => (this.sun.shadow.autoUpdate = true);
       },
       earth: () => View.without([this.backdrop.group]),
-      ship: () => {
-        this.body!.visible = false;
-        return () => (this.body!.visible = true);
-      },
     };
   }
 
@@ -736,39 +746,10 @@ export abstract class Stage extends View {
 
   /** What metal reflects: dark space, the lit Earth below, the glare of the Sun. */
   protected buildEnvironment(l: Light, dir: THREE.Vector3): void {
-    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-    const c = new THREE.Color(l.earth);
     const { up, height } = this.sky;
-    // The rim of the Earth in the sphere of all directions
-    const edge = -Math.sin(THREE.MathUtils.degToRad(rimBelow(height)));
-    mat.colorNode = Fn(() => {
-      const d = normalize(positionWorld);
-      const y = dot(d, vec3(up.x, up.y, up.z));
-      const down = smoothstep(edge + 0.06, edge - 0.08, y);
-      const rim = smoothstep(edge - 0.1, edge - 0.01, y).mul(down);
-      const sunny = exp(dot(d, vec3(dir.x, dir.y, dir.z)).sub(1).mul(260)).mul(sunHeight(dir, up, height) > 0 ? SUN_LIGHT * 3 : 0);
-      const mottle = d.x.mul(17).sin().mul(d.z.mul(13).add(d.x.mul(5)).sin()).mul(0.35).add(0.9);
-      return vec3(c.r, c.g, c.b).mul(l.earthPower).mul(down.mul(mottle).add(rim)).add(vec3(1, 0.95, 0.88).mul(sunny)).add(0.004);
-    })();
-    const room = new THREE.Scene();
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat);
-    room.add(ball);
-    const generator = new THREE.PMREMGenerator(this.gl);
-    let next: THREE.RenderTarget;
-    if (qualityOf(this.opt.quality).cinema) {
-      // The true sky with land and clouds, for a moment in a scene of its own
-      const { group } = this.backdrop;
-      const open = new THREE.Scene();
-      open.add(group);
-      next = generator.fromScene(open, 0, 0.4, 14_000);
-      this.scene.add(group);
-    } else next = generator.fromScene(room, 0.01);
-    this.environment?.dispose();
-    this.environment = next;
-    this.scene.environment = next.texture;
-    generator.dispose();
-    ball.geometry.dispose();
-    mat.dispose();
+    this.mirror ??= new Mirror(this.gl);
+    const { mirror } = this;
+    this.scene.environment = qualityOf(this.opt.quality).cinema ? mirror.sky(this.backdrop.group) : mirror.plain(l, up, height, dir);
   }
 
   private aimSun(): void {
@@ -790,3 +771,62 @@ export abstract class Stage extends View {
 }
 
 const WHITE_SUN = new THREE.Color("#fff6ea");
+
+/** Makes what metal reflects, again and again with the same tools: new ones every time meant new shaders, and the
+ *  picture stood still for up to a second in the middle of a fight (25.12.2026). */
+class Mirror {
+  private readonly earth = uniform(new THREE.Color());
+  private readonly up = uniform(new THREE.Vector3());
+  private readonly sun = uniform(new THREE.Vector3());
+  private readonly sunPower = uniform(0);
+  private readonly edge = uniform(0);
+  private readonly room = new THREE.Scene();
+  private readonly open = new THREE.Scene();
+  private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicNodeMaterial>;
+  private readonly generator: THREE.PMREMGenerator;
+  private made?: THREE.CubeRenderTarget;
+
+  constructor(gl: THREE.WebGPURenderer) {
+    this.generator = new THREE.PMREMGenerator(gl);
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+    mat.colorNode = Fn(() => {
+      const d = normalize(positionWorld);
+      const y = dot(d, this.up);
+      const down = smoothstep(this.edge.add(0.06), this.edge.sub(0.08), y);
+      const rim = smoothstep(this.edge.sub(0.1), this.edge.sub(0.01), y).mul(down);
+      const sunny = exp(dot(d, this.sun).sub(1).mul(260)).mul(this.sunPower);
+      const mottle = d.x.mul(17).sin().mul(d.z.mul(13).add(d.x.mul(5)).sin()).mul(0.35).add(0.9);
+      return this.earth.mul(down.mul(mottle).add(rim)).add(vec3(1, 0.95, 0.88).mul(sunny)).add(0.004);
+    })();
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat);
+    this.room.add(this.ball);
+  }
+
+  /** A simple Earth in this light. */
+  plain(l: Light, up: THREE.Vector3, height: number, dir: THREE.Vector3): THREE.Texture {
+    this.earth.value.set(l.earth).multiplyScalar(l.earthPower);
+    this.up.value.copy(up);
+    this.sun.value.copy(dir);
+    this.sunPower.value = sunHeight(dir, up, height) > 0 ? SUN_LIGHT * 3 : 0;
+    // The rim of the Earth in the sphere of all directions
+    this.edge.value = -Math.sin(THREE.MathUtils.degToRad(rimBelow(height)));
+    this.made = this.generator.fromScene(this.room, 0.01, 0.1, 100, { renderTarget: this.made ?? null }) as THREE.CubeRenderTarget;
+    return this.made.texture;
+  }
+
+  /** The true sky with land and clouds, for a moment in a scene of its own. */
+  sky(group: THREE.Object3D): THREE.Texture {
+    const home = group.parent;
+    this.open.add(group);
+    this.made = this.generator.fromScene(this.open, 0, 0.4, 14_000, { renderTarget: this.made ?? null }) as THREE.CubeRenderTarget;
+    home?.add(group);
+    return this.made.texture;
+  }
+
+  dispose(): void {
+    this.made?.dispose();
+    this.generator.dispose();
+    this.ball.geometry.dispose();
+    this.ball.material.dispose();
+  }
+}

@@ -29,6 +29,7 @@
 
 | Frage | Paket |
 |---|---|
+| Messflug (Einstellungen → Grafik): einmal messen und senden, am besten auch den Dauertest. Läuft er durch? | AP-44 |
 | Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |

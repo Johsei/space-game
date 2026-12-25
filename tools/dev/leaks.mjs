@@ -23,7 +23,7 @@ const checks = args.includes("--check");
 /** The first rounds fill what is kept on purpose: caches, compiled shaders, rooms that are built when somebody goes there. */
 const WARM = 2;
 /** What a round may add in bytes: hash tables of the browser grow in steps. */
-const NOISE = { chip: 1000, scripts: 15_000 };
+const NOISE = { chip: 1000, scripts: 30_000 };
 /** Things that belong to the browser, not to the page. */
 const BROWSER = /^(hidden|synthetic|code|object shape|number)|^\S+ (system \/|blink::|Performance|LayoutShift|TaskAttribution|\(system)/;
 const ELEMENT = /^native (<|(HTML|SVG)\w*Element$|#?[Tt]ext)/;

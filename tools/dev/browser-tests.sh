@@ -3,7 +3,7 @@
 #
 #   tools/dev/browser-tests.sh quick alone      before every merge: can one fly, shoot, dock?
 #   tools/dev/browser-tests.sh quick together   and two people in one universe?
-#   tools/dev/browser-tests.sh full [alone|together]   everything, every night (.github/workflows/night.yml), 20 minutes
+#   tools/dev/browser-tests.sh full [alone|together|speed]   everything, every night (.github/workflows/night.yml), 20 minutes
 #
 # What belongs where (E-054): quick is what makes the game useless when it breaks, and stays under two
 # minutes each. Everything else goes to full. Name of a step as third argument: only that one.
@@ -30,6 +30,9 @@ else
   step alone lever "$flight lever undock run:9 drawn lever"
   step alone bridges "node tools/dev/bridge.mjs kestrel,heron,albatross seat --size 390x700"
   step alone bridge "$flight bridge --graphics high --size 300x420 --setup '{\"view\":\"bridge\"}' tap:ship-Heron undock run:4 bridge"
+  step speed perf "node tools/dev/perf.mjs --check"
+  step speed leaks "node tools/dev/leaks.mjs --check"
+  step speed bench "node tools/dev/bench.mjs port,hall --size 300x500"
   step together room "node tools/dev/room.mjs --shots"
   step together universe "node tools/dev/universe.mjs --shots"
 fi

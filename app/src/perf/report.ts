@@ -1,0 +1,76 @@
+// What a test flight has found, as words for the player and as numbers for whoever works on the speed. The numbers
+// carry nothing that tells who it was: kind of device and browser, no name, no address (docs/LEISTUNG.md).
+import { SERVER } from "@/online/link";
+import type { FrameStats, QualityKey } from "@/probe3d/quality";
+
+import type { Costs } from "./bench";
+
+export interface Measured extends Costs {
+  scene: string;
+  /** In real life, with the screen setting the pace. */
+  pace?: Pick<FrameStats, "fps" | "low">;
+  draws: number;
+  corners: number;
+}
+
+export interface Report {
+  v: 1;
+  build: string;
+  device: Device;
+  level: QualityKey;
+  width: number;
+  height: number;
+  scenes: Measured[];
+  /** Minutes on end: seconds since the beginning, ms for a picture then, pictures a second just before. */
+  heat?: { s: number; ms: number; fps: number }[];
+}
+
+export interface Device { os: string; version: string; browser: string; gpu: string; screen: string; ratio: number }
+
+const PARTS: Record<string, string> = {
+  scene: "Alles in der Szene", room: "Raum", shadows: "Schatten der Sonne", contact: "Kontaktschatten", glow: "Leuchten",
+  edges: "Kantenglättung", earth: "Erde und Himmel", stations: "Stationen", pixels: "Hälfte der Bildpunkte",
+};
+export const partName = (key: string): string => PARTS[key] ?? key;
+
+const short = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "unknown";
+
+/** From what a browser says about itself, only the kind of system and browser. */
+export function systemOf(agent: string, touch: boolean): Pick<Device, "os" | "version" | "browser"> {
+  const os = /iPhone|iPad/.test(agent) || (/Macintosh/.test(agent) && touch) ? "iOS" : /Android/.test(agent) ? "Android"
+    : /Mac/.test(agent) ? "macOS" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "unknown";
+  // Safari stopped telling the true version of iOS, but its own goes with it.
+  const version = (os === "iOS" ? /Version\/(\d+(\.\d+)?)/ : os === "Android" ? /Android (\d+)/ : /$^/).exec(agent)?.[1] ?? "unknown";
+  const browser = /(Edg|SamsungBrowser|CriOS|FxiOS|Firefox|Chrome)\w*\/(\d+)/.exec(agent);
+  return { os, version, browser: browser ? `${browser[1]}-${browser[2]}` : /Safari/.test(agent) ? "Safari" : "unknown" };
+}
+
+export async function device(): Promise<Device> {
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  const { vendor = "", architecture = "" } = adapter?.info ?? {};
+  return {
+    ...systemOf(navigator.userAgent, navigator.maxTouchPoints > 1),
+    gpu: adapter ? short(`${vendor}-${architecture}`) : "WebGL", screen: `${screen.width}x${screen.height}`, ratio: devicePixelRatio,
+  };
+}
+
+/** Two digits after the point are more than a phone can tell. */
+export const rounded = (r: Report): Report =>
+  JSON.parse(JSON.stringify(r, (_, x: unknown) => (typeof x === "number" ? Math.round(x * 100) / 100 : x))) as Report;
+
+const WHY: Record<string, string> = {
+  again: "Gerade kam schon etwas an. Versuch es in ein paar Sekunden noch einmal.",
+  full: "Heute ist genug angekommen, danke. Kopiere es stattdessen.",
+};
+
+/** Fails with words to show. */
+export async function send(r: Report): Promise<void> {
+  let body: { error?: string };
+  try {
+    const answer = await fetch(`${SERVER.replace(/^ws/, "http")}/lab`, { method: "POST", body: JSON.stringify(rounded(r)), signal: AbortSignal.timeout(15_000) });
+    body = await answer.json() as typeof body;
+  } catch {
+    throw new Error("Der Server ist nicht erreichbar.");
+  }
+  if (body.error !== undefined) throw new Error(WHY[body.error] ?? "Der Server hat es nicht angenommen.");
+}

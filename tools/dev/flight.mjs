@@ -1,6 +1,6 @@
-// Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/.
+// Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/ (`DIST=x` takes app/x instead).
 //
-//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--ship heron] [--setup 'json of HelmSetup'] step step …
+//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--ship heron] [--setup 'json of HelmSetup'] [--dpr 3] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
 //         stay                         out of the seat while docked (AP-41)
@@ -35,6 +35,7 @@
 //         size:760x350                 turns or resizes the screen
 //         drawn                        waits until nothing is missing in the picture any more
 //         shot | shot:name             picture to target/shots/, listed at the end
+//         cost:name                    what a picture costs here, in numbers (docs/LEISTUNG.md); the picture is black after it
 //         say:S.now.heightM            prints an expression; S = SortieSession, R = renderer
 //
 // Example: node tools/dev/flight.mjs fight run:5 'hold:{"up":1}' 'look:{"yaw":1}' wait:700 shot

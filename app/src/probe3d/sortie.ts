@@ -25,7 +25,7 @@ import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } f
 import { qualityOf } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
-import { type Inset, type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
+import { type Inset, type Light, type LightKey, LIGHTS, sunHeight, View } from "./stage";
 import { buildPiers, Traffic } from "./traffic";
 
 /** Share of the side engines' gas one sees from the bridge. */
@@ -196,6 +196,15 @@ export class SortieRenderer extends CombatRenderer {
   setCamera(key: CameraKey): void {
     this.cam = key;
     this.resetLook();
+  }
+
+  /** On foot: looks that way in the room, as if a finger had turned the head, rad. */
+  face(yawRad: number): void {
+    this.stroll = { yaw: yawRad - this.opt.session.now.foot.turnedRad, pitch: 0, zoom: 1 };
+  }
+
+  override parts(): Record<string, () => () => void> {
+    return { ...super.parts(), stations: () => View.without(Object.values(this.near)) };
   }
 
   resetLook(): void {

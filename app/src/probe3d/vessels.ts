@@ -313,7 +313,7 @@ export function vesselName(kind: VesselKind, name: string): THREE.Group {
   if (!place) return group;
   const [x, y, z, size, lean] = place;
   both((s) => {
-    const label = sign(name.toUpperCase(), "#232a33", size);
+    const label = sign(name.toUpperCase(), "#232a33", size, 384);
     const along = new THREE.Vector3(0, -s, 0);
     const out = new THREE.Vector3(Math.sin(lean), 0, s * Math.cos(lean));
     label.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, new THREE.Vector3().crossVectors(out, along), out));
