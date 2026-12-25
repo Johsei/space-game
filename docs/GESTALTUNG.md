@@ -42,11 +42,11 @@ B612 für Überschriften, Werte und Tasten, die Schrift des Geräts für Text zu
 | Ort | Was |
 |---|---|
 | oben links | Zustand: Tempo, Hülle, Tank, Crew, Waffen; daneben Menü und Blick |
-| oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte |
+| oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte. Kurz vor dem Dock die Bugkamera |
 | oben Mitte | Warnungen und Meldungen |
 | links unten | Schub: Hebel, darunter „Stopp“, daneben der Stick für die kleinen Düsen |
 | rechts unten | Lenken |
-| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete |
+| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete. Darüber, was zur Markierung gehört: „Andocken anfragen“, „Ausrichten“ |
 
 Links ist alles, was das Schiff bewegt, rechts alles, was es dreht. Wer das Hologramm nach links legt, bekommt Zustand und Menü rechts.
 

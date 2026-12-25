@@ -22,7 +22,7 @@ export function SortieView(props: SortieViewProps) {
       if (gone || !host.current || !overlay.current) return;
       const p = latest.current;
       const r = new m.SortieRenderer(host.current, {
-        textures: "/textures", starsUrl: "/stars.bin", quality: p.quality, light: p.light,
+        textures: "/textures", quality: p.quality, light: p.light,
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
@@ -36,6 +36,7 @@ export function SortieView(props: SortieViewProps) {
       r.setCamera(latest.current.camera);
       r.setScope(latest.current.scope);
       r.setCover(latest.current.cover);
+      r.setBow(latest.current.bow);
       await r.ready();
       if (!gone) latest.current.onReady(r);
     }).catch((e: unknown) => {
@@ -47,12 +48,14 @@ export function SortieView(props: SortieViewProps) {
       renderer.current = undefined;
     };
   }, []);
-  const { session, light, camera, map, scope, cover } = props;
+  const { session, light, camera, map, scope, cover, bow } = props;
   useEffect(() => renderer.current?.setSession(session, light), [session, light]);
   useEffect(() => renderer.current?.setCamera(camera), [camera]);
   useEffect(() => renderer.current?.setMap(map), [map]);
   useEffect(() => renderer.current?.setCover(cover), [cover?.right, cover?.bottom]);
   useEffect(() => renderer.current?.setScope(scope), [scope?.x, scope?.y, scope?.size, scope?.zoom, scope?.axes]);
+
+  useEffect(() => renderer.current?.setBow(bow), [bow?.x, bow?.y, bow?.width, bow?.height]);
 
   return (
     <div style={{ ...FILL, overflow: "hidden" }}>

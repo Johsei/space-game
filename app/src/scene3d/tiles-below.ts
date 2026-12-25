@@ -1,4 +1,4 @@
-// Which sharp pieces of the Earth's map are worth loading (tools/make_earth_region.py world).
+// Which sharp pieces of the Earth's map are worth loading (tools/make_earth_region.py).
 // Plain arithmetic for the picture, shared by the map and the cockpit.
 
 export const TILE = 15; // degrees
@@ -20,7 +20,18 @@ export type TileId = { row: number; col: number; away: number };
  *  above the ground), nearest first. */
 export function tilesBelow(lat: number, lon: number, height: number): TileId[] {
   if (height > NEEDED_BELOW) return [];
-  const reach = Math.min(REACH, Math.acos(1 / (1 + Math.max(height, 0))) / RAD + 4);
+  return within(lat, lon, Math.min(REACH, horizon(height) + 4)).slice(0, KEEP);
+}
+
+/** All tiles up to the horizon, for a picture that is painted once and then kept; none from so far
+ *  away that the global map is as fine. */
+export function tilesInView(lat: number, lon: number, height: number): TileId[] {
+  return height > 0.7 ? [] : within(lat, lon, horizon(height) + 4);
+}
+
+const horizon = (height: number) => Math.acos(1 / (1 + Math.max(height, 0))) / RAD;
+
+function within(lat: number, lon: number, reach: number): TileId[] {
   const out: TileId[] = [];
   for (let row = 0; row < ROWS; row++) {
     const north = 90 - row * TILE;
@@ -35,5 +46,5 @@ export function tilesBelow(lat: number, lon: number, height: number): TileId[] {
       if (away < reach) out.push({ row, col, away });
     }
   }
-  return out.sort((a, b) => a.away - b.away).slice(0, KEEP);
+  return out.sort((a, b) => a.away - b.away);
 }

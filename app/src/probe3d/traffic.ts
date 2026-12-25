@@ -76,9 +76,9 @@ export class Traffic {
       // the vessel points.
       const spot = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(g.quaternion).add(p);
       const small = Math.max(0.12 * look.beam + 0.8, d * 0.0021);
-      glows.dot(spot(0, 0, -look.beam), small, PORT, 3.2, camera);
-      glows.dot(spot(0, 0, look.beam), small, STARBOARD, 2.6, camera);
-      if ((time * 0.8 + i * 0.29) % 1 < 0.1) glows.dot(spot(0, -look.long / 2, 0), small * 2.2, WHITE, 7, camera);
+      glows.lamp(spot(0, 0, -look.beam), small, PORT, 3.2, camera);
+      glows.lamp(spot(0, 0, look.beam), small, STARBOARD, 2.6, camera);
+      if ((time * 0.8 + i * 0.29) % 1 < 0.1) glows.lamp(spot(0, -look.long / 2, 0), small * 2.2, WHITE, 7, camera);
       if (v.engineMPerS2 > 0) {
         for (const e of look.engines) {
           glows.dot(spot(e[0], e[1] - 0.6, e[2]), Math.max(15 * look.flame, d * 0.0055), FIRE, 7 / look.engines.length ** 0.5, camera);

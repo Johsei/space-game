@@ -22,6 +22,8 @@ export interface Taste {
   /** Colour of the lamps on ways and where people live. */
   cool: string;
   warm: string;
+  /** The hull around the axis of a station: place along it and radius, m. Without one it is right behind the wall. */
+  hull?: readonly (readonly [number, number])[];
 }
 
 export interface Lamp {
@@ -66,8 +68,26 @@ interface Walls {
   panes: THREE.BufferGeometry[];
 }
 
+/** Farthest that the hull may be behind a window, m. */
+const DEEP = 6.5;
+
+/** How far it is from a window through the hull: nothing if too much of the station lies behind it. */
+export function depthBehind(hull: Taste["hull"], at: THREE.Vector3, out: THREE.Vector3): number | undefined {
+  if (!hull) return 0.3;
+  for (let d = 0.3; d <= DEEP; d += 0.1) {
+    const p = at.clone().addScaledVector(out, d);
+    // The axis of the plan points to -z here.
+    const x = -p.z;
+    const i = hull.findIndex(([there]) => there >= x);
+    if (i <= 0) return d;
+    const [[x0, r0], [x1, r1]] = [hull[i - 1], hull[i]];
+    if (Math.hypot(p.x, p.y) >= r0 + ((r1 - r0) * (x - x0)) / (x1 - x0)) return d;
+  }
+  return undefined;
+}
+
 /** A piece of wall `w` × `h`: x along it, y up from the floor, z into the room. */
-function bay(o: Walls, frame: THREE.Matrix4, kind: Bay, w: number, h: number): void {
+function bay(o: Walls, frame: THREE.Matrix4, kind: Bay, w: number, h: number, deep = 0.3, ends: readonly [boolean, boolean] = [true, true]): void {
   const { k, rnd, taste, board } = o;
   const low = 0.92;
   const top = h - 0.06;
@@ -78,12 +98,16 @@ function bay(o: Walls, frame: THREE.Matrix4, kind: Bay, w: number, h: number): v
   k.box("black", w, 0.12, 0.03, [0, 0.06, -0.05]);
   k.box("strip", w - 0.04, 0.012, 0.012, [0, 0.105, -0.03]);
   k.box(taste.low, w - 0.02, low - 0.14, 0.06, [0, 0.12 + (low - 0.14) / 2, -0.03]);
-  for (let i = 1; i < n; i++) k.box("black", 0.012, low - 0.18, 0.004, [(i / n - 0.5) * w, 0.12 + (low - 0.14) / 2, 0.001]);
+  for (let i = 1; i < n; i++) {
+    const x = (i / n - 0.5) * w;
+    k.line("groove", [[x, 0.14, 0.001], [x, low - 0.04, 0.001]], 0.012);
+  }
   const band = (y0: number, y1: number, mat: RoomMat) => {
     const rows = Math.max(1, Math.round((y1 - y0) / 1.3));
     for (let j = 0; j < rows; j++) {
       const t = (y1 - y0) / rows;
-      k.box(mat, w - 0.02, t - 0.02, 0.05, [0, y0 + (j + 0.5) * t, -0.035], [0, 0, 0], w < 3 && h < 5 ? 0.014 : 0);
+      if (j > 0) k.line("groove", [[-w / 2, y0 + j * t, -0.009], [w / 2, y0 + j * t, -0.009]], 0.02);
+      k.box(mat, w - 0.02, t, 0.05, [0, y0 + (j + 0.5) * t, -0.035], [0, 0, 0], w < 3 && h < 5 ? 0.014 : 0);
     }
   };
   k.box("black", w, 0.09, 0.05, [0, low + 0.05, -0.045]);
@@ -92,7 +116,9 @@ function bay(o: Walls, frame: THREE.Matrix4, kind: Bay, w: number, h: number): v
   if (kind === "window" && w > 1.3) {
     const [y0, y1] = [1.12, Math.min(2.45, top - 0.24)];
     const ww = w - 0.44;
-    band(y1 + 0.1, top, taste.wall);
+    band(y1 + 0.02, top, taste.wall);
+    k.box("black", w, h - y1, 0.02, [0, (h + y1) / 2, -0.09]);
+    k.box("black", w, y0, 0.02, [0, y0 / 2, -0.09]);
     k.box(taste.wall, w, y0 - from, 0.05, [0, (y0 + from) / 2, -0.035]);
     for (const s of [1, -1]) {
       k.box(taste.wall, (w - ww) / 2, y1 - y0 + 0.2, 0.05, [s * (w + ww) / 4, (y0 + y1) / 2 + 0.05, -0.035]);
@@ -103,6 +129,21 @@ function bay(o: Walls, frame: THREE.Matrix4, kind: Bay, w: number, h: number): v
     k.box(taste.low, ww, 0.05, 0.3, [0, y0, -0.1]);
     k.box("strip", ww - 0.1, 0.008, 0.008, [0, y1 - 0.028, -0.01]);
     k.box("panel", 0.045, y1 - y0, 0.09, [0, (y0 + y1) / 2, -0.2]);
+    // What lies between this wall and the hull is dark and closed, and one sees out only where the hull is.
+    if (deep > 0.4) {
+      const long = deep - 0.24;
+      const wider = Math.min(0.9, long * 0.3);
+      const slab = Math.hypot(long, wider);
+      const lean = Math.atan2(wider, long);
+      const z = -0.24 - long / 2;
+      k.box("panel", w, 0.04, slab, [0, y1 + wider / 2 + 0.03, z], [lean, 0, 0]);
+      k.box("panel", w, 0.04, slab, [0, y0 - wider / 2 - 0.03, z], [-lean, 0, 0]);
+      for (const [i, s] of [-1, 1].entries()) {
+        if (ends[i]) k.box("panel", 0.04, y1 - y0 + 2 * wider + 0.1, long, [s * w / 2, (y0 + y1) / 2, z]);
+        k.box("steel", 0.09, y1 - y0 + 2 * wider, 0.12, [s * w / 2, (y0 + y1) / 2, -deep]);
+      }
+      for (const y of [y0 - wider, y1 + wider]) k.box("steel", w, 0.09, 0.12, [0, y, -deep]);
+    }
     o.panes.push(new THREE.PlaneGeometry(ww, y1 - y0).applyMatrix4(new THREE.Matrix4().makeTranslation(0, (y0 + y1) / 2, -0.19)).applyMatrix4(frame));
     return;
   }
@@ -165,11 +206,16 @@ function wall(o: Walls, frame: THREE.Matrix4, kinds: readonly Bay[], long: numbe
   const cuts = openings.map((x) => ({ ...x, at: x.at + long / 2 }));
   for (const [a, b] of pieces(long, cuts)) {
     const n = Math.max(1, Math.round((b - a) / BAY));
-    for (let j = 0; j < n; j++) {
-      const w = (b - a) / n;
+    const w = (b - a) / n;
+    const row = Array.from({ length: n }, (_, j) => {
       const at: V3 = [a + (j + 0.5) * w - long / 2, 0, 0];
-      k.within(at, [0, 0, 0], () => bay(o, frame.clone().multiply(new THREE.Matrix4().makeTranslation(...at)), kinds[i++ % kinds.length], w, h));
-    }
+      const there = frame.clone().multiply(new THREE.Matrix4().makeTranslation(...at));
+      const kind = kinds[i++ % kinds.length];
+      const deep = kind === "window" ? depthBehind(taste.hull, new THREE.Vector3(0, 1.8, 0).applyMatrix4(there), new THREE.Vector3(0, 0, -1).transformDirection(there)) : undefined;
+      return { at, there, deep, kind: kind === "window" && deep === undefined ? "screen" as const : kind };
+    });
+    row.forEach(({ at, there, deep, kind }, j) =>
+      k.within(at, [0, 0, 0], () => bay(o, there, kind, w, h, deep, [row[j - 1]?.kind !== "window", row[j + 1]?.kind !== "window"])));
   }
   for (const c of openings) {
     // Lintel, and a frame around the opening
@@ -198,7 +244,8 @@ function sleeve(k: RoomKit, long: number, half: number, high: number, floor: Roo
   k.box("panel", 2 * half, 0.05, long + 0.1, [0, -0.028, 0]);
   k.box(floor, 2 * half - 0.14, 0.012, long, [0, 0.002, 0]);
   k.box("black", 2 * half + 0.1, 0.05, long, [0, high + 0.025, 0]);
-  for (const s of [1, -1]) k.box("panel", 0.05, high, long, [s * (half + 0.025), high / 2, 0]);
+  // A little behind the frames, or both would lie in one plane.
+  for (const s of [1, -1]) k.box("panel", 0.05, high, long, [s * (half + 0.032), high / 2, 0]);
   if (long > 1) for (const s of [1, -1]) k.box("white", 0.03, 0.02, long * 0.8, [s * half * 0.6, high - 0.01, 0]);
 }
 
@@ -399,12 +446,18 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
   for (let i = 0; i < n; i++) {
     const z = (i + 0.5) * step;
     if (narrow) {
-      plate(taste.floor, 0, z, 0.9, step - 0.03, 0);
-      for (const s of [1, -1]) plate("deck", s * (W + 0.47) / 2, z, W - 0.49, step - 0.03, 0);
+      plate(taste.floor, 0, z, 0.9, step, 0);
+      for (const s of [1, -1]) plate("deck", s * (W + 0.45) / 2, z, W - 0.45, step, 0);
     } else for (let j = 0; j < across; j++) {
       const w = (2 * W) / across;
-      plate(c.kind !== Hold && j > 0 && j < across - 1 ? "deck" : taste.floor, (j + 0.5) * w - W, z, w - 0.03, step - 0.03, 0);
+      plate(c.kind !== Hold && j > 0 && j < across - 1 ? "deck" : taste.floor, (j + 0.5) * w - W, z, w, step, 0);
     }
+  }
+  // Joints between the plates
+  if (!c.lift?.down) {
+    const rows = narrow ? [-0.45, 0.45] : Array.from({ length: across - 1 }, (_, j) => ((j + 1) * 2 * W) / across - W);
+    for (const x of rows) k.line("seam", [[x, 0.001, 0], [x, 0.001, L]], 0.024);
+    for (let i = 0; i <= n; i++) k.line("seam", [[-W, 0.001, i * step], [W, 0.001, i * step]], 0.024);
   }
   // The ceiling: dark, ribs, pipes, and light
   if (!c.lift?.up) k.box("black", 2 * W + 0.1, 0.05, L + 0.1, [0, H + 0.03, L / 2]);
@@ -421,7 +474,9 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
   for (let i = 0; i <= n; i++) {
     const z = Math.min(L - 0.05, Math.max(0.05, i * step));
     if (free(0, z, 0.2, 0.14) || !hole) k.box(taste.low, 2 * W - cf, 0.1, 0.12, [0, H - 0.05, z], [0, 0, 0], 0.02);
-    for (const s of [1, -1]) k.box(taste.low, 0.09, H - cf, 0.1, [s * (W - 0.03), (H - cf) / 2, z], [0, 0, 0], 0.02);
+    // No post stands in a way through
+    const shut = (s: number) => !c.openings.some((q) => q.wall === (s > 0 ? "right" : "left") && Math.abs(q.at - z) < q.half + 0.16);
+    for (const s of [1, -1]) if (shut(s)) k.box(taste.low, 0.09, H - cf, 0.1, [s * (W - 0.03), (H - cf) / 2, z], [0, 0, 0], 0.02);
   }
   for (const [x, r, mat] of [[-0.3, 0.045, "steel"], [-0.17, 0.028, "orange"], [0.26, 0.038, "black"], [0.36, 0.026, "steel"]] as const) {
     if (hole && Math.abs(x) * W < hole.r + 0.1) continue;

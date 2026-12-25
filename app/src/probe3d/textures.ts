@@ -411,3 +411,64 @@ export function noiseTexture(n: number): THREE.DataTexture {
   }
   return texture(data, n, false);
 }
+
+/** Distance to the nearest of `cells` x `cells` scattered points, 1 on a point and 0 half-way between two: heaps. */
+function heaps(rnd: () => number, cells: number): (u: number, v: number) => number {
+  const at = Float32Array.from({ length: cells * cells * 2 }, rnd);
+  return (u, v) => {
+    const [x, y] = [u * cells, v * cells];
+    const [x0, y0] = [Math.floor(x), Math.floor(y)];
+    let near = 9;
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const k = 2 * (((y0 + j + cells) % cells) * cells + ((x0 + i + cells) % cells));
+        const dx = x0 + i + at[k] - x;
+        const dy = y0 + j + at[k + 1] - y;
+        near = Math.min(near, dx * dx + dy * dy);
+      }
+    }
+    return Math.max(0, 1 - Math.sqrt(near));
+  };
+}
+
+/** Tiling noise for clouds and ground, mean 0.5. Red: veils, green: heaps of cloud, blue: fine grain, alpha: streaks. */
+export function cloudNoise(n: number): THREE.DataTexture {
+  const rnd = random(41);
+  const veil = [3, 6, 12, 24, 48, 96].map((c) => noise(rnd, c));
+  const heap = [7, 15, 31, 62].map((c) => heaps(rnd, c));
+  const grain = [32, 64, 128].map((c) => noise(rnd, c));
+  const streak = [[4, 16], [9, 40], [20, 90]].map(([a, b]) => [noise(rnd, a), noise(rnd, b)]);
+  const sum = (parts: number[], fall: number) => {
+    let [s, a, all] = [0, 1, 0];
+    for (const x of parts) {
+      s += a * x;
+      all += a;
+      a *= fall;
+    }
+    return s / all;
+  };
+  const data = new Float32Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      // Bent a little by the veils: nothing in the sky is round.
+      const [u, v] = [x / n, y / n];
+      const bend = 0.03 * (veil[1](u, v) - 0.5);
+      const turn = 0.03 * (veil[2](v, u) - 0.5);
+      const [p, q] = [(u + bend + 1) % 1, (v + turn + 1) % 1];
+      data.set([
+        sum(veil.map((f) => f(u, v)), 0.58), sum(heap.map((f) => f(p, q)), 0.6), sum(grain.map((f) => f(u, v)), 0.7),
+        sum(streak.map(([f, g]) => (f(u, v) + g(v, u)) / 2), 0.7),
+      ], 4 * (y * n + x));
+    }
+  }
+  // Every channel fills the same range.
+  const out = new Uint8Array(n * n * 4);
+  for (let ch = 0; ch < 4; ch++) {
+    let [mean, spread] = [0, 0];
+    for (let i = ch; i < data.length; i += 4) mean += data[i] / (n * n);
+    for (let i = ch; i < data.length; i += 4) spread += (data[i] - mean) ** 2 / (n * n);
+    const k = 0.2 / Math.sqrt(spread);
+    for (let i = ch; i < data.length; i += 4) out[i] = byte(0.5 + (data[i] - mean) * k);
+  }
+  return texture(out, n, false);
+}

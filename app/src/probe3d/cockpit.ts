@@ -12,7 +12,7 @@ import { SUN_LIGHT } from "./backdrop";
 import { around, buildCabin, buildCabinMaterials, buildMascot, type Cabin, cabinReflections, type CabinMat, DISPLAY, EYE, HOLO_AT, placeOnSlope, SWITCH_ANGLES } from "./cabin";
 import { Display } from "./display";
 import { HOLO, holoCone, holoFloor, holoGlobe, HoloLabel, holoLine, holoMaterial, holoRing, holoShip } from "./holo";
-import { QUALITY } from "./quality";
+import { qualityOf } from "./quality";
 import { Sky } from "./sky";
 import { View, type ViewOptions } from "./stage";
 
@@ -29,7 +29,6 @@ export interface ChartData {
 
 export interface CockpitOptions extends ViewOptions {
   textures: string;
-  starsUrl: string;
   /** Moment to show, TDB seconds since J2000. */
   et: () => number;
   sample: (et: number) => SceneSnapshot;
@@ -119,11 +118,11 @@ export class CockpitRenderer extends View {
 
   protected setUp(): void {
     this.gl.toneMappingExposure = 0.95;
-    const { materials, dispose } = buildCabinMaterials(QUALITY[this.opt.quality].texels);
+    const { materials, dispose } = buildCabinMaterials(qualityOf(this.opt.quality).texels);
     this.materials = materials;
     this.freeMaterials = dispose;
     this.cabin = buildCabin(materials);
-    this.sky = new Sky(this.opt.textures, this.opt.starsUrl, (file) => this.opt.onProblem(`Bild fehlt: ${file}`, false));
+    this.sky = new Sky(this.opt.textures, (file) => this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.sky.group, this.cabin.group, this.cabin.glass);
 
     this.sun.castShadow = true;

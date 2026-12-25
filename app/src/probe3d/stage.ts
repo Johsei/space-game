@@ -5,8 +5,8 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
-  dot, exp, Fn, mix, normalize, normalView, pass, positionViewDirection, positionWorld,
-  renderOutput, smoothstep, uniform, uv, vec3, vec4,
+  clamp, dot, exp, Fn, mix, normalize, pass, positionWorld,
+  renderOutput, smoothstep, step, texture, uniform, uv, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -16,7 +16,7 @@ import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { cinema } from "./lens";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
-import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
+import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
 
@@ -54,7 +54,6 @@ export interface ViewOptions {
 
 export interface StageOptions extends ViewOptions {
   textures: string;
-  starsUrl: string;
   /** The name on a Kestrel; without one its class. */
   shipName?: string;
 }
@@ -76,11 +75,11 @@ export interface Light {
 export const LIGHTS: Record<LightKey, Light> = {
   day: {
     sun: new THREE.Vector3(0.62, 0.5, 0.4), earth: "#86a8dc", earthPower: 0.8,
-    below: [43, 3, 266], stars: 0.12, exposure: 0.8, windows: 0.22, lamps: 0,
+    below: [43, 3, 266], stars: 0.4, exposure: 0.8, windows: 0.22, lamps: 0,
   },
   dawn: {
     sun: new THREE.Vector3(0.92, -0.32, -0.27), earth: "#4a5c94", earthPower: 0.75,
-    below: [43, 3, 266], stars: 0.45, exposure: 1.2, windows: 2.2, lamps: 420,
+    below: [43, 3, 266], stars: 0.75, exposure: 1.2, windows: 2.2, lamps: 420,
   },
   night: {
     sun: new THREE.Vector3(-0.3, -0.9, 0.3), earth: "#2a3654", earthPower: 0.28,
@@ -107,6 +106,20 @@ export interface Inner {
   readonly contactRadius: number;
 }
 
+/** Where a small second picture lies over the first, CSS pixels. */
+export interface Inset {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Nothing in the picture counts as brighter: white is 1, the Sun itself far above. */
+const BRIGHTEST = 60;
+
+/** So long a new picture waits for the memory of the one before it, ms. */
+const FREEING_MS = 500;
+
 /** Parts of a room that are prepared in one picture. */
 const PARTS_AT_ONCE = 3;
 
@@ -125,6 +138,12 @@ export abstract class View {
   private inner?: Inner;
   private innerPicture?: { of: Inner; room: ReturnType<typeof pass>; pipeline: THREE.RenderPipeline };
   private readonly innerPower = uniform(1);
+  /** A camera of its own for a small picture of the same scene over the first one; whoever shows it points it. */
+  protected readonly second = new THREE.PerspectiveCamera(58, 1.4, 0.1, 14_000);
+  private readonly inset = {
+    target: new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), place: uniform(new THREE.Vector4(0, 0, 1, 1)), on: uniform(0),
+    turn: 0, at: undefined as Inset | undefined,
+  };
   private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number };
   private readonly passes: { dispose(): void }[] = [];
   private readonly adaptive = new AdaptiveScale();
@@ -176,7 +195,12 @@ export abstract class View {
   }
   protected rest(_dt: number): void {}
 
+  /** When the last picture was put away, ms. A phone frees its memory a moment later. */
+  private static freedAt = -1e9;
+
   private async init(): Promise<void> {
+    await new Promise((r) => setTimeout(r, Math.max(0, View.freedAt + FREEING_MS - performance.now())));
+    if (this.disposed) return;
     await this.gl.init();
     if (this.disposed) {
       this.gl.dispose();
@@ -205,7 +229,7 @@ export abstract class View {
 
   /** The scene as a texture; shared by the picture with a room and the one without. */
   private sceneTexture() {
-    const q = QUALITY[this.opt.quality];
+    const q = qualityOf(this.opt.quality);
     const shadows = q.ambientOcclusion && this.surfaces;
     if (!this.scenePass) {
       this.scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
@@ -218,7 +242,7 @@ export abstract class View {
   /** Soft shadows where surfaces meet: how much light is left. */
   private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number) {
     const contact = ao(of.getTextureNode("depth"), of.getTextureNode("normal"), camera);
-    const { cinema: fine } = QUALITY[this.opt.quality];
+    const { cinema: fine } = qualityOf(this.opt.quality);
     contact.resolutionScale = fine ? 1 : 0.5;
     if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
@@ -226,28 +250,74 @@ export abstract class View {
     return mix(0.25, 1, contact.getTextureNode().r);
   }
 
+  /** Shows the small picture there, or puts it away. */
+  protected setInset(at: Inset | undefined): void {
+    const { inset, host } = this;
+    inset.at = at;
+    inset.on.value = 0;
+    const [w, h] = [host.clientWidth, host.clientHeight];
+    if (!at || w === 0 || h === 0) return;
+    inset.place.value.set(at.x / w, at.y / h, at.width / w, at.height / h);
+    const ratio = Math.min(2, this.gl.getPixelRatio());
+    inset.target.setSize(Math.round(at.width * ratio), Math.round(at.height * ratio));
+    this.second.aspect = at.width / at.height;
+    this.second.updateProjectionMatrix();
+    inset.turn = 0;
+  }
+
+  /** Every second time is enough for it, and the shadows are those of the big picture. */
+  private drawInset(): void {
+    const { inset, gl } = this;
+    if (!inset.at || inset.turn++ % 2) return;
+    const [target, shown] = [gl.getRenderTarget(), this.scene.visible];
+    this.scene.visible = true;
+    gl.setRenderTarget(inset.target);
+    this.withoutShadows(() => gl.render(this.scene, this.second));
+    gl.setRenderTarget(target);
+    this.scene.visible = shown;
+    inset.on.value = 1;
+  }
+
+  /** Draws without working out the shadows anew. */
+  protected withoutShadows(draw: () => void): void {
+    draw();
+  }
+
+  /** The picture with the small one over it. `ready`: its colours are already those of the screen. */
+  private withInset(picture: THREE.Node<"vec4">, ready: boolean): THREE.Node<"vec4"> {
+    const { place, on, target } = this.inset;
+    const at = uv().sub(place.xy).div(place.zw);
+    const inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).mul(on);
+    const seen = vec4(clamp(texture(target.texture, at).rgb, 0, BRIGHTEST), 1);
+    return mix(picture, ready ? renderOutput(seen) : seen, inside);
+  }
+
   /** Glow around bright things, and smooth edges where the passes have none. */
-  private finish(image: THREE.Node<"vec4">, picture: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+  private finish(raw: THREE.Node<"vec4">, drawn: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+    // The Sun on polished metal can exceed what the picture is able to hold. One such pixel is infinitely bright, and the
+    // glow spreads it over a third of the screen.
+    const held = (x: THREE.Node<"vec4">) => vec4(clamp(x.rgb, 0, BRIGHTEST), x.a);
+    const [image, picture] = [held(raw), held(drawn)];
     const pipeline = new THREE.RenderPipeline(this.gl);
-    let sum = picture;
-    if (QUALITY[this.opt.quality].bloom) {
+    let sum: THREE.Node<"vec4"> = picture;
+    if (qualityOf(this.opt.quality).bloom) {
       const glow = bloom(image, 0.32, 0.55, 1.6);
       this.passes.push(glow);
       sum = vec4(picture.rgb.add(glow.rgb), 1);
-      if (QUALITY[this.opt.quality].cinema) sum = cinema(sum, glow, this.passes);
+      if (qualityOf(this.opt.quality).cinema) sum = cinema(sum, glow, this.passes);
     }
     if (shadows) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
       pipeline.outputColorTransform = false;
       const smooth = smaa(renderOutput(sum));
       this.passes.push(smooth);
-      pipeline.outputNode = smooth;
-    } else pipeline.outputNode = sum;
+      pipeline.outputNode = this.withInset(smooth as unknown as THREE.Node<"vec4">, true);
+    } else pipeline.outputNode = this.withInset(sum, false);
     return pipeline;
   }
 
   private buildPipeline(): void {
-    const q = QUALITY[this.opt.quality];
+    const q = qualityOf(this.opt.quality);
     const shadows = q.ambientOcclusion && this.surfaces;
     // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
     const scenePass = this.sceneTexture();
@@ -294,7 +364,7 @@ export abstract class View {
   private furnish(inner: Inner): ReturnType<typeof pass> {
     if (this.innerPicture?.of === inner) return this.innerPicture.room;
     this.innerPicture?.pipeline.dispose();
-    const shadows = QUALITY[this.opt.quality].ambientOcclusion && this.surfaces;
+    const shadows = qualityOf(this.opt.quality).ambientOcclusion && this.surfaces;
     const outside = this.sceneTexture().getTextureNode("output");
     const room = pass(inner.scene, inner.camera, { samples: shadows ? 0 : 4 });
     // Where the room has nothing its picture has to be empty. It is drawn when the first effect asks
@@ -345,11 +415,12 @@ export abstract class View {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0 || this.disposed) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[this.opt.quality].maxPixelRatio);
+    const ratio = Math.min(window.devicePixelRatio || 1, qualityOf(this.opt.quality).maxPixelRatio);
     this.gl.setPixelRatio(ratio * this.adaptive.scale);
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (this.inset.at) this.setInset(this.inset.at);
   }
 
   private readonly loop = (now: number): void => {
@@ -369,6 +440,7 @@ export abstract class View {
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
     this.rehearseSome();
+    this.drawInset();
     (this.inner ? this.innerPicture!.pipeline : this.pipeline!).render();
   };
 
@@ -402,6 +474,7 @@ export abstract class View {
   }
 
   dispose(): void {
+    View.freedAt = performance.now();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.resize.disconnect();
@@ -411,6 +484,7 @@ export abstract class View {
     });
     this.tearDown();
     for (const p of this.passes) p.dispose();
+    this.inset.target.dispose();
     this.pipeline?.dispose();
     this.innerPicture?.pipeline.dispose();
     // Before init() has finished it cleans up itself.
@@ -480,8 +554,8 @@ export abstract class Stage extends View {
   protected abstract shadowArea(): { at: THREE.Vector3; half: number };
 
   protected setUp(): void {
-    const q = QUALITY[this.opt.quality];
-    this.backdrop = new Backdrop(this.opt.textures, this.opt.starsUrl, q.cloudDetail, (file) =>
+    const q = qualityOf(this.opt.quality);
+    this.backdrop = new Backdrop(this.opt.textures, q.earth, (file) =>
       this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.backdrop.group);
     const { materials, dispose } = buildMaterials(q.texels);
@@ -502,7 +576,7 @@ export abstract class Stage extends View {
     this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
     this.engineLight.intensity = 900 * this.look.flame ** 2 * this.thrust;
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
-    this.backdrop.update(this.time, this.camera);
+    this.backdrop.update(this.gl, this.time, this.camera);
     this.shine();
     this.aimSun();
   }
@@ -512,6 +586,12 @@ export abstract class Stage extends View {
     this.backdrop?.dispose();
     this.freeMaterials?.();
     this.environment?.dispose();
+  }
+
+  protected override withoutShadows(draw: () => void): void {
+    this.sun.shadow.autoUpdate = false;
+    draw();
+    this.sun.shadow.autoUpdate = true;
   }
 
   protected addLamp(at: THREE.Vector3, target: THREE.Vector3): void {
@@ -572,7 +652,7 @@ export abstract class Stage extends View {
     room.add(ball);
     const generator = new THREE.PMREMGenerator(this.gl);
     let next: THREE.RenderTarget;
-    if (QUALITY[this.opt.quality].cinema) {
+    if (qualityOf(this.opt.quality).cinema) {
       // The true sky with land and clouds, for a moment in a scene of its own
       const { group } = this.backdrop;
       const open = new THREE.Scene();

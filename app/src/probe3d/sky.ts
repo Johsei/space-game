@@ -4,8 +4,8 @@
 // Everything is drawn around the camera at 1 unit = 100 km, before the cabin and without depth,
 // furthest first. The group's own axes are those of the scene: ecliptic of J2000.
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cross, dot, exp, float, Fn, length, max, mix, modelViewMatrix, normalize,
-  positionGeometry, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
+  cameraPosition, cross, dot, exp, float, Fn, length, max, mix, normalize,
+  positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -13,6 +13,7 @@ import type { SceneKey, SceneSnapshot, Vec } from "@/core/scene";
 import { COLS, FADE_S, RAD, ROWS, TILE, tilesBelow } from "@/scene3d/tiles-below";
 
 import { SUN_LIGHT } from "./backdrop";
+import { Stars } from "./stars";
 import { noiseTexture } from "./textures";
 import { KEEP_NORMALS } from "./normals";
 
@@ -52,7 +53,7 @@ export class Sky {
   private readonly trash: { dispose(): void }[] = [];
   private readonly ground: (tile?: { map: THREE.Texture; row: number; col: number; fade: THREE.UniformNode<"float", number> }) => THREE.MeshBasicNodeMaterial;
 
-  constructor(private readonly textures: string, starsUrl: string, private readonly onError: (what: string) => void) {
+  constructor(private readonly textures: string, private readonly onError: (what: string) => void) {
     const load = (file: string, srgb: boolean) => {
       const t = this.loader.load(`${textures}/${file}`, undefined, undefined, () => onError(file));
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -178,34 +179,9 @@ export class Sky {
       this.dots.set(key as SceneKey, dot2);
       this.group.add(dot2);
     }
-    this.addBand(grain);
-    fetch(starsUrl)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => this.addStars(new DataView(b)))
-      .catch(() => onError("stars.bin"));
-  }
-  /** A hint of the Milky Way along the real galactic plane, as on the map (scene3d/sky.ts). */
-  private addBand(grain: THREE.Texture): void {
-    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
-    mat.colorNode = Fn(() => {
-      const d = normalize(positionLocal).toVar();
-      const pole = vec3(-0.86767, -0.0003, 0.49714);
-      const centre = vec3(-0.05487, -0.99383, -0.09654);
-      const b = dot(d, pole).toVar();
-      const l = dot(d, centre).toVar();
-      const along = dot(d, cross(pole, centre)).atan(l).div(2 * Math.PI).toVar();
-      const p = vec2(along.mul(6), b.mul(1.1));
-      const n = texture(grain, p).r.mul(0.6).add(texture(grain, p.mul(3.7)).g.mul(0.4)).toVar();
-      const wide = l.mul(0.5).add(0.5).pow(2).mul(0.12).add(0.1);
-      const glow = exp(b.div(wide).pow(2).negate()).mul(l.mul(0.35).add(0.65));
-      const dust = smoothstep(0.35, 0.75, n).mul(exp(b.add(n.sub(0.5).mul(0.12)).div(0.045).pow(2).negate()));
-      return mix(vec3(0.62, 0.7, 1), vec3(1, 0.84, 0.66), l.mul(0.5).add(0.5)).mul(glow).mul(n.mul(1.1).add(0.25))
-        .mul(dust.mul(-0.75).add(1)).mul(0.11).mul(this.starLight);
-    })();
-    const band = new THREE.Mesh(new THREE.SphereGeometry(CLIP, 48, 32), mat);
-    band.frustumCulled = false;
-    band.renderOrder = -45;
-    this.group.add(band);
+    const stars = new Stars(textures, CLIP, this.starLight.mul(1.2), onError);
+    this.group.add(stars.group);
+    this.trash.push(stars);
   }
   private readonly moonAt = uniform(new THREE.Vector3());
 
@@ -312,44 +288,6 @@ export class Sky {
     t.map.dispose();
     t.mesh.geometry.dispose();
     (t.mesh.material as THREE.Material).dispose();
-  }
-
-  /** The catalogue of the map (tools/make_sky_assets.py), one small quad per star. */
-  private addStars(data: DataView): void {
-    const n = Math.floor(data.byteLength / 8);
-    const dir = new Float32Array(n * 3);
-    const look = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 3; k++) dir[3 * i + k] = data.getInt16(8 * i + 2 * k, true) / 32767;
-      const mag = data.getUint8(8 * i + 6) / 25 - 2;
-      const warm = Math.min(Math.max((data.getUint8(8 * i + 7) * 100 - 3000) / 9000, 0), 1);
-      const flux = Math.pow(2.512, 2 - mag);
-      const b = 0.4 + 1.7 * Math.pow(flux, 0.55);
-      look.set([b * (1.1 - 0.35 * warm), b * (0.78 + 0.12 * warm), b * (0.6 + 0.5 * warm), 1 + 0.6 * Math.pow(flux, 0.25)], 4 * i);
-    }
-    const g = new THREE.InstancedBufferGeometry();
-    const quad = new THREE.PlaneGeometry(1, 1);
-    g.setIndex(quad.index);
-    g.setAttribute("position", quad.getAttribute("position"));
-    g.setAttribute("uv", quad.getAttribute("uv"));
-    g.setAttribute("starDir", new THREE.InstancedBufferAttribute(dir, 3));
-    g.setAttribute("starLook", new THREE.InstancedBufferAttribute(look, 4));
-    g.instanceCount = n;
-    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
-    const starDir = attribute<"vec3">("starDir", "vec3");
-    const starLook = attribute<"vec4">("starLook", "vec4");
-    mat.vertexNode = Fn(() => {
-      const view = modelViewMatrix.mul(vec4(starDir, 0)).xyz.mul(CLIP);
-      return cameraProjectionMatrix.mul(vec4(view.add(vec3(positionGeometry.xy.mul(starLook.w).mul(23), 0)), 1));
-    })();
-    mat.colorNode = Fn(() => {
-      const d = length(uv().sub(0.5)).mul(2);
-      return starLook.xyz.mul(exp(d.mul(d).mul(-4))).mul(smoothstep(1, 0.8, d)).mul(this.starLight);
-    })();
-    const stars = new THREE.Mesh(g, mat);
-    stars.frustumCulled = false;
-    stars.renderOrder = -40;
-    this.group.add(stars);
   }
 
   dispose(): void {

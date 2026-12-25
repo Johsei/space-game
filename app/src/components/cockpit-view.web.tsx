@@ -46,7 +46,6 @@ export function CockpitView(props: CockpitViewProps) {
         if (gone || !host.current) return;
         const r = new m.CockpitRenderer(host.current, {
           textures: "/textures",
-          starsUrl: "/stars.bin",
           quality: latest.current.quality,
           forceWebGL: false,
           et: () => latest.current.et(),

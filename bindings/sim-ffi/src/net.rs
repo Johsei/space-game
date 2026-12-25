@@ -436,6 +436,11 @@ impl RoomClient {
         open(&self.0).order(Order::AimFor(station.into()));
     }
 
+    /// Asks a station for a port and heads for it.
+    pub fn ask(&self, station: SortieStation) {
+        open(&self.0).order(Order::Ask(station.into()));
+    }
+
     /// Another ship: at once when docked at Carillon, else after the next loss.
     pub fn board(&self, model: ShipModel) {
         open(&self.0).order(Order::Board(model.into()));

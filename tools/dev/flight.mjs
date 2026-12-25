@@ -1,6 +1,6 @@
 // Pictures of the flight without a phone. Needs a fresh `npx expo export -p web` in app/.
 //
-//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--setup 'json of HelmSetup'] step step …
+//   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--ship heron] [--setup 'json of HelmSetup'] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
 //         stay                         out of the seat while docked (AP-41)
@@ -51,6 +51,7 @@ const option = (name, or) => {
 const [width, height] = option("size", "390x700").split("x").map(Number);
 const name = option("name", "flight");
 const setup = option("setup");
+const craft = option("ship");
 const graphics = option("graphics");
 
 const { origin, close } = await serve();
@@ -572,6 +573,8 @@ async function lesson() {
   await page.getByTestId("flight-fire").click();
   await page.evaluate(() => { for (let i = 0; i < 2000 && S.lesson.step === 4; i++) S.advance(0.05); });
   await told(6);
+  await page.getByTestId("flight-ask").click();
+  await page.evaluate(() => { for (let i = 0; i < 80; i++) S.advance(0.05); });
   await page.waitForTimeout(500);
   await shoot("dock");
   await page.getByTestId("coach-autopilot").click();
@@ -584,8 +587,9 @@ async function lesson() {
 }
 try {
   await page.goto(`${origin}/flug`);
-  if (setup) {
-    await page.evaluate((j) => localStorage.setItem("spacegame.settings.v1", JSON.stringify({ helm: JSON.parse(j) })), setup);
+  if (setup || craft) {
+    await page.evaluate(([helm, ship]) => localStorage.setItem("spacegame.settings.v1", JSON.stringify({ helm: JSON.parse(helm), ship })),
+      [setup ?? "{}", craft && ["kestrel", "heron", "albatross"].indexOf(craft)]);
     await page.reload();
   }
   await page.getByTestId("flight-start").waitFor({ timeout: 60_000 });

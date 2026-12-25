@@ -158,6 +158,8 @@ pub struct Drive {
 /// One of them at a moment, in the station frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vessel {
+    /// Its place in the timetable, the same at any time.
+    pub number: u8,
     /// What it is.
     pub kind: Kind,
     /// Its name.
@@ -490,6 +492,7 @@ impl Piece {
     fn during(&self, route: &Route, now: Now, t: f64, whole: f64) -> Vessel {
         let drive = route.kind.drive();
         let mut out = Vessel {
+            number: 0,
             kind: route.kind,
             name: route.name,
             r: now.r,
@@ -636,9 +639,12 @@ impl Route {
 /// told of.
 #[must_use]
 pub fn vessels(time: Seconds) -> Vec<Vessel> {
-    ROUTES
-        .iter()
-        .map(|r| r.now(time.0))
+    (0..)
+        .zip(&ROUTES)
+        .map(|(number, r)| Vessel {
+            number,
+            ..r.now(time.0)
+        })
         .filter(|x| x.r.norm() < OUT_OF_SIGHT)
         .collect()
 }

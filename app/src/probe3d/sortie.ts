@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import type { SignShape } from "@/flight/signs";
@@ -18,19 +18,23 @@ import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import { Fleet, FOE, FRIEND } from "./fleet";
+import { guide, Harbour } from "./harbour";
 import { detail } from "./kit";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
-import { QUALITY } from "./quality";
+import { qualityOf } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
-import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
+import { type Inset, type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
 import { buildPiers, Traffic } from "./traffic";
 
 /** Share of the side engines' gas one sees from the bridge. */
 const JETS_FROM_INSIDE = 0.22;
 /** So long after the first picture the bridge is prepared, s. */
 const REHEARSE_S = 1.2;
+
+/** Room for the numbers under the picture of the bow camera, px. */
+const BOW_NOTES = 38;
 
 export type CameraKey = "chase" | "bridge" | "nose";
 
@@ -95,6 +99,8 @@ export class SortieRenderer extends CombatRenderer {
   private carillon!: Carillon;
   /** The stations in the station frame's axes. */
   private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group() };
+  private readonly harbours: Harbour[] = [];
+  private bow?: Inset;
   private cam: CameraKey = "chase";
   /** The room of the player's ship; built when somebody first goes there. */
   private bridge?: Bridge;
@@ -149,15 +155,17 @@ export class SortieRenderer extends CombatRenderer {
     const models = { [MAIN]: this.carillon.group, [WATCH]: this.station.group, [SHORE]: longshore };
     const { piers } = this.opt.session.place;
     for (const s of STATIONS) {
-      this.near[s].add(models[s], buildPiers(m, piers.filter((p) => p.station === s)));
+      const harbour = new Harbour(m, this.opt.session.place.ports, s);
+      this.harbours.push(harbour);
+      this.near[s].add(models[s], harbour.group, buildPiers(m, piers.filter((p) => p.station === s)));
       this.scene.add(this.near[s]);
     }
     // The first lamp is the floodlight at the port ahead, the second the headlight.
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     super.build();
-    this.fleet = new Fleet(this.scene, this.yard, this.look, QUALITY[this.opt.quality]);
-    this.traffic = new Traffic(this.scene, m, QUALITY[this.opt.quality]);
+    this.fleet = new Fleet(this.scene, this.yard, this.look, qualityOf(this.opt.quality));
+    this.traffic = new Traffic(this.scene, m, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.lit(this.opt.light);
   }
@@ -266,7 +274,11 @@ export class SortieRenderer extends CombatRenderer {
     if (foe) session.mark(foe.id);
     else if (this.onScope(x, y)) this.opt.onScope(false);
     else {
-      const other = nearest(this.contacts, 44);
+      // Right before a station its name is gone, but the station itself is big enough to hit.
+      const px = this.host.clientHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+      const walls = STATIONS.map((s) => ({ key: stationKey(s), p: vec(session.around.stations[s]), r: STATION_M[s] }))
+        .filter(({ p, r }) => p.length() < 4 * r).map(({ key, p, r }) => ({ key, mark: this.mark(p), r: (0.8 * r * px) / p.length() }));
+      const other = nearest(this.contacts, 44) ?? walls.find(({ mark, r }) => mark.inside && Math.hypot(mark.x - x, mark.y - y) < Math.max(44, r));
       session.picked = session.picked === other?.key ? undefined : other?.key;
       return other !== undefined;
     }
@@ -302,7 +314,7 @@ export class SortieRenderer extends CombatRenderer {
       g.visible = d < SEEN;
       g.quaternion.copy(turn);
       this.place(g, p);
-      detail(g, d < DETAIL[s] * QUALITY[this.opt.quality].detail);
+      detail(g, d < DETAIL[s] * qualityOf(this.opt.quality).detail);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     this.station.spin.rotation.y = now.ringRad;
@@ -310,6 +322,7 @@ export class SortieRenderer extends CombatRenderer {
       g.rotation.y = now.levelsRad[i];
     });
     this.shineLamps(q);
+    this.workPorts(q, turn);
     const here = vec(session.view.position);
     const rel = (p: Vector) => vec(p).sub(here);
     const put = (g: THREE.Object3D, p: THREE.Vector3) => this.place(g, p);
@@ -342,6 +355,55 @@ export class SortieRenderer extends CombatRenderer {
     const port = place.ports.filter((p) => p.station === now.goal)[now.berth];
     const turn = this.stationTurn();
     return { at: vec(port.at).applyQuaternion(turn).add(vec(around.stations[now.goal])), out: vec(port.out).applyQuaternion(turn) };
+  }
+
+  /** The claws of the ports near by, the lights that lead in, and the camera at the bow. */
+  private workPorts(q: THREE.Quaternion, turn: THREE.Quaternion): void {
+    const { session } = this.opt;
+    const { now, around } = session;
+    const back = turn.clone().invert();
+    const here = vec(session.view.position);
+    // Noses of everything that lies docked, from the ship.
+    const lying = [
+      ...now.parked.map((s, i) => ({ at: vec(around.parked[i]), s })),
+      ...now.ships.filter((s) => s.phase === SortiePhase.Docked).map((s) => ({ at: vec(s.position).sub(here), s })),
+    ].map(({ at, s }) => at.add(X.clone().applyQuaternion(new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w)).multiplyScalar(lookOf(s.model).port)));
+    if (session.docked) lying.push(X.clone().applyQuaternion(q).multiplyScalar(this.look.port));
+    for (const h of this.harbours) {
+      const middle = vec(around.stations[h.station]);
+      if (middle.length() > 1500) continue;
+      const noses = lying.map((p) => p.clone().sub(middle).applyQuaternion(back));
+      h.update((at, i) => (noses.some((p) => p.distanceTo(at) < 2) ? 1 : h.station === now.goal && i === now.berth && session.running ? now.clamps : 0));
+    }
+    const { clearance } = now;
+    if (session.running && (clearance === SortieClearance.Granted || clearance === SortieClearance.Asked)) {
+      const { at, out } = this.goal();
+      if (at.length() < 1500) {
+        guide(this.glows, this.camera, at, out, Y.clone().applyQuaternion(turn), now.approach.distanceM, this.time,
+          clearance === SortieClearance.Granted ? "granted" : "asked");
+      }
+    }
+    if (!this.bow) return;
+    if (now.clamps > 0) {
+      // Once the clamps close in, a camera of the station beside the port shows more.
+      const { at, out } = this.goal();
+      const up = Y.clone().applyQuaternion(turn);
+      this.second.position.copy(at).addScaledVector(out, 6.5).addScaledVector(up, 5).addScaledVector(up.clone().cross(out), 9.5);
+      this.second.up.copy(up);
+      this.second.lookAt(at.clone().addScaledVector(out, 1.4));
+      this.second.updateMatrixWorld();
+      return;
+    }
+    this.second.position.set(this.look.port + 0.05, 0, 0).applyQuaternion(q);
+    this.second.up.copy(Y).applyQuaternion(q);
+    this.second.lookAt(X.clone().applyQuaternion(q).multiplyScalar(100).add(this.second.position));
+    this.second.updateMatrixWorld();
+  }
+
+  /** Where the picture of the camera at the bow lies on the screen. */
+  setBow(at: Inset | undefined): void {
+    this.bow = at;
+    this.setInset(at);
   }
 
   /** The floodlight beside the port, and the headlight. */
@@ -558,6 +620,12 @@ export class SortieRenderer extends CombatRenderer {
     });
   }
 
+  /** Names make room for the picture of the bow camera, too. */
+  protected override disc(): HudData["disc"] {
+    const { bow } = this;
+    return bow ? { x: bow.x + bow.width / 2, y: bow.y + bow.height / 2 + BOW_NOTES / 2, r: bow.width / 2 + 4 } : super.disc();
+  }
+
   protected override scopeSpot(): ScopeSpot | undefined {
     const spot = this.strolling ? undefined : super.scopeSpot();
     if (!spot || !this.aboard) return spot;
@@ -650,7 +718,7 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moreMarks(data: HudData): void {
     const { session } = this.opt;
-    const { now, around } = session;
+    const { now } = session;
     const here = vec(session.view.position);
     this.contacts = [];
     // The ship's own pilot brakes and gives way by itself; in a fight only what cannot be stopped any more counts.
@@ -710,6 +778,8 @@ export class SortieRenderer extends CombatRenderer {
       if (!first && (!named || now.threatened)) return;
       const mark = this.mark(p);
       if (mark.inside ? !this.clear(p) && told.danger === Danger.Clear : !first) return;
+      // On the last metres a name from behind the station would lie across the port.
+      if (!first && now.guided && now.approach.distanceM < 200 && now.clearance === SortieClearance.Granted) return;
       const wide = (radius / p.length()) * px;
       found.push({
         key, mark, lines: [words, metres(p.length())], passing: told, more: this.about(key, passing), picked, first, far: p.length(),
@@ -732,6 +802,13 @@ export class SortieRenderer extends CombatRenderer {
     const over = (a: HudMark, b: HudMark) => a.inside && b.inside && Math.abs(a.x - b.x) < 150 && Math.abs(a.y - b.y) < 50;
     const all = [...vessels, ...found].sort((a, b) => Number(b.first) - Number(a.first))
       .filter(({ mark, first }, i, list) => first || ![...taken, ...list.slice(0, i).map((o) => o.mark)].some((o) => over(o, mark)));
+    // Two arrows at the same place of the rim: one below the other
+    const rim = taken.filter((m) => !m.inside);
+    for (const t of all) {
+      if (t.mark.inside) continue;
+      while (rim.some((m) => Math.abs(m.x - t.mark.x) < 110 && Math.abs(m.y - t.mark.y) < 40)) t.mark = { ...t.mark, y: t.mark.y + 42 };
+      rim.push(t.mark);
+    }
     this.contacts.push(...all);
     return all;
   }

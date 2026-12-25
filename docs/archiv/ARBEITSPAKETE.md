@@ -546,3 +546,30 @@
 **Grenzen:** Kein Gewicht, auch nicht bei Schub. Personen gehen durcheinander hindurch. Die drehenden Ringe sind zu. Zu tun gibt es noch nichts.
 
 **Abnahme:** 🧑 Gefallen die Räume, stimmt das Tempo? Soll „Zurück ans Steuer“ bleiben? Trefft ihr euch zu zweit in der Station?
+
+## AP-42 Erde, Himmel und Grafikfehler `[x]` bis auf 🧑 (Wunsch von Jojo, 25.12.2026)
+
+- **Ultra stürzte auf dem iPhone ab:** zu viel Speicher, rund 1 GB. Auf Handys behält Ultra alle Effekte und braucht etwa die Hälfte. Bricht eine Seite trotzdem ab, startet das Spiel eine Stufe tiefer
+- **Erde (E-056):** scharfe Karte und echte Wolken überall statt nur über Europa, mit Höhe und Schatten
+- **Himmel (E-056):** 41.411 echte Sterne, die Milchstraße nach Gaia, richtig ausgerichtet. Die Teilchen im leeren Raum sind weg
+- **Brücke der Heron:** kein weißes Blenden mehr. Schuld war ein einziger überlaufender Bildpunkt
+- **Highwatch von innen:** Fenster nur noch, wo man wirklich hinaussieht, ruhige Leuchtkanten statt zerfallender Striche
+- **Tests:** Sterne gegen bekannte Orte (`app/test/sky.test.ts`), Stufen (`app/test/probe.test.ts`)
+
+**Erkenntnis:** Der Zwei-Spieler-Test brach ab, weil die neue Erdkarte je nachgeladener Kachel Speicher liegen ließ (4 GB nach wenigen Minuten Flugzeit). Kacheln nutzen jetzt zwei feste Texturen.
+
+**Abnahme:** 🧑 Läuft Ultra ohne Absturz? Gefallen Erde und Sterne, ist der Himmel hell genug?
+
+## AP-43 Andocken mit Freigabe `[x]` bis auf 🧑 (Wunsch von Jojo, 25.12.2026)
+
+- **Regeln im Kern (E-057):** Anfrage und Freigabe, Leitstrahl, Klammern, Warnungen nach dem Bremsweg, Ausrichten auf eine Markierung
+- **Im Flug:** Tasten „Andocken anfragen“ und „Ausrichten“ über den anderen Tasten rechts, Anfrage auch in der Karte. Die Andockhilfe erscheint erst mit Freigabe und in der Nähe
+- **Am Port:** vier Klammern, gelb blinkende Lichter während der Anfrage, grüne Leitlichter nach der Freigabe
+- **Bugkamera** oben rechts mit Fadenkreuz, Abstand, Versatz, Tempo und Winkel. Beim Klammern zeigt sie den Port von der Seite
+- **Tasten verdecken sich nicht mehr,** auch mit Rolltasten im Querformat
+- **Einstieg:** ein Schritt mehr, die Anfrage
+- **Tests:** Anfrage, volle Station, Klammern, „nur Vor“ für alle drei Schiffe, später Alarm (`core/tests/sortie.rs`), Markierung im Netz (`net/tests/net.rs`), Wahl der Station (`app/test/sortie.test.ts`)
+
+**Erkenntnisse:** Wer genau vor dem Port nur „Vor“ drückte, trieb durch die Drehung um die Erde mit 5 cm/s zur Seite und zerschellte. Der frühere Port hielt auch Schiffe fest, die ihn nicht als Ziel hatten.
+
+**Abnahme:** 🧑 Klappt das Andocken zuverlässig, auch an Carillon? Kommen die Warnungen zur rechten Zeit? Hilft der Leitstrahl zu viel?

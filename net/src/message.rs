@@ -9,7 +9,9 @@ use sim::combat::{
 use sim::helm::{Around, Rules, Steering};
 use sim::person::{Person, Place as Whereto, Walk, wrapped};
 use sim::pilot::{Attitude, Port, Station};
-use sim::sortie::{Cause, Flight, Input, Parked, Phase, Pointing, Reference, State, Warning};
+use sim::sortie::{
+    Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
+};
 use sim::{Et, Kilograms, MetersPerSecond, Seconds, Vec3};
 
 use crate::wire::{Reader, UNIT, Writer};
@@ -203,7 +205,17 @@ const POINTINGS: [Pointing; 7] = [
     Pointing::Against,
     Pointing::Goal,
 ];
-const WARNINGS: [Warning; 3] = [Warning::None, Warning::Avoiding, Warning::Collision];
+const WARNINGS: [Warning; 5] = [
+    Warning::None,
+    Warning::Avoiding,
+    Warning::Approach,
+    Warning::Brake,
+    Warning::Collision,
+];
+/// Marks follow [`POINTINGS`] in the same byte: three stations, a ship, then the vessels.
+const MARKED_STATION: u8 = 7;
+const MARKED_SHIP: u8 = 10;
+const MARKED_VESSEL: u8 = 11;
 const SKILLS: [Skill; 3] = [Skill::Easy, Skill::Medium, Skill::Hard];
 const MODES: [Mode; 3] = [Mode::Everyone, Mode::Together, Mode::Universe];
 const REFUSALS: [Refusal; 4] = [
@@ -307,6 +319,7 @@ fn write_order(w: &mut Writer, o: Order) {
         Order::SitDown => w.byte(11),
         Order::ToHelm => w.byte(12),
         Order::Ride(up) => w.byte(13 + u8::from(up)),
+        Order::Ask(s) => w.byte(15 + place(&Station::ALL, &s)),
     }
 }
 
@@ -321,6 +334,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         11 => Order::SitDown,
         12 => Order::ToHelm,
         n @ 13..=14 => Order::Ride(n == 14),
+        n @ 15..=17 => Order::Ask(pick(&Station::ALL, n - 15)?),
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
@@ -337,7 +351,13 @@ pub(crate) fn write_input(w: &mut Writer, x: &Input) {
     w.byte(place(&STEERING, &r.steering) << 3 | bits(&[r.stop_turning, r.manual_roll, r.fine]));
     let o = &x.orders;
     w.byte(bits(&[o.berth, o.autopilot, o.defence]) | place(&REFERENCES, &o.reference) << 3);
-    w.byte(place(&POINTINGS, &o.pointing));
+    w.byte(match o.pointing {
+        Pointing::Mark(Mark::Station(s)) => MARKED_STATION + place(&Station::ALL, &s),
+        // Which one stands in [`write_deed`].
+        Pointing::Mark(Mark::Ship(_)) => MARKED_SHIP,
+        Pointing::Mark(Mark::Vessel(n)) => n.saturating_add(MARKED_VESSEL),
+        other => place(&POINTINGS, &other),
+    });
 }
 
 pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
@@ -383,7 +403,14 @@ pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
     x.orders.autopilot = f & 2 != 0;
     x.orders.defence = f & 4 != 0;
     x.orders.reference = pick(&REFERENCES, f >> 3)?;
-    x.orders.pointing = pick(&POINTINGS, r.byte()?)?;
+    x.orders.pointing = match r.byte()? {
+        n @ MARKED_STATION..MARKED_SHIP => {
+            Pointing::Mark(Mark::Station(pick(&Station::ALL, n - MARKED_STATION)?))
+        }
+        MARKED_SHIP => Pointing::Mark(Mark::Ship(0)),
+        n @ MARKED_VESSEL.. => Pointing::Mark(Mark::Vessel(n - MARKED_VESSEL)),
+        n => pick(&POINTINGS, n)?,
+    };
     Some(x)
 }
 
@@ -413,11 +440,17 @@ fn read_walk(r: &mut Reader) -> Option<Walk> {
 fn write_deed(w: &mut Writer, x: &Input) {
     write_input(w, x);
     write_walk(w, &x.walk);
+    if let Pointing::Mark(Mark::Ship(id)) = x.orders.pointing {
+        w.count(id);
+    }
 }
 
 fn read_deed(r: &mut Reader) -> Option<Input> {
-    let input = read_input(r)?;
+    let mut input = read_input(r)?;
     let walk = read_walk(r)?;
+    if let Pointing::Mark(Mark::Ship(id)) = &mut input.orders.pointing {
+        *id = r.count()?;
+    }
     Some(Input { walk, ..input })
 }
 
@@ -620,6 +653,14 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     w.byte(write_port(f.goal));
     w.byte(f.leaving.map_or(0, |p| 1 + write_port(p)));
     w.byte(place(&WARNINGS, &f.warning));
+    let (clearance, left) = match f.clearance {
+        Clearance::None => (0, 0.0),
+        Clearance::Asked(left) => (1, left.0),
+        Clearance::Granted => (2, f.grip.map_or(0.0, |left| left.0)),
+        Clearance::Full => (3, 0.0),
+    };
+    w.byte(clearance | u8::from(f.grip.is_some()) << 2);
+    w.exact(left);
     let t = &c.tally;
     for n in [
         t.missiles_down,
@@ -638,6 +679,8 @@ fn empty_flight(id: u32, phase: Phase) -> Flight {
     Flight {
         phase,
         goal: Port::LONGSHORE,
+        clearance: Clearance::None,
+        grip: None,
         berthing: false,
         fine: false,
         heat: 0.0,
@@ -748,6 +791,15 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
         n => Some(read_port(n - 1)?),
     };
     f.warning = pick(&WARNINGS, rd.byte()?)?;
+    let b = rd.byte()?;
+    let left = Seconds(rd.exact()?);
+    f.clearance = match b & 3 {
+        0 => Clearance::None,
+        1 => Clearance::Asked(left),
+        2 => Clearance::Granted,
+        _ => Clearance::Full,
+    };
+    f.grip = (b & 4 != 0).then_some(left);
     let t = &mut c.tally;
     for n in [
         &mut t.missiles_down,

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { frame, LOOKS } from "@/components/frame";
+import { TouchButton } from "@/components/touch-controls";
 import type { SortieOrbit } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { duration, metres, pace } from "@/flight/words";
@@ -69,6 +70,47 @@ export function DockGauge({ session, hint }: { session: Flight; hint?: string })
   );
 }
 
+/** Opening of the bow camera, degrees from top to bottom, as in `probe3d/stage.ts`. */
+const BOW_FOV = 58;
+/** Frame, cross hairs and numbers over the picture of the bow camera. The ring lies on the station's
+ *  port; the ship is right when it is around the cross. */
+export function BowCamera({ session, width, height, onClose }: { session: Flight; width: number; height: number; onClose: () => void }) {
+  const { approach: a, clamps } = session.now;
+  const ahead = Math.max(0.6, a.distanceM);
+  const px = height / 2 / Math.tan((BOW_FOV * Math.PI) / 360);
+  const off = Math.hypot(a.rightM, a.upM);
+  const ring = Math.max(14, Math.min(height * 0.72, (2 * 3.2 * px) / ahead));
+  // Beside the ring's edge there is nothing to aim at: keep it in the picture.
+  const spot = (m: number, half: number) => Math.max(-half, Math.min(half, (m / ahead) * px));
+  const good = a.offsetOk && a.angleOk;
+  const value = (name: string, text: string, ok: boolean) => (
+    <Text style={styles.value}>{name} <Text style={ok ? styles.good : styles.warn}>{text}</Text></Text>
+  );
+  return (
+    <View testID="bow-camera" pointerEvents="box-none">
+      <View style={[styles.bow, { width, height }]} pointerEvents="box-none">
+        {clamps === 0 && <>
+          <View style={[styles.line, { left: width / 2 - 14, width: 28, top: height / 2 - 1.5, height: 1 }]} pointerEvents="none" />
+          <View style={[styles.line, { top: height / 2 - 14, height: 28, left: width / 2 - 1.5, width: 1 }]} pointerEvents="none" />
+          <View pointerEvents="none" style={[styles.goal, !good && { borderColor: colors.warn }, {
+            width: ring, height: ring, borderRadius: ring, left: width / 2 - ring / 2 - 1 + spot(a.rightM, width / 2 - 10), top: height / 2 - ring / 2 - 1 - spot(a.upM, height / 2 - 10),
+          }]} />
+        </>}
+        <Text style={[styles.small, { position: "absolute", left: 7, top: 4 }]}>{clamps > 0 ? "Klammern greifen" : "Bug"}</Text>
+        <View style={{ position: "absolute", right: 0, top: 0 }}>
+          <TouchButton icon="close" label="Bugkamera aus" testID="bow-close" width={34} height={34} onTap={onClose} />
+        </View>
+      </View>
+      <View style={[styles.bowNotes, { width }]} pointerEvents="none" testID="flight-gauge">
+        {value("Dock", metres(a.distanceM), true)}
+        {value("Tempo", pace(a.closingMPerS), a.speedOk)}
+        {value("Versatz", metres(off), a.offsetOk)}
+        {value("Winkel", `${Math.round((a.angleRad * 180) / Math.PI)}°`, a.angleOk)}
+      </View>
+    </View>
+  );
+}
+
 const shade = { textShadowColor: "#000", textShadowRadius: 6 };
 
 export const flightStyles = StyleSheet.create({
@@ -89,6 +131,11 @@ export const flightStyles = StyleSheet.create({
   coachText: { color: colors.text, fontSize: 14, lineHeight: 19 },
   banner: { color: colors.text, fontFamily: typeface, fontSize: 14.5, lineHeight: 19, fontWeight: "700", textAlign: "center", ...shade },
   bad: { color: "#ff7a6b" },
+  calm: { color: colors.text, fontSize: 12.5, fontWeight: "600" },
+  clearance: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, paddingVertical: 5, ...frame({ ...LOOKS.glass, fill: "rgba(9, 14, 30, 0.6)" }) },
+  lampOf: { width: 8, height: 8, borderRadius: 4 },
+  bow: { borderWidth: 1.5, borderColor: "rgba(169, 200, 255, 0.75)", overflow: "hidden" },
+  bowNotes: { flexDirection: "row", flexWrap: "wrap", columnGap: 10, justifyContent: "space-between", paddingTop: 2, paddingHorizontal: 2 },
   small: { color: colors.text, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"], ...shade },
   hint: { color: colors.text, fontFamily: typeface, fontSize: 12, lineHeight: 17, ...shade },
   good: { color: colors.good, fontWeight: "700" },

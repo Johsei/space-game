@@ -6,7 +6,7 @@ use sim::combat::{Controls, SIDE};
 use sim::helm::{Jets, REAL_SIDE, Rules, Steering, approach_speed};
 use sim::person::Walk;
 use sim::pilot::{Port, STEP, Station};
-use sim::sortie::{Input, Orders, Phase, Pointing, Reference, Start, State};
+use sim::sortie::{Clearance, Input, Orders, Phase, Pointing, Reference, Start, State};
 use sim::{Meters, Vec3};
 
 /// A flight on its own: one input for the one ship.
@@ -107,6 +107,8 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
         (Steering::Cruise, 0.3, false),
     ] {
         let mut s = passing(300.0, 6_000.0, 0.0);
+        // Nobody has asked for a port, so nobody lets it in.
+        s.flights[0].clearance = Clearance::None;
         let c = Controls {
             throttle,
             boost,

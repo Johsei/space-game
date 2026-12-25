@@ -4,13 +4,13 @@
 use sim::class::Class;
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
-use sim::helm::{Jets, Rules, Steering};
+use sim::helm::{self, Jets, Rules, Steering};
 use sim::person::Walk;
-use sim::pilot::{self, Attitude, Port, STEP, Station};
+use sim::pilot::{self, Attitude, Port, STEP, Station, approach};
 use sim::sight::Danger;
 use sim::sortie::{
-    AIR_TOP, Attack, Cause, HEAT_LIMIT, Input, Orbit, Orders, Phase, Pointing, Reference, Start,
-    State, TUBES, Warning, air_density, orbit_radius,
+    AIR_TOP, Attack, Cause, Clearance, HEAT_LIMIT, Input, Mark, Orbit, Orders, Parked, Phase,
+    Pointing, Reference, Start, State, TUBES, Warning, air_density, orbit_radius,
 };
 use sim::station;
 use sim::{Meters, Seconds, Vec3};
@@ -572,4 +572,168 @@ fn it_says_when_to_brake_before_a_station() {
     assert_eq!(fear(1_286.0 * 1.52, 0.0, PI), Danger::None);
     assert_eq!(fear(1_300.0, 0.0, PI), Danger::Brake);
     assert_eq!(fear(1_270.0, 0.0, PI), Danger::Late);
+}
+
+/// Free before the port of Highwatch: so far before it, off its axis and turned.
+fn before_the_port(ahead: f64, aside: f64, turned: f64) -> State {
+    let mut s = State::new(1, Start::Approach);
+    let port = Port::HIGHWATCH;
+    let mut p = s.local(0);
+    p.attitude = p
+        .attitude
+        .times(Attitude::about(Vec3::new(0.0, 1.0, 0.0), turned));
+    p.r = Vec3::ZERO;
+    let reach = p.port();
+    p.r = port.place() + port.axis() * ahead + Vec3::new(0.0, aside, 0.0) - reach;
+    p.v = Vec3::ZERO;
+    let (r, v) = s.by_wheel(p.r, p.v);
+    let attitude = s.station_attitude().times(p.attitude);
+    let ship = &mut s.fight.crafts[0].ship;
+    (ship.r, ship.v, ship.attitude) = (r, v, attitude);
+    s
+}
+
+#[test]
+fn a_station_answers_and_only_then_lets_the_ship_in() {
+    let mut s = before_the_port(1.5, 0.3, 0.0);
+    s.flights[0].clearance = Clearance::None;
+    let by_hand = Rules {
+        fine: true,
+        ..lever()
+    };
+    let ahead = Controls {
+        forward: 1.0,
+        ..Controls::default()
+    };
+    for _ in 0..360 {
+        s.go(&ahead, &by_hand, &ORDERS);
+    }
+    assert_eq!(s.flights[0].phase, Phase::Free, "nobody has asked");
+    // It is not stuck there either.
+    let back = Controls {
+        forward: -1.0,
+        ..Controls::default()
+    };
+    for _ in 0..480 {
+        s.go(&back, &by_hand, &ORDERS);
+    }
+    let away = approach(&s.local(0), Port::HIGHWATCH).ahead.0;
+    assert!(away > 8.0, "{away} m");
+
+    s.ask(0, Station::Highwatch);
+    run(&mut s, &Controls::default(), &ORDERS, 2.0);
+    assert!(matches!(s.flights[0].clearance, Clearance::Asked(_)));
+    run(&mut s, &Controls::default(), &ORDERS, 1.0);
+    assert_eq!(s.flights[0].clearance, Clearance::Granted);
+    s.aim_for(0, Station::Longshore);
+    assert_eq!(s.flights[0].clearance, Clearance::None, "another station");
+}
+
+#[test]
+fn the_clamps_draw_in_a_ship_that_is_near_enough() {
+    // At rest, a metre off the axis and turned by 12 degrees, hands off: 3 s and it is in.
+    let mut s = before_the_port(2.0, 1.0, 0.21);
+    let mut far = approach(&s.local(0), Port::HIGHWATCH).distance.0;
+    let mut steps = 0;
+    while s.flights[0].phase == Phase::Free {
+        s.go(&Controls::default(), &lever(), &ORDERS);
+        let now = approach(&s.local(0), Port::HIGHWATCH).distance.0;
+        assert!(now <= far + 0.01, "straight in: {now} after {far}");
+        far = now;
+        steps += 1;
+        assert!(steps < 200);
+    }
+    assert_eq!(s.flights[0].phase, Phase::Docked(Port::HIGHWATCH));
+    assert!((175..=185).contains(&steps), "{steps}");
+    // Too far off the axis, too much turned: nothing takes it.
+    for (aside, turned) in [(1.4, 0.0), (0.0, 0.45)] {
+        let mut s = before_the_port(2.0, aside, turned);
+        run(&mut s, &Controls::default(), &ORDERS, 0.2);
+        assert_eq!(s.flights[0].grip, None);
+    }
+}
+
+#[test]
+fn the_stick_forward_is_enough_to_dock_from_the_right_place() {
+    // Every class, a little off the axis, as somebody flies who just pushes the stick.
+    for class in Class::ALL {
+        let mut s = State::alone(1, class, Some(Start::Approach));
+        let port = Port::HIGHWATCH;
+        let p = pilot::State::docked(class, port);
+        let (r, v) = s.by_wheel(
+            p.r + port.axis() * 40.0 + Vec3::new(0.0, 0.7, 0.0),
+            Vec3::ZERO,
+        );
+        let ship = &mut s.fight.crafts[0].ship;
+        (ship.r, ship.v) = (r, v);
+        let by_hand = Rules {
+            fine: true,
+            ..lever()
+        };
+        let ahead = Controls {
+            forward: 1.0,
+            ..Controls::default()
+        };
+        for _ in 0..90 * 60 {
+            s.go(&ahead, &by_hand, &ORDERS);
+        }
+        assert_eq!(s.flights[0].phase, Phase::Docked(port), "{class:?}");
+    }
+}
+
+#[test]
+fn a_full_station_says_so() {
+    let mut s = State::new(1, Start::Approach);
+    s.parked.push(Parked {
+        class: Class::Heron,
+        port: Port::HIGHWATCH,
+        own: false,
+    });
+    s.ask(0, Station::Highwatch);
+    run(&mut s, &Controls::default(), &ORDERS, 3.0);
+    assert_eq!(s.flights[0].clearance, Clearance::Full);
+}
+
+#[test]
+fn the_alarm_waits_until_it_is_nearly_too_late() {
+    // 45 m/s straight at the ring, as in the report of 25.12.2026.
+    let first = |room: f64| {
+        let mut s = towards_the_ring(0.0, 45.0);
+        let (r, turn) = (s.fight.crafts[0].ship.r, s.station_attitude());
+        let mut away = room;
+        // The sensors count from hull to wall, not from the middles.
+        for _ in 0..4 {
+            s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-away, 0.0, 0.0));
+            away += room - pilot::clearance(&s.local(0)).unwrap().0.0;
+        }
+        s.go(&Controls::default(), &lever(), &ORDERS);
+        s.flights[0].warning
+    };
+    let s = towards_the_ring(900.0, 45.0);
+    let ship = &s.fight.crafts[0].ship;
+    let v = ship.v - s.reference(0, Reference::Station);
+    let stop = helm::braking(ship, &lever(), v).0;
+    assert_eq!(first(stop / 0.8), Warning::Approach);
+    assert_eq!(first(stop / 1.1), Warning::Brake);
+    assert_eq!(first(stop / 1.5), Warning::Collision);
+}
+
+#[test]
+fn the_nose_goes_to_what_is_marked() {
+    let mut s = State::alone(5, Class::Kestrel, Some(Start::Approach));
+    s.follow_timetable();
+    for mark in [Mark::Station(Station::Carillon), Mark::Vessel(0)] {
+        let orders = Orders {
+            pointing: Pointing::Mark(mark),
+            ..ORDERS
+        };
+        run(&mut s, &Controls::default(), &orders, 20.0);
+        let there = match mark {
+            Mark::Station(x) => s.station(x).0,
+            _ => s.by_wheel(s.vessels[0].r, s.vessels[0].v).0,
+        };
+        let way = there - s.fight.crafts[0].ship.r;
+        let nose = s.fight.crafts[0].ship.attitude.nose();
+        assert!(nose.dot(way) / way.norm() > 0.998, "{mark:?}");
+    }
 }

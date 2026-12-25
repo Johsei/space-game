@@ -135,6 +135,8 @@ export async function phone(browser, { width = 390, height = 700, graphics = "hi
     });
     /** See `draw`. */
     window.paint = (on) => {
+      // Neither are the marks and gauges on top: without a graphics chip their pictures pile up by the gigabyte.
+      for (const c of R.host.querySelectorAll("canvas")) c.style.visibility = on ? "" : "hidden";
       R.paint ??= R.gl.render;
       R.gl.render = function (scene, camera) {
         if (on || (scene !== R.scene && scene !== R.inner?.scene)) return R.paint.call(this, scene, camera);

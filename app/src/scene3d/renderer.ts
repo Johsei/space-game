@@ -54,7 +54,7 @@ const BLIPS = 20;
 export interface RendererOptions {
   /** Folder of the planet textures (public/textures). */
   textures: string;
-  /** URL of the star catalogue (public/stars.bin). */
+  /** URL of the star catalogue (public/stars-8m.bin). */
   starsUrl: string;
   /** Current time as et. */
   now: () => number;

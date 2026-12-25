@@ -174,6 +174,8 @@ pub struct Around {
     pub guard: Option<(Vec3, f64)>,
     /// The next station, if it matters: nobody has time for it under fire.
     pub near: Option<Near>,
+    /// The port that expects the ship, once it is in its guide beam.
+    pub beam: Option<Beam>,
 }
 
 impl Default for Around {
@@ -185,9 +187,26 @@ impl Default for Around {
             up: Vec3::new(0.0, 1.0, 0.0),
             guard: None,
             near: None,
+            beam: None,
         }
     }
 }
+
+/// The guide beam of a port that expects the ship.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Beam {
+    /// The way in, length 1.
+    pub way: Vec3,
+    /// From the ship's port to the axis of the station's, m.
+    pub aside: Vec3,
+    /// Way to go along the axis.
+    pub ahead: Meters,
+}
+
+/// Farther off the axis than this the ship waits before the port, m …
+const BEAM_WIDTH: f64 = 0.9;
+/// … at this distance, m.
+const BEAM_WAIT: f64 = 3.5;
 
 /// The station next to the ship.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -543,8 +562,21 @@ fn manoeuvre(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> Vec3 {
     } else {
         FINE_SPEED.0
     };
-    let mut goal =
-        nose * (ahead * fast.min(allowed(nose * ahead.signum(), s.class, rules, around)));
+    let along = around.beam.map_or(nose, |b| b.way);
+    let mut speed = ahead * fast.min(allowed(along * ahead.signum(), s.class, rules, around));
+    let mut centre = Vec3::ZERO;
+    if let Some(b) = around.beam {
+        // Hands off the sideways stick, the beam brings the ship to the axis; and nobody gets
+        // stuck beside the port.
+        let off = b.aside.norm();
+        if stick(c.up) == 0.0 && stick(c.right) == 0.0 {
+            centre = b.aside * (0.5 / off.max(1.0));
+        }
+        if off > BEAM_WIDTH {
+            speed = speed.min((b.ahead.0 - BEAM_WAIT) * 0.5);
+        }
+    }
+    let mut goal = along * speed + centre;
     if c.halt {
         goal = Vec3::ZERO;
     } else {

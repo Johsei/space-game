@@ -9,7 +9,7 @@ import type { Graphics } from "@/use-quality";
 const NAME: Record<QualityKey, string> = { low: "Niedrig", medium: "Mittel", high: "Hoch", ultra: "Ultra" };
 
 export function GraphicsChoice({ graphics }: { graphics: Graphics }) {
-  const { chosen, choose, quality } = graphics;
+  const { chosen, choose, quality, fell } = graphics;
   return (
     <View style={styles.box}>
       <View style={styles.row}>
@@ -18,7 +18,8 @@ export function GraphicsChoice({ graphics }: { graphics: Graphics }) {
         ))}
       </View>
       <Text style={styles.hint}>
-        {chosen === "ultra" ? "Für Computer mit guter Grafikkarte und die neuesten Handys. Braucht viel Strom." : chosen ? "Fest eingestellt. Wird es zu langsam, sinkt nur die Auflösung."
+        {fell ? `Mit „${NAME[fell]}“ hat der Browser das Spiel geschlossen, wahrscheinlich fehlte Speicher. Deshalb jetzt „${NAME[quality]}“.`
+          : chosen === "ultra" ? "Für Computer mit guter Grafikkarte und die neuesten Handys. Braucht viel Strom." : chosen ? "Fest eingestellt. Wird es zu langsam, sinkt nur die Auflösung."
           : `Gerade „${NAME[quality]}“. Schafft dein Gerät das nicht flüssig, geht es von selbst eine Stufe tiefer.`}
       </Text>
     </View>

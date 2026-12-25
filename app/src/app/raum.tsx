@@ -19,7 +19,7 @@ import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomS
 import { SortiePhase } from "@/core/sortie";
 import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS, metres, pace } from "@/flight/words";
+import { ENDS, metres } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
 import { RoomSession } from "@/online/session";
 import { useSession } from "@/online/use-session";
@@ -223,7 +223,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   ) : (
     <>
       <Text style={flightStyles.title}>Angedockt</Text>
-      <Text style={flightStyles.body}>{now.bumpMPerS > 0 ? `Eingerastet mit ${pace(now.bumpMPerS)}. ` : ""}Tank, Hülle und Munition sind voll.</Text>
+      <Text style={flightStyles.body}>Die Klammern halten das Schiff. Tank, Hülle und Munition sind voll.</Text>
       {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
       <Button title="Ablegen" testID="room-undock" onPress={() => session.undock()} />
       <Button title="Herumlaufen" kind="secondary" testID="room-walk" onPress={stay} />

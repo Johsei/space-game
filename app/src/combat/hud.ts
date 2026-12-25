@@ -120,7 +120,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
   if (d.goal) {
     const { mark, lines, passing, more } = d.goal;
     c.strokeStyle = c.fillStyle = GOLD;
-    if (!mark.inside) outside(c, w, mark, 9, lines.join(" "), passing);
+    if (!mark.inside) outside(c, w, mark, 9, lines.join(" "), passing, d.disc);
     else {
       c.lineWidth = 1.6;
       c.beginPath();
@@ -187,7 +187,7 @@ function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: Hud
   c.globalAlpha = s.sheltered && !s.friend ? 0.75 : 1;
   if (!inside) {
     // Friends are looked for by name; who attacks has to be seen at once.
-    outside(c, w, s.mark, s.friend ? 8 : 11, s.friend && s.name ? `${s.name} ${range(s.distance)}` : "", s.passing);
+    outside(c, w, s.mark, s.friend ? 8 : 11, s.friend && s.name ? `${s.name} ${range(s.distance)}` : "", s.passing, disc);
     c.globalAlpha = 1;
     return;
   }
@@ -271,7 +271,7 @@ function tag(c: CanvasRenderingContext2D, w: number, t: Tag, disc: HudData["disc
   c.fillStyle = c.strokeStyle = PALE;
   if (!inside) {
     // Only what is dangerous, or what somebody has asked for
-    outside(c, w, t.mark, 9, t.lines.join(" "), t.passing);
+    outside(c, w, t.mark, 9, t.lines.join(" "), t.passing, disc);
     c.restore();
     return;
   }
@@ -288,15 +288,18 @@ function tag(c: CanvasRenderingContext2D, w: number, t: Tag, disc: HudData["disc
 }
 
 /** Arrow at the rim with words on its inner side, never on top of it. */
-function outside(c: CanvasRenderingContext2D, w: number, m: HudMark, size: number, text: string, p?: Passing): void {
+function outside(c: CanvasRenderingContext2D, w: number, m: HudMark, size: number, text: string, p?: Passing,
+  disc?: HudData["disc"]): void {
   const fear = p && p.danger !== Danger.Clear ? p : undefined;
   if (fear) c.fillStyle = toneOf(fear);
   arrow(c, m, fear ? size + 3 : size);
   if (!text && !fear) return;
   const lines = [text, ...(fear ? [FEAR[fear.danger]] : [])].filter((t) => t);
   const half = Math.max(...lines.map((t) => c.measureText(t).width), 2 * REACH) / 2;
-  const x = Math.min(w - half - 6, Math.max(half + 6, m.x - Math.cos(m.angle) * (half + 15)));
+  let x = Math.min(w - half - 6, Math.max(half + 6, m.x - Math.cos(m.angle) * (half + 15)));
   const y = m.y - Math.sin(m.angle) * 22 + 4;
+  // Beside the hologram, not across it
+  if (disc && Math.abs(x - disc.x) < half + disc.r && Math.abs(y - disc.y) < disc.r) x = disc.x + (disc.x > w / 2 ? -1 : 1) * (disc.r + 8 + half);
   // Towards the middle of the picture there is room.
   lines.forEach((t, i) => write(c, t, x, y + (Math.sin(m.angle) > 0.3 ? -14 * (lines.length - 1 - i) : 14 * i)));
 }

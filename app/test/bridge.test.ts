@@ -226,8 +226,8 @@ describe("bridges: the displays", () => {
   });
 
   it("the way to the port: far off it sticks to the rim, near it is true to scale", () => {
-    const at = (distanceM: number, rightM: number, upM: number) => bridgeData(flight((f) => {
-      f.now.canBerth = true;
+    const at = (distanceM: number, rightM: number, upM: number, guided = true) => bridgeData(flight((f) => {
+      f.now.guided = guided;
       f.now.threatened = false;
       f.now.approach = { ...f.now.approach, distanceM, rightM, upM };
     }), 40).dock;
@@ -237,7 +237,7 @@ describe("bridges: the displays", () => {
     near(off.y, 0.8);
     // 100 m before it ±20 m: 5 m to the left is a quarter.
     near(at(100, -5, 0)!.x, -0.25);
-    assert.equal(at(1200, 0, 0), undefined, "too far away");
+    assert.equal(at(100, 0, 0, false), undefined, "nobody has let it in");
   });
 
   it("the orbit is seen from above, the ship at the right, its way up", () => {

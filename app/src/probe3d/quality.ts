@@ -15,8 +15,9 @@ export interface Quality {
   /** Ships in the other berths throw shadows, and small parts are drawn from this share of the usual distance on. */
   parkedShadows: boolean;
   detail: number;
-  /** Fine cloud structure and cloud shadows on the Earth. */
-  cloudDetail: boolean;
+  /** The Earth: side of its maps in texels, looks towards the Sun for the shadows of its clouds, and steps down
+   *  through the clouds along the line of sight (0: they lie flat). */
+  earth: { size: number; shadows: number; steps: number };
   /** Everything a computer with a real graphics card has time for: contact shadows in full resolution, metal that
    *  mirrors the true Earth, and what a good lens adds. */
   cinema: boolean;
@@ -25,11 +26,26 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityKey, Quality> = {
-  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, cloudDetail: false, cinema: false, texels: 512 },
-  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, cloudDetail: true, cinema: false, texels: 1024 },
-  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, cloudDetail: true, cinema: false, texels: 1024 },
-  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, cloudDetail: true, cinema: true, texels: 2048 },
+  low: { maxPixelRatio: 1.25, shadowMap: 1024, debris: 120, bloom: false, ambientOcclusion: false, parkedShadows: false, detail: 0.3, earth: { size: 1024, shadows: 4, steps: 0 }, cinema: false, texels: 512 },
+  medium: { maxPixelRatio: 2, shadowMap: 2048, debris: 500, bloom: true, ambientOcclusion: false, parkedShadows: false, detail: 0.7, earth: { size: 1536, shadows: 6, steps: 4 }, cinema: false, texels: 1024 },
+  high: { maxPixelRatio: 2.5, shadowMap: 4096, debris: 2000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 1, earth: { size: 2048, shadows: 9, steps: 7 }, cinema: false, texels: 1024 },
+  ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
+
+/** What a phone draws at the highest level: every effect, but pictures of a size it has the memory for. All of it at once
+ *  took about 1 GB, and Safari on an iPhone closes a page long before that (25.12.2026). Nobody sees the difference on a
+ *  screen that small. */
+const PHONE_ULTRA: Partial<Quality> = { maxPixelRatio: 2.5, shadowMap: 3072, earth: { size: 2048, shadows: 14, steps: 11 }, texels: 1024 };
+
+/** The settings of a level, for this kind of device. */
+export const qualityOf = (level: QualityKey, phone = isPhone()): Quality =>
+  phone && level === "ultra" ? { ...QUALITY.ultra, ...PHONE_ULTRA } : QUALITY[level];
+
+/** A phone or tablet: fingers, and memory that has to do for everything at once. */
+function isPhone(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches
+    && !window.matchMedia("(any-pointer: fine)").matches;
+}
 
 export const LEVELS: readonly QualityKey[] = ["low", "medium", "high", "ultra"];
 
@@ -186,4 +202,25 @@ export class Losses {
     this.at = [...this.at.filter((t) => now - t < LOSSES_MS), now];
     return this.at.length === 1 ? "again" : this.at.length <= MOST_LOSSES ? "plainer" : "enough";
   }
+}
+
+/** What was being drawn when the page was last alive. It is put away when the page is left or covered, so whoever finds it
+ *  at the start knows that the browser closed the page in the middle of it. */
+export interface Drawing {
+  level: QualityKey;
+  /** ms since 1970. */
+  at: number;
+}
+
+export interface GraphicsSettings {
+  graphics?: QualityKey;
+  graphicsLimit?: Held;
+  /** The level that made the browser give up, until the player chooses again. */
+  graphicsFell?: QualityKey;
+}
+
+/** The settings after the page has died while it drew `was`: one level lower, whoever had chosen it. */
+export function afterCrash(s: GraphicsSettings, was: Drawing, now: number): GraphicsSettings {
+  if (was.level === "low") return s;
+  return { ...s, graphics: undefined, graphicsLimit: { level: below(was.level), at: now }, graphicsFell: was.level };
 }

@@ -1,4 +1,4 @@
-// The sky behind everything: the 9,096 stars of the Yale Bright Star Catalogue at their real
+// The sky behind everything: the 41,411 stars down to magnitude 8 at their real
 // places, brightness and colour (tools/make_sky_assets.py), and a hint of the Milky Way along
 // the real galactic plane. Decoration on real data: parallax is far below a pixel anywhere in
 // the solar system. Frame: ecliptic of J2000, like the scene.

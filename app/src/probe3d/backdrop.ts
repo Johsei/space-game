@@ -6,24 +6,29 @@
 // flights it is a stage set: place and lighting are chosen for the look, not taken from the core.
 // In the universe Sun, stars and ground stand as they do at that moment (`Place.sky`).
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, color, cross, dFdx, dFdy, dot, exp, Fn, float,
-  length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec2, vec3,
+  cameraPosition, dFdx, dFdy, dot, exp, Fn, float,
+  length, max, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec3,
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
-import { noiseTexture } from "./textures";
+import { CLOUD_TOP, EarthMaps, triplanar } from "./earth-maps";
+import { starsFor } from "./heavens";
 import { KEEP_NORMALS } from "./normals";
+import type { Quality } from "./quality";
+import { Stars } from "./stars";
 
 const EARTH_R = 6371;
 const ORBIT_R = EARTH_R + 400;
 /** Radiance of the sunlit white surface; the scene's sunlight uses the same value. */
 export const SUN_LIGHT = 5.5;
-/** Sharp map of Europe and its clouds (tools/make_earth_region.py): west, south, east, north. */
-const REGION = [-14, 24, 40, 57] as const;
-/** Height of the tallest clouds in km. */
-const CLOUD_TOP = 7;
-const CLOUD_STEPS = 7;
+/** How much of the light the air scatters or swallows on the way straight down, for red, green and blue: molecules
+ *  (680, 550 and 440 nm) and a little dust. */
+const AIR = [0.052, 0.112, 0.262] as const;
+/** Scale height of the air, km. */
+const AIR_H = 8;
+/** So much more light than after one scattering alone comes out of the air. */
+const TWICE = [1.12, 1.22, 1.45] as const;
 /** Turning rate of the Earth against the stars, rad/s. */
 const EARTH_TURN = 7.292e-5;
 /** Mean motion on a circular orbit at 400 km, rad/s (one turn in about 92.5 minutes). */
@@ -64,163 +69,119 @@ export class Backdrop {
   private readonly size = uniform(1);
   readonly group = new THREE.Group();
   readonly sun = uniform(new THREE.Vector3(0, 1, 0));
-  private readonly pole = uniform(new THREE.Vector3(0, 1, 0));
+  /** Camera and Sun in the axes of the globe, camera in km. */
+  private readonly eye = uniform(new THREE.Vector3(0, ORBIT_R, 0));
+  private readonly globeSun = uniform(new THREE.Vector3(0, 1, 0));
+  private readonly maps: EarthMaps;
+  private readonly over = new THREE.Vector3();
   private readonly starLight = uniform(1);
   private readonly earth: THREE.Mesh;
   private readonly start = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
   private readonly disc: THREE.Mesh;
   private readonly sunAtStart = new THREE.Vector3(0, 1, 0);
-  private stars?: THREE.Mesh;
+  private readonly starsAtStart = new THREE.Quaternion();
+  private readonly stars: Stars;
   private readonly trash: { dispose(): void }[] = [];
 
-  constructor(textures: string, starsUrl: string, detail: boolean, onError: (what: string) => void) {
-    const loader = new THREE.TextureLoader();
-    const load = (file: string, srgb: boolean) => {
-      const t = loader.load(`${textures}/${file}`, undefined, undefined, () => onError(file));
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      this.trash.push(t);
-      return t;
-    };
-    const day = load("earth-day-4k.jpg", true);
-    const lights = load("earth-lights-4k.jpg", false);
-    const surface = load("earth-surface-4k.jpg", false);
-    // Only one channel: a quarter of the memory.
-    const region = detail ? { day: load("earth-europe.jpg", true), clouds: load("earth-europe-clouds.jpg", false) } : undefined;
-    if (region) {
-      region.clouds.format = THREE.RedFormat;
-      for (const t of Object.values(region)) t.wrapS = THREE.ClampToEdgeWrapping;
-    }
-    /** Place in the region's map, 0..1 inside. */
-    const inRegion = (at: THREE.Node<"vec2">) => {
-      const [w, s, e, n] = REGION;
-      return at.mul(vec2(360, 180)).sub(vec2(180 + w, 90 + s)).div(vec2(e - w, n - s));
-    };
-    /** 1 inside the region, fading out towards its edge. */
-    const within = Fn(([q]: [THREE.Node<"vec2">]) => {
-      const edge = min(min(q.x, q.x.oneMinus()), min(q.y, q.y.oneMinus()));
-      return smoothstep(0, 0.09, edge);
-    });
-    const grain = noiseTexture(512);
-    this.trash.push(grain);
-
-    const sun = this.sun;
-    const centre = this.down.mul(this.size).add(cameraPosition);
-
-    /** Cloud cover 0..1; the map gives the weather, noise the structure below 10 km. */
-    const clouds = Fn(([at]: [THREE.Node<"vec2">]) => {
-      const base = texture(surface, at).b;
-      if (!detail) return smoothstep(0.12, 0.9, base);
-      const a = texture(grain, at.mul(vec2(60, 30))).r;
-      const b = texture(grain, at.mul(vec2(233, 117))).g;
-      // Towards the poles the map is stretched and the grain would become rays.
-      const pole = smoothstep(0.1, 0.55, at.y.sub(0.5).mul(Math.PI).cos());
-      const ragged = a.sub(0.5).mul(0.75).add(b.sub(0.5).mul(0.5)).mul(pole);
-      const coarse = smoothstep(0.16, 0.85, base.add(ragged.mul(smoothstep(0.03, 0.3, base))));
-      const q = inRegion(at);
-      const real = texture(region!.clouds, q).r;
-      // Below the resolution of the satellite: fray the edges a little.
-      const frayed = real.add(b.sub(0.5).mul(0.22).mul(smoothstep(0.02, 0.2, real)).mul(smoothstep(1, 0.6, real)));
-      return mix(coarse, smoothstep(0.04, 1, frayed), within(q));
-    });
-
-    /** Brightness of the clouds in the satellite's picture. The slopes are given, because the
-     *  places looked up jump from pixel to pixel. */
-    const cloudPicture = (p: THREE.Node<"vec2">, dx: THREE.Node<"vec2">, dy: THREE.Node<"vec2">) => {
-      const scale = vec2(360 / (REGION[2] - REGION[0]), 180 / (REGION[3] - REGION[1]));
-      return texture(region!.clouds, inRegion(p)).grad(dx.mul(scale), dy.mul(scale)).r;
-    };
-    /** Bright clouds are thick and reach high: 0..1 of CLOUD_TOP. */
-    const cloudTop = (p: THREE.Node<"vec2">, dx: THREE.Node<"vec2">, dy: THREE.Node<"vec2">) =>
-      cloudPicture(p, dx, dy).pow(1.4).mul(0.98);
+  constructor(textures: string, q: Quality["earth"], onError: (what: string) => void) {
+    const lights = new THREE.TextureLoader().load(`${textures}/earth-lights-4k.jpg`, undefined, undefined, () => onError("earth-lights-4k.jpg"));
+    lights.format = THREE.RedFormat;
+    lights.wrapS = THREE.RepeatWrapping;
+    lights.anisotropy = 8;
+    this.trash.push(lights);
+    this.maps = new EarthMaps(textures, q, onError);
+    this.trash.push(this.maps);
+    const { maps } = this;
+    const air = vec3(...AIR);
+    /** Air in the way for a ray at this slope, 1 = straight up; about 38 along the ground. */
+    const mass = (mu: THREE.Node<"float">) => mu.add(0.026).reciprocal();
+    /** Molecules throw light mostly forward and back. */
+    const molecules = (c: THREE.Node<"float">) => c.mul(c).add(1).mul(0.75);
 
     const ground = new THREE.MeshBasicNodeMaterial();
     ground.colorNode = Fn(() => {
-      const at = uv();
-      const N = normalize(positionWorld.sub(centre)).toVar();
-      const V = normalize(cameraPosition.sub(positionWorld)).toVar();
-      const ndl = dot(N, sun).toVar();
-      const mu = max(dot(N, V), 0.02);
-      const data = texture(surface, at);
-      // Along the ground, per km towards east and north
-      const east = normalize(cross(this.pole, N)).toVar();
-      const north = cross(N, east).toVar();
-      const cosLat = max(length(cross(this.pole, N)), 0.1);
-      const perKm = vec2(float(1).div(cosLat).div(2 * Math.PI * EARTH_R), 1 / (Math.PI * EARTH_R)).toVar();
-      const along = (d: THREE.Node<"vec3">) => vec2(dot(d, east), dot(d, north)).mul(perKm);
+      // All in the axes of the globe, kilometres.
+      const P = normalize(positionGeometry).toVar();
+      const V = normalize(this.eye.sub(P.mul(EARTH_R))).toVar();
+      const L = this.globeSun;
+      const ndl = dot(P, L).toVar();
+      const mu = max(dot(P, V), 0.01).toVar();
+      const at = maps.frame.at(P).toVar();
+      const dx = dFdx(at).toVar();
+      const dy = dFdy(at).toVar();
+      const look = (p: THREE.Node<"vec2">) => maps.clouds.sample(p).grad(dx, dy);
 
-      let cloud: THREE.Node<"float"> = clouds(at).toVar();
-      let bright: THREE.Node<"float"> = mix(0.42, 0.86, cloud.pow(1.3));
-      // Shadow of the clouds: look up the cover a little towards the Sun.
-      let shade: THREE.Node<"float"> = float(1);
-      if (region) {
-        const toSun = along(sun).div(max(ndl, 0.2)).toVar();
-        const toEye = along(V).div(max(mu, 0.16)).mul(CLOUD_TOP).toVar();
-        const dx = dFdx(at).toVar();
-        const dy = dFdy(at).toVar();
-        // Follow the line of sight down through the layer to the first cloud top below it. The
-        // crossing between two steps is interpolated, so no steps show.
+      let hit: THREE.Node<"vec2"> = at;
+      if (q.steps > 0) {
+        // Follow the line of sight down through the clouds to the first top below it. The crossing
+        // between two steps is interpolated, so no steps show.
+        const lean = V.sub(P.mul(mu)).div(max(mu, 0.13)).mul(CLOUD_TOP / EARTH_R);
+        const top = maps.frame.at(normalize(P.add(lean))).sub(at).toVar();
         const height = float(0).toVar();
         const found = float(0).toVar();
         const before = float(1).toVar();
-        for (let i = 1; i <= CLOUD_STEPS; i++) {
-          const h = 1 - i / CLOUD_STEPS;
-          const gap = float(h).sub(cloudTop(at.add(toEye.mul(h)), dx, dy)).toVar(); // negative: inside
+        for (let i = 1; i <= q.steps; i++) {
+          const h = 1 - i / q.steps;
+          const gap = float(h).sub(look(at.add(top.mul(h))).a).toVar(); // negative: inside
           const first = step(gap, 0).mul(found.oneMinus()).toVar();
           const between = before.div(max(before.sub(gap), 1e-4));
-          height.addAssign(first.mul(float(h + 1 / CLOUD_STEPS).sub(between.div(CLOUD_STEPS))));
+          height.addAssign(first.mul(float(h + 1 / q.steps).sub(between.div(q.steps))));
           found.addAssign(first);
           before.assign(max(gap, 0));
         }
-        const p = at.add(toEye.mul(height)).toVar();
-        const real = cloudPicture(p, dx, dy).toVar();
-        // Billows and wisps below the picture's resolution, strongest on the edges.
-        const a = vec2(560, 280);
-        const b = vec2(2300, 1150);
-        const billow = texture(grain, p.mul(a)).grad(dx.mul(a), dy.mul(a)).r.sub(0.5)
-          .add(texture(grain, p.mul(b)).grad(dx.mul(b), dy.mul(b)).g.sub(0.5).mul(0.7)).toVar();
-        const edge = real.mul(real.oneMinus()).mul(4);
-        const full = real.add(billow.mul(edge).mul(0.4)).toVar();
-        const cover = smoothstep(0.05, 0.62, full);
-        // What stands between here and the Sun, near and further off, and which way it slopes.
-        const near = cloudPicture(p.add(toSun.mul(1.3)), dx, dy).sub(real);
-        const far = cloudPicture(p.add(toSun.mul(4)), dx, dy).sub(real);
-        const slope = near.mul(0.75).add(far.mul(0.5)).clamp(-0.35, 0.5);
-        const lit = mix(0.5, 0.93, smoothstep(0.1, 0.95, full)).sub(slope.mul(0.75)).add(billow.mul(0.16));
+        hit = at.add(top.mul(height)).toVar();
+      }
+      const sky = look(hit).toVar();
+      const below = q.steps > 0 ? look(at).b : sky.b;
+      const soil = maps.ground.sample(at).grad(dx, dy).rgb.toVar();
+      const bare = soil.mul(soil).toVar();
+      const water = smoothstep(0.0, 0.06, soil.b.sub(soil.r)).toVar();
+      // Wisps and heaps finer than the map, only where they are near enough to be seen.
+      const fine = q.steps > 0 ? triplanar(maps.noise, P, 64).toVar() : vec4(0.5);
+      const frayed = fine.y.sub(0.5).mul(0.7).add(fine.x.sub(0.5).mul(0.4)).toVar();
+      const cover = sky.r.add(frayed.mul(sky.r.mul(sky.r.oneMinus())).mul(1.7)).clamp(0, 1).toVar();
+      const bright = sky.g.add(frayed.mul(0.16).mul(sky.r));
 
-        const inside = within(inRegion(at)).toVar();
-        cloud = mix(cloud, cover, inside).toVar();
-        bright = mix(bright, lit.clamp(0.2, 1), inside);
-        shade = float(1).sub(mix(clouds(at.add(toSun.mul(5))),
-          smoothstep(0.1, 0.8, cloudPicture(at.add(toSun.mul(CLOUD_TOP * 0.5)), dx, dy)), inside).mul(0.6));
-      }
-      const fine = detail ? texture(grain, at.mul(vec2(120, 60))).b.mul(0.5).add(0.75) : float(1);
-      const water = smoothstep(0.5, 0.1, data.g);
-      let land: THREE.Node<"vec3"> = texture(day, at).rgb.mul(mix(fine, 1, water)).mul(1.25);
-      if (region) {
-        const q = inRegion(at);
-        const speck = texture(grain, at.mul(vec2(900, 450))).b.mul(0.16).add(0.92);
-        land = mix(land, texture(region.day, q).rgb.mul(mix(speck, 1, water)).mul(1.15), within(q));
-      }
-      // Low light is reddened by the long way through the air.
-      const light = mix(vec3(1, 0.42, 0.16), vec3(1, 0.97, 0.93), smoothstep(0.0, 0.3, ndl))
-        .mul(smoothstep(-0.03, 0.12, ndl)).mul(max(ndl, 0.05)).mul(SUN_LIGHT / Math.PI).toVar();
-      const half = normalize(sun.add(V));
-      const ndh = max(dot(N, half), 0);
-      const glint = ndh.pow(90).mul(0.5).add(ndh.pow(700).mul(2.2)).mul(water).mul(shade);
-      const lit = mix(land.mul(shade).add(glint), vec3(bright), smoothstep(0, 0.75, cloud).mul(0.97)).mul(light);
+      // Sunlight on its way down, a little of it bent around the edge of the day.
+      const high = ndl.add(ndl.mul(ndl).add(0.0012).sqrt()).mul(0.5).toVar();
+      const down = exp(air.mul(mass(high)).negate()).mul(smoothstep(-0.05, 0.02, ndl)).toVar();
+      const light = down.mul(high).mul(SUN_LIGHT / Math.PI).toVar();
+      // What the blue sky adds from all sides, also in the shadow of the clouds.
+      const glow = vec3(0.045, 0.075, 0.14).mul(high.sqrt()).mul(smoothstep(-0.06, 0.1, ndl)).mul(SUN_LIGHT / Math.PI).toVar();
+
+      const land = bare.mul(1.35).mul(mix(1, fine.z.sub(0.5).mul(0.25).add(1), water.oneMinus()));
+      const sea = bare.mul(vec3(0.34, 0.5, 0.62)).add(vec3(0.001, 0.004, 0.009));
+      // The Sun on the waves: a wide path of light that wind makes rougher or smoother.
+      const half = normalize(L.add(V)).toVar();
+      const ndh = max(dot(P, half), 0.05).toVar();
+      const rough = mix(0.006, 0.034, triplanar(maps.noise, P, 900).x).toVar();
+      const facing = max(dot(V, half), 0).oneMinus().pow(5).mul(0.98).add(0.02);
+      const slopes = ndh.mul(ndh).oneMinus().div(ndh.mul(ndh));
+      const glint = exp(slopes.div(rough).negate()).div(rough.mul(Math.PI)).mul(facing).div(max(mu, 0.12).mul(4).mul(ndh.pow(4)))
+        .mul(SUN_LIGHT).mul(smoothstep(0, 0.05, ndl)).mul(water).mul(0.42).min(3.2);
+      const face = mix(land, sea, water).mul(light.mul(below).add(glow)).add(down.mul(glint).mul(below));
+      const cloud = vec3(1, 1, 1).mul(bright).mul(light).add(glow.mul(0.75));
+      const lit = mix(face, cloud, cover);
+
       const night = smoothstep(0.04, -0.12, ndl);
-      const city = texture(lights, at).r.pow(1.4).mul(night).mul(float(1).sub(cloud.mul(0.85)));
+      const city = texture(lights, uv()).r.pow(1.5).mul(night).mul(float(1).sub(cover.mul(0.85)));
       // Streets and districts below the resolution of the map.
-      const sparkle = detail ? texture(grain, at.mul(vec2(420, 210))).a.pow(3).mul(4.5).add(0.25) : float(1);
-      const moonlit = vec3(0.006, 0.009, 0.016).mul(cloud.mul(1.6).add(0.4)).mul(night);
-      // Air between ground and camera, thick towards the horizon.
-      const air = float(1).sub(exp(float(-0.085).div(mu))).toVar();
-      const sky = mix(vec3(0.9, 0.4, 0.2), vec3(0.24, 0.47, 0.95), smoothstep(-0.02, 0.22, ndl))
-        .mul(smoothstep(-0.14, 0.25, ndl)).mul(1.05);
-      return mix(lit.add(vec3(1, 0.68, 0.36).mul(city).mul(sparkle).mul(1.5)).add(moonlit), sky, air);
+      const sparkle = q.steps > 0 ? smoothstep(0.42, 1, triplanar(maps.noise, P, 110).z).mul(triplanar(maps.noise, P, 37).z).mul(9).add(0.12) : float(1);
+      const moonlit = vec3(0.006, 0.009, 0.016).mul(cover.mul(1.6).add(0.4)).mul(night);
+
+      // Air between ground and camera: it dims what is behind it, blue most, and glows itself (one
+      // scattering in a flat layer, in closed form). Above high clouds there is less of it.
+      const some = air.mul(cover.mul(sky.a).mul(0.55).oneMinus()).toVar();
+      const out = mass(mu).toVar();
+      const seen = exp(some.mul(out).negate());
+      const toEye = dot(V, L).negate();
+      const forward = toEye.max(0).pow(8).mul(0.5);
+      const haze = some.mul(out.add(mass(high))).negate().exp().oneMinus().mul(high.div(high.add(mu)))
+        .mul(molecules(toEye).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI)).mul(smoothstep(-0.12, 0.04, ndl));
+      // Low light on the way out of the air is red.
+      const dusk = mix(exp(some.mul(mass(high)).mul(0.35).negate()), vec3(1), smoothstep(0, 0.2, ndl));
+      return lit.add(vec3(1, 0.68, 0.36).mul(city).mul(sparkle).mul(1.5)).add(moonlit).mul(seen).add(haze.mul(dusk));
     })();
     // From 100 km up the edge of these corners is off by less than half a pixel.
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 216, 108), ground);
@@ -232,18 +193,22 @@ export class Backdrop {
       // Looking up from inside the air, its thickest part is where the eye is.
       const nearest = ray.mul(max(dot(c, ray), 0)).sub(c).toVar();
       const h = max(length(nearest).sub(EARTH_R), 0).toVar();
-      const s = dot(normalize(nearest), sun).toVar();
-      const lit = smoothstep(-0.2, 0.18, s);
-      const low = mix(vec3(1, 0.36, 0.1), vec3(0.62, 0.8, 1), smoothstep(-0.08, 0.2, s));
-      const high = mix(vec3(0.16, 0.24, 0.7), vec3(0.12, 0.34, 1), smoothstep(-0.1, 0.2, s));
-      // The Sun just behind the rim lights the air right in front of it.
-      const forward = max(dot(ray, sun), 0).pow(24).mul(3).add(1);
-      const day = low.mul(exp(h.div(-7))).mul(0.95).add(high.mul(exp(h.div(-20))).mul(0.6)).mul(lit).mul(forward);
+      const s = dot(normalize(nearest), this.sun).toVar();
+      // The ray grazes the air: how much of it lies in the way falls off with height, blue last.
+      const thin = exp(h.div(-AIR_H)).toVar();
+      const seen = air.mul(thin).mul(72).negate().exp().oneMinus();
+      const high = s.add(s.mul(s).add(0.0016).sqrt()).mul(0.5);
+      // The Sun shines through the same air first, and below the edge only the upper air still sees it.
+      const down = exp(air.mul(thin).mul(mass(high)).mul(0.8).negate()).mul(smoothstep(h.div(-900).sub(0.05), 0.04, s));
+      const c0 = dot(ray, this.sun);
+      // The Sun just behind the rim lights the dust right in front of it.
+      const forward = max(c0, 0).pow(24).mul(2.5).add(max(c0, 0).pow(4).mul(0.5));
+      const day = seen.mul(down).mul(molecules(c0).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI));
       // Thin green line of airglow at night.
       const glow = vec3(0.05, 0.1, 0.05).mul(exp(h.sub(90).div(7).pow(2).negate())).mul(0.35).mul(smoothstep(0, -0.2, s));
       return day.add(glow);
     })();
-    const air = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
+    const rim = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
 
     const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
     discMat.colorNode = Fn(() => {
@@ -256,20 +221,19 @@ export class Backdrop {
     this.disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), discMat);
     this.disc.scale.setScalar(2 * 8000 * Math.tan((0.265 * Math.PI) / 180) / 0.044);
 
-    this.group.add(this.disc, air, this.earth);
+    this.group.add(this.disc, rim, this.earth);
     this.disc.renderOrder = -30;
-    air.renderOrder = -20;
+    rim.renderOrder = -20;
     this.earth.renderOrder = -10;
-    for (const mesh of [this.disc, air, this.earth]) {
+    for (const mesh of [this.disc, rim, this.earth]) {
       const mat = mesh.material as THREE.Material;
       mat.depthTest = mat.depthWrite = false;
       mesh.frustumCulled = false;
       this.trash.push(mesh.geometry, mat);
     }
-    fetch(starsUrl)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => this.addStars(new DataView(b)))
-      .catch(() => onError("stars.bin"));
+    this.stars = new Stars(textures, 8000, this.starLight, onError);
+    this.group.add(this.stars.group);
+    this.trash.push(this.stars);
   }
 
   /** Which place is below, which way the flight goes, where the Sun stands. */
@@ -282,13 +246,14 @@ export class Backdrop {
     this.sunAtStart.copy(sun).normalize();
     this.sun.value.copy(this.sunAtStart);
     this.starLight.value = stars;
+    this.starsAtStart.copy(starsFor(new THREE.Vector3(0, 1, 0).applyQuaternion(this.start), this.sunAtStart));
   }
 
   set starlight(x: number) {
     this.starLight.value = x;
   }
 
-  update(t: number, camera: THREE.Camera): void {
+  update(gl: THREE.WebGPURenderer, t: number, camera: THREE.Camera): void {
     const { place } = this;
     if (place) {
       this.turn.identity();
@@ -304,8 +269,13 @@ export class Backdrop {
     this.size.value = this.scale;
     if (place?.sky) this.sun.value.copy(place.sky.sun);
     else this.sun.value.copy(this.sunAtStart).applyQuaternion(this.turn);
-    this.stars?.quaternion.copy(place?.sky?.stars ?? this.turn);
-    this.pole.value.set(0, 1, 0).applyQuaternion(this.earth.quaternion);
+    this.stars.group.quaternion.copy(place?.sky?.stars ?? this.starsAtStart);
+    if (!place) this.stars.group.quaternion.premultiply(this.turn);
+    const back = this.turn.copy(this.earth.quaternion).invert();
+    this.eye.value.copy(this.down.value).negate().applyQuaternion(back);
+    this.globeSun.value.copy(this.sun.value).applyQuaternion(back);
+    const far = this.eye.value.length();
+    this.maps.update(gl, this.over.copy(this.eye.value).divideScalar(far), far - EARTH_R, this.globeSun.value, t);
     this.group.position.copy(camera.position);
     for (const ball of [this.earth, this.group.children[1]]) {
       ball.position.copy(this.down.value).multiplyScalar(this.scale);
@@ -313,46 +283,6 @@ export class Backdrop {
     }
     this.disc.position.copy(this.sun.value).multiplyScalar(8000);
     this.disc.quaternion.copy(camera.quaternion);
-  }
-
-  /** The catalogue of the map (tools/make_sky_assets.py), one small quad per star. */
-  private addStars(data: DataView): void {
-    const n = Math.floor(data.byteLength / 8);
-    const dir = new Float32Array(n * 3);
-    const look = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 3; k++) dir[3 * i + k] = data.getInt16(8 * i + 2 * k, true) / 32767;
-      const mag = data.getUint8(8 * i + 6) / 25 - 2;
-      const warm = Math.min(Math.max((data.getUint8(8 * i + 7) * 100 - 3000) / 9000, 0), 1);
-      const flux = Math.pow(2.512, 2 - mag);
-      const b = 0.25 + 1.1 * Math.pow(flux, 0.55);
-      look.set([b * (1.1 - 0.35 * warm), b * (0.78 + 0.12 * warm), b * (0.6 + 0.5 * warm), 1 + 0.6 * Math.pow(flux, 0.25)], 4 * i);
-    }
-    const g = new THREE.InstancedBufferGeometry();
-    const quad = new THREE.PlaneGeometry(1, 1);
-    g.setIndex(quad.index);
-    g.setAttribute("position", quad.getAttribute("position"));
-    g.setAttribute("uv", quad.getAttribute("uv"));
-    g.setAttribute("starDir", new THREE.InstancedBufferAttribute(dir, 3));
-    g.setAttribute("starLook", new THREE.InstancedBufferAttribute(look, 4));
-    g.instanceCount = n;
-    const mat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthTest: false, depthWrite: false });
-    const starDir = attribute<"vec3">("starDir", "vec3");
-    const starLook = attribute<"vec4">("starLook", "vec4");
-    mat.vertexNode = Fn(() => {
-      const view = modelViewMatrix.mul(vec4(starDir, 0)).xyz.mul(8000);
-      return cameraProjectionMatrix.mul(vec4(view.add(vec3(positionGeometry.xy.mul(starLook.w).mul(17), 0)), 1));
-    })();
-    mat.colorNode = Fn(() => {
-      const d = length(uv().sub(0.5)).mul(2);
-      return color(starLook.xyz).mul(exp(d.mul(d).mul(-4))).mul(smoothstep(1, 0.8, d)).mul(this.starLight);
-    })();
-    const stars = new THREE.Mesh(g, mat);
-    stars.frustumCulled = false;
-    stars.renderOrder = -40;
-    this.stars = stars;
-    this.group.add(stars);
-    this.trash.push(g, mat);
   }
 
   dispose(): void {

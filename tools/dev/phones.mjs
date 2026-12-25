@@ -111,7 +111,7 @@ export async function start({ width, height, graphics, name, pictures }) {
       await test();
       check(errors.length === 0, `no errors in the pages ${errors.join("\n")}`);
     } catch (e) {
-      console.log(e.message, errors.join("\n"));
+      console.log(e.stack ?? e.message, errors.join("\n"));
       for (const context of browser.contexts()) {
         // How it stands at that moment
         console.log(await context.pages()[0]?.evaluate(() => JSON.stringify({

@@ -1,6 +1,6 @@
 # Browser oder native App?
 
-Stand 25.12.2026, Recherche auf Jojos Wunsch. **Status: vorgeschlagen 🧑**, gebaut ist nichts davon. Was nicht sicher belegt ist, steht dabei.
+Stand 25.12.2026, Recherche auf Jojos Wunsch. **Status: Das Spiel bleibt vorerst im Browser (Jojo, 25.12.2026).** Von den anderen Wegen ist nichts gebaut. Was nicht sicher belegt ist, steht dabei.
 
 ## Kurz
 
@@ -57,11 +57,10 @@ Der Weg dorthin ist schon offen. Spielregeln, Physik und Netz stecken im Rust-Ke
 - **Google:** Neue private Konten müssen eine App erst 14 Tage mit mindestens zwölf Testern erproben, bevor sie in den Store darf [11].
 - **Bauen ohne Mac:** geht über Expo in der Cloud, kostenlos 15 iPhone-Fassungen im Monat [12].
 
-## Zum Besprechen 🧑
+## Noch offen 🧑
 
-1. Passt „Browser zuerst, App erst bei gemessenem Bedarf“?
-2. Ist dir der App Store wichtig, auch ohne Leistungsgewinn? Dann ziehen wir B vor.
-3. Welche Handys sollen flüssig laufen? Davon hängt ab, wann es Zeit für C ist.
+1. Ist dir der App Store wichtig, auch ohne Leistungsgewinn? Dann ziehen wir B vor.
+2. Welche Handys sollen flüssig laufen? Davon hängt ab, wann es Zeit für C ist.
 
 ## Quellen
 

@@ -9,10 +9,10 @@ import { flightStyles as styles, Row } from "@/components/flight-parts";
 import { GraphicsChoice } from "@/components/graphics-choice";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
-import { LessonStep, SortieAttack, SortiePhase, SortieStart } from "@/core/sortie";
+import { LessonStep, SortieAttack, SortieStart } from "@/core/sortie";
 import { SortieSession } from "@/flight/sortie";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS, pace, STATION_NAME } from "@/flight/words";
+import { ENDS, STATION_NAME } from "@/flight/words";
 import { readCode } from "@/online/link";
 import type { LightKey } from "@/probe3d/stage";
 import { loadSettings, storeSettings } from "@/save";
@@ -154,7 +154,7 @@ export default function FlightScreen() {
         <>
           <Text style={styles.title}>Angedockt</Text>
           <Text style={styles.body} testID="flight-docked">
-            Eingerastet mit {pace(now.bumpMPerS)}. Tank, Hülle und Munition sind wieder voll. Nächstes Ziel: {STATION_NAME[now.goal]}.
+            Die Klammern halten das Schiff. Tank, Hülle und Munition sind wieder voll. Nächstes Ziel: {STATION_NAME[now.goal]}.
           </Text>
           {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
         </>
@@ -194,7 +194,7 @@ export default function FlightScreen() {
       )}
       {width > 900 && (
         <Text style={styles.small}>
-          Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Stopp, B Andockhilfe,
+          Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Stopp, N auf die Markierung ausrichten, H Andocken anfragen, B Andockhilfe,
           P Autopilot, M Karte, C Blick, Leertaste Köder, V Rakete. Ein Gamepad geht auch.
         </Text>
       )}

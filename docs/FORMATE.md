@@ -41,7 +41,11 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 `tests/golden/horizons_moons.csv` (AP-13b), erzeugt mit `tools/fetch_horizons.py --moons`: gleiches Format, sieben große Monde (501–504, 606, 703, 801), jeweils **relativ zum Mittelpunkt ihres Planeten**, 2021–2049 im Abstand von 157 Tagen (469 Zeilen).
 
-`app/public/stars.bin` (AP-13b), erzeugt mit `tools/make_sky_assets.py`: 8 Bytes je Stern, little endian, hellste zuerst. Drei `int16` für den Einheitsvektor × 32767 (Ekliptik J2000), ein `uint8` für (Helligkeit in mag + 2) × 25, ein `uint8` für die Temperatur / 100 K.
+`app/public/stars-8m.bin` (AP-13b, seit AP-42 alle 41.411 Sterne bis Helligkeit 8), erzeugt mit `tools/make_sky_assets.py`: 8 Bytes je Stern, little endian, hellste zuerst. Drei `int16` für den Einheitsvektor × 32767 (Ekliptik J2000), ein `uint8` für (Helligkeit in mag + 2) × 25, ein `uint8` für die Temperatur / 100 K.
+
+`app/public/textures/milky-way.webp` (AP-42), dasselbe Werkzeug: Ekliptik J2000, Länge −180° am linken Rand, Norden oben. Grau ist der Logarithmus der Sterne je Quadratgrad, Schwarz 1.500, Weiß 1,5 Millionen.
+
+`app/public/textures/earth/r<Zeile>c<Spalte>.jpg` (`tools/make_earth_region.py`) und `clouds/r<Zeile>c<Spalte>.webp` (`tools/make_earth_clouds.py`): Kacheln von 15°, Zeile 0 ab 90° Nord, Spalte 0 ab 180° West, 64 Punkte je Grad. Bei den Wolken ist Grau der Anteil des Lichts, den sie zurückwerfen.
 
 ## Menschen (AP-34)
 

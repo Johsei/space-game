@@ -38,7 +38,7 @@ export function SolarSystem3D({ initialFocus, names, picture, flight, onReady, o
         el,
         {
           textures: "/textures",
-          starsUrl: "/stars.bin",
+          starsUrl: "/stars-8m.bin",
           now: () => more.current.flight?.et ?? dateToEt(new Date()),
           // Both are read on each sample (once a second), so what happens elsewhere in the app
           // shows up here at once.

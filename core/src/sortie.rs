@@ -25,12 +25,12 @@ use crate::class::Class;
 pub use crate::combat::TUBES;
 use crate::combat::{self, Controls};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::helm::{self, Around, Near, Rules, Steering};
+use crate::helm::{self, Around, Beam, Near, Rules, Steering};
 use crate::person::{Person, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
 use crate::sight::{self, Danger, Passing};
-use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Seconds};
+use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Radians, Seconds};
 use crate::universe::{self, Record, Whereabouts};
 use crate::vec3::Vec3;
 
@@ -87,6 +87,25 @@ const GUESTS: [u8; 8] = [0, 1, 7, 2, 6, 3, 5, 4];
 const WIDE_BERTH: f64 = 70.0;
 /// … seconds.
 const FORESIGHT: f64 = 14.0;
+/// So long a station takes to answer who asks for a port, s.
+const ANSWER: f64 = 2.5;
+/// Only this close to a station one can ask it for a port; the permission ends there, too.
+pub const HAILING_RANGE: Meters = Meters(20_000.0);
+/// The clamps of a port reach for a ship this far before it, m.
+const CLAMP_REACH: f64 = 2.5;
+/// The farthest it may be off the axis for them …
+pub const CLAMP_OFFSET: Meters = Meters(1.2);
+/// … the most it may be turned, 15 degrees …
+pub const CLAMP_ANGLE: Radians = Radians(std::f64::consts::PI / 12.0);
+/// … and the fastest it may move.
+pub const CLAMP_SPEED: MetersPerSecond = MetersPerSecond(1.2);
+/// They take so long to draw it in, s.
+pub const CLAMP_TIME: Seconds = Seconds(3.0);
+
+/// The guide beam of a port: how far it reaches, m, how much wider it gets with every metre, and
+/// how far the nose may point aside, rad.
+const BEAM: (f64, f64, f64) = (60.0, 0.12, 0.4);
+
 /// How far the ship backs out after undocking, m.
 const BACK_OUT: f64 = 55.0;
 /// A ship whose port is taken waits this far in front of it, m.
@@ -176,6 +195,33 @@ pub enum Pointing {
     Against,
     /// At the port to dock at.
     Goal,
+    /// At something the player has marked.
+    Mark(Mark),
+}
+
+/// Something in sight that can be marked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// The middle of a station.
+    Station(Station),
+    /// A vessel of the civil traffic, by its [`civil::Vessel::number`].
+    Vessel(u8),
+    /// The ship with this number.
+    Ship(u32),
+}
+
+/// Whether the ship may dock at the station of its [`Flight::goal`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Clearance {
+    /// Nobody has asked.
+    #[default]
+    None,
+    /// Asked; the answer comes after this time.
+    Asked(Seconds),
+    /// The clamps will take the ship.
+    Granted,
+    /// Every port is taken.
+    Full,
 }
 
 /// Collision avoidance.
@@ -185,7 +231,11 @@ pub enum Warning {
     None,
     /// The ship holds itself off a wall.
     Avoiding,
-    /// On the way into a station and too fast to be held.
+    /// Coming close to a station in good time to stop.
+    Approach,
+    /// On the way into something: now is the time to brake.
+    Brake,
+    /// Much too fast to stop before it.
     Collision,
 }
 
@@ -233,6 +283,10 @@ pub struct Flight {
     pub phase: Phase,
     /// The port to dock at.
     pub goal: Port,
+    /// Whether the station lets it in.
+    pub clearance: Clearance,
+    /// The clamps of the goal have the ship and need this long to draw it in.
+    pub grip: Option<Seconds>,
     /// The docking computer has the thrusters.
     pub berthing: bool,
     /// The sticks ask for speeds, see [`helm::fine`].
@@ -258,6 +312,8 @@ impl Flight {
         Self {
             phase,
             goal: Port::LONGSHORE,
+            clearance: Clearance::None,
+            grip: None,
             berthing: false,
             fine: false,
             heat: 0.0,
@@ -496,6 +552,9 @@ impl State {
                 Start::Raid | Start::Harbour(_) | Start::Meeting(_) => Station::Carillon,
             },
         );
+        if matches!(start, Start::Approach) {
+            self.flights[i].clearance = Clearance::Granted;
+        }
     }
 
     /// Chooses the station to dock at next: its port that is free and quickest to reach.
@@ -518,7 +577,111 @@ impl State {
             way + taken
         };
         let best = station.ports().min_by(|&a, &b| cost(a).total_cmp(&cost(b)));
-        self.flights[i].goal = best.unwrap_or(Port::first(station));
+        let f = &mut self.flights[i];
+        // Permission holds for all ports of a station.
+        if f.goal.station != station {
+            f.clearance = Clearance::None;
+        }
+        f.goal = best.unwrap_or(Port::first(station));
+    }
+
+    /// Whether ship `i` can ask this station for a port.
+    #[must_use]
+    pub fn can_ask(&self, i: usize, station: Station) -> bool {
+        self.flights[i].phase == Phase::Free
+            && self.flights[i].grip.is_none()
+            && (self.fight.crafts[i].ship.r - self.station(station).0).norm() < HAILING_RANGE.0
+    }
+
+    /// Asks a station for a port and heads for it. The answer takes a moment.
+    pub fn ask(&mut self, i: usize, station: Station) {
+        if self.can_ask(i, station) {
+            self.aim_for(i, station);
+            self.flights[i].clearance = Clearance::Asked(Seconds(ANSWER));
+        }
+    }
+
+    /// The station answers; permission ends for whoever flies away.
+    fn answer(&mut self, i: usize) {
+        let goal = self.flights[i].goal;
+        self.flights[i].clearance = match self.flights[i].clearance {
+            Clearance::None => return,
+            _ if !self.can_ask(i, goal.station) && self.flights[i].grip.is_none() => {
+                Clearance::None
+            }
+            Clearance::Asked(left) if left.0 > STEP.0 => Clearance::Asked(Seconds(left.0 - STEP.0)),
+            Clearance::Asked(_) if self.free_port(i, goal).is_none() => Clearance::Full,
+            Clearance::Asked(_) => Clearance::Granted,
+            as_before => as_before,
+        };
+    }
+
+    /// Whether the ship may dock and is near enough to need help with it.
+    #[must_use]
+    pub fn is_guided(&self, i: usize) -> bool {
+        let f = &self.flights[i];
+        f.clearance == Clearance::Granted
+            && f.phase == Phase::Free
+            && (self.local(i).port() - f.goal.place()).norm() < BERTH_RANGE.0
+    }
+
+    /// The port whose clamps reach the ship, if it may dock there.
+    fn in_reach(&self, i: usize, p: &pilot::State) -> Option<Port> {
+        let f = &self.flights[i];
+        if f.clearance != Clearance::Granted || f.leaving.is_some() || p.v.norm() > CLAMP_SPEED.0 {
+            return None;
+        }
+        f.goal.station.ports().find(|&port| {
+            let a = pilot::approach(p, port);
+            a.ahead.0 > -0.3
+                && a.ahead.0 < CLAMP_REACH
+                && a.offset() < CLAMP_OFFSET
+                && a.angle < CLAMP_ANGLE
+                && -p.v.dot(port.axis()) > -0.05
+                && !self.occupied(i, port)
+        })
+    }
+
+    /// The clamps draw the ship in, straight and evenly, whatever the sticks say.
+    fn draw_in(&mut self, i: usize, left: Seconds) {
+        let p = self.local(i);
+        let port = self.flights[i].goal;
+        let there = pilot::State::docked(p.class, port);
+        let next = Seconds(left.0 - STEP.0);
+        if next.0 <= 0.0 {
+            let done = pilot::State {
+                steps: p.steps,
+                spent: p.spent,
+                bump: p.bump,
+                ..there
+            };
+            self.take(i, &done, self.time + STEP);
+            self.flights[i].grip = None;
+            self.settle(i, &done);
+            return;
+        }
+        let share = STEP.0 / left.0;
+        let way = there.r - p.r;
+        let mut to = p.attitude.inverse().times(there.attitude);
+        if to.w < 0.0 {
+            to = Attitude { v: -to.v, w: -to.w };
+        }
+        let sine = to.v.norm();
+        let turn = 2.0 * libm::atan2(sine, to.w) * share;
+        let mut drawn = pilot::State {
+            r: p.r + way * share,
+            v: way / left.0,
+            rate: Vec3::ZERO,
+            ..p
+        };
+        if sine > 1e-9 {
+            drawn.attitude = p.attitude.times(Attitude::about(to.v / sine, turn));
+        }
+        self.take(i, &drawn, self.time + STEP);
+        let ship = &mut self.fight.crafts[i].ship;
+        ship.thrust = Vec3::ZERO;
+        ship.engine = 0.0;
+        self.flights[i].grip = Some(next);
     }
 
     /// A free port of Carillon for somebody who joins.
@@ -636,6 +799,7 @@ impl State {
                 };
                 self.put(i, &p);
                 self.aim_for(i, goal);
+                self.flights[i].clearance = Clearance::None;
             }
         }
         let craft = &mut self.fight.crafts[i];
@@ -832,6 +996,25 @@ impl State {
         (p, sight::danger(&p, touch, stop))
     }
 
+    /// The same for a station. One flies there on purpose, so it is told to brake only when it is
+    /// time to.
+    #[must_use]
+    pub fn sees_station(&self, i: usize, station: Station) -> (Passing, Danger) {
+        let (p, danger) = self.sees(i, self.station(station), Meters(station.size()));
+        if danger != Danger::Brake {
+            return (p, danger);
+        }
+        let craft = &self.fight.crafts[i];
+        let left = p.distance.0 - station.size() - craft.ship.class.length() / 2.0;
+        let stop = helm::braking(
+            &craft.ship,
+            &craft.rules,
+            craft.ship.v - self.station(station).1,
+        );
+        let near = stop.0 > 0.9 * left;
+        (p, if near { danger } else { Danger::None })
+    }
+
     /// Whether `by` means the station here and now.
     #[must_use]
     pub fn by_station(&self, i: usize, by: Reference) -> bool {
@@ -852,6 +1035,7 @@ impl State {
             up: unit(ship.r, Vec3::new(0.0, 1.0, 0.0)),
             guard: None,
             near: None,
+            beam: None,
         }
     }
 
@@ -882,7 +1066,9 @@ impl State {
     /// Whether the docking computer can take over: near a free port, slow, nobody attacks.
     #[must_use]
     pub fn can_berth(&self, i: usize) -> bool {
-        self.port_within(i, BERTH_RANGE, BERTH_SPEED) && !self.fight.threatened(i)
+        self.flights[i].clearance == Clearance::Granted
+            && self.port_within(i, BERTH_RANGE, BERTH_SPEED)
+            && !self.fight.threatened(i)
     }
 
     /// Whether ship `i` flies slower than `speed` within `range` of its goal, and that is free.
@@ -921,6 +1107,7 @@ impl State {
         let p = self.local(i).undock();
         let f = &mut self.flights[i];
         f.phase = Phase::Free;
+        f.clearance = Clearance::None;
         f.leaving = Some(at);
         self.take(i, &p, self.time);
         self.aim_for(i, self.flights[i].goal.station);
@@ -1082,11 +1269,25 @@ impl State {
             self.glide(i);
             return Moved::Held;
         }
+        if let Some(left) = self.flights[i].grip {
+            self.draw_in(i, left);
+            return Moved::Held;
+        }
+        self.answer(i);
         let goal = self.flights[i].goal;
         if goal.station.berths() > 1 && self.occupied(i, goal) {
             self.aim_for(i, goal.station);
         }
         let threatened = self.fight.threatened(i);
+        // The ship's own pilot asks by itself.
+        let silent = matches!(self.flights[i].clearance, Clearance::None | Clearance::Full);
+        if x.orders.autopilot
+            && silent
+            && self.flights[i].leaving.is_none()
+            && self.can_autopilot(i)
+        {
+            self.ask(i, goal.station);
+        }
         let craft = &mut self.fight.crafts[i];
         craft.defence = x.orders.defence;
         craft.rules = x.rules;
@@ -1221,9 +1422,11 @@ impl State {
     /// Lever and thrusters under gravity.
     fn free_step(&mut self, i: usize, c: &Controls, orders: &Orders) -> Moved {
         let drag = self.air(i);
-        let c = &self.hold(i, c, orders);
-        let mut around = self.around(i, orders.reference, drag);
         let p = self.local(i);
+        let beam = self.beam(i, &p);
+        let c = &self.hold(i, c, orders, beam);
+        let mut around = self.around(i, orders.reference, drag);
+        around.beam = beam;
         let room = pilot::clearance(&p);
         if let Some((gap, out)) = room {
             around.guard = self.watch(i, c, &p, gap, out, Vec3::ZERO);
@@ -1262,6 +1465,9 @@ impl State {
                 self.fight.crafts[i].around = up;
             }
             Moved::Berthed(p) => {
+                if self.gripped(i, p) {
+                    return;
+                }
                 self.fight.crafts[i].around = self.around(i, Reference::Station, Vec3::ZERO);
                 let taken = matches!(p.status, pilot::Status::Docked(at) if self.occupied(i, at));
                 if !taken {
@@ -1275,7 +1481,11 @@ impl State {
                     return;
                 }
                 let mut p = self.local(i);
-                let latched = pilot::latch(&mut p)
+                if self.gripped(i, &p) {
+                    return;
+                }
+                let latched = self.flights[i].clearance == Clearance::Granted
+                    && pilot::latch(&mut p)
                     && matches!(p.status, pilot::Status::Docked(at) if !self.occupied(i, at));
                 if !latched {
                     p = self.local(i);
@@ -1288,6 +1498,42 @@ impl State {
                 }
             }
         }
+    }
+
+    /// The guide beam of a port that expects ship `i`, if it is in it with its nose about right.
+    fn beam(&self, i: usize, p: &pilot::State) -> Option<Beam> {
+        let f = &self.flights[i];
+        if f.clearance != Clearance::Granted || f.leaving.is_some() {
+            return None;
+        }
+        let port = f.goal.station.ports().find(|&port| {
+            let a = pilot::approach(p, port);
+            a.ahead.0 > -4.0
+                && a.ahead.0 < BEAM.0
+                && a.offset().0 < 2.5 + BEAM.1 * a.ahead.0.max(0.0)
+                && a.angle.0 < BEAM.2
+                && !self.occupied(i, port)
+        })?;
+        let axis = port.axis();
+        let to = port.place() - p.port();
+        let ahead = -to.dot(axis);
+        let turn = station_turn(self.time);
+        Some(Beam {
+            way: turn.apply(-axis),
+            aside: turn.apply(to + axis * ahead),
+            ahead: Meters(ahead),
+        })
+    }
+
+    /// Lets the clamps take the ship if they reach it.
+    fn gripped(&mut self, i: usize, p: &pilot::State) -> bool {
+        let Some(port) = self.in_reach(i, p) else {
+            return false;
+        };
+        let f = &mut self.flights[i];
+        f.goal = port;
+        f.grip = Some(CLAMP_TIME);
+        true
     }
 
     /// Pushes ship `i` away from other ships and boats. Harm comes only from its own speed:
@@ -1322,6 +1568,15 @@ impl State {
                 let port = self.flights[i].goal.place() + Vec3::new(0.0, orbit_radius().0, 0.0);
                 station_turn(self.time).apply(port) - ship.r
             }
+            Pointing::Mark(Mark::Station(s)) => self.station(s).0 - ship.r,
+            Pointing::Mark(Mark::Vessel(n)) => {
+                let x = self.vessels.iter().find(|x| x.number == n)?;
+                self.by_wheel(x.r, x.v).0 - ship.r
+            }
+            Pointing::Mark(Mark::Ship(id)) => {
+                let other = self.fight.crafts.iter().find(|c| c.id == id)?;
+                other.ship.r - ship.r
+            }
         };
         // Below walking pace the direction of motion means nothing.
         let n = way.norm();
@@ -1329,12 +1584,13 @@ impl State {
     }
 
     /// Adds what the sticks need to do so that the nose goes where `orders` wants it.
-    fn hold(&mut self, i: usize, c: &Controls, orders: &Orders) -> Controls {
+    fn hold(&mut self, i: usize, c: &Controls, orders: &Orders, beam: Option<Beam>) -> Controls {
         let mut out = *c;
         if c.yaw.abs() > 0.02 || c.pitch.abs() > 0.02 || c.halt || c.stop {
             return out;
         }
-        let Some(way) = self.direction(i, orders) else {
+        let beam = beam.map(|b| b.way);
+        let Some(way) = self.direction(i, orders).or(beam) else {
             return out;
         };
         let craft = &mut self.fight.crafts[i];
@@ -1379,16 +1635,29 @@ impl State {
         let u = -(p.v - moving).dot(out);
         let strong = helm::side_least(p.class, &self.fight.crafts[i].rules);
         if u > GUARD_SPEED.0 {
-            if gap / u < 12.0 {
-                self.flights[i].warning = Warning::Collision;
-            }
+            let craft = &self.fight.crafts[i];
+            let v = station_turn(self.time).apply(p.v - moving);
+            let stop = helm::braking(&craft.ship, &craft.rules, v).0;
+            // One flies towards a station on purpose; as long as there is room to stop that is no
+            // reason to be alarmed.
+            self.flights[i].warning = if stop > 1.3 * gap {
+                Warning::Collision
+            } else if stop > 0.85 * gap {
+                Warning::Brake
+            } else if gap / u < 30.0 {
+                Warning::Approach
+            } else {
+                Warning::None
+            };
             return None;
         }
         let docking = Port::all().any(|port| {
             let a = pilot::approach(p, port);
             a.ahead.0.abs() < 40.0 && a.offset().0 < 3.0 && a.angle.0 < 0.3
         });
-        if docking && u < 1.5 {
+        // Without permission the ship stays off a port like off any other wall.
+        let allowed = u <= 0.0 || self.flights[i].clearance == Clearance::Granted;
+        if docking && allowed && u < 1.5 {
             return None;
         }
         let rules = &self.fight.crafts[i].rules;
@@ -1413,6 +1682,8 @@ impl State {
             pilot::Status::Docked(at) => {
                 f.phase = Phase::Docked(at);
                 f.leaving = None;
+                f.clearance = Clearance::None;
+                f.grip = None;
                 if self.universe.is_none() {
                     self.fight.crafts[i].supply();
                 }
