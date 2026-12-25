@@ -12,6 +12,9 @@ export class Ready {
   private waiting: THREE.Object3D[] = [];
   private back: (() => void)[] = [];
 
+  /** Whether everything that could be drawn has been. */
+  done = true;
+
   /** Each of these will be drawn once. They have to be in the scene by the time it is their turn. */
   add(...things: THREE.Object3D[]): void {
     this.waiting.push(...things);
@@ -32,6 +35,7 @@ export class Ready {
       this.show(o);
     }
     this.waiting = later;
+    this.done = n === 0;
   }
 
   /** Before anything moves again: as they were. */

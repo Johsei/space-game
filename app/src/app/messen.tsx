@@ -12,7 +12,7 @@ import { Screen } from "@/components/screen";
 import { SortieView } from "@/components/sortie-view";
 import type { SortieSession } from "@/flight/sortie";
 import { num } from "@/format";
-import { type Bench, costs } from "@/perf/bench";
+import { type Bench, costs, saving, screenRate } from "@/perf/bench";
 import { device, type Measured, partName, type Report, rounded, send } from "@/perf/report";
 import { SCENES } from "@/perf/scenes";
 import type { SortieRenderer } from "@/probe3d/sortie";
@@ -24,6 +24,8 @@ import { useQuality } from "@/use-quality";
 const PACE_S = 4;
 /** The long test: so long in all, and so often a look at how it goes, s. */
 const [LONG_S, LOOK_S] = [300, 15];
+/** So long at most a scene may take to get everything ready, and so long it has to stay ready, ms. */
+const [PREPARE_MS, CALM_MS] = [20_000, 700];
 /** A screen shows no more than this; what a picture takes less is to spare. */
 const FRAME_MS = 1000 / 60;
 
@@ -36,6 +38,7 @@ export default function BenchScreen() {
   const [doing, setDoing] = useState("");
   const [report, setReport] = useState<Report>();
   const [problem, setProblem] = useState<string>();
+  const [slowed, setSlowed] = useState(false);
   const running = session !== undefined;
   const graphics = useQuality(running);
   const ready = useRef<(r: SortieRenderer) => void>(undefined);
@@ -47,7 +50,16 @@ export default function BenchScreen() {
     setSession(undefined);
     setProblem(why);
   }, []);
-  useFocusEffect(useCallback(() => () => stop(), [stop]));
+  useFocusEffect(useCallback(() => {
+    // Coming back from the settings of the phone is a moment to look again.
+    const look = () => void (document.visibilityState === "visible" && screenRate().then((hz) => setSlowed(saving(hz))));
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+      stop();
+    };
+  }, [stop]));
 
   const measure = async (long: boolean) => {
     const me = ++run.current;
@@ -68,6 +80,22 @@ export default function BenchScreen() {
       const found: Report = {
         v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(r.backend), level: graphics.quality, width: 0, height: 0, scenes: [],
       };
+      const rate = async () => {
+        r.halt(true);
+        found.hz = Math.min(found.hz ?? Infinity, await screenRate());
+        r.halt(false);
+        here();
+      };
+      /** What is only made once must not count as what a picture costs. */
+      const prepared = async () => {
+        let since = performance.now();
+        for (const end = since + PREPARE_MS; performance.now() < end && performance.now() - since < CALM_MS;) {
+          await new Promise(requestAnimationFrame);
+          here();
+          if (!r.settled) since = performance.now();
+        }
+      };
+      await rate();
       if (long) {
         const [from, heat] = [performance.now(), [] as NonNullable<Report["heat"]>];
         for (let s = 0; s < LONG_S; s = (performance.now() - from) / 1000) {
@@ -102,7 +130,11 @@ export default function BenchScreen() {
         await enter();
         Object.assign(found, r.size);
         r.halt(false);
+        await prepared();
+        if (moving) await enter();
+        const before = r.skipped;
         const pace = await r.measure(szenen ? 1 : PACE_S);
+        const skipped = r.skipped - before;
         here();
         r.halt(true);
         const bench: Bench = {
@@ -115,8 +147,9 @@ export default function BenchScreen() {
         };
         if (!moving) await enter();
         const c = await costs(bench, tell, szenen ? 1 : undefined);
-        found.scenes.push({ scene: key, ...c, pace: pace && { fps: pace.fps, low: pace.low }, ...r.drawn });
+        found.scenes.push({ scene: key, ...c, pace: pace && { fps: pace.fps, low: pace.low }, skipped, ...r.drawn });
       }
+      await rate();
       setReport(found);
       stop();
     } catch (e) {
@@ -151,6 +184,10 @@ export default function BenchScreen() {
         </Text>
       )}
       <GraphicsChoice graphics={graphics} />
+      {slowed && <Text style={[text.body, { color: colors.warn }]} testID="bench-slowed">
+        Dein Browser zeigt gerade nur halb so viele Bilder wie möglich. Meistens ist der Stromsparmodus an. Schalte ihn für die Messung aus, sonst
+        ist auch der Grafikchip langsamer.
+      </Text>}
       <Button title={report ? "Noch einmal messen" : "Messen (gut zwei Minuten)"} testID="bench-start" kind={report ? "secondary" : "primary"} onPress={() => void measure(false)} />
       <Button title="Dauertest (fünf Minuten)" kind="secondary" testID="bench-long" onPress={() => void measure(true)} />
       <Text style={text.note}>
@@ -164,12 +201,15 @@ const ms = (x: number) => `${num(x, 1)} ms`;
 
 function Found({ report }: { report: Report }) {
   const [sent, setSent] = useState<string>();
-  const { device: d, width, height, scenes, heat } = report;
+  const { device: d, width, height, scenes, heat, hz } = report;
   return (
     <Panel>
       <Text style={text.note} testID="bench-found">{d.os} {d.version} · {d.browser} · {d.gpu}, {d.backend} · {width} × {height}</Text>
       {scenes.map((s) => <SceneRows key={s.scene} s={s} />)}
       {heat?.map((h) => <Row key={h.s} name={`nach ${num(h.s / 60, 1)} min`} value={`${ms(h.ms)} · ${Math.round(h.fps)} FPS`} share={h.ms / FRAME_MS} />)}
+      {hz !== undefined && saving(hz) && <Text style={[text.note, { color: colors.warn }]}>
+        Gemessen, während das Handy nur {Math.round(hz)} Bilder pro Sekunde erlaubte (Stromsparmodus?). Ohne diese Bremse ist es schneller.
+      </Text>}
       <Text style={text.note}>
         {scenes.length > 0 ? "Ein Bild darf höchstens 16,7 ms dauern, damit es flüssig ist. Darunter steht, was davon wofür draufgeht. " : ""}
         Zum Helfen kannst du die Zahlen senden: nur Messwerte, Art des Geräts und des Browsers, kein Name.

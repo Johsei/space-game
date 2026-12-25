@@ -12,6 +12,8 @@ export interface Measured extends Costs {
   pace?: Pick<FrameStats, "fps" | "low">;
   draws: number;
   corners: number;
+  /** Pictures left out meanwhile because the graphics chip was behind. */
+  skipped?: number;
 }
 
 export interface Report {
@@ -21,6 +23,8 @@ export interface Report {
   level: QualityKey;
   width: number;
   height: number;
+  /** Pictures a second the browser allows, with nothing to draw. */
+  hz?: number;
   scenes: Measured[];
   /** Minutes on end: seconds since the beginning, ms for a picture then, pictures a second just before. */
   heat?: { s: number; ms: number; fps: number }[];
@@ -30,7 +34,7 @@ export interface Device { os: string; version: string; browser: string; gpu: str
 
 const PARTS: Record<string, string> = {
   scene: "Alles in der Szene", room: "Raum", shadows: "Schatten der Sonne", contact: "Kontaktschatten", glow: "Leuchten",
-  edges: "Kantenglättung", earth: "Erde und Himmel", stations: "Stationen", pixels: "Hälfte der Bildpunkte",
+  edges: "Kantenglättung", enlarge: "Scharf hochrechnen", people: "Menschen", earth: "Erde und Himmel", stations: "Stationen", pixels: "Hälfte der Bildpunkte",
 };
 export const partName = (key: string): string => PARTS[key] ?? key;
 

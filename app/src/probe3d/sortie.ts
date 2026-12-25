@@ -205,7 +205,14 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   override parts(): Record<string, () => () => void> {
-    return { ...super.parts(), stations: () => View.without(Object.values(this.near)) };
+    return {
+      ...super.parts(), stations: () => View.without(Object.values(this.near)),
+      ...(this.aboard && { people: () => View.without(this.bridge!.persons) }),
+    };
+  }
+
+  override get settled(): boolean {
+    return super.settled && (this.prepared || this.aboard);
   }
 
   resetLook(): void {

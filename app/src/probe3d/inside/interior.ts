@@ -159,6 +159,10 @@ export class Interior {
     this.group.add(this.walkers.group, this.body.group);
   }
 
+  get persons(): THREE.Object3D[] {
+    return [this.walkers.group, this.body.group];
+  }
+
   /** Ship or station and the room, in words. */
   get whereabouts(): string {
     const p = this.places.get(this.here);

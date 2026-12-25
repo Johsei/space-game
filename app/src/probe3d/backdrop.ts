@@ -84,6 +84,11 @@ export class Backdrop {
   private readonly stars: Stars;
   private readonly trash: { dispose(): void }[] = [];
 
+  /** The maps of the ground are there and as they should be. */
+  get settled(): boolean {
+    return this.maps.settled;
+  }
+
   constructor(textures: string, q: Quality["earth"], onError: (what: string) => void) {
     const lights = new THREE.TextureLoader().load(`${textures}/earth-lights-4k.jpg`, undefined, undefined, () => onError("earth-lights-4k.jpg"));
     lights.format = THREE.RedFormat;

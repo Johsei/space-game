@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Bench, costs, median } from "../src/perf/bench";
+import { type Bench, costs, median, saving, screenRate } from "../src/perf/bench";
 
 /** Pictures of 3 ms and what is in them. Every burst takes `wait` ms more, and the device gets slower as it gets warm. */
 function device(inside: Record<string, number>, { wait = 6, heat = 0, scripts = 2 } = {}): Bench & { drawn: number } {
@@ -48,4 +48,14 @@ test("very slow and very fast devices are measured, too", async () => {
   assert.ok(Math.abs(fast.ms - 3.1) < 1e-9);
   assert.equal(median([3, 1, 2]), 2);
   assert.equal(median([4, 1, 2, 3]), 2.5);
+});
+
+test("tells a phone that saves power from one that is slow", async () => {
+  const at = (hz: number) => {
+    let now = 0;
+    globalThis.requestAnimationFrame = (f) => (queueMicrotask(() => f(now += 1000 / hz)), 0);
+    return screenRate();
+  };
+  assert.ok(saving(await at(30)));
+  assert.ok(!saving(await at(60)) && !saving(await at(120)));
 });

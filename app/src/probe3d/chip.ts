@@ -35,6 +35,8 @@ export const isSafari = (agent: string): boolean => /Version\/\S+ .*Safari\//.te
 /** Counts the pictures that are under way. */
 export class Queue {
   private under = 0;
+  /** So many pictures were left out because the chip was behind. */
+  skipped = 0;
   get full(): boolean {
     return this.under >= BEHIND;
   }
