@@ -159,6 +159,9 @@ export class Interior {
     this.group.add(this.walkers.group, this.body.group);
   }
 
+  /** To find out what they cost: nobody moves. */
+  still = false;
+
   get persons(): THREE.Object3D[] {
     return [this.walkers.group, this.body.group];
   }
@@ -447,6 +450,7 @@ export class Interior {
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     // They live in the axes of the place, like the rooms.
     view.planes.forEach((q) => q.translate(this.offset.clone().negate()));
+    if (this.still) return;
     this.walkers.update(dt, list, new THREE.Vector3(...looks), view);
 
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");

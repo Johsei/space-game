@@ -68,6 +68,7 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Kurzer Ruckler alle 42 Sekunden:** Die Karte der Erde unter dem Schiff entstand in einem einzigen Bild neu | in Streifen, einer je Bild, mit fertigem Tausch am Ende |
 | 25.12.2026 | **Kein Schatten der Station auf sich selbst** (Jojo): Die einzige Schattenkarte reichte 60 m um das eigene Schiff, also fehlten Schatten überall sonst | eine zweite, weite Karte für die nächste Station, sonst 250 m um das Schiff. Stationen werfen ihren Schatten als ein einziges Netz (`Afar.cast`), die Karte entsteht höchstens jedes zweite Bild neu |
 | 25.12.2026 | **Pixelige Kanten** (Jojo): Bei zu wenig Tempo sank die Auflösung bis auf die Hälfte, und der Browser zog das Bild einfach groß | Hochrechnen an den Kanten entlang (`enlarged` in `thrift.ts`, der erste Teil von AMDs FSR 1) auf jeden Bildpunkt des Displays. Hoch zeichnet dafür mit 2,25 statt 2,5: Das Bild ist schärfer und kostet trotzdem nicht mehr (108 statt 110 MB je Bild, beides mit der zweiten Schattenkarte) |
+| 25.12.2026 | **Kontaktschatten** lasen je Bildpunkt 36-mal die volle Tiefe und rechneten jedes Mal mit einer ganzen Matrix | erst eine kleine Karte der Entfernungen, dann 24 Blicke mit je einem Lesen und wenigen Produkten (`contact.ts`). Karten verglichen: mittlere Helligkeit Brücke 240,9 und 242,0, Halle 250,3 und 250,7 von 255 |
 | 25.12.2026 | **An Bord wurde draußen alles gezeichnet,** auch hinter den Wänden | der Raum kommt zuerst, seine Wände decken das Bild von draußen ab (`wallsOf` in `stage.ts`). Wie viel das auf dem Handy bringt, zeigt der nächste Messflug |
 | 25.12.2026 | **Scharf hochrechnen** kostete auch im leeren Himmel | wo benachbarte Bildpunkte fast gleich sind, reicht die einfache Rechnung (`enlarged`) |
 | 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
@@ -102,6 +103,34 @@ Die Skripte brauchen auf der Brücke 9,8 ms, in der Halle 5,7 ms.
 
 **Vermutete Ursache des Verlusts:** Der Messflug schickte viele Bilder auf einmal los und damit einige hundert Aufträge. Bewiesen ist das nicht, der Bericht nannte weder Grund noch Zeitpunkt. Seitdem hält auch der Messflug höchstens drei Bilder im Voraus, wartet, solange die Seite nicht zu sehen ist, und meldet Grund (`why`) und Zeitpunkt (`lost`). Fällt die App auf WebGL zurück, fragt sie bis zu dreimal nach, ob WebGPU wieder da ist, und wechselt zurück, sobald gerade nicht geflogen wird.
 
+**Vierter bis sechster Messflug: WebGPU, wie es sein soll** (dasselbe iPhone, PR #61, 25.12.2026, 59 Hz, abgesteckt, Akku am Ende bei 20 %, kein Verlust, kein ausgelassenes Bild). Gemessen in dieser Reihenfolge, alle in vier Minuten:
+
+| ms je Bild (Bilder pro Sekunde) | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| Hoch, 1917 × 884 | 8,3 (60) | 6,4 (60) | 7,8 (60) | 16,2 (54) | 18,6 (45) |
+| Hoch mit voller Auflösung, 2556 × 1179 | 15,0 (52) | 11,3 (60) | 8,5 (60) | 20,6 (41) | 23,4 (40) |
+| Mittel, 1704 × 786 | 11,2 (60) | 8,4 (60) | 5,6 (60) | 14,5 (60) | 15,1 (60) |
+
+Für 60 Bilder müssen es unter 16,7 ms sein. Woraus die Zeit an Bord besteht (Stufe Hoch):
+
+| ms | Brücke | Halle |
+|---|---|---|
+| Raum | 3,4 | 5,9 |
+| Kontaktschatten | 3,3 (voll: 6,9) | 4,4 (voll: 7,3) |
+| Scharf hochrechnen | 2,4 | 2,6 |
+| Draußen | 2,0 | 0,5 |
+| Leuchten, Sonnenschatten, Menschen (nur das Bild) | 1,4 | 0,9 |
+| Rest: Kantenglättung, Farben und was sich nicht einzeln weglassen lässt | rund 4 | rund 4 |
+| Skripte, daneben auf dem Prozessor | 8,3 | 4,9 |
+
+Was daraus folgt:
+
+- **Draußen ist mit WebGPU alles gut,** auch die volle Auflösung hält fast 60. An Bord fehlen auf Hoch 2 bis 4 ms.
+- **Kontaktschatten** waren für das, was man von ihnen sieht, am teuersten. Seit PR #62 eigene, sparsamere Rechnung (`contact.ts`), siehe Tabelle in Abschnitt 4. Wie viel sie auf dem Handy spart, muss der nächste Messflug zeigen.
+- **Skripte:** Die Brücke braucht rund 3 ms mehr als die Halle. Verdacht: die Bordanzeigen, die gut 20-mal pro Sekunde neu gemalt und hochgeladen werden. Der Messflug misst jetzt, was sie und die Menschen an Skripten kosten (`work`).
+- **Einzelne lange Bilder:** Im ersten Lauf dauerten die langsamsten 1 % auf der Brücke im Mittel 111 ms und in der Halle 77 ms, in den Läufen danach nur 20 bis 38 ms. Es ist also etwas, das nur beim ersten Mal passiert. Der Messflug nennt jetzt die drei längsten Wartezeiten mit Zeitpunkt und Anteil der Skripte (`worst`).
+- **Mittel ist draußen nicht schneller als Hoch.** Entweder war das Handy im dritten Lauf schon warm, oder die vierfache Kantenglättung der Stufe Mittel kostet mehr, als ihre kleinere Auflösung spart. Zum Unterscheiden einmal Mittel zuerst messen.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
@@ -118,7 +147,7 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Ein Messflug mit WebGPU, ohne Stromsparmodus und mit vollerem Akku. Danach Brücke und Halle, zuerst die Bildpunkte im Raum und die Skripte.
+1. Messflug nach PR #62, einmal Mittel zuerst und dann Hoch. Je nach Ergebnis: Bordanzeigen seltener oder billiger malen, den Raum mit weniger Lampen je Fläche zeichnen, Mittel ohne vierfache Kantenglättung.
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).

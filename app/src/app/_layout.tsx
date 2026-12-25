@@ -10,12 +10,14 @@ import { initCore } from "@/core";
 import { countVisit } from "@/test-stats";
 import { colors, maxContentWidth, space, typeface } from "@/theme";
 import { hasNews, useGame } from "@/use-game";
+import { fillScreen } from "@/whole-screen";
 
 type CoreState = "loading" | "ready" | { error: string };
 
 export default function RootLayout() {
   const [core, setCore] = useState<CoreState>("loading");
   useEffect(() => {
+    fillScreen();
     initCore().then(
       () => {
         countVisit(new Date());

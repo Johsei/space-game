@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { type Bench, costs, median, saving, screenRate } from "../src/perf/bench";
+import { longest } from "../src/probe3d/quality";
 
 /** Pictures of 3 ms and what is in them. Every burst takes `wait` ms more, and the device gets slower as it gets warm. */
 function device(inside: Record<string, number>, { wait = 6, heat = 0, scripts = 2 } = {}): Bench & { drawn: number } {
@@ -28,6 +29,7 @@ test("finds what a picture costs and what is in it", async () => {
   assert.ok(Math.abs(c.ms - 6.5) < 1e-9, `${c.ms}`);
   assert.equal(c.scripts, 2);
   for (const [name, ms] of [["earth", 2.5], ["glow", 1], ["nothing", 0]] as const) assert.ok(Math.abs(c.parts[name] - ms) < 1e-9, `${name} ${c.parts[name]}`);
+  assert.deepEqual(c.work, { earth: 0, glow: 0, nothing: 0 });
   assert.deepEqual(told, [...told].sort((a, b) => a - b));
   assert.equal(told.at(-1), 1);
 });
@@ -58,4 +60,9 @@ test("tells a phone that saves power from one that is slow", async () => {
   };
   assert.ok(saving(await at(30)));
   assert.ok(!saving(await at(60)) && !saving(await at(120)));
+});
+
+test("the longest waits come first", () => {
+  const waits = [16, 300, 17, 90, 40].map((ms, s) => ({ s, ms, scripts: 5 }));
+  assert.deepEqual(longest(waits).map((w) => [w.s, w.ms]), [[1, 300], [3, 90], [4, 40]]);
 });

@@ -154,9 +154,9 @@ export async function cost(page, { frames = 180 } = {}) {
   // What is only made once, like the textures of the full size.
   await live(page, 30);
   // What is made ready for later, and a new map of the ground, come once in a while and are nothing a picture costs.
-  const busy = () => page.evaluate(() => [R.soon.waiting.length, R.backdrop.maps?.settled === false].join());
+  const left = () => page.evaluate(() => [R.soon.waiting.length, R.backdrop.maps?.settled === false].join());
   for (let i = 0, before; i < 40; i++) {
-    const now = await busy();
+    const now = await left();
     if (now === before && now.endsWith("false")) break;
     before = now;
     await live(page, 30);

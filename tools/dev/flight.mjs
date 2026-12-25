@@ -714,7 +714,7 @@ try {
       console.log(`== ${arg || name}\n${report(c)}`);
     }
     else if (what === "wait") await page.waitForTimeout(Number(arg));
-    else if (what === "say") console.log(arg, "=", await page.evaluate((x) => JSON.stringify((0, eval)(x)), arg));
+    else if (what === "say") console.log(arg, "=", await page.evaluate(async (x) => JSON.stringify(await (0, eval)(x)), arg));
     else if (what === "shot") await shoot(arg || pictures.length);
     else throw new Error(`unknown step: ${step}`);
   }

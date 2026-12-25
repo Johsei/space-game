@@ -19,6 +19,9 @@ else for (const { at, report: r } of reports) {
     row("left out", (s) => s.skipped);
     for (const part of new Set(scenes.flatMap((s) => Object.keys(s.parts)))) row(`- ${part}`, (s) => s.parts[part]);
   }
+  const works = new Set(scenes.flatMap((s) => Object.entries(s.work ?? {}).filter(([, ms]) => ms >= 0.2).map(([k]) => k)));
+  for (const part of works) row(`scripts ${part}`, (s) => s.work?.[part]);
+  for (const s of scenes) if (s.worst?.length) console.log(`longest waits, ${s.scene}: ${s.worst.map((w) => `${w.ms} ms after ${w.s} s (scripts ${w.scripts})`).join(", ")}`);
   for (const h of r.heat ?? []) console.log(`${String(Math.round(h.s)).padStart(5)} s  ${h.ms} ms  ${h.fps} fps`);
 }
 if (!reports.length) console.log("nothing yet");

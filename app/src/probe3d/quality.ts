@@ -75,7 +75,14 @@ export interface FrameStats {
   /** Frames per second in the slowest 1 % of the frames: what stutter feels like. */
   low: number;
   frames: number;
+  /** The longest waits for a picture: when, how long, and how much of it were our own scripts; s and ms. */
+  worst?: Wait[];
 }
+
+export interface Wait { s: number; ms: number; scripts: number }
+
+/** The `n` longest, longest first. */
+export const longest = (waits: readonly Wait[], n = 3): Wait[] => [...waits].sort((a, b) => b.ms - a.ms).slice(0, n);
 
 /** What a frame rate feels like: smooth, playable (also a phone that saves power and shows only 30), or neither. */
 export const rateTone = (fps: number): "good" | "warn" | "bad" => (fps >= 50 ? "good" : fps >= 28 ? "warn" : "bad");

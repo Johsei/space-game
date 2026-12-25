@@ -1,7 +1,6 @@
 // `View` is what all node-material pictures share: renderer, effects, loop, frame statistics.
 // `Stage` adds the ship with its flames above the Earth, for flight mode, fight and graphics
 // probe; subclasses build their scene in `build` and move it in `frame`.
-import { ao } from "three/addons/tsl/display/GTAONode.js";
 import {
   clamp, dot, exp, Fn, mix, normalize, pass, positionGeometry, positionWorld,
   renderOutput, screenUV, smoothstep, step, texture, uniform, uv, vec3, vec4,
@@ -12,13 +11,14 @@ import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { BEHIND, chip, granted, inSight, isSafari, noteLoss, Queue } from "./chip";
+import { contactOf } from "./contact";
 import { cinema } from "./lens";
 import { Afar } from "./far";
 import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
 import type { Bench } from "@/perf/bench";
-import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
+import { AdaptiveScale, type FrameStats, frameStats, longest, qualityOf, type QualityKey, type Wait } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
 import { Ready } from "./ready";
@@ -172,6 +172,8 @@ export abstract class View implements Bench {
   /** Only `burst` draws. */
   private halted = false;
   private scripts = 0;
+  /** The same for the last picture. */
+  private took = 0;
   private readonly adaptive: AdaptiveScale;
   /** The scene is drawn in this share of the pixels of the screen, along each side. */
   private share = 1;
@@ -180,7 +182,7 @@ export abstract class View implements Bench {
   /** Of the picture before it is enlarged. */
   private readonly drawnSize = new THREE.Vector2();
   private told = 0;
-  private measuring?: { times: number[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
+  private measuring?: { times: number[]; waits: Wait[]; from: number; until: number; done: (s: FrameStats | undefined) => void };
   private readonly recent: number[] = [];
   private raf = 0;
   private last = 0;
@@ -291,10 +293,9 @@ export abstract class View implements Bench {
 
   /** Soft shadows where surfaces meet: how much light is left. */
   private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number, needed: () => boolean) {
-    const contact = ao(of.getTextureNode("depth"), normalsOf(of) as never, camera);
     const { cinema: fine } = qualityOf(this.opt.quality);
+    const contact = contactOf(of, normalsOf(of), camera, fine ? 6 : undefined);
     contact.resolutionScale = fine ? 1 : 0.5;
-    if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
     const draw = contact.updateBefore.bind(contact);
     contact.updateBefore = (frame) => (needed() ? draw(frame) : undefined);
@@ -518,7 +519,7 @@ export abstract class View implements Bench {
       this.fit();
       // The first second is left out: new pipelines are compiled there.
       const from = performance.now() + 1000;
-      this.measuring = { times: [], from, until: from + 1000 * seconds, done };
+      this.measuring = { times: [], waits: [], from, until: from + 1000 * seconds, done };
     });
   }
 
@@ -665,7 +666,8 @@ export abstract class View implements Bench {
     const { device } = this.gl.backend as { device?: GPUDevice };
     if (device) this.queue.add(device.queue.onSubmittedWorkDone());
     // The mean over about a second
-    this.scripts += (performance.now() - from - this.scripts) / 60;
+    this.took = performance.now() - from;
+    this.scripts += (this.took - this.scripts) / 60;
   };
 
   /** Draws one picture, `dt` seconds after the last one. */
@@ -691,8 +693,12 @@ export abstract class View implements Bench {
     if (m) {
       if (now > m.until) {
         this.measuring = undefined;
-        m.done(frameStats(m.times.filter((t) => t < 1000)));
-      } else if (now > m.from) m.times.push(ms);
+        const stats = frameStats(m.times.filter((t) => t < 1000));
+        m.done(stats && { ...stats, worst: longest(m.waits) });
+      } else if (now > m.from) {
+        m.times.push(ms);
+        m.waits.push({ s: (now - m.from) / 1000, ms, scripts: this.took });
+      }
     } else if (this.adaptive.frame(ms)) this.fit();
     const strain = this.adaptive.hopeless ? 2 : this.adaptive.strained ? 1 : 0;
     if (strain > this.told) {
