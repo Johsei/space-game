@@ -28,8 +28,7 @@ const SCENES = {
   port: ["dock", "run:1", "drawn"],
   fight: ["fight", "run:6", "drawn"],
   bridge: ["--setup", '{"view":"bridge"}', "tap:ship-Heron", "undock", "run:4", "drawn"],
-  foot: ["stay", "stroll:25,0;27,0", "drawn"],
-  hall: ["stay", "stroll:24.6,0;27,0", "eyes:-90", "ride:down", "drawn"],
+  hall: ["stay", "ride:down", "stroll:28.5,0;-160,0;-30,0", "eyes:0", "drawn"],
 };
 const chosen = option("scenes", Object.keys(SCENES).join()).split(",");
 const [save, against] = [option("save"), option("against")];

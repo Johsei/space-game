@@ -62,15 +62,15 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 
 Stufe Hoch, iPhone (975 × 2110), gezählt am 25.12.2026:
 
-| | Freier Flug | Vor der Station | Gefecht | Brücke | Zu Fuß an Bord | Halle |
-|---|---|---|---|---|---|---|
-| Bewegt je Bild, MB | 218 | 221 | 228 | 263 | 267 | 267 |
-| Texturen, MB | 580 | 587 | 580 | 540 | 511 | 513 |
-| Bilder im Hauptspeicher, MB | 46 | 45 | 46 | 51 | 52 | 50 |
-| Durchgänge | 20 | 20 | 21 | 24 | 24 | 24 |
-| Zeichenaufträge | 201 | 460 | 69 | 226 | 240 | 238 |
-| Ecken, Tausend | 1715 | 3448 | 813 | 2436 | 2185 | 2165 |
-| Uploads | 281 | 869 | 54 | 333 | 332 | 340 |
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| Bewegt je Bild, MB | 218 | 221 | 228 | 263 | 263 |
+| Texturen, MB | 580 | 587 | 580 | 540 | 550 |
+| Bilder im Hauptspeicher, MB | 46 | 45 | 46 | 51 | 60 |
+| Durchgänge | 20 | 20 | 21 | 24 | 21 |
+| Zeichenaufträge | 201 | 460 | 69 | 226 | 225 |
+| Ecken, Tausend | 1715 | 3448 | 813 | 2436 | 2679 |
+| Uploads | 281 | 869 | 54 | 333 | 258 |
 
 Der größte Posten ist die Kette vom Szenenbild zum Bildschirm: volle Auflösung, acht Byte je Bildpunkt, mehrfach gespeichert, und für den Raum an Bord alles noch einmal. Der Plan in der Reihenfolge des Gewinns:
 

@@ -4,7 +4,6 @@
     "port": {"passes": 21, "draws": 510, "movedB": 245000000, "texturesB": 650000000, "buffersB": 36000000, "picturesB": 50000000, "scriptsB": 150000000, "uploads": 960, "pipelines": 0},
     "fight": {"passes": 22, "draws": 80, "movedB": 255000000, "texturesB": 640000000, "buffersB": 28000000, "picturesB": 51000000, "scriptsB": 160000000, "uploads": 60},
     "bridge": {"passes": 24, "draws": 250, "movedB": 290000000, "texturesB": 600000000, "buffersB": 32000000, "picturesB": 56000000, "scriptsB": 150000000, "uploads": 370, "pipelines": 0},
-    "foot": {"passes": 25, "draws": 270, "movedB": 295000000, "texturesB": 570000000, "buffersB": 28000000, "picturesB": 57000000, "scriptsB": 170000000, "uploads": 370, "pipelines": 0},
-    "hall": {"passes": 25, "draws": 270, "movedB": 295000000, "texturesB": 570000000, "buffersB": 30000000, "picturesB": 56000000, "scriptsB": 170000000, "uploads": 380, "pipelines": 0}
+    "hall": {"passes": 22, "draws": 250, "movedB": 290000000, "texturesB": 610000000, "buffersB": 38000000, "picturesB": 66000000, "scriptsB": 180000000, "uploads": 290, "pipelines": 0}
   }
 }

@@ -58,13 +58,14 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   hall: {
-    name: "Halle der Station", camera: "chase", yaw: -Math.PI / 2,
+    name: "Halle der Station", camera: "chase", yaw: 0,
     begin: () => {
       const s = new SortieSession(SEED, SortieStart.Docked);
       s.getUp();
-      stroll(s, [[24.6, 0], [27, 0]]);
       s.ride(false);
-      return pass(s, 20);
+      pass(s, 20);
+      stroll(s, [[28.5, 0], [-160, 0], [-30, 0]]);
+      return s;
     },
   },
 };
