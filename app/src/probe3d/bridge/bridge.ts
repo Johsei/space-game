@@ -126,6 +126,9 @@ export class Bridge implements Inner {
   private time = 0;
   private alert = 0;
 
+  /** To find out what they cost: left out for now. */
+  without: { people?: boolean; displays?: boolean } = {};
+
   /** Everybody in here. */
   get persons(): THREE.Object3D[] {
     return [...this.interior.persons, ...[...this.rooms.values(), ...this.theirCrews].map((r) => r.crew.group)];
@@ -284,6 +287,7 @@ export class Bridge implements Inner {
   /** `yaw` and `pitch` as the player looks around; the camera outside takes over the result. */
   update(dt: number, w: Weather, yaw: number, pitch: number, zoom: number, aspect: number, walk?: Walk): void {
     const { room, displays, crew } = this.now!;
+    this.interior.still = this.without.people === true;
     const onFoot = walk !== undefined && !walk.foot.seated;
     this.time += dt;
     const back = w.attitude.clone().multiply(ROOM_TURN).invert();
@@ -354,11 +358,11 @@ export class Bridge implements Inner {
     for (const [key, d] of displays) d.bright.value = flicker === 1 || key === "lamps" ? 1 : 0.4;
 
     const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried };
-    if (this.atBridge) crew.update(dt, scene);
-    for (const { crew: c, group } of this.theirCrews) if (group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, push: new THREE.Vector3() });
+    if (this.atBridge && !this.without.people) crew.update(dt, scene);
+    for (const { crew: c, group } of this.theirCrews) if (!this.without.people && group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, push: new THREE.Vector3() });
     if (!this.atBridge) return;
     if (this.data) room.lever?.(this.data.engine);
-    this.paint(displays);
+    if (!this.without.displays) this.paint(displays);
   }
 
   /** Eyes of somebody on foot, in the axes of the scene. They stand up within a moment. */

@@ -10,6 +10,8 @@ export interface Measured extends Costs {
   scene: string;
   /** In real life, with the screen setting the pace. */
   pace?: Pick<FrameStats, "fps" | "low">;
+  /** The longest waits for a picture meanwhile: when, how long, and how much of it were scripts, s and ms. */
+  worst?: FrameStats["worst"];
   draws: number;
   corners: number;
   /** Pictures left out meanwhile because the graphics chip was behind. */
@@ -34,7 +36,7 @@ export interface Device { os: string; version: string; browser: string; gpu: str
 
 const PARTS: Record<string, string> = {
   scene: "Alles in der Szene", room: "Raum", shadows: "Schatten der Sonne", contact: "Kontaktschatten", glow: "Leuchten",
-  edges: "Kantenglättung", enlarge: "Scharf hochrechnen", people: "Menschen", earth: "Erde und Himmel", stations: "Stationen", pixels: "Hälfte der Bildpunkte",
+  edges: "Kantenglättung", enlarge: "Scharf hochrechnen", people: "Menschen", displays: "Bordanzeigen", earth: "Erde und Himmel", stations: "Stationen", pixels: "Hälfte der Bildpunkte",
 };
 export const partName = (key: string): string => PARTS[key] ?? key;
 

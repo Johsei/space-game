@@ -53,6 +53,21 @@
         height: 100%;
         flex: 1;
       }
+      /* Safari is wrong about the height of the screen (src/whole-screen.ts). */
+      html.filled,
+      html.filled body,
+      html.filled #root {
+        height: var(--high);
+        flex: none;
+      }
+      html.filled body {
+        overflow: visible;
+        overscroll-behavior: none;
+      }
+      html.filled #root {
+        width: 100%;
+        overflow: hidden;
+      }
     </style>
   </head>
   <body>
