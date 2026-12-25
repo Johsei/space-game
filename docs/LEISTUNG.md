@@ -68,9 +68,11 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Kurzer Ruckler alle 42 Sekunden:** Die Karte der Erde unter dem Schiff entstand in einem einzigen Bild neu | in Streifen, einer je Bild, mit fertigem Tausch am Ende |
 | 25.12.2026 | **Kein Schatten der Station auf sich selbst** (Jojo): Die einzige Schattenkarte reichte 60 m um das eigene Schiff, also fehlten Schatten überall sonst | eine zweite, weite Karte für die nächste Station, sonst 250 m um das Schiff. Stationen werfen ihren Schatten als ein einziges Netz (`Afar.cast`), die Karte entsteht höchstens jedes zweite Bild neu |
 | 25.12.2026 | **Pixelige Kanten** (Jojo): Bei zu wenig Tempo sank die Auflösung bis auf die Hälfte, und der Browser zog das Bild einfach groß | Hochrechnen an den Kanten entlang (`enlarged` in `thrift.ts`, der erste Teil von AMDs FSR 1) auf jeden Bildpunkt des Displays. Hoch zeichnet dafür mit 2,25 statt 2,5: Das Bild ist schärfer und kostet trotzdem nicht mehr (108 statt 110 MB je Bild, beides mit der zweiten Schattenkarte) |
+| 25.12.2026 | **An Bord wurde draußen alles gezeichnet,** auch hinter den Wänden | der Raum kommt zuerst, seine Wände decken das Bild von draußen ab (`wallsOf` in `stage.ts`). Wie viel das auf dem Handy bringt, zeigt der nächste Messflug |
+| 25.12.2026 | **Scharf hochrechnen** kostete auch im leeren Himmel | wo benachbarte Bildpunkte fast gleich sind, reicht die einfache Rechnung (`enlarged`) |
 | 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
 
-**Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
+**Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Ein Entwickler von WebKit nennt dort noch eine zweite Grenze: Jeder Auftrag kann rund 1 MB belegen, etwa 250 gleichzeitig reichen auf iOS, damit das System den Grafikprozess beendet. Ein Bild von uns sind rund 20 Aufträge. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
 
 **Erster Messflug eines echten Handys** (iPhone, iOS 27.0, Stufe Hoch, 2130 × 982, ohne WebGPU, Fassung von PR #57):
 
@@ -84,6 +86,21 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 Draußen ist also Luft, drinnen nicht: Dort lohnt sich Arbeit am meisten. Die 2,9 Bilder am Anfang sind vermutlich das Übersetzen der Shader, das WebGL nicht nebenher kann.
 
 **Zweiter Messflug, mit WebGPU** (dasselbe iPhone, Stufe Hoch, 1917 × 884, PR #59, 25.12.2026 abends): WebGPU läuft, kein Verlust des Chips. Das Handy war aber im **Stromsparmodus** (Jojo), die Zeiten sind deshalb mit der Tabelle oben nicht vergleichbar. 20,4 / 16,8 / 11,2 / 29,4 / 26,4 ms, fast überall genau 30 Bilder pro Sekunde. Was sich trotzdem ablesen lässt: An Bord ist der Raum der größte Posten (11,1 und 9,3 ms), und die halbe Zahl Bildpunkte spart dort die Hälfte der Zeit. Es sind also die Bildpunkte, nicht die Zeichenaufträge.
+
+**Dritter Messflug** (dasselbe iPhone, Stufe Hoch, 1917 × 884, PR #60, 25.12.2026, 59 Hz, also ohne Stromsparmodus, Akku bei 5 %): Der Chip gab einmal auf, danach zeichnete WebGL. Die Zeiten gehören also neben die erste Tabelle, nicht zu WebGPU. Der Akkustand kann sie verfälscht haben.
+
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| ms je Bild | 10,2 | 12,3 | 9,1 | 22,0 | 20,2 |
+| Bilder pro Sekunde | 60 | 60 | 60 | 26 | 31 |
+| davon Bildpunkte, ms (halbe Zahl spart) | 3,1 | 3,4 | 3,1 | 7,9 | 7,3 |
+| davon Raum, ms | – | – | – | 6,2 | 7,5 |
+| davon Hochrechnen, ms | 1,5 | 2,5 | 2,1 | 3,1 | 1,8 |
+| davon Menschen, ms | – | – | – | 1,5 | 1,2 |
+
+Die Skripte brauchen auf der Brücke 9,8 ms, in der Halle 5,7 ms.
+
+**Vermutete Ursache des Verlusts:** Der Messflug schickte viele Bilder auf einmal los und damit einige hundert Aufträge. Bewiesen ist das nicht, der Bericht nannte weder Grund noch Zeitpunkt. Seitdem hält auch der Messflug höchstens drei Bilder im Voraus, wartet, solange die Seite nicht zu sehen ist, und meldet Grund (`why`) und Zeitpunkt (`lost`). Fällt die App auf WebGL zurück, fragt sie bis zu dreimal nach, ob WebGPU wieder da ist, und wechselt zurück, sobald gerade nicht geflogen wird.
 
 ## 5. Stand und Plan
 
@@ -101,12 +118,11 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Ein Messflug mit WebGPU ohne Stromsparmodus auf demselben iPhone. Er nennt jetzt auch, was das Hochrechnen und die Menschen kosten. Danach Brücke und Halle, zuerst die Bildpunkte im Raum.
+1. Ein Messflug mit WebGPU, ohne Stromsparmodus und mit vollerem Akku. Danach Brücke und Halle, zuerst die Bildpunkte im Raum und die Skripte.
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
-5. An Bord draußen nur dort zeichnen, wo Fenster sind.
-6. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
+5. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
 
 ## 6. Quellen
 

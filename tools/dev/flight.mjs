@@ -7,6 +7,7 @@
 //         lesson                       guided first flight: goes there by link, does what it says to the end
 //                                      (pictures of every part on the way)
 //         run:12                       12 s of flight at once, without drawing
+//         until:90                     the same up to this second of the flight, however long the steps before took
 //         frames:20                    a second of flight with everything that moves, but no picture of it
 //         lose                         guns off until the ship is shot down (after `fight`)
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
@@ -653,6 +654,9 @@ try {
     else if (what === "lever") await lever();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
+    } else if (what === "until") {
+      const was = await page.evaluate((end) => { const was = S.now.timeS; while (S.running && S.now.timeS < end) S.advance(0.05); return was; }, Number(arg));
+      if (was > Number(arg)) console.log(`until:${arg}: it is ${was.toFixed(0)} s already`);
     } else if (what === "hold") {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
         boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));

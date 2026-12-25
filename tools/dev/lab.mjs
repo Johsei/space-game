@@ -8,6 +8,7 @@ if (process.argv.includes("--json")) console.log(JSON.stringify(reports, null, 1
 else for (const { at, report: r } of reports) {
   const d = r.device ?? {};
   console.log(`\n${new Date(at).toISOString().slice(0, 16)}  ${d.os} ${d.version} ${d.browser} ${d.gpu} ${d.backend ?? ""} ${d.losses ? `${d.losses} lost` : ""}  ${r.level} ${r.width}x${r.height}${r.hz ? `  ${Math.round(r.hz)} Hz${r.hz < 45 ? " (saves power)" : ""}` : ""}  build ${r.build}`);
+  if (d.why?.length || d.lost) console.log(`lost: "${(d.why ?? []).join(" ")}" ${JSON.stringify(d.lost ?? {})}`);
   const scenes = r.scenes ?? [];
   const row = (name, of) => console.log(name.padEnd(14) + scenes.map((s) => String(of(s) ?? "").padStart(9)).join(""));
   if (scenes.length) {

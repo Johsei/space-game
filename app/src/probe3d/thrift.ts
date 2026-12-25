@@ -4,7 +4,10 @@
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
-import { float, Fn, If, lightShadowMatrix, max, mix, positionWorld, rtt, sample, shadow, smoothstep, unpackRGBToNormal, vec4 } from "three/tsl";
+import {
+  float, floor, Fn, If, ivec2, lightShadowMatrix, max, min, mix, positionWorld, rtt, sample, shadow, smoothstep, textureLoad, textureSize,
+  unpackRGBToNormal, uv, vec2, vec4,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
 
 type Picture = THREE.Node<"vec4">;
@@ -57,6 +60,9 @@ export function smooth(of: ReturnType<typeof asOnScreen>) {
   return node;
 }
 
+/** Nobody sees pixels differ by less: two of the 255 steps of a colour. */
+const ALIKE = 2.5 / 255;
+
 /** Enlarges the finished picture to the screen and follows its edges in doing so (the first half of AMD's FSR 1), on the
  *  way to the screen instead of in pictures of its own. Without `on` it is only stretched. */
 export function enlarged(of: ReturnType<typeof asOnScreen>, on: THREE.Node<"bool">) {
@@ -68,7 +74,11 @@ export function enlarged(of: ReturnType<typeof asOnScreen>, on: THREE.Node<"bool
     const sharp = own._easuMaterial.fragmentNode as Picture;
     return Fn(() => {
       const out = (of as unknown as Picture).toVar();
-      If(on, () => void out.assign(sharp));
+      // What comes out lies between the four nearest pixels. Where they are alike, as in most of the sky, that is enough.
+      const at = ivec2(floor(uv().mul(vec2(textureSize(of as never))).sub(0.5))).toVar();
+      const [a, b, c, d] = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => textureLoad(of as never, at.add(ivec2(x, y))).rgb.toVar());
+      const apart = max(max(a, b), max(c, d)).sub(min(min(a, b), min(c, d))).toVar();
+      If(on.and(max(apart.r, max(apart.g, apart.b)).greaterThan(ALIKE)), () => void out.assign(sharp));
       return out;
     })();
   };

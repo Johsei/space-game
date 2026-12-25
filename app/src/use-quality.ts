@@ -65,6 +65,9 @@ const now = () => {
   return { full: fullResolution === true, fullFell: fullFell === true, fell: graphicsFell, chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
 };
 
+/** So often a phone whose browser has taken away the graphics chip is asked for it again, ms, and so many new pictures it gets. */
+const [ASK_MS, MOST_AGAIN] = [15_000, 3];
+
 /** `busy`: a new picture takes a moment to build, so a level that turns out to be too much is only
  *  left when there is time for it, unless nobody can fly with it. */
 export function useQuality(busy: boolean): Graphics {
@@ -90,6 +93,22 @@ export function useQuality(busy: boolean): Graphics {
       gone();
     };
   }, [drawn]);
+  const again = useRef(0);
+  useEffect(() => {
+    const { gpu } = browser;
+    if (busy || !gpu) return;
+    const timer = setInterval(() => {
+      if (!chip.had || chip.backend !== "WebGL 2" || document.hidden || again.current >= MOST_AGAIN) return;
+      void gpu.requestAdapter().catch(() => null).then((adapter) => {
+        if (!adapter || chip.backend !== "WebGL 2") return;
+        again.current++;
+        webgpu = true;
+        setState(now());
+        setBuilt((n) => n + 1);
+      });
+    }, ASK_MS);
+    return () => clearInterval(timer);
+  }, [busy]);
   const strained = (hopeless: boolean) => {
     const s = loadSettings();
     if (hopeless && s.fullResolution) {

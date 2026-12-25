@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
-import { chip, granted, isSafari, Queue } from "../src/probe3d/chip";
+import { pieces } from "../src/perf/report";
+import { chip, granted, isSafari, noteLoss, Queue } from "../src/probe3d/chip";
 
 /** Says no `times` times. */
 const shy = (times: number) => ({ asked: 0, requestAdapter() {
@@ -35,4 +36,14 @@ it("never gets far ahead of the chip", async () => {
   await now();
   assert.ok(!q.full);
   done();
+});
+
+it("says why and when the chip was lost, in words the server takes", () => {
+  const before = chip.losses;
+  noteLoss("GPU process has terminated: too much memory (jetsam)", true);
+  assert.equal(chip.losses, before + 1);
+  assert.ok(chip.lost!.measuring && chip.lost!.s > 0 && chip.lost!.back === 0);
+  const said = pieces(chip.why);
+  assert.ok(said.length === 3 && said.every((p) => /^[A-Za-z0-9._-]{1,24}$/.test(p)), said.join());
+  assert.deepEqual(pieces(""), []);
 });

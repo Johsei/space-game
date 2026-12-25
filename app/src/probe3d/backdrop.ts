@@ -232,7 +232,7 @@ export class Backdrop {
     this.earth.renderOrder = -10;
     for (const mesh of [this.disc, rim, this.earth]) {
       const mat = mesh.material as THREE.Material;
-      mat.depthTest = mat.depthWrite = false;
+      mat.depthWrite = false;
       mesh.frustumCulled = false;
       this.trash.push(mesh.geometry, mat);
     }

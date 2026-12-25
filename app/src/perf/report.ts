@@ -30,7 +30,7 @@ export interface Report {
   heat?: { s: number; ms: number; fps: number }[];
 }
 
-export interface Device { os: string; version: string; browser: string; gpu: string; /** What the pictures were really drawn with. */ backend: string; /** So often the graphics chip gave up on this page. */ losses: number; screen: string; ratio: number }
+export interface Device { os: string; version: string; browser: string; gpu: string; /** What the pictures were really drawn with. */ backend: string; /** So often the graphics chip gave up on this page. */ losses: number; /** What the browser said to the last one, and when it came, see `chip`. */ why?: string[]; lost?: typeof chip.lost; screen: string; ratio: number }
 
 const PARTS: Record<string, string> = {
   scene: "Alles in der Szene", room: "Raum", shadows: "Schatten der Sonne", contact: "Kontaktschatten", glow: "Leuchten",
@@ -39,6 +39,9 @@ const PARTS: Record<string, string> = {
 export const partName = (key: string): string => PARTS[key] ?? key;
 
 const short = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "unknown";
+
+/** A sentence of the browser in pieces the server takes. */
+export const pieces = (s: string): string[] => (s.match(/.{1,24}/g) ?? []).slice(0, 6).map(short);
 
 /** From what a browser says about itself, only the kind of system and browser. */
 export function systemOf(agent: string, touch: boolean): Pick<Device, "os" | "version" | "browser"> {
@@ -56,7 +59,9 @@ export async function device(backend: string): Promise<Device> {
   const { vendor = "", architecture = "" } = adapter?.info ?? {};
   return {
     ...systemOf(navigator.userAgent, navigator.maxTouchPoints > 1),
-    gpu: adapter ? short(`${vendor}-${architecture}`) : navigator.gpu ? "refused" : "none", backend: short(backend), losses: chip.losses, screen: `${screen.width}x${screen.height}`, ratio: devicePixelRatio,
+    gpu: adapter ? short(`${vendor}-${architecture}`) : navigator.gpu ? "refused" : "none", backend: short(backend), losses: chip.losses,
+    ...(chip.losses > 0 && { why: pieces(chip.why), lost: chip.lost }),
+    screen: `${screen.width}x${screen.height}`, ratio: devicePixelRatio,
   };
 }
 
