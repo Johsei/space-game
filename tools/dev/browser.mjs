@@ -6,7 +6,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 const here = path.resolve(import.meta.dirname, "../..");
-const root = path.join(here, "app/dist");
+/** Another export than the usual one: one with readable names, for profiles (`expo export --no-minify`). */
+const root = path.join(here, "app", process.env.DIST ?? "dist");
 export const shots = path.join(here, "target/shots");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png", ".json": "application/json", ".jpg": "image/jpeg", ".webp": "image/webp" };
 
@@ -93,9 +94,9 @@ export async function launch() {
 }
 
 /** A phone of its own, with nothing saved yet. */
-export async function phone(browser, { width = 390, height = 700, graphics = "high", onError = (t) => console.log("PAGE ERROR", t) } = {}) {
+export async function phone(browser, { width = 390, height = 700, graphics = "high", dpr = 1, onError = (t) => console.log("PAGE ERROR", t) } = {}) {
   const context = await browser.newContext({
-    viewport: { width, height }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
+    viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin",
   });
   // Without a graphics chip the best picture takes half a second; by itself the app would go down to
   // a lower level, and build a new picture, in the middle of a test.

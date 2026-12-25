@@ -2,6 +2,7 @@
 // bridges; made so that the same people can walk about on stations one day.
 import * as THREE from "three/webgpu";
 
+import { forget } from "../kit";
 import { FILES, SKIN } from "./files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "./pack";
 import { type Quat, Rig, type Vec } from "./rig";
@@ -235,7 +236,7 @@ export class Person {
 
   /** Frees what belongs to this person alone; `People` keeps the rest. */
   dispose(): void {
-    this.group.removeFromParent();
+    forget(this.group);
     this.bones.dispose();
   }
 }

@@ -1,6 +1,7 @@
 node_modules/
 .expo/
 dist/
+dist-names/
 expo-env.d.ts
 # Generated from bindings/sim-ffi by `npm run sync-core`
 src/core/generated/

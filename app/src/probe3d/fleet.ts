@@ -7,7 +7,7 @@ import { type ParkedShip, type ShipModel, type SortieShip, SortiePhase } from "@
 import type { Quaternion, Vector } from "@/core/pilot";
 
 import type { Glows } from "./effects";
-import { detail } from "./kit";
+import { detail, forget } from "./kit";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
 import type { Quality } from "./quality";
@@ -92,7 +92,8 @@ export class Fleet {
   }
 
   private drop(id: number): void {
-    this.ships.get(id)?.group.removeFromParent();
+    const h = this.ships.get(id);
+    if (h) forget(h.group);
     this.ships.delete(id);
   }
 

@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 
 import { leak, nextWound, woundCount } from "./damage";
 import type { Glows } from "./effects";
+import { forget } from "./kit";
 import { Plumes } from "./plumes";
 import type { ShipLook } from "./ships";
 import { MODEL_TURN } from "./stage";
@@ -26,7 +27,7 @@ export class Wounds {
   dress(look: ShipLook, holes: THREE.Group): void {
     this.look = look;
     this.open.clear();
-    this.group.removeFromParent();
+    forget(this.group);
     this.group = holes.clone();
     for (const g of this.group.children) g.visible = false;
   }
