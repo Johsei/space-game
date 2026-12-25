@@ -115,6 +115,8 @@ export function heron(m: Mats): Room {
 
   const table = new THREE.Vector3(0, 1.32, -1.72);
   return {
+    origin: { x: 23.55, y: 9 },
+    seat: { at: [0, 0.01, 0.12], hand: [0.3, 0.78, 0.42], fingers: [-0.1, 0.1, 0.95], palm: [0, -1, 0.1], grip: 0.25, lean: 0.05, up: 0, back: 0 },
     group: k.build(m), glass, screens, crew, sights: [table, new THREE.Vector3(0, 1.6, -12), new THREE.Vector3(...eye)],
     tall: { eye, pitch: -20, fov: 78 }, wide: { eye, pitch: -14, fov: 64 },
     holo: { at: table, size: 0.52, foot: 0.99 },

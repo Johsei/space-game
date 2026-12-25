@@ -137,6 +137,8 @@ export function albatross(m: Mats): Room {
 
   const above = new THREE.Vector3(0, 0.95, -5.5);
   return {
+    origin: { x: 50.1, y: 26.68 },
+    seat: { at: [0, 0.03, -0.2], stands: true, hand: [0.36, 0.99, 0.5], fingers: [-0.15, -0.1, 0.95], palm: [0, -1, 0.1], grip: 0.45, lean: 0.08, up: 0, back: 0 },
     group: k.build(m), glass, screens, crew, sights: [above, new THREE.Vector3(0, 1.2, -30), new THREE.Vector3(...eye)],
     tall: { eye, pitch: -20, fov: 78 }, wide: { eye, pitch: -14, fov: 64 },
     holo: { at: above, size: 1.5, foot: table[1] + 0.01 },

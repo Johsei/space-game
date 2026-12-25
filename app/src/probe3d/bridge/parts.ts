@@ -1,5 +1,6 @@
 // What the bridges are furnished with (AP-33): windows, consoles, seats, crew, walls. Real sizes in
 // metres. A room looks along -z, up is y, starboard x; the floor under the player's seat is y = 0.
+import type { Seat } from "../inside/walkers";
 import * as THREE from "three/webgpu";
 
 import { type CabinMat, glassMaterial, upholstery } from "../cabin";
@@ -33,6 +34,10 @@ export interface EyeView {
 }
 
 export interface Room {
+  /** Its origin in the plan of the ship (sim::inside): along the nose and up, m. */
+  origin: { x: number; y: number };
+  /** The player's own place. */
+  seat: Seat;
   group: THREE.Group;
   glass: THREE.Mesh;
   screens: ScreenAt[];
@@ -269,13 +274,11 @@ export function wall(k: Room3, rnd: () => number, a: readonly [number, number], 
   });
 }
 
-/** Sliding door with a lit frame, 2.1 m high; `at` on the floor, faces along z turned by `yaw`. */
+/** Lit frame of a sliding door, 2.1 m high; `at` on the floor, faces along z turned by `yaw`. What slides in it
+ *  belongs to the rooms behind (inside/interior.ts). */
 export function door(k: Room3, at: V3, yaw: number): void {
   k.within(at, [0, yaw, 0], () => {
     for (const s of [1, -1]) {
-      k.box("panel", 0.52, 2.06, 0.05, [s * 0.265, 1.03, 0.03], [0, 0, 0], 0.012);
-      k.box("black", 0.36, 0.7, 0.012, [s * 0.265, 1.35, 0.058], [0, 0, 0], 0.004);
-      k.box("orange", 0.4, 0.05, 0.012, [s * 0.265, 0.86, 0.058]);
       k.box("steel", 0.12, 2.2, 0.16, [s * 0.6, 1.1, 0.05], [0, 0, 0], 0.02);
       k.box("strip", 0.012, 2, 0.01, [s * 0.545, 1.04, 0.125]);
     }

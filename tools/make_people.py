@@ -13,7 +13,7 @@ fits every head and one motion fits every person. This tool writes, with the che
 
 * body-f, body-m    skeleton at rest and the uniform, which the app colours (docs/FORMATE.md)
 * head-<key>        head and hair of one person
-* moves-f, moves-m  motions, 15 poses per second
+* moves-f, moves-m  motions, about 15 poses per second
 * *.jpg, *.webp     textures: colour, normals with roughness, colour zones of the uniform
 
 The axes are those of three.js: y up, the person looks along +z, metres.
@@ -57,7 +57,11 @@ MOVES = {
     "look": "all_animations_max_motextr_static/{}_sit_table_idle_look_around",
     "think": "all_animations_max_motextr_static/{}_sit_table_gestic_thoughtful",
     "stand": "all_animations_max_motextr_static/{}_idle_neutral_01",
+    "walk": "all_animations_max_motextr_xy/{}_walk_neutral_01",
+    "run": "all_animations_max_motextr_xy/{}_run_slow_01",
 }
+# Two steps that go on without a seam; the way they lead is taken out and written down.
+LOOPS = ("walk", "run")
 STEP = 2  # every second picture of 30 per second
 TO_THREE = Matrix.Rotation(-np.pi / 2, 4, "X")
 
@@ -396,28 +400,38 @@ def rounded(part, head):
 
 # --- motions ------------------------------------------------------------------------------------
 
-def motion(path, names, parents, rest):
-    """Turns of all bones against their parents, and the shifts of those that move (hips and face)."""
+def motion(path, names, parents, rest, loop):
+    """Turns of all bones against their parents, and the shifts of those that move (hips and face). With
+    `loop` the last picture is the first one again, further on."""
     arm = load(path)
     first, last = map(int, bpy.data.actions[0].frame_range)
     turns, shifts = [], []
     bones = [arm.pose.bones[n] for n in names]
-    for frame in range(first, last + 1, STEP):
-        bpy.context.scene.frame_set(frame)
+    count = round((last - first) / STEP) if loop else (last - first) // STEP + 1
+    step = (last - first) / count if loop else STEP
+    for i in range(count + loop):
+        whole, share = divmod(first + i * step, 1)
+        bpy.context.scene.frame_set(int(whole), subframe=share)
         world = [TO_THREE @ rigid(arm.matrix_world @ b.matrix) for b in bones]
         local = [world[p].inverted() @ w if p >= 0 else w for w, p in zip(world, parents)]
         turns.append([[q.x, q.y, q.z, q.w] for q in (m.to_quaternion() for m in local)])
         shifts.append([list(m.translation) for m in local])
     q, t = np.array(turns, np.float32), np.array(shifts, np.float32)
+    stride = 0.0
+    if loop:
+        assert np.abs((q[-1] * q[0]).sum(-1)).min() > 0.995, f"{path.name} does not go round"
+        stride = float(t[-1, 0, 2] - t[0, 0, 2])
+        q, t = q[:-1], t[:-1]
+        t[:, 0, 2] -= stride * np.arange(count, dtype=np.float32) / count
     for i in range(1, len(q)):  # the short way round, so that neighbours are alike
         q[i] *= np.where((q[i] * q[i - 1]).sum(-1, keepdims=True) < 0, -1, 1)
     base = np.array([list((rest[names[p]].inverted() @ rest[n]).translation if p >= 0 else rest[n].translation)
                      for n, p in zip(names, parents)], np.float32)
     still = np.abs(t - base).max((0, 2)) < 2e-4
-    return q, t, base, still
+    return q, t, base, still, 30 / step, stride
 
 
-def add_motion(pack, q, t, base, still):
+def add_motion(pack, q, t, base, still, rate, stride):
     turning = np.ptp(q, 0).max(-1) > 2e-4
     q16 = (q * 32767).round().astype(np.int16)
     move = np.flatnonzero(~still)
@@ -426,7 +440,7 @@ def add_motion(pack, q, t, base, still):
     delta = lambda a: np.concatenate([a[:1], np.diff(a.astype(np.int32), axis=0).astype(np.int16)])
     turn = np.flatnonzero(turning)
     fixed = np.flatnonzero(~turning)
-    return {"poses": len(q), "rate": 30 / STEP, "turn": turn.tolist(), "fixed": fixed.tolist(), "move": move.tolist(),
+    return {"poses": len(q), "rate": round(rate, 4), **({"stride": round(stride, 4)} if stride else {}), "turn": turn.tolist(), "fixed": fixed.tolist(), "move": move.tolist(),
             "turns": pack.add(delta(q16[:, turn]).ravel()), "still": pack.add(q16[0, fixed].ravel()),
             "shifts": pack.add(delta(t16).ravel())}
 
@@ -454,7 +468,7 @@ def body_job(src, sex, size):
 def move_job(src, sex, key):
     folder = src / "Assets/Avatars" / BODIES[sex]
     names, parents, rest = skeleton(load(avatar(folder)))
-    return motion(src / "Assets/Animations" / f"{MOVES[key].format(sex)}.max.fbx", names, parents, rest)
+    return motion(src / "Assets/Animations" / f"{MOVES[key].format(sex)}.max.fbx", names, parents, rest, key in LOOPS)
 
 
 def head_job(src, key, path, size):

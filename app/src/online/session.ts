@@ -21,6 +21,14 @@ const TRIES = [300, 1000, 2000, 4000];
 const JUMP = 3000;
 const GAP = 2;
 
+/** Who comes: also in which ship, and as which figure (see `FIGURES`). */
+export type Pilot = Player & { model: ShipModel; figure?: number };
+
+function join(who: Pilot, client: ReturnType<typeof RoomClient.join>): ReturnType<typeof RoomClient.join> {
+  client.lookLike(who.figure ?? 0);
+  return client;
+}
+
 /** Whether the ship is suddenly somewhere else, or some time has been left out. */
 const jumped = (a: SortieView, b: SortieView): boolean => Math.abs(b.timeS - a.timeS) > GAP
   || Math.hypot(b.carillon.x - a.carillon.x, b.carillon.y - a.carillon.y, b.carillon.z - a.carillon.z) > JUMP;
@@ -177,6 +185,25 @@ export abstract class OnlineSession extends Flight {
     this.onChange();
   }
 
+  getUp(): void {
+    this.client.getUp();
+    this.onChange();
+  }
+
+  sitDown(): void {
+    this.client.sitDown();
+    this.onChange();
+  }
+
+  toHelm(): void {
+    this.client.toHelm();
+    this.onChange();
+  }
+
+  ride(up: boolean): void {
+    this.client.ride(up);
+  }
+
   protected launch(target: number): void {
     this.client.launch(target);
   }
@@ -200,7 +227,7 @@ export abstract class OnlineSession extends Flight {
   advance(dt: number): Moment {
     const controls = this.controls(true);
     if (this.waiting) this.client.rest(dt);
-    else this.client.advance(dt, controls, this.rules, this.ordersNow());
+    else this.client.advance(dt, controls, this.rules, this.ordersNow(), this.walk);
     this.send();
     this.room = this.client.room();
     this.delay += (this.room.aheadS - this.delay) * 0.05;
@@ -213,8 +240,8 @@ export abstract class OnlineSession extends Flight {
 }
 
 export class RoomSession extends OnlineSession {
-  constructor(code: string, url: string, player: Player & { model: ShipModel }, setup: RoomSetup, open?: Open) {
-    super(code, url, RoomClient.join(player.key, player.name, player.model, setup), open);
+  constructor(code: string, url: string, player: Pilot, setup: RoomSetup, open?: Open) {
+    super(code, url, join(player, RoomClient.join(player.key, player.name, player.model, setup)), open);
     this.armed = true;
   }
 
@@ -227,8 +254,8 @@ export class RoomSession extends OnlineSession {
 /** The one ship of the player among those of everybody else (E-051). It is there without them, too. */
 export class UniverseSession extends OnlineSession {
   /** `found` makes a new universe if there is none with this code. The class is for a new ship. */
-  constructor(code: string, url: string, player: Player & { model: ShipModel }, found: boolean, open?: Open) {
-    super(code, url, RoomClient.universe(player.key, player.name, player.model, found), open);
+  constructor(code: string, url: string, player: Pilot, found: boolean, open?: Open) {
+    super(code, url, join(player, RoomClient.universe(player.key, player.name, player.model, found)), open);
   }
 
   /** It is the player's ship, also while it lies docked: bridge and hologram stay on. */

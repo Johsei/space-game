@@ -19,6 +19,8 @@ const RULES = {
 const ORDERS = {
   berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free,
 };
+/** Nobody walks about. */
+const STAY = { ahead: 0, aside: 0, facingRad: 0 };
 
 export class Phone {
   readonly client: ReturnType<typeof RoomClient.join>;
@@ -69,7 +71,7 @@ export class Phone {
   private frame(): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
-    this.client.advance((now - this.last) / 1000, this.controls, RULES, ORDERS);
+    this.client.advance((now - this.last) / 1000, this.controls, RULES, ORDERS, STAY);
     this.last = now;
     for (const bytes of this.client.letters()) this.socket.send(bytes);
   }
@@ -104,7 +106,7 @@ export function flyTrial(day: number, hurry = 1): { tape: string; steps: number 
     const { distanceM: d, rightM, upM } = s.view().approach;
     const inLine = Math.hypot(rightM, upM) < 1 + 0.05 * d;
     const forward = inLine ? hurry : limit(0.004 * (d - 150));
-    s = s.advance({ ...STILL, right: limit(rightM * 0.03), up: limit(upM * 0.03), forward }, RULES, { ...ORDERS, berth: true }, 6);
+    s = s.advance({ ...STILL, right: limit(rightM * 0.03), up: limit(upM * 0.03), forward }, RULES, { ...ORDERS, berth: true }, STAY, 6);
   }
   return { tape: Buffer.from(s.tape()).toString("base64"), steps: Math.round(s.trialTime()! * 60) };
 }

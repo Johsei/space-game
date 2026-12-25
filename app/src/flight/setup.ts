@@ -31,12 +31,23 @@ export interface HelmSetup {
   reference: "auto" | "orbit" | "station";
   /** Names beside the symbols of the controls. */
   names: boolean;
+  /** Which figure the player is, see `FIGURES`; without a choice it goes by the player. */
+  figure?: number;
 }
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
   engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false,
 };
+
+/** Whom one can be, by the number that others are told; keys of `probe3d/people`. */
+export const FIGURES = ["f1", "f2", "f3", "f4", "m1", "m2", "m3", "m4", "m5"] as const;
+
+/** The figure of a player: their choice, or always the same one for the same player. */
+export function figureOf(chosen: number | undefined, key: string): number {
+  if (chosen !== undefined && FIGURES[chosen]) return chosen;
+  return [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) % FIGURES.length;
+}
 
 const MODES: Record<HelmSetup["control"], HelmMode> = {
   free: HelmMode.Direct, follow: HelmMode.Follow, cruise: HelmMode.Cruise, assist: HelmMode.Assist,
@@ -78,7 +89,7 @@ export const rulesOf = (s: HelmSetup): HelmRules => ({
 });
 
 type Choice<K extends keyof HelmSetup> = { key: K; name: string; hint?: string | ((s: HelmSetup) => string); options: [HelmSetup[K], string][] };
-type AnyChoice = { [K in keyof HelmSetup]: Choice<K> }[keyof HelmSetup];
+type AnyChoice = { [K in keyof HelmSetup]-?: Choice<K> }[keyof HelmSetup];
 
 /** The menu, in the order it is shown. */
 export const MENU: { title: string; choices: AnyChoice[] }[] = [
@@ -118,6 +129,10 @@ export const MENU: { title: string; choices: AnyChoice[] }[] = [
       {
         key: "reference", name: "Tempo gemessen gegen", options: [["auto", "Automatisch"], ["orbit", "Umlaufbahn"], ["station", "Station"]],
         hint: "Umlaufbahn: gegen einen Kreis in deiner Höhe. Automatisch: bis 20 Kilometer gegen die Station. „Stopp“ bremst gegen dasselbe.",
+      },
+      {
+        key: "figure", name: "Deine Figur", options: FIGURES.map((_, i) => [i, String(i + 1)]),
+        hint: "So sehen dich die anderen, ab dem nächsten Mal an Bord. 1 bis 4 sind Frauen, 5 bis 9 Männer.",
       },
       { key: "names", name: "Tasten im Flug", options: [[false, "Nur Symbole"], [true, "Mit Namen"]], hint: "Im Einstieg stehen die Namen immer dabei." },
     ],

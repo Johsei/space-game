@@ -68,6 +68,23 @@ export class SortieSession extends Flight {
     this.become(this.flight.call(attack));
   }
 
+  getUp(): void {
+    this.setWarp(1);
+    this.become(this.flight.getUp());
+  }
+
+  sitDown(): void {
+    this.become(this.flight.sitDown());
+  }
+
+  toHelm(): void {
+    this.become(this.flight.toHelm());
+  }
+
+  ride(up: boolean): void {
+    this.become(this.flight.ride(up));
+  }
+
   protected launch(target: number): void {
     this.become(this.flight.launch(target));
   }
@@ -96,7 +113,7 @@ export class SortieSession extends Flight {
         for (const n of [steps - 1, Math.min(steps, 1)]) {
           if (n <= 0) continue;
           const phase = this.now.phase;
-          this.become(this.flight.advance(controls, this.rules, orders, n), true);
+          this.become(this.flight.advance(controls, this.rules, orders, this.walk, n), true);
           events.push(...this.view.events);
           this.hear(this.view.events);
           if (this.now.phase !== phase) this.arrive();

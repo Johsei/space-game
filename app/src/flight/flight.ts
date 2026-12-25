@@ -3,14 +3,14 @@
 import { type CombatInput, type FightSource, Inputs, isIdle, type Moment } from "@/combat/session";
 import { type Fate, LastWords } from "@/combat/fate";
 import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
-import type { Vector } from "@/core/pilot";
+import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  type FootWalk, type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
-import { blend } from "./blend";
+import { blend, turn } from "./blend";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
 /** What the picture needs besides the fight: where things are at this very moment, from the ship, m. */
@@ -20,13 +20,22 @@ export interface Surroundings {
   /** The civil vessels and the player's ships that lie docked, in the order of the view. */
   traffic: readonly Vector[];
   parked: readonly Vector[];
+  /** The player's feet in the axes of the place they are in, and that place: its origin from the ship. */
+  feet: { at: Vector; origin: Vector; attitude: Quaternion };
   seconds: number;
 }
+
+/** Nobody walks this far in a step, m: they went through a port or sat down. */
+const STRIDE = 0.5;
 
 /** The surroundings the share `t` of the way from one step to the next. */
 export function surroundings(a: SortieView, b: SortieView, t: number): Surroundings {
   const between = (p: Vector, q: Vector) => (t === 1 ? q : blend(p, q, t));
+  const [f, g] = [a.foot, b.foot];
+  const same = f.turnedRad === g.turnedRad && Math.hypot(f.at.x - g.at.x, f.at.y - g.at.y, f.at.z - g.at.z) < STRIDE;
   return {
+    feet: same ? { at: between(f.at, g.at), origin: between(f.origin, g.origin), attitude: t === 1 ? g.attitude : turn(f.attitude, g.attitude, t) }
+      : { at: g.at, origin: g.origin, attitude: g.attitude },
     stations: {
       [SortieStation.Carillon]: between(a.carillon, b.carillon), [SortieStation.Highwatch]: between(a.highwatch, b.highwatch),
       [SortieStation.Longshore]: between(a.longshore, b.longshore),
@@ -61,6 +70,8 @@ export abstract class Flight implements FightSource {
   /** The point defence may fire while they are. */
   guns = true;
   warp = 1;
+  /** Where the player walks and looks; the core hears it only while they are on foot. */
+  readonly walk: FootWalk = { ahead: 0, aside: 0, facingRad: 0 };
   /** Drones and ships marked for guided missiles. */
   readonly marked = new Set<number>();
   /** What the player wants to know more about, by its name on the map; the same there and here. */
@@ -75,6 +86,14 @@ export abstract class Flight implements FightSource {
   abstract aimFor(station: SortieStation): void;
   /** Goes over to another ship; only docked at Carillon. */
   abstract board(model: ShipModel): void;
+  /** Leaves the seat at the helm; the ship's computer takes over. */
+  abstract getUp(): void;
+  /** Takes the seat again, close to it. */
+  abstract sitDown(): void;
+  /** Back in the own seat from anywhere. */
+  abstract toHelm(): void;
+  /** The lift the player stands on starts. */
+  abstract ride(up: boolean): void;
   abstract orbit(points: number): SortieOrbit;
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
@@ -118,6 +137,16 @@ export abstract class Flight implements FightSource {
   /** Somebody is at work on board. Where the player only begins a flight that is while it flies. */
   get manned(): boolean {
     return this.running;
+  }
+
+  /** The player is not at the helm but walks about, on board or elsewhere. */
+  get onFoot(): boolean {
+    return !this.now.foot.seated;
+  }
+
+  /** The player may leave the seat: not in school, nor in the docking task. */
+  get mayWalk(): boolean {
+    return this.manned && this.pilot && this.lesson === undefined;
   }
 
   /** Docked where the other ships are, so that the player may take another one. */

@@ -5,7 +5,7 @@ import { dot, float, Fn, normalize, normalView, positionViewDirection, smoothste
 import * as THREE from "three/webgpu";
 
 import { Kit, type V3 } from "./kit";
-import { leather, paintwork, plating, random } from "./textures";
+import { leather, paintwork, plating, random, type Surface } from "./textures";
 import { ADDED, KEEP_NORMALS } from "./normals";
 
 export type CabinMat =
@@ -32,13 +32,22 @@ export function around(angle: number, r: number, y: number): THREE.Vector3 {
   return new THREE.Vector3(-r * Math.sin(angle * RAD), y, -r * Math.cos(angle * RAD));
 }
 
-/** `tint`: other colours for paint and light strips, for another ship. */
-export function buildCabinMaterials(size: number, tint: Partial<Record<CabinMat, string>> = {}): { materials: Record<CabinMat, THREE.MeshStandardMaterial>; dispose: () => void } {
+type Surfaces = Record<"plates" | "smooth" | "hide", Surface> & { dispose: () => void };
+
+/** What everything on board is painted with; several ships can share it. */
+export function cabinSurfaces(size: number): Surfaces {
   const plates = plating(29, size);
   const smooth = paintwork(7, 512);
   const hide = leather(11, 256);
   for (const [s, times] of [[plates, 5], [smooth, 8], [hide, 56]] as const) for (const t of Object.values(s)) t.repeat.set(times, times);
-  const coat = (s: typeof plates, color: string, normal: number, roughness = 1) => new THREE.MeshStandardMaterial({
+  return { plates, smooth, hide, dispose: () => [plates, smooth, hide].forEach((s) => Object.values(s).forEach((t) => t.dispose())) };
+}
+
+/** `tint`: other colours for paint and light strips, for another ship. */
+export function buildCabinMaterials(size: number, tint: Partial<Record<CabinMat, string>> = {}, shared?: Surfaces): { materials: Record<CabinMat, THREE.MeshStandardMaterial>; dispose: () => void } {
+  const surfaces = shared ?? cabinSurfaces(size);
+  const { plates, smooth, hide } = surfaces;
+  const coat = (s: Surface, color: string, normal: number, roughness = 1) => new THREE.MeshStandardMaterial({
     color, map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(normal, normal), roughnessMap: s.orm, aoMap: s.orm,
     roughness, metalness: 0.15,
   });
@@ -70,7 +79,7 @@ export function buildCabinMaterials(size: number, tint: Partial<Record<CabinMat,
   return {
     materials,
     dispose: () => {
-      for (const s of [plates, smooth, hide]) for (const t of Object.values(s)) t.dispose();
+      if (!shared) surfaces.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },
   };
@@ -128,14 +137,17 @@ export function upholstery(k: Kit<CabinMat>, at: V3, top: number): void {
   });
 }
 
-export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>): Cabin {
+/** `hatch`: a hole in the floor behind the seat through which one comes up from below. */
+export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>, hatch?: { z: number; r: number }): Cabin {
   const k = new Kit<CabinMat>();
   const rnd = random(77);
 
   // Shell: below the window, behind it, floor and ceiling
   sweep(k, "panel", [[2.02, 0], [2.02, 0.95]], -84, 84);
   sweep(k, "pale", [[2.05, 0], [2.05, 0.9], [2.0, 1.0], [1.95, 1.9], [1.3, 2.5], [0.7, 2.64]], 82, 278, 60);
-  k.add("black", new THREE.CircleGeometry(2.1, 40), [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  const floor = new THREE.Shape().absarc(0, 0, 2.1, 0, 2 * Math.PI);
+  if (hatch) floor.holes.push(new THREE.Path().absarc(0, -hatch.z, hatch.r, 0, 2 * Math.PI, true));
+  k.add("black", new THREE.ShapeGeometry(floor, 24), [0, 0, 0], [-Math.PI / 2, 0, 0]);
   k.add("panel", new THREE.CircleGeometry(0.75, 32), [0, 2.63, 0], [Math.PI / 2, 0, 0]);
 
   // Window frame: struts with a gasket and bolts, sill and head

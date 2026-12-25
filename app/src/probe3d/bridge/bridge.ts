@@ -7,9 +7,11 @@ import * as THREE from "three/webgpu";
 import { ShipModel } from "@/core/sortie";
 import type { BridgeData } from "@/flight/bridge-data";
 
-import { buildCabinMaterials, type CabinMat, cabinReflections } from "../cabin";
+import { buildCabinMaterials, type CabinMat, cabinReflections, cabinSurfaces } from "../cabin";
 import { Display } from "../display";
 import { holoCone } from "../holo";
+import type { Board } from "../inside/board";
+import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
 import { People } from "../people/person";
 import { QUALITY, type QualityKey } from "../quality";
 import type { ShipLook } from "../ships";
@@ -49,6 +51,10 @@ const STYLES: Record<ShipModel, Style> = {
 const EVERY: Record<ScreenKey, number> = { flight: 0.12, scope: 0.2, lamps: 0.2, ship: 0.4, near: 0.8, orbit: 1.5 };
 const KEYS = Object.keys(EVERY) as ScreenKey[];
 const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.6, high: 0.75, ultra: 1 };
+const UPRIGHT = new THREE.Vector3(0, 1, 0);
+const ROOM_LIGHT = new THREE.Color("#fff3e2");
+const FLOOR_LIGHT = new THREE.Color("#8d8680");
+const DARK = new THREE.Color("#0a0c10");
 const RED_ALERT = new THREE.Color("#ff3a22");
 
 /** From the room's axes (x starboard, y up, z aft) to the ship's (x nose, y up, z starboard). */
@@ -71,6 +77,17 @@ export interface Weather {
   hurried: boolean;
 }
 
+/** The player as a person: at the helm or walking about (AP-41). */
+export interface Walk extends Afoot {
+  /** Where they look on foot, rad: in the axes of the place, and up. */
+  yaw: number;
+  pitch: number;
+}
+
+/** Eyes over the floor when standing, m, and how they rise and fall while walking. */
+const EYES = { f: 1.6, m: 1.72 };
+const BOB = 0.018;
+
 interface Aboard {
   room: Room;
   group: THREE.Group;
@@ -90,11 +107,20 @@ export class Bridge implements Inner {
   private readonly lamps: THREE.PointLight[] = [];
   private readonly reflections: THREE.RenderTarget;
   private readonly people: People;
+  private readonly surfaces: ReturnType<typeof cabinSurfaces>;
+  private readonly interior: Interior;
+  /** Rooms of a class as others have them: with pictures on the screens that do not change. */
+  private readonly others: (() => void)[] = [];
+  private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
+  private stride = 0;
+  private standing = 0;
   private readonly rooms = new Map<ShipModel, Aboard>();
   private now?: Aboard & { model: ShipModel };
   private data?: BridgeData;
   private readonly drawn = new Map<ScreenKey, number>();
   private readonly sunWas = new THREE.Vector3();
+  private readonly shadowAt = new THREE.Vector3();
+  private half = 1;
   private readonly pushed = new THREE.Vector3();
   private time = 0;
   private alert = 0;
@@ -102,6 +128,10 @@ export class Bridge implements Inner {
   constructor(gl: THREE.WebGPURenderer, private readonly quality: QualityKey) {
     this.reflections = cabinReflections(gl);
     this.people = new People(QUALITY[quality].texels);
+    this.surfaces = cabinSurfaces(QUALITY[quality].texels);
+    this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
+      () => (this.sun.shadow.needsUpdate = true));
+    this.scene.add(this.interior.group);
     this.scene.environment = this.reflections.texture;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
@@ -119,14 +149,47 @@ export class Bridge implements Inner {
     return this.now!.room;
   }
 
-  /** Goes aboard a ship of this class. */
-  board(look: ShipLook): void {
-    if (this.now?.model === look.model) return;
-    const { model } = look;
+  /** Whether anything but walls is to be seen, and whether the player sees their own bridge. */
+  get windows(): boolean {
+    return this.interior.windows;
+  }
+
+  get atBridge(): boolean {
+    return this.interior.bridge;
+  }
+
+  private placeOf(m: ShipModel): BridgePlace {
+    const { origin, seat, lamps } = this.aboard(m).room;
+    return { at: [0, origin.y, -origin.x], seat, lamps };
+  }
+
+  /** The bridge of somebody else's ship. */
+  private other(m: ShipModel, board: Board): THREE.Object3D {
+    const { build, tint, cloth } = STYLES[m];
+    const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint, this.surfaces);
+    const room = build(materials);
+    const group = new THREE.Group();
+    group.add(room.group, room.glass);
+    room.screens.forEach(({ w, h, at, to, clear, shows }, i) => {
+      if (clear || shows === "lamps") return;
+      const mesh = new THREE.Mesh(board.picture(i, w).scale(1, h / ((w * 224) / 340), 1), board.material);
+      mesh.position.set(...at);
+      mesh.lookAt(...to);
+      group.add(mesh);
+    });
+    const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => {});
+    group.add(crew.group);
+    this.theirCrews.push({ crew, group });
+    this.others.push(dispose);
+    return group;
+  }
+
+  /** The room of a class, built when it is first needed. */
+  private aboard(model: ShipModel): Aboard {
     let own = this.rooms.get(model);
     if (!own) {
       const { build, tint, ink, cloth } = STYLES[model];
-      const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint);
+      const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint, this.surfaces);
       const room = build(materials);
       const k = SHARP[this.quality];
       const displays = new Map<ScreenKey, Display>();
@@ -156,20 +219,22 @@ export class Bridge implements Inner {
       group.add(crew.group);
       own = { room, group, free: dispose, displays, crew };
       this.rooms.set(model, own);
+      group.visible = false;
       this.scene.add(group);
     }
+    return own;
+  }
+
+  /** Goes aboard a ship of this class. */
+  board(look: ShipLook): void {
+    if (this.now?.model === look.model) return;
+    const { model } = look;
+    const own = this.aboard(model);
     for (const [key, r] of this.rooms) r.group.visible = key === model;
     this.now = { ...own, model };
     const { ambient, half, lamps } = own.room;
     this.scene.environmentIntensity = ambient;
-    const cam = this.sun.shadow.camera;
-    cam.left = cam.bottom = -half;
-    cam.right = cam.top = half;
-    cam.near = half * 0.2;
-    cam.far = half * 5;
-    cam.updateProjectionMatrix();
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = (3 * half) / this.sun.shadow.mapSize.x;
+    this.shadowBox(half);
     this.lamps.forEach((lamp, i) => {
       const l = lamps[i];
       if (!l) return;
@@ -180,13 +245,28 @@ export class Bridge implements Inner {
     this.drawn.clear();
   }
 
+  /** Half the width of what the Sun throws shadows in, m. */
+  private shadowBox(half: number): void {
+    this.half = half;
+    this.sunWas.set(0, 0, 0);
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.near = half * 0.2;
+    cam.far = half * 5;
+    cam.updateProjectionMatrix();
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = (3 * half) / this.sun.shadow.mapSize.x;
+  }
+
   setData(d: BridgeData): void {
     this.data = d;
   }
 
   /** `yaw` and `pitch` as the player looks around; the camera outside takes over the result. */
-  update(dt: number, w: Weather, yaw: number, pitch: number, zoom: number, aspect: number): void {
+  update(dt: number, w: Weather, yaw: number, pitch: number, zoom: number, aspect: number, walk?: Walk): void {
     const { room, displays, crew } = this.now!;
+    const onFoot = walk !== undefined && !walk.foot.seated;
     this.time += dt;
     const back = w.attitude.clone().multiply(ROOM_TURN).invert();
 
@@ -197,37 +277,55 @@ export class Bridge implements Inner {
     const rough = 0.00035 * w.thrust.length() / 10 + 0.02 * w.shake * w.shake;
     const t = this.time;
     const eye = new THREE.Vector3(...view.eye);
+    if (onFoot) eye.copy(this.eyes(walk, dt));
+    else this.standing = 0;
     this.camera.position.copy(eye).add(this.pushed)
       .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
-    this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -1.35, 1.35), yaw, 0, "YXZ");
-    this.camera.fov = THREE.MathUtils.clamp(view.fov * zoom, 22, 96);
+    if (onFoot) this.camera.rotation.set(walk.pitch, walk.yaw, 0, "YXZ");
+    else this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -1.35, 1.35), yaw, 0, "YXZ");
+    this.camera.fov = THREE.MathUtils.clamp(onFoot ? (aspect < 1 ? 80 : 62) : view.fov * zoom, 22, 96);
+    this.camera.far = onFoot ? 180 : 40;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
 
+    if (walk) this.around(walk, dt, eye);
+
     // Light from outside
     const sun = w.sunAt.clone().normalize().applyQuaternion(back);
     this.sun.target.position.copy(eye);
-    this.sun.position.copy(eye).addScaledVector(sun, room.half * 2.5);
+    this.sun.position.copy(eye).addScaledVector(sun, this.half * 2.5);
     this.sun.color.copy(w.sun.color);
     this.sun.visible = w.sun.visible;
-    this.sun.intensity = w.sun.intensity;
-    if (sun.angleTo(this.sunWas) > 0.003) {
+    this.sun.intensity = this.interior.sunny ? w.sun.intensity : 0;
+    if (this.interior.sunny && (sun.angleTo(this.sunWas) > 0.003 || (onFoot && eye.distanceTo(this.shadowAt) > 0.4))) {
       this.sunWas.copy(sun);
+      this.shadowAt.copy(eye);
       this.sun.shadow.needsUpdate = true;
     }
-    this.fill.position.copy(w.up).negate().applyQuaternion(back);
-    this.fill.color.copy(w.earth);
-    this.fill.intensity = 0.16 + 0.5 * w.earthPower;
+    // The Earth shines onto the bridge; in the other rooms it is what lamps, walls and floor throw to and fro.
+    const rooms = onFoot && !this.atBridge;
+    this.fill.position.copy(rooms ? UPRIGHT : w.up.clone().negate().applyQuaternion(back));
+    this.fill.color.copy(rooms ? ROOM_LIGHT : w.earth);
+    this.fill.groundColor.copy(rooms ? FLOOR_LIGHT : DARK);
+    this.fill.intensity = rooms ? 1.5 : 0.16 + 0.5 * w.earthPower;
 
     // Red when somebody shoots; hits make the light flicker
     this.alert += ((this.data?.threatened ? 1 : 0) - this.alert) * (1 - Math.exp(-dt * 3));
     const beat = 0.75 + 0.25 * Math.sin(t * 3.2);
     const flicker = w.shake > 0.35 && Math.random() < w.shake * 0.5 ? 0.35 : 1;
     this.lamps.forEach((lamp, i) => {
-      const l = room.lamps[i];
+      const near = onFoot ? this.interior.lamps[i] : undefined;
+      const l = near ?? room.lamps[i];
       if (!l) {
         lamp.intensity = 0;
+        return;
+      }
+      if (near) {
+        lamp.position.set(...near.at);
+        lamp.distance = near.reach;
+        lamp.color.set(near.color);
+        lamp.intensity = near.power * near.share * flicker;
         return;
       }
       // Lamps at the displays keep their colour.
@@ -237,9 +335,44 @@ export class Bridge implements Inner {
     });
     for (const [key, d] of displays) d.bright.value = flicker === 1 || key === "lamps" ? 1 : 0.4;
 
-    crew.update(dt, { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried });
+    const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried };
+    if (this.atBridge) crew.update(dt, scene);
+    for (const { crew: c, group } of this.theirCrews) if (group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, push: new THREE.Vector3() });
+    if (!this.atBridge) return;
     if (this.data) room.lever?.(this.data.engine);
     this.paint(displays);
+  }
+
+  /** Eyes of somebody on foot, in the axes of the scene. They stand up within a moment. */
+  private eyes(w: Walk, dt: number): THREE.Vector3 {
+    const { foot, at } = w;
+    const speed = Math.hypot(foot.velocity.x, foot.velocity.z);
+    this.stride += dt * (speed > 0.25 ? 5.2 + 1.5 * speed : 0);
+    this.standing = Math.min(1, this.standing + dt / 0.7);
+    const high = w.figure < 4 ? EYES.f : EYES.m;
+    const rise = 1.2 + (high - 1.2) * THREE.MathUtils.smoothstep(this.standing, 0, 1);
+    return new THREE.Vector3(at.z, at.y + rise + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x).add(this.interior.offset);
+  }
+
+  /** Rooms, doors, people and lamps around the player. */
+  private around(w: Walk, dt: number, eye: THREE.Vector3): void {
+    const { group, room } = this.now!;
+    this.interior.update(dt, w, w.yaw, eye, this.camera);
+    group.visible = this.interior.bridge;
+    group.position.setFromMatrixPosition(this.interior.home);
+    group.quaternion.setFromRotationMatrix(this.interior.home);
+    group.updateMatrixWorld();
+    const { seated } = w.foot;
+    const half = seated || this.interior.bridge ? room.half : 20;
+    if (half !== this.half) this.shadowBox(half);
+    this.scene.environmentIntensity += ((seated || this.interior.bridge ? room.ambient : 1.2) - this.scene.environmentIntensity) * (1 - Math.exp(-dt * 3));
+    if (!seated) return;
+    this.lamps.forEach((lamp, i) => {
+      const l = room.lamps[i];
+      if (!l) return;
+      lamp.position.set(...l.at);
+      lamp.distance = l.reach;
+    });
   }
 
   /** One display in a picture, the one that has waited longest. */
@@ -283,7 +416,11 @@ export class Bridge implements Inner {
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
+    this.interior.dispose();
+    this.theirCrews.forEach(({ crew }) => crew.dispose());
+    this.others.forEach((free) => free());
     this.people.dispose();
+    this.surfaces.dispose();
     for (const { free, displays, crew } of this.rooms.values()) {
       crew.dispose();
       free();

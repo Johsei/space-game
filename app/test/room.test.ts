@@ -207,7 +207,7 @@ describe("words and links", () => {
     for (const bad of ["", "AB", "ABCDO1", "ABCDEFGHJ", "https://x.app/raum"]) assert.equal(readCode(bad), undefined);
   });
 
-  const entry = (id: number, name: string, pilot = RoomPilot.Player): RoomEntry => ({ id, name, pilot, ships: 0, drones: 0, lost: 0 });
+  const entry = (id: number, name: string, pilot = RoomPilot.Player): RoomEntry => ({ id, name, pilot, ships: 0, drones: 0, lost: 0, look: 0 });
 
   it("who comes and goes", () => {
     const [ada, ben] = [entry(1, "Ada"), entry(2, "Ben")];

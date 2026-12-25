@@ -17,6 +17,7 @@ import { lastShip, ShipPicker } from "@/components/ship-picker";
 import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "@/core/room";
 import { SortiePhase } from "@/core/sortie";
+import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
@@ -50,7 +51,7 @@ export default function RoomScreen() {
   const enter = (code: string) => {
     storePlayer({ ...player, name });
     sound.wake();
-    open(new RoomSession(code, roomUrl(code), { ...player, name, model }, setup));
+    open(new RoomSession(code, roomUrl(code), { ...player, name, model, figure: figureOf(loadSetup().figure, player.key) }, setup));
     router.setParams({ code });
   };
 
