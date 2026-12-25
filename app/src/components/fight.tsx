@@ -10,6 +10,7 @@ import type { CombatSound } from "@/combat/sound";
 import { headline } from "@/combat/words";
 import { CombatView } from "@/components/combat-view";
 import { type Arc, FlightMenu, HudCorner, StatusDial } from "@/components/flight-hud";
+import { FrameRate } from "@/components/frame-rate";
 import { HelmControls } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { TouchButton } from "@/components/touch-controls";
@@ -135,6 +136,7 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
           ]} />
       )}
       {!menu && children}
+      {visible && ready && setup.frameRate && <FrameRate top={insets.top + 2} right={insets.right + 6} />}
       {menu && <HelmMenu setup={setup} graphics={graphics} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
     </View>
   );

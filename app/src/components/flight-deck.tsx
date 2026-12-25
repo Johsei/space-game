@@ -9,6 +9,7 @@ import { headline } from "@/combat/words";
 import { FlightChartView } from "@/components/flight-chart";
 import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
 import { BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
+import { FrameRate } from "@/components/frame-rate";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
@@ -530,6 +531,7 @@ export function FlightDeck({
           }}>{card}</View>
         </View>
       )}
+      {visible && ready && setup.frameRate && <FrameRate top={insets.top + 2} right={insets.right + 6} />}
       {menu && <HelmMenu setup={setup} graphics={graphics} onChange={helm.change} onClose={() => helm.setMenu(false)} bottom={insets.bottom} />}
     </View>
     </Named>

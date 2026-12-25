@@ -2,11 +2,11 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-40.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-45.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+**Reihenfolge:** AP-44 (Leistung), AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
 
 ---
 
@@ -53,6 +53,18 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Karte und Bahn kommen als Anzeige-Modell aus dem Kern (bei Bestätigung von E-013)
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
+
+## AP-44 Leistung: messen, finden, vermeiden `[ ]`
+
+Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen kann. Dafür regelmäßig anwendbare Methoden statt einzelner Reparaturen.
+
+- `[x]` Bildrate oben rechts, farbig, für die Testphase von Anfang an an
+- Recherche und Doku: was ein Handy bremst (Rechenzeit, Bandbreite, Speicher, Ruckler, Wärme), wie man es findet, behebt und vermeidet
+- Messen auf dem echten Handy, ohne Kabel und Entwicklerwerkzeug, und so, dass die Werte bei den Agenten ankommen
+- Labor im Container: was zählbar ist, wird gezählt und nachts gegen feste Grenzen geprüft, dazu eine Suche nach Speicherlecks
+- Die Methoden auf den heutigen Stand anwenden, vorher und nachher belegen
+
+**Abnahme:** 🧑 Der Messflug läuft auf Jojos Handy durch. Kein bekanntes Speicherleck, die Grenzen stehen im Nachtlauf.
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
