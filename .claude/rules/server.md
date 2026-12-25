@@ -20,3 +20,4 @@ paths:
 - **Universum** (`src/universe.ts`, E-051): Jede geschriebene Zeile zählt gegen 100.000 am Tag, auch ein `setAlarm`. Was wann gespeichert wird, sagt Rust (`Host::saves`), der Server fragt nur. `allowUnconfirmed: true`, sonst wartet jede Nachricht auf die Festplatte.
 - Seiten, die nur etwas anzeigen, fragen mit `GET` und halten keine Verbindung: Eine offene Verbindung hält das Universum wach und verbraucht das Tageskontingent.
 - Erste Prüfung: `cargo test -p sim-net` (unter einer Sekunde).
+- **Verlassene Schiffe docken von selbst:** Nahe einer Station übernimmt nach drei Sekunden Stille der Bordcomputer und ist aus 40 m in etwa einer Minute wieder am Liegeplatz. Ohne Grafikkarte braucht eine Seite so lange zum Schließen. Tests dürfen deshalb nicht erwarten, dass ein Schiff an Carillon stehen bleibt.
