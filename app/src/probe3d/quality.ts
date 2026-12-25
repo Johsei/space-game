@@ -32,6 +32,21 @@ export const QUALITY: Record<QualityKey, Quality> = {
   ultra: { maxPixelRatio: 3, shadowMap: 4096, debris: 4000, bloom: true, ambientOcclusion: true, parkedShadows: true, detail: 2, earth: { size: 2560, shadows: 14, steps: 11 }, cinema: true, texels: 2048 },
 };
 
+/** What a phone draws at the highest level: every effect, but pictures of a size it has the memory for. All of it at once
+ *  took about 1 GB, and Safari on an iPhone closes a page long before that (25.12.2026). Nobody sees the difference on a
+ *  screen that small. */
+const PHONE_ULTRA: Partial<Quality> = { maxPixelRatio: 2.5, shadowMap: 3072, earth: { size: 2048, shadows: 14, steps: 11 }, texels: 1024 };
+
+/** The settings of a level, for this kind of device. */
+export const qualityOf = (level: QualityKey, phone = isPhone()): Quality =>
+  phone && level === "ultra" ? { ...QUALITY.ultra, ...PHONE_ULTRA } : QUALITY[level];
+
+/** A phone or tablet: fingers, and memory that has to do for everything at once. */
+function isPhone(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches
+    && !window.matchMedia("(any-pointer: fine)").matches;
+}
+
 export const LEVELS: readonly QualityKey[] = ["low", "medium", "high", "ultra"];
 
 /** Level to start with; "ultra" is only for those who choose it. An iPhone with WebGPU holds 60 frames per second at the highest one
@@ -187,4 +202,25 @@ export class Losses {
     this.at = [...this.at.filter((t) => now - t < LOSSES_MS), now];
     return this.at.length === 1 ? "again" : this.at.length <= MOST_LOSSES ? "plainer" : "enough";
   }
+}
+
+/** What was being drawn when the page was last alive. It is put away when the page is left or covered, so whoever finds it
+ *  at the start knows that the browser closed the page in the middle of it. */
+export interface Drawing {
+  level: QualityKey;
+  /** ms since 1970. */
+  at: number;
+}
+
+export interface GraphicsSettings {
+  graphics?: QualityKey;
+  graphicsLimit?: Held;
+  /** The level that made the browser give up, until the player chooses again. */
+  graphicsFell?: QualityKey;
+}
+
+/** The settings after the page has died while it drew `was`: one level lower, whoever had chosen it. */
+export function afterCrash(s: GraphicsSettings, was: Drawing, now: number): GraphicsSettings {
+  if (was.level === "low") return s;
+  return { ...s, graphics: undefined, graphicsLimit: { level: below(was.level), at: now }, graphicsFell: was.level };
 }

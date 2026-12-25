@@ -12,7 +12,7 @@ import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
 import { detail, Kit } from "../kit";
 import type { People } from "../people/person";
-import { QUALITY, type QualityKey } from "../quality";
+import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
 import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, toRoom, turnedAbout, type V3 } from "./layout";
@@ -162,7 +162,7 @@ export class Interior {
     let k = this.kinds.get(key);
     if (k) return k;
     const { tint, ink, ...rest } = station !== undefined ? STATIONS[station] : { ...TASTES[model!], ...this.classes[model!] };
-    const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint, this.surfaces);
+    const { materials, dispose } = buildCabinMaterials(qualityOf(this.quality).texels, tint, this.surfaces);
     const board = new Board(ink);
     const { map, normalMap, orm } = this.surfaces.smooth;
     const coat = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, map, normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: orm, aoMap: orm, roughness, metalness: 0.1 });
@@ -384,7 +384,7 @@ export class Interior {
     this.bridge = false;
     const room = here.kind.layout.cells[this.cell];
     this.sunny = !room || room.kind === RoomKind.Bridge || hasWindows(room);
-    const reach = FINE * QUALITY[this.quality].detail;
+    const reach = FINE * qualityOf(this.quality).detail;
     const lamps: { key: string; lamp: Lamp; far: number }[] = [];
     for (const p of places) {
       const now = shown.get(p) ?? new Set<number>();

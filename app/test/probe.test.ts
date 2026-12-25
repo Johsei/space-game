@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AdaptiveScale, below, bestQuality, frameStats, levelFor, LEVELS, Losses, QUALITY, stillHeld } from "../src/probe3d/quality";
+import { AdaptiveScale, afterCrash, below, bestQuality, frameStats, levelFor, LEVELS, Losses, QUALITY, qualityOf, stillHeld } from "../src/probe3d/quality";
 
 /** Feeds about `seconds` of frames that take `ms` each. */
 function play(a: AdaptiveScale, ms: number, seconds: number) {
@@ -140,6 +140,25 @@ describe("graphics probe", () => {
     const after = [5, 10, 15, 20, 25].map((s) => l.add(9_000_000 + s * 1000));
     assert.deepEqual(after, ["plainer", "plainer", "plainer", "plainer", "enough"]);
     assert.equal(l.add(20_000_000), "again");
+  });
+
+  it("comes back one level lower after the browser has closed the page", () => {
+    const after = afterCrash({ graphics: "ultra" }, { level: "ultra", at: 5 }, 1000);
+    assert.equal(levelFor(after.graphics, stillHeld(after.graphicsLimit, 2000), "high"), "high");
+    assert.equal(after.graphicsFell, "ultra");
+    const again = afterCrash(after, { level: "high", at: 6 }, 3000);
+    assert.equal(levelFor(again.graphics, stillHeld(again.graphicsLimit, 4000), "high"), "medium");
+  });
+
+  it("the highest level fits into the memory of a phone", () => {
+    const mb = (phone: boolean) => {
+      const q = qualityOf("ultra", phone);
+      // Three painted hulls and two rooms with three pictures each, shadows, both maps of the Earth, and
+      // about 70 bytes for every pixel of an iPhone's screen (874 x 402 points).
+      return (5 * 3 * q.texels ** 2 * 4 * 1.33 + q.shadowMap ** 2 * 4 + 2 * q.earth.size ** 2 * 4 * 1.33 + 874 * 402 * Math.min(3, q.maxPixelRatio) ** 2 * 70) / 1e6;
+    };
+    assert.ok(mb(true) < 400, `${mb(true)} MB`);
+    assert.ok(mb(false) > 600);
   });
 
   it("each level costs at least as much as the one below", () => {

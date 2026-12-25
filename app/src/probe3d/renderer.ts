@@ -5,7 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as THREE from "three/webgpu";
 
 import { buildStation, Debris, type Station } from "./models";
-import { QUALITY } from "./quality";
+import { qualityOf } from "./quality";
 import { type LightKey, LIGHTS, Stage } from "./stage";
 
 export type ViewKey = "ship" | "close" | "station";
@@ -30,7 +30,7 @@ export class ProbeRenderer extends Stage {
     this.station = buildStation(this.materials);
     this.station.group.position.copy(STATION_AT);
     this.station.group.rotation.set(0, 0, Math.PI / 2); // docking port along -x, towards the ship
-    this.debris = new Debris(this.materials, QUALITY[this.opt.quality].debris);
+    this.debris = new Debris(this.materials, qualityOf(this.opt.quality).debris);
     this.scene.add(this.station.group, this.debris.group);
     // Floodlights: one beside the docking port, one on a boom behind the ship.
     for (const at of [[STATION_AT.x - 111, 5, -9], [-70, 55, 75]] as const) {

@@ -21,7 +21,7 @@ import { Fleet, FOE, FRIEND } from "./fleet";
 import { detail } from "./kit";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
-import { QUALITY } from "./quality";
+import { qualityOf } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
 import { type Light, type LightKey, LIGHTS, sunHeight } from "./stage";
@@ -156,8 +156,8 @@ export class SortieRenderer extends CombatRenderer {
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     super.build();
-    this.fleet = new Fleet(this.scene, this.yard, this.look, QUALITY[this.opt.quality]);
-    this.traffic = new Traffic(this.scene, m, QUALITY[this.opt.quality]);
+    this.fleet = new Fleet(this.scene, this.yard, this.look, qualityOf(this.opt.quality));
+    this.traffic = new Traffic(this.scene, m, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.lit(this.opt.light);
   }
@@ -302,7 +302,7 @@ export class SortieRenderer extends CombatRenderer {
       g.visible = d < SEEN;
       g.quaternion.copy(turn);
       this.place(g, p);
-      detail(g, d < DETAIL[s] * QUALITY[this.opt.quality].detail);
+      detail(g, d < DETAIL[s] * qualityOf(this.opt.quality).detail);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     this.station.spin.rotation.y = now.ringRad;

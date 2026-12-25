@@ -16,7 +16,7 @@ import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { cinema } from "./lens";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
-import { AdaptiveScale, type FrameStats, frameStats, QUALITY, type QualityKey } from "./quality";
+import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
 
@@ -106,6 +106,9 @@ export interface Inner {
   readonly contactRadius: number;
 }
 
+/** So long a new picture waits for the memory of the one before it, ms. */
+const FREEING_MS = 500;
+
 /** Parts of a room that are prepared in one picture. */
 const PARTS_AT_ONCE = 3;
 
@@ -175,7 +178,12 @@ export abstract class View {
   }
   protected rest(_dt: number): void {}
 
+  /** When the last picture was put away, ms. A phone frees its memory a moment later. */
+  private static freedAt = -1e9;
+
   private async init(): Promise<void> {
+    await new Promise((r) => setTimeout(r, Math.max(0, View.freedAt + FREEING_MS - performance.now())));
+    if (this.disposed) return;
     await this.gl.init();
     if (this.disposed) {
       this.gl.dispose();
@@ -204,7 +212,7 @@ export abstract class View {
 
   /** The scene as a texture; shared by the picture with a room and the one without. */
   private sceneTexture() {
-    const q = QUALITY[this.opt.quality];
+    const q = qualityOf(this.opt.quality);
     const shadows = q.ambientOcclusion && this.surfaces;
     if (!this.scenePass) {
       this.scenePass = pass(this.scene, this.camera, { samples: shadows ? 0 : 4 });
@@ -217,7 +225,7 @@ export abstract class View {
   /** Soft shadows where surfaces meet: how much light is left. */
   private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number) {
     const contact = ao(of.getTextureNode("depth"), of.getTextureNode("normal"), camera);
-    const { cinema: fine } = QUALITY[this.opt.quality];
+    const { cinema: fine } = qualityOf(this.opt.quality);
     contact.resolutionScale = fine ? 1 : 0.5;
     if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
@@ -229,11 +237,11 @@ export abstract class View {
   private finish(image: THREE.Node<"vec4">, picture: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
     const pipeline = new THREE.RenderPipeline(this.gl);
     let sum = picture;
-    if (QUALITY[this.opt.quality].bloom) {
+    if (qualityOf(this.opt.quality).bloom) {
       const glow = bloom(image, 0.32, 0.55, 1.6);
       this.passes.push(glow);
       sum = vec4(picture.rgb.add(glow.rgb), 1);
-      if (QUALITY[this.opt.quality].cinema) sum = cinema(sum, glow, this.passes);
+      if (qualityOf(this.opt.quality).cinema) sum = cinema(sum, glow, this.passes);
     }
     if (shadows) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
@@ -246,7 +254,7 @@ export abstract class View {
   }
 
   private buildPipeline(): void {
-    const q = QUALITY[this.opt.quality];
+    const q = qualityOf(this.opt.quality);
     const shadows = q.ambientOcclusion && this.surfaces;
     // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
     const scenePass = this.sceneTexture();
@@ -293,7 +301,7 @@ export abstract class View {
   private furnish(inner: Inner): ReturnType<typeof pass> {
     if (this.innerPicture?.of === inner) return this.innerPicture.room;
     this.innerPicture?.pipeline.dispose();
-    const shadows = QUALITY[this.opt.quality].ambientOcclusion && this.surfaces;
+    const shadows = qualityOf(this.opt.quality).ambientOcclusion && this.surfaces;
     const outside = this.sceneTexture().getTextureNode("output");
     const room = pass(inner.scene, inner.camera, { samples: shadows ? 0 : 4 });
     // Where the room has nothing its picture has to be empty. It is drawn when the first effect asks
@@ -344,7 +352,7 @@ export abstract class View {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0 || this.disposed) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[this.opt.quality].maxPixelRatio);
+    const ratio = Math.min(window.devicePixelRatio || 1, qualityOf(this.opt.quality).maxPixelRatio);
     this.gl.setPixelRatio(ratio * this.adaptive.scale);
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -401,6 +409,7 @@ export abstract class View {
   }
 
   dispose(): void {
+    View.freedAt = performance.now();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.resize.disconnect();
@@ -479,7 +488,7 @@ export abstract class Stage extends View {
   protected abstract shadowArea(): { at: THREE.Vector3; half: number };
 
   protected setUp(): void {
-    const q = QUALITY[this.opt.quality];
+    const q = qualityOf(this.opt.quality);
     this.backdrop = new Backdrop(this.opt.textures, q.earth, (file) =>
       this.opt.onProblem(`Bild fehlt: ${file}`, false));
     this.scene.add(this.backdrop.group);
@@ -571,7 +580,7 @@ export abstract class Stage extends View {
     room.add(ball);
     const generator = new THREE.PMREMGenerator(this.gl);
     let next: THREE.RenderTarget;
-    if (QUALITY[this.opt.quality].cinema) {
+    if (qualityOf(this.opt.quality).cinema) {
       // The true sky with land and clouds, for a moment in a scene of its own
       const { group } = this.backdrop;
       const open = new THREE.Scene();

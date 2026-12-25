@@ -118,6 +118,8 @@ export interface Settings {
   /** What it has come down to by itself on this device, and when. (`graphicsHeld` came from a wrong reading of phones that
    *  save power and is no longer looked at.) */
   graphicsLimit?: Held;
+  /** The level that made the browser close the page, until the player chooses again. */
+  graphicsFell?: QualityKey;
   /** Hologram map in flight and fight; unset = small. */
   scope?: "off" | "small" | "large";
   /** The guided first flight has been flown to its end. */

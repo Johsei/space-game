@@ -13,7 +13,7 @@ import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
 import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
 import { People } from "../people/person";
-import { QUALITY, type QualityKey } from "../quality";
+import { qualityOf, type QualityKey } from "../quality";
 import type { ShipLook } from "../ships";
 import type { Inner } from "../stage";
 import { albatross } from "./albatross";
@@ -127,8 +127,8 @@ export class Bridge implements Inner {
 
   constructor(gl: THREE.WebGPURenderer, private readonly quality: QualityKey) {
     this.reflections = cabinReflections(gl);
-    this.people = new People(QUALITY[quality].texels);
-    this.surfaces = cabinSurfaces(QUALITY[quality].texels);
+    this.people = new People(qualityOf(quality).texels);
+    this.surfaces = cabinSurfaces(qualityOf(quality).texels);
     this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
       () => (this.sun.shadow.needsUpdate = true));
     this.scene.add(this.interior.group);
@@ -175,7 +175,7 @@ export class Bridge implements Inner {
   /** The bridge of somebody else's ship. */
   private other(m: ShipModel, board: Board): THREE.Object3D {
     const { build, tint, cloth } = STYLES[m];
-    const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint, this.surfaces);
+    const { materials, dispose } = buildCabinMaterials(qualityOf(this.quality).texels, tint, this.surfaces);
     const room = build(materials);
     const group = new THREE.Group();
     group.add(room.group, room.glass);
@@ -198,7 +198,7 @@ export class Bridge implements Inner {
     let own = this.rooms.get(model);
     if (!own) {
       const { build, tint, ink, cloth } = STYLES[model];
-      const { materials, dispose } = buildCabinMaterials(QUALITY[this.quality].texels, tint, this.surfaces);
+      const { materials, dispose } = buildCabinMaterials(qualityOf(this.quality).texels, tint, this.surfaces);
       const room = build(materials);
       const k = SHARP[this.quality];
       const displays = new Map<ScreenKey, Display>();

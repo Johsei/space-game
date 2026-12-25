@@ -2,7 +2,7 @@
 // keeps up with (AP-34).
 import { useEffect, useRef, useState } from "react";
 
-import { below, bestQuality, levelFor, Losses, type QualityKey, stillHeld } from "@/probe3d/quality";
+import { afterCrash, below, bestQuality, type Drawing, levelFor, Losses, type QualityKey, stillHeld } from "@/probe3d/quality";
 import { loadSettings, storeSettings } from "@/save";
 
 export interface Graphics {
@@ -12,6 +12,8 @@ export interface Graphics {
   picture: string;
   /** The player's choice; undefined = by itself. */
   chosen?: QualityKey;
+  /** The level that made the browser close the page last time. */
+  fell?: QualityKey;
   choose: (q: QualityKey | undefined) => void;
   /** For `onStrain` of a picture. */
   strained: (hopeless: boolean) => void;
@@ -24,9 +26,35 @@ let webgpu = browser.gpu !== undefined;
 /** Many phones know the interface but have no graphics chip that goes with it. */
 const asked = browser.gpu?.requestAdapter().then((chip) => void (webgpu = Boolean(chip)), () => void (webgpu = false));
 
+/** Kept outside the settings: it is written all the time, and gone when all is well. */
+const DRAWING = "lichtminuten.drawing";
+const store = () => (typeof localStorage === "undefined" ? undefined : localStorage);
+
+/** Nothing tells a page that it is about to be closed for want of memory. It finds out the next time it opens. */
+function lookBack(): void {
+  try {
+    const left = store()?.getItem(DRAWING);
+    if (!left) return;
+    store()?.removeItem(DRAWING);
+    storeSettings({ ...loadSettings(), ...afterCrash(loadSettings(), JSON.parse(left) as Drawing, Date.now()) });
+  } catch {
+    // Storage is blocked or holds something else: then nothing is known.
+  }
+}
+lookBack();
+
+function note(level: QualityKey | undefined): void {
+  try {
+    if (level) store()?.setItem(DRAWING, JSON.stringify({ level, at: Date.now() } satisfies Drawing));
+    else store()?.removeItem(DRAWING);
+  } catch {
+    // As above.
+  }
+}
+
 const now = () => {
-  const { graphics, graphicsLimit } = loadSettings();
-  return { chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
+  const { graphics, graphicsLimit, graphicsFell } = loadSettings();
+  return { fell: graphicsFell, chosen: graphics, level: levelFor(graphics, stillHeld(graphicsLimit, Date.now()), bestQuality(webgpu, /Android/i.test(browser.userAgent ?? ""))) };
 };
 
 /** `busy`: a new picture takes a moment to build, so a level that turns out to be too much is only
@@ -40,6 +68,20 @@ export function useQuality(busy: boolean): Graphics {
   useEffect(() => {
     if (!busy) setDrawn(state.level);
   }, [busy, state.level]);
+  useEffect(() => {
+    const here = () => note(document.visibilityState === "visible" ? drawn : undefined);
+    const gone = () => note(undefined);
+    here();
+    document.addEventListener("visibilitychange", here);
+    window.addEventListener("pagehide", gone);
+    window.addEventListener("pageshow", here);
+    return () => {
+      document.removeEventListener("visibilitychange", here);
+      window.removeEventListener("pagehide", gone);
+      window.removeEventListener("pageshow", here);
+      gone();
+    };
+  }, [drawn]);
   const strained = (hopeless: boolean) => {
     const s = loadSettings();
     if (s.graphics !== undefined) return;
@@ -52,9 +94,10 @@ export function useQuality(busy: boolean): Graphics {
     quality: drawn,
     picture: `${drawn} ${built}`,
     chosen: state.chosen,
+    fell: state.fell,
     choose: (graphics) => {
       // Whoever asks for "by itself" gets a new try at the best level.
-      storeSettings({ ...loadSettings(), graphics, graphicsLimit: undefined });
+      storeSettings({ ...loadSettings(), graphics, graphicsLimit: undefined, graphicsFell: undefined });
       const next = now();
       setState(next);
       setDrawn(next.level);

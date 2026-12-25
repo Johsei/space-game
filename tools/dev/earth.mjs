@@ -25,7 +25,7 @@ const name = option("name", graphics);
 const page = `
 import * as THREE from "three/webgpu";
 import { Backdrop } from "@/probe3d/backdrop";
-import { QUALITY } from "@/probe3d/quality";
+import { qualityOf } from "@/probe3d/quality";
 const RAD = Math.PI / 180;
 window.start = async (o) => {
   const gl = new THREE.WebGPURenderer({ antialias: true });
@@ -40,7 +40,7 @@ window.start = async (o) => {
   window.look = async ([lat, lon, km, heading = 90, pitch = 22, sun = 45, from = 60]) => {
     back?.dispose();
     scene.clear();
-    back = new Backdrop("/textures", QUALITY[o.graphics].earth, (what) => console.log("missing", what));
+    back = new Backdrop("/textures", qualityOf(o.graphics).earth, (what) => console.log("missing", what));
     scene.add(back.group);
     // Flight axes: y up from the ground, -z ahead, x to the right. Ground axes: z North Pole, x longitude 0.
     const [p, l, h] = [lat, lon, heading].map((x) => x * RAD);

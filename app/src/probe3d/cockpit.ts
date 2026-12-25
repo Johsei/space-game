@@ -12,7 +12,7 @@ import { SUN_LIGHT } from "./backdrop";
 import { around, buildCabin, buildCabinMaterials, buildMascot, type Cabin, cabinReflections, type CabinMat, DISPLAY, EYE, HOLO_AT, placeOnSlope, SWITCH_ANGLES } from "./cabin";
 import { Display } from "./display";
 import { HOLO, holoCone, holoFloor, holoGlobe, HoloLabel, holoLine, holoMaterial, holoRing, holoShip } from "./holo";
-import { QUALITY } from "./quality";
+import { qualityOf } from "./quality";
 import { Sky } from "./sky";
 import { View, type ViewOptions } from "./stage";
 
@@ -118,7 +118,7 @@ export class CockpitRenderer extends View {
 
   protected setUp(): void {
     this.gl.toneMappingExposure = 0.95;
-    const { materials, dispose } = buildCabinMaterials(QUALITY[this.opt.quality].texels);
+    const { materials, dispose } = buildCabinMaterials(qualityOf(this.opt.quality).texels);
     this.materials = materials;
     this.freeMaterials = dispose;
     this.cabin = buildCabin(materials);
