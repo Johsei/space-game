@@ -184,7 +184,7 @@ export class Crew {
     this.view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const rate = RATE[this.quality] / (scene.hurried ? 2 : 1);
     for (const m of this.members) {
-      this.ball.center.copy(m.person.group.position).y += 0.75;
+      this.ball.center.copy(m.person.group.position).applyMatrix4(this.group.matrixWorld).y += 0.75;
       m.step(dt, scene, this.view.intersectsSphere(this.ball), rate);
     }
   }

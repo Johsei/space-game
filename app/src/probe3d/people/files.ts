@@ -43,8 +43,8 @@ export const FILES: Record<string, string> = {
   "head-m5": "head-m5.c4ca15bb39.bin",
   "head-m5-colour.webp": "head-m5-colour.56cc1389cc.webp",
   "head-m5-relief.jpg": "head-m5-relief.822e342b5c.jpg",
-  "moves-f": "moves-f.f78dfd00b2.bin",
-  "moves-m": "moves-m.6bb43fbd7b.bin"
+  "moves-f": "moves-f.53392ee4db.bin",
+  "moves-m": "moves-m.44c766a60d.bin"
 };
 
 export const SKIN: Record<string, readonly [number, number, number]> = {"f1": [0.993, 0.793, 0.596], "f2": [0.597, 0.46, 0.239], "f3": [0.96, 0.803, 0.591], "f4": [0.975, 0.816, 0.571], "m1": [0.94, 1.09, 1.083], "m2": [0.279, 0.248, 0.187], "m3": [0.88, 0.856, 0.643], "m4": [1.043, 1.038, 0.562], "m5": [0.794, 0.78, 0.698]};

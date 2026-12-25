@@ -9,7 +9,7 @@ import { type Dress, dressMaterial, hairMaterial, skinMaterial } from "./skin";
 
 /** Keys of tools/make_people.py. */
 export type PersonKey = "f1" | "f2" | "f3" | "f4" | "m1" | "m2" | "m3" | "m4" | "m5";
-export type MoveKey = "rest" | "calm" | "look" | "think" | "stand";
+export type MoveKey = "rest" | "calm" | "look" | "think" | "stand" | "walk" | "run";
 
 /** How much a person may cost, by how near one stands to them. */
 export interface Detail {
@@ -194,6 +194,11 @@ export class Person {
   /** Length of a motion, s. */
   length(key: MoveKey): number {
     return this.moves[key].poses / this.moves[key].rate;
+  }
+
+  /** How fast somebody gets ahead in this motion, m/s. */
+  pace(key: MoveKey): number {
+    return (this.moves[key].stride ?? 0) / this.length(key);
   }
 
   get doing(): MoveKey {

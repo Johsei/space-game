@@ -246,6 +246,7 @@ Beim Gleitflug ist die Crew schwerelos. Auch das ist ein Spielzustand.
 - Beschleunigung → Laufen auf dem Boden. Gleitflug → Schwerelosigkeit, Magnetstiefel.
 - **Wendemanöver (Flip)** als Erlebnismoment, auf Wunsch per Benachrichtigung angekündigt. Seit AP-12 hat jede Reise mindestens 10 Minuten Gleitflug für die Wende. Die schnellste Reise dauert damit *T = √(t_W² + 4d/a)* mit t_W = 600 s, bei langen Reisen kaum mehr als 2·√(d/a).
 - Rotierende Stationen mit Coriolis-Effekt beim Andocken und Laufen.
+- **Stand heute (AP-41):** Innen geht man überall mit haftenden Sohlen, als wäre man schwerelos. Die Decks liegen längs im Schiff, Schub wirft niemanden um, die drehenden Ringe der Stationen sind noch nicht begehbar (E-055).
 
 ### 4.7 Lichtlaufzeit
 
@@ -433,7 +434,7 @@ Während einer Passage am PC:
 
 **Darstellung:** Die Schönheit kommt aus echten Daten und echtem Licht (8.10). Jedes Schiff mit eigener Brücke, wenige handgestaltete Stationen.
 
-**Perspektive (Jojo, 24.12.2026):** auf Stationen aussteigen und herumlaufen, die Crew bewegt sich im Schiff. Die Menschen dafür gibt es schon (E-050), einen Termin nicht.
+**Zu Fuß (E-055):** aufstehen, durch das Schiff und die Schleuse in die Station gehen, dort anderen Spielern begegnen und sie auf ihrem Schiff besuchen. Zu tun gibt es dort vorerst nichts. Perspektive: Räume mit Gewicht in den drehenden Ringen, eine Crew, die sich im Schiff bewegt.
 
 ### 6.5 Das Signaturerlebnis: Die Jagd
 
@@ -790,7 +791,7 @@ Gegenüber v1 verschoben: Cockpit-Prototyp, Himmelskompass und asynchrone Nähe 
 - Prozedurale Planetenoberflächen zum Herumlaufen
 - Echtzeit-Multiplayer vor Stufe 4, außer dem gemeinsamen Universum um die Erde (E-041, E-049, bewusst vorgezogen)
 - Zeitraffer in der persistenten Welt
-- Megastädte. Begehbare Stationen sind eine Perspektive ohne Termin (6.4)
+- Megastädte. Begehbar sind nur Schiffe und die Räume an den Docks (6.4)
 
 ---
 

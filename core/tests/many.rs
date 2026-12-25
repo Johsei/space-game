@@ -41,6 +41,11 @@ const IDLE: Input = Input {
         reference: sim::sortie::Reference::Orbit,
         pointing: sim::sortie::Pointing::Free,
     },
+    walk: sim::person::Walk {
+        ahead: 0.0,
+        aside: 0.0,
+        facing: 0.0,
+    },
 };
 
 /// Two ships of different teams at the meeting place, `gap` metres apart, nose to nose, on the

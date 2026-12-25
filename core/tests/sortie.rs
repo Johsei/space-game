@@ -5,6 +5,7 @@ use sim::class::Class;
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
 use sim::helm::{Jets, Rules, Steering};
+use sim::person::Walk;
 use sim::pilot::{self, Attitude, Port, STEP, Station};
 use sim::sight::Danger;
 use sim::sortie::{
@@ -25,6 +26,7 @@ impl Alone for State {
             controls: *c,
             rules: *rules,
             orders: *orders,
+            walk: Walk::default(),
         }]);
     }
 }

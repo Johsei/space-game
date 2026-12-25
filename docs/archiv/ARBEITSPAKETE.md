@@ -530,3 +530,19 @@
 - **Tests dazu:** gebremster Bildschirm, Ruckler, Frist (`app/test/probe.test.ts`), im Browser auf langsamer Maschine (`flight.mjs … slow`)
 - **Erkenntnisse:** Schatten aus dem Bildraum (SSS) machten beschattete Flächen fleckig und sind nicht dabei. `renderer.compileAsync` kennt die Tiefe des Zielbildes nicht und scheitert: Vorbereitet wird, indem je Bild drei Teile einmal mitgezeichnet werden
 - **Abnahme:** 🧑 Bleibt „Automatisch“ auf Hoch? War das Handy im Stromsparmodus? Lohnt sich Ultra?
+
+## AP-41 Schiffe und Stationen von innen `[x]` bis auf 🧑 (Wunsch von Jojo, 25.12.2026)
+
+- **Personen im Kern** (`sim::person`, `sim::inside`): Grundrisse aller drei Schiffe und Stationen, Türen, Aufzüge, Schleusen, Wechsel zwischen Schiff und Station, Besuch auf fremden Schiffen
+- **Aus den eigenen Augen:** Hände am Steuer, beim Laufen der eigene Körper. Welcher Mensch man ist, steht in den Einstellungen
+- **Bedienung:** „Aufstehen“ auf der Brücke, angedockt auch „Herumlaufen“. Links ein Stick (oder WASD), rechts umsehen, dazu „Nach oben“, „Nach unten“, „Hinsetzen“ und „Zurück ans Steuer“
+- **Räume:** Kestrel, Heron und Albatross mit Brücke, Decks und Schleuse. Carillon mit Schleuse, Gang und Halle, Highwatch und Longshore kleiner. In den Stationen stehen Leute
+- **Zusammen:** Im Raum und im Universum sieht man einander, geht in dieselbe Station und auf das Schiff des anderen
+- **Rümpfe außen angepasst:** Kestrel mit breiterem Dockstutzen und Glaskuppel, Heron mit dickerem Hals, Albatross mit Brückenkopf, damit die Räume wirklich hineinpassen
+- **Tests:** Grundrisse und Wege durch jede Schleuse im Kern (`core/tests/inside.rs`), Vorhersage im Netz, zwei Browser treffen sich in der Halle (`room.mjs`, nachts)
+
+**Erkenntnisse:** Zählt jede Person in den Achsen ihres Ortes, braucht das Mitfliegen keine Zeile Code. Der eigene Körper braucht ein eigenes Netz ohne Kragen.
+
+**Grenzen:** Kein Gewicht, auch nicht bei Schub. Personen gehen durcheinander hindurch. Die drehenden Ringe sind zu. Zu tun gibt es noch nichts.
+
+**Abnahme:** 🧑 Gefallen die Räume, stimmt das Tempo? Soll „Zurück ans Steuer“ bleiben? Trefft ihr euch zu zweit in der Station?

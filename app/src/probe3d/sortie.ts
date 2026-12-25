@@ -112,6 +112,9 @@ export class SortieRenderer extends CombatRenderer {
   /** How far the camera is at that: 0 = behind the ship as in flight. */
   private aside = 0;
   private gaze: Look = { ...STRAIGHT };
+  /** Where the player looks on foot, and whether they are. */
+  private stroll: Look = { ...STRAIGHT };
+  private strolling = false;
   /** The map covers the picture; the flight goes on under it. */
   private covering = false;
   private readonly litUp = new THREE.Vector3();
@@ -127,7 +130,7 @@ export class SortieRenderer extends CombatRenderer {
   constructor(host: HTMLElement, protected override readonly opt: SortieOptions) {
     super(host, opt);
     this.sighted = false;
-    watchFingers(this.gl.domElement, () => this.gaze, () => [0.5, 6], () => this.opt.onLook(true), (x, y) => this.tap(x, y), (x, y) => {
+    watchFingers(this.gl.domElement, () => (this.strolling ? this.stroll : this.gaze), () => (this.strolling ? [1, 1] : [0.5, 6]), () => !this.strolling && this.opt.onLook(true), (x, y) => this.tap(x, y), (x, y) => {
       if (this.onScope(x, y)) this.opt.onScope(true);
     });
   }
@@ -244,6 +247,7 @@ export class SortieRenderer extends CombatRenderer {
 
   /** Whether this place is on the hologram of the bridge. */
   private onScope(x: number, y: number): boolean {
+    if (this.strolling) return false;
     const spot = this.aboard ? this.scopeSpot() : undefined;
     return spot !== undefined && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2;
   }
@@ -251,6 +255,7 @@ export class SortieRenderer extends CombatRenderer {
   /** Marks the drone or enemy ship nearest to a tap for the missiles; of anything else it tells more,
    *  until one taps it again or beside it. CSS pixels in the picture. Whether there was something. */
   tap(x: number, y: number): boolean {
+    if (this.strolling) return false;
     const { session } = this.opt;
     const nearest = <T extends { mark: HudMark }>(all: T[], within: number): T | undefined =>
       all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) })).filter(({ t, far }) => t.mark.inside && far < within)
@@ -428,9 +433,13 @@ export class SortieRenderer extends CombatRenderer {
       this.clearSparks();
     }
     super.moveCamera(view, nose, thrust, dt);
+    this.walkOn();
     if (this.onBridge !== this.aboard) {
       this.aboard = !this.aboard;
-      if (!this.aboard) this.setInner(undefined);
+      if (!this.aboard) {
+        this.setInner(undefined);
+        this.scene.visible = true;
+      }
       // From the seat the jets beside the windows covered most of the view (Jojo, 24.12.2026).
       if (this.puffs) this.puffs.plumes.veil.value = this.aboard ? JETS_FROM_INSIDE : 1;
       this.rim = this.aboard ? BRIDGE_RIM : undefined;
@@ -478,7 +487,27 @@ export class SortieRenderer extends CombatRenderer {
 
   /** Whether the player looks out of the bridge: not at the wreck, nor while choosing a ship. */
   private get onBridge(): boolean {
-    return this.cam === "bridge" && this.manned;
+    return (this.cam === "bridge" && this.manned) || this.strolling;
+  }
+
+  protected override get atHelm(): boolean {
+    return !this.strolling;
+  }
+
+  /** In which room of what the player is, for the screen. */
+  get whereabouts(): string {
+    return this.bridge?.whereabouts ?? "";
+  }
+
+  /** On foot the finger on the picture turns the head, and the way ahead is where one looks. */
+  private walkOn(): void {
+    const { session } = this.opt;
+    if (session.onFoot !== this.strolling) {
+      this.strolling = session.onFoot;
+      if (this.strolling) this.stroll = { yaw: this.gaze.yaw, pitch: 0, zoom: 1 };
+      else this.resetLook();
+    }
+    if (this.strolling) session.walk.facingRad = this.stroll.yaw;
   }
 
   /** The camera behind the windows of the bridge, and the room around it. */
@@ -486,13 +515,25 @@ export class SortieRenderer extends CombatRenderer {
     this.roomAround(view, thrust, dt);
     const { camera, look } = this;
     const bridge = this.bridge!;
-    const a = view.attitude;
-    const attitude = new THREE.Quaternion(a.x, a.y, a.z, a.w);
-    camera.position.copy(look.seat).applyQuaternion(attitude);
+    const attitude = this.placeAttitude(view);
+    if (this.strolling) {
+      const p = bridge.eyeInPlace;
+      camera.position.set(-p.z, p.y, p.x).applyQuaternion(attitude);
+      if (!this.opt.session.now.foot.atHome) camera.position.add(vec(this.opt.session.around.feet.origin));
+    } else camera.position.copy(look.seat).applyQuaternion(attitude);
+    // Behind closed walls there is no need to draw the world outside.
+    this.scene.visible = bridge.windows;
     camera.quaternion.copy(attitude).multiply(ROOM_TURN).multiply(bridge.camera.quaternion);
     camera.fov = bridge.camera.fov;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+  }
+
+  /** How the ship or station lies in which the player is. */
+  private placeAttitude(view: CombatView): THREE.Quaternion {
+    const { foot } = this.opt.session.now;
+    const a = this.strolling && !foot.atHome ? this.opt.session.around.feet.attitude : view.attitude;
+    return new THREE.Quaternion(a.x, a.y, a.z, a.w);
   }
 
   /** The room as it is now, whether anybody looks at it or not. */
@@ -506,16 +547,19 @@ export class SortieRenderer extends CombatRenderer {
       this.route = { at: this.time, path, picture: orbitPicture(path, session.now.position, session.now.velocity, session.place.earthRadiusM) };
     }
     bridge.setData(bridgeData(session, look.enginePush, this.route.picture, this.route.path));
-    const a = view.attitude;
-    const attitude = new THREE.Quaternion(a.x, a.y, a.z, a.w);
+    const attitude = this.placeAttitude(view);
+    const { now } = session;
     bridge.update(dt, {
       attitude, sun: this.sun, sunAt: this.backdrop.sun.value, up: this.sky.up, earth: this.earthshine.groundColor,
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
-    }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect);
+    }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect, {
+      foot: now.foot, at: session.around.feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
+      yaw: this.stroll.yaw + now.foot.turnedRad, pitch: THREE.MathUtils.clamp(this.stroll.pitch, -1.25, 1.2),
+    });
   }
 
   protected override scopeSpot(): ScopeSpot | undefined {
-    const spot = super.scopeSpot();
+    const spot = this.strolling ? undefined : super.scopeSpot();
     if (!spot || !this.aboard) return spot;
     const at = this.bridge!.hologram();
     const { clientWidth: w, clientHeight: h } = this.host;

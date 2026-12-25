@@ -13,6 +13,7 @@ import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
 import { SortiePhase } from "@/core/sortie";
+import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { loadPlayer, universeUrl } from "@/online/link";
@@ -41,7 +42,7 @@ export default function UniverseScreen() {
   const board = useCallback(() => {
     if (code === undefined) return;
     const player = loadPlayer();
-    enter(new UniverseSession(code, universeUrl(code), { ...player, model: lastShip() }, found));
+    enter(new UniverseSession(code, universeUrl(code), { ...player, model: lastShip(), figure: figureOf(loadSetup().figure, player.key) }, found));
   }, [code, found, enter]);
   useEffect(() => {
     if (!visible) return;
@@ -86,7 +87,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
   onLeave: () => void;
 }) {
   const { height } = useWindowDimensions();
-  const graphics = useQuality(session.running);
+  const graphics = useQuality(session.running || session.onFoot);
   const [, redraw] = useState(0);
   const last = useRef({ entries: session.room.entries as readonly RoomEntry[], drawn: 0 });
   const { room, now } = session;

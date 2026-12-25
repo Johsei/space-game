@@ -126,6 +126,8 @@ export function albatross(m: Mats): Room {
   k.box("panel", 1.7, 0.07, 0.42, [0, 1.02, -1.04], [0.3, 0, 0], 0.03);
   k.box("leather", 1.74, 0.045, 0.06, [0, 0.965, -0.82], [0, 0, 0], 0.02);
   k.box("cyan", 1.6, 0.006, 0.006, [0, 0.935, -0.805]);
+  // A rail to hold on to, within reach
+  k.pipe("pale", [[-0.7, 0.97, -0.8], [-0.62, 1.0, -0.5], [-0.4, 1.01, -0.42], [0.4, 1.01, -0.42], [0.62, 1.0, -0.5], [0.7, 0.97, -0.8]], 0.02, 10);
   for (const s of [1, -1]) {
     k.within([s * 0.66, 1.06, -0.98], [-Math.PI / 2 + 0.3, 0, 0], () => keys(k, rnd, 0.36, 0.26, 0.026));
     k.pipe("steel", [[s * 0.86, 0.97, -0.84], [s * 0.92, 1.07, -0.92], [s * 0.92, 1.07, -1.14], [s * 0.86, 1.02, -1.22]], 0.02, 10);
@@ -137,6 +139,8 @@ export function albatross(m: Mats): Room {
 
   const above = new THREE.Vector3(0, 0.95, -5.5);
   return {
+    origin: { x: 50.1, y: 26.68 },
+    seat: { at: [0, 0.03, 0.24], stands: true, hand: [0.27, 1.06, 0.56], fingers: [-0.25, -0.15, 0.95], palm: [0, -1, 0.1], grip: 0.8, lean: 0.08, up: 0, back: 0 },
     group: k.build(m), glass, screens, crew, sights: [above, new THREE.Vector3(0, 1.2, -30), new THREE.Vector3(...eye)],
     tall: { eye, pitch: -20, fov: 78 }, wide: { eye, pitch: -14, fov: 64 },
     holo: { at: above, size: 1.5, foot: table[1] + 0.01 },

@@ -150,7 +150,10 @@ test("the lever keeps its thrust and the ship its speed", () => {
 });
 
 test("every default is a choice in the menu", () => {
-  for (const c of MENU.flatMap((m) => m.choices)) ok(c.options.some(([v]) => v === DEFAULT_SETUP[c.key]), c.key);
+  for (const c of MENU.flatMap((m) => m.choices)) {
+    // Without a choice everybody gets a figure by their key.
+    if (c.key !== "figure") ok(c.options.some(([v]) => v === DEFAULT_SETUP[c.key]), c.key);
+  }
 });
 
 /** A page that counts what it is asked to listen to, and controls with fingers on them. */

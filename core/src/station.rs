@@ -103,6 +103,17 @@ impl Station {
         }
     }
 
+    /// The hall axes of [`crate::inside`]: their origin in the station frame and how far they are
+    /// turned about y, rad.
+    #[must_use]
+    pub const fn hall(self) -> (Vec3, f64) {
+        match self {
+            Self::Carillon => (Vec3::new(CARILLON_DISTANCE.0, ARMS.1, 0.0), 0.0),
+            Self::Highwatch => (Vec3::ZERO, PI),
+            Self::Longshore => (Vec3::new(-LONGSHORE_DISTANCE.0, 0.0, 0.0), 0.0),
+        }
+    }
+
     /// Point in the station's own axes: y towards the port of Highwatch and Longshore, y up the
     /// tower of Carillon.
     fn local(self, p: Vec3) -> Vec3 {
@@ -272,7 +283,7 @@ const HIGHWATCH_PORT: f64 = 114.6;
 const LONGSHORE_PORT: f64 = 36.6;
 
 /// Direction at an angle about the y axis, from x towards −z as in the models.
-fn spoke(angle: f64) -> Vec3 {
+pub(crate) fn spoke(angle: f64) -> Vec3 {
     // The four main directions are exact, so that the ports there are.
     let round = |x: f64| if x.abs() < 1e-12 { 0.0 } else { x };
     Vec3::new(round(libm::cos(angle)), 0.0, round(-libm::sin(angle)))

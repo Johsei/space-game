@@ -22,6 +22,27 @@ export const check = (ok, what) => {
   console.log(`ok  ${what} (${(performance.now() / 1000).toFixed(0)} s)`);
 };
 
+/** On foot from place to place (x, z in the plan of the ship or station one is in), at the pace of the game: the
+ *  server walks along. Over a sill the next place counts from there. */
+export const walk = (page, way) => page.evaluate(async (way) => {
+  const home = () => JSON.stringify([S.now.foot.atHome, S.now.foot.places[0].station, S.now.foot.places[0].ship]);
+  for (const [x, z] of way) {
+    const from = home();
+    const end = performance.now() + 90_000;
+    for (;;) {
+      const { at, turnedRad } = S.now.foot;
+      const [dx, dz] = [x - at.x, z - at.z];
+      if (home() !== from || Math.hypot(dx, dz) < 0.5) break;
+      if (performance.now() > end) throw new Error(`stuck on foot at ${JSON.stringify(at)} in ${from} on the way to ${x}, ${z}`);
+      const yaw = Math.atan2(-dz, dx) - turnedRad;
+      Object.assign(S.walk, { ahead: Math.min(1, Math.hypot(dx, dz)), aside: 0, facingRad: yaw });
+      if (R.stroll) R.stroll.yaw = yaw;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  }
+  Object.assign(S.walk, { ahead: 0, aside: 0 });
+}, way);
+
 /** `name` begins the names of the pictures; `pictures`: whether there are any. */
 export async function start({ width, height, graphics, name, pictures }) {
   const dir = path.resolve(import.meta.dirname, "../../server");

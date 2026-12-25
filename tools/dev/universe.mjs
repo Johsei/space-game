@@ -64,7 +64,7 @@ await run(async () => {
   await b.until(() => S.now.ships.length === 1 && S.now.ships[0].model === 1);
   const far = () => b.page.evaluate(() => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); });
   const near = await far();
-  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > d + 40; }, near);
+  await b.until((d) => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > d; }, near + (quick ? 40 : 300));
   check(true, "Ben sees from his bridge how Ada leaves the station");
   await a.until(() => S.view.fuel < 0.999);
   await a.page.evaluate((x) => S.setInput("tool", x), REST);
@@ -96,7 +96,11 @@ await run(async () => {
     await a.tap("flight-back");
   }
   await a.has("ship-state", "Tank");
-  check(!(await text(a, "ship-where")).includes("Carillon"), `off board: the start page shows the ship on its orbit, "${await text(a, "ship-where")}"`);
+  // Near a station the ship's computer docks a ship that nobody flies, from 40 m within a minute. A slow
+  // machine takes as long to close the page (quick), so there both are right.
+  const where = await text(a, "ship-where");
+  const orbit = !where.includes("Carillon");
+  check(orbit || quick, `off board: the start page shows ${orbit ? "the ship on its orbit" : "how the computer has docked it"}, "${where}"`);
   await a.shot("back");
   if (!quick) {
     // The map of the universe: the ship on its orbit, on the plane one has chosen.
@@ -118,7 +122,8 @@ await run(async () => {
   await a.has("presence", /1 fliegt/);
   await board(a, "board-chase");
   const again = await ship(a);
-  check(!again.docked && again.model === left.model && again.fuel <= left.fuel + 1e-3 && again.fuel > left.fuel - 0.02 && again.hull === left.hull && Math.abs(again.high - left.high) < 5000,
+  // Docked its tank is filled up.
+  check((again.docked ? quick : again.fuel <= left.fuel + 1e-3) && again.model === left.model && again.fuel > left.fuel - 0.02 && again.hull === left.hull && Math.abs(again.high - left.high) < 5000,
     `Ada finds her ship as she left it (tank ${(100 * left.fuel).toFixed(2)} and ${(100 * again.fuel).toFixed(2)} %)`);
   if (quick) return;
   await a.tap("flight-menu");

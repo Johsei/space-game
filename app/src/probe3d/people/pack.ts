@@ -44,6 +44,8 @@ export interface Frame {
 export interface Motion {
   poses: number;
   rate: number;
+  /** Of walking: how far one gets in a round, m. */
+  stride?: number;
   turn: number[];
   turns: Int16Array;
   fixed: number[];
@@ -55,6 +57,7 @@ export interface Motion {
 interface MotionHead {
   poses: number;
   rate: number;
+  stride?: number;
   turn: number[];
   fixed: number[];
   move: number[];

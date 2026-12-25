@@ -35,23 +35,23 @@ const FLAT: V3 = [Math.PI / 2, 0, 0];
 
 function parts(k: Kit<Mat>): void {
   // Neck: docking port with its claws, a node with two side hatches, tunnel to the hull
-  k.lathe("steel", [[0, 69.6], [1.1, 69.6], [1.45, 70], [1.7, 69.8], [1.7, 68.6], [1.2, 67.8], [1.2, 60]]);
+  k.lathe("steel", [[0, 69.6], [1.25, 69.6], [1.6, 70], [1.85, 69.8], [1.85, 68.6], [1.55, 67.8], [1.55, 60]]);
   for (let i = 0; i < 3; i++) {
     k.within([0, 0, 0], [0, (i * 2 * Math.PI) / 3, 0], () => {
       k.pipe("dark", [[1.7, 66, 0], [2.9, 67.6, 0], [2.6, 69.7, 0]], 0.24, 8);
       k.box("orange", 0.5, 0.9, 0.7, [2.55, 69.3, 0], [0, 0, 0], 0.1);
     });
   }
-  k.tube("hull", 1.2, 1.2, 28, [0, 46, 0], [0, 0, 0], 24);
+  k.tube("hull", 1.55, 1.55, 28, [0, 46, 0], [0, 0, 0], 24);
   k.lathe("shell", Array.from({ length: 17 }, (_, i) => {
     const a = (i / 16) * Math.PI - Math.PI / 2;
-    return [3.05 * Math.cos(a), 56 + 3.05 * Math.sin(a)] as const;
+    return [3.25 * Math.cos(a), 56 + 3.25 * Math.sin(a)] as const;
   }));
   both((s) => {
-    for (const [r, z, m] of [[2.1, 2.3, "dark"], [1.5, 2.75, "steel"], [0.95, 3.05, "dark"]] as const) k.torus(m, r, 0.2, [0, 56, s * z], [0, 0, 0], 8, 36);
-    k.tube("glass", 0.7, 0.7, 0.3, [0, 56, s * 3.02], FLAT, 24);
+    for (const [r, z, m] of [[2.1, 2.52, "dark"], [1.5, 2.95, "steel"], [0.95, 3.22, "dark"]] as const) k.torus(m, r, 0.2, [0, 56, s * z], [0, 0, 0], 8, 36);
+    k.tube("glass", 0.7, 0.7, 0.3, [0, 56, s * 3.2], FLAT, 24);
   });
-  for (let y = 36; y < 53; y += 4) k.torus("dark", 1.25, 0.12, [0, y, 0], FLAT, 6, 24);
+  for (let y = 36; y < 53; y += 4) k.torus("dark", 1.58, 0.12, [0, y, 0], FLAT, 6, 24);
 
   // Backbone: three long tubes above, three shorter ones below
   for (let i = 0; i < 6; i++) {
@@ -59,10 +59,12 @@ function parts(k: Kit<Mat>): void {
     const [x, z] = [2.75 * Math.sin(a), 2.75 * Math.cos(a)];
     const front = x > 0.1 ? 58.6 : x < -2 ? 34 : 44;
     const m: Mat = i % 2 ? "foil" : "hull";
-    k.lathe(m, [[0, front], [0.7, front - 0.15], [1.15, front - 0.8], [1.25, front - 1.6], [1.25, -47]], [x, 0, z], [0, 0, 0], 24);
-    for (let y = front - 6; y > -46; y -= 6) if (y > -1 || y < -21) k.torus("dark", 1.28, 0.08, [x, y, z], FLAT, 6, 20);
+    k.lathe(m, [[0, front], [0.7, front - 0.15], [1.15, front - 0.8], [1.25, front - 1.6], [1.25, x > 2 ? 44 : -47]], [x, 0, z], [0, 0, 0], 24);
+    for (let y = front - 6; y > (x > 2 ? 44 : -46); y -= 6) if (y > -1 || y < -21) k.torus("dark", 1.28, 0.08, [x, y, z], FLAT, 6, 20);
     if (x > 0.1) k.rod("dark", [x, front - 1, z], [x, front + 1.4, z], 0.1);
   }
+  // Around the ramp from the neck up into the hull, where the uppermost tube ends
+  k.loft("armor", ([[45, -1.4, 3.6, 1.6, 1.2, 0.4], [41, -1.6, 4.3, 1.8, 1.7, 0.4], [30, 0.6, 5.7, 1.8, 1.7, 0.4], [27, 1.6, 5.2, 1.6, 1.4, 0.4]] as Section[]).map(outline));
   for (const y of [50, 41, 32, 23]) {
     // Frames hold tubes and neck together
     for (let i = 0; i < 6; i++) {
@@ -80,9 +82,9 @@ function parts(k: Kit<Mat>): void {
     }
   });
   // Bow gun: two long rails between the upper tubes
-  for (const z of [0.55, -0.55]) k.box("gun", 0.9, 46, 0.42, [4.1, 41, z], [0, 0, 0], 0.08);
-  for (let y = 24; y < 64; y += 3.4) k.box("steel", 1.3, 0.5, 2, [4.1, y, 0], [0, 0, 0], 0.1);
-  k.box("gun", 1.6, 2.6, 2.4, [4.1, 63, 0], [0, 0, 0], 0.25);
+  for (const z of [0.55, -0.55]) k.box("gun", 0.9, 27, 0.42, [4.4, 50.5, z], [0, 0, 0], 0.08);
+  for (let y = 38; y < 64; y += 3.4) k.box("steel", 1.3, 0.5, 2, [4.4, y, 0], [0, 0, 0], 0.1);
+  k.box("gun", 1.6, 2.6, 2.4, [4.4, 63, 0], [0, 0, 0], 0.25);
 
   // Radar under the neck
   k.box("dark", 0.35, 13, 2.2, [-4.7, 39, 0], [0, 0, 0], 0.12);

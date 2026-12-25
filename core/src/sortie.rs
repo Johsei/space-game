@@ -25,12 +25,13 @@ use crate::class::Class;
 pub use crate::combat::TUBES;
 use crate::combat::{self, Controls};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::helm::{self, Around, Near, Rules};
+use crate::helm::{self, Around, Near, Rules, Steering};
+use crate::person::{Person, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
 use crate::sight::{self, Danger, Passing};
 use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Seconds};
-use crate::universe::{Record, Whereabouts};
+use crate::universe::{self, Record, Whereabouts};
 use crate::vec3::Vec3;
 
 /// Where the harbours are respected ([`State::harbours`]) nobody fights closer than this to a
@@ -247,10 +248,13 @@ pub struct Flight {
     pub origin: Vec3,
     /// Backing out of the port it has just left.
     pub leaving: Option<Port>,
+    /// The one who flies it: at the helm or on foot.
+    pub person: Person,
 }
 
 impl Flight {
-    fn new(phase: Phase) -> Self {
+    /// Of the ship with this number.
+    fn new(id: u32, phase: Phase) -> Self {
         Self {
             phase,
             goal: Port::LONGSHORE,
@@ -261,6 +265,7 @@ impl Flight {
             bump: MetersPerSecond::ZERO,
             origin: Vec3::ZERO,
             leaving: None,
+            person: Person::at_helm(id),
         }
     }
 }
@@ -274,6 +279,8 @@ pub struct Input {
     pub rules: Rules,
     /// What is switched on.
     pub orders: Orders,
+    /// On foot.
+    pub walk: Walk,
 }
 
 /// How a ship has moved in a step, and what is left to do once all have.
@@ -429,14 +436,16 @@ impl State {
         if let Some(c) = self.fight.crafts.last_mut() {
             c.ship.class = class;
         }
-        self.flights.push(Flight::new(Phase::Free));
+        self.flights.push(Flight::new(id, Phase::Free));
         self.begin(self.flights.len() - 1, start);
         id
     }
 
     /// Puts ship `i` at a start, as good as new.
     pub fn begin(&mut self, i: usize, start: Start) {
-        self.flights[i] = Flight::new(Phase::Free);
+        let id = self.fight.crafts[i].id;
+        self.clear_out(id);
+        self.flights[i] = Flight::new(id, Phase::Free);
         let craft = &mut self.fight.crafts[i];
         craft.renew();
         let class = craft.ship.class;
@@ -651,6 +660,7 @@ impl State {
     /// Puts ship `i` somewhere new, as if it had always been there.
     pub(crate) fn put(&mut self, i: usize, p: &pilot::State) {
         self.take(i, p, self.time);
+        self.to_helm(i);
         let ship = &self.fight.crafts[i].ship;
         let at = (ship.r, ship.v);
         self.fight.crafts[i].was = at;
@@ -970,10 +980,20 @@ impl State {
             self.finish(i);
             self.shelter(i);
         }
+        for (i, x) in inputs.iter().enumerate() {
+            let known = !self.fight.mirror || self.fight.crafts[i].id == self.own;
+            self.tread(i, known.then_some(&x.walk));
+        }
     }
 
     /// Puts the ship's own pilot in the player's place where the player wants it.
     fn decide(&mut self, i: usize, mut x: Input) -> Input {
+        if !self.flights[i].person.seated {
+            x = Input {
+                walk: x.walk,
+                ..self.unattended(i, x.rules)
+            };
+        }
         if self.flights[i].phase != Phase::Free
             || !x.orders.autopilot
             || !self.fight.threatened(i)
@@ -992,6 +1012,33 @@ impl State {
         });
         if let Some(id) = next {
             self.fight.launch(i, id);
+        }
+        x
+    }
+
+    /// What the ship's computer does with ship `i` while nobody is at the helm.
+    #[must_use]
+    pub fn unattended(&self, i: usize, rules: Rules) -> Input {
+        let rules = Rules {
+            steering: Steering::Direct,
+            stop_turning: true,
+            ..rules
+        };
+        let mut x = Input {
+            rules,
+            ..Input::default()
+        };
+        x.orders.pointing = Pointing::Free;
+        x.orders.defence = true;
+        if self.universe.is_some() {
+            // As in `Record::by`: near the stations it docks, on an orbit it goes on, unless that
+            // ends badly.
+            x.orders.autopilot = universe::is_near(self.local(i).r);
+            x.controls.halt = !x.orders.autopilot && !universe::is_safe(&self.orbit(i, 1));
+        } else {
+            x.controls.halt = true;
+            // Where nobody can harm it the ship waits; outside it fights or goes there.
+            x.orders.autopilot = !self.fight.crafts[i].shelter;
         }
         x
     }

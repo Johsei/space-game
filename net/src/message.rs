@@ -7,6 +7,7 @@ use sim::combat::{
     self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
 };
 use sim::helm::{Around, Rules, Steering};
+use sim::person::{Person, Place as Whereto, Walk, wrapped};
 use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{Cause, Flight, Input, Parked, Phase, Pointing, Reference, State, Warning};
 use sim::{Et, Kilograms, MetersPerSecond, Seconds, Vec3};
@@ -46,6 +47,8 @@ pub struct Hello {
     pub setup: Setup,
     /// Start a new universe if there is none yet. Otherwise a wrong code is told apart.
     pub found: bool,
+    /// What the player looks like; the app knows what the number means.
+    pub look: u8,
 }
 
 /// From a player.
@@ -87,6 +90,8 @@ pub struct Entry {
     pub drones: u32,
     /// Ships lost.
     pub lost: u32,
+    /// See [`Hello::look`].
+    pub look: u8,
 }
 
 /// Somebody of the universe who is not there.
@@ -298,6 +303,10 @@ fn write_order(w: &mut Writer, o: Order) {
         Order::Board(c) => w.byte(5 + place(&Class::ALL, &c)),
         Order::Refit => w.byte(8),
         Order::Home => w.byte(9),
+        Order::GetUp => w.byte(10),
+        Order::SitDown => w.byte(11),
+        Order::ToHelm => w.byte(12),
+        Order::Ride(up) => w.byte(13 + u8::from(up)),
     }
 }
 
@@ -308,6 +317,10 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         n @ 2..=4 => Order::AimFor(pick(&Station::ALL, n - 2)?),
         8 => Order::Refit,
         9 => Order::Home,
+        10 => Order::GetUp,
+        11 => Order::SitDown,
+        12 => Order::ToHelm,
+        n @ 13..=14 => Order::Ride(n == 14),
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
@@ -374,12 +387,46 @@ pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
     Some(x)
 }
 
+/// What is done on foot; not part of [`write_input`], whose length the records of the trial rely on.
+fn write_walk(w: &mut Writer, x: &Walk) {
+    let any = *x != Walk::default();
+    w.byte(u8::from(any));
+    if any {
+        w.short(x.ahead, UNIT);
+        w.short(x.aside, UNIT);
+        w.short(wrapped(x.facing), TURN);
+    }
+}
+
+fn read_walk(r: &mut Reader) -> Option<Walk> {
+    if r.byte()? == 0 {
+        return Some(Walk::default());
+    }
+    Some(Walk {
+        ahead: r.short(UNIT)?.clamp(-1.0, 1.0),
+        aside: r.short(UNIT)?.clamp(-1.0, 1.0),
+        facing: r.short(TURN)?,
+    })
+}
+
+/// Everything a player does in a step.
+fn write_deed(w: &mut Writer, x: &Input) {
+    write_input(w, x);
+    write_walk(w, &x.walk);
+}
+
+fn read_deed(r: &mut Reader) -> Option<Input> {
+    let input = read_input(r)?;
+    let walk = read_walk(r)?;
+    Some(Input { walk, ..input })
+}
+
 /// An input as the host will read it: both sides have to calculate with the same numbers.
 #[must_use]
 pub fn rounded(x: &Input) -> Input {
     let mut w = Writer::default();
-    write_input(&mut w, x);
-    read_input(&mut Reader(&w.0)).unwrap_or_default()
+    write_deed(&mut w, x);
+    read_deed(&mut Reader(&w.0)).unwrap_or_default()
 }
 
 impl Ask {
@@ -396,13 +443,14 @@ impl Ask {
                 w.byte(place(&Class::ALL, &h.class));
                 write_setup(&mut w, h.setup);
                 w.byte(u8::from(h.found));
+                w.byte(h.look);
             }
             Self::Steps(steps) => {
                 w.byte(1);
                 w.count(steps.first().map_or(0, |s| s.number));
                 w.count(steps.len() as u32);
                 for s in steps {
-                    write_input(&mut w, &s.input);
+                    write_deed(&mut w, &s.input);
                     w.count(s.orders.len() as u32);
                     for &o in &s.orders {
                         write_order(&mut w, o);
@@ -429,13 +477,14 @@ impl Ask {
                 class: pick(&Class::ALL, r.byte()?)?,
                 setup: read_setup(r)?,
                 found: r.byte()? != 0,
+                look: r.byte()?,
             }),
             1 => {
                 let first = r.count()?;
                 let n = r.count().filter(|&n| n <= MOST_STEPS)?;
                 let mut steps = Vec::new();
                 for i in 0..n {
-                    let input = read_input(r)?;
+                    let input = read_deed(r)?;
                     let orders = r.count().filter(|&n| n <= 16)?;
                     steps.push(Step {
                         number: first.checked_add(i)?,
@@ -467,6 +516,67 @@ fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
 
 fn read_motion(r: &mut Reader, from: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
     Some((from.0 + r.long3(LENGTH)?, from.1 + r.long3(SPEED)?))
+}
+
+fn write_place(w: &mut Writer, x: Whereto) {
+    match x {
+        Whereto::Station(s) => w.byte(place(&Station::ALL, &s)),
+        Whereto::Ship(id) => {
+            w.byte(Station::ALL.len() as u8);
+            w.count(id);
+        }
+    }
+}
+
+fn read_place(r: &mut Reader) -> Option<Whereto> {
+    let n = r.byte()?;
+    if usize::from(n) == Station::ALL.len() {
+        return r.count().map(Whereto::Ship);
+    }
+    pick(&Station::ALL, n).map(Whereto::Station)
+}
+
+/// The player themselves, `exact` for their own ears: at the helm that is one byte.
+fn write_person(w: &mut Writer, p: &Person, exact: bool) {
+    w.byte(bits(&[!p.seated, p.lift.is_some()]));
+    if p.seated {
+        return;
+    }
+    write_place(w, p.place);
+    if exact {
+        w.exact3(p.r);
+        w.exact3(p.v);
+        for x in [p.heading, p.turned, p.lift.unwrap_or(0.0)] {
+            w.exact(x);
+        }
+    } else {
+        // The longest way from the middle of a place is less than 327 m.
+        w.short3(p.r, LENGTH);
+        w.short3(p.v, SPEED);
+        w.short(p.heading, TURN);
+        w.short(p.lift.unwrap_or(0.0), LENGTH);
+    }
+}
+
+fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
+    let b = rd.byte()?;
+    let mut p = Person::at_helm(ship);
+    if b & 1 == 0 {
+        return Some(p);
+    }
+    p.seated = false;
+    p.place = read_place(rd)?;
+    let lift = if exact {
+        (p.r, p.v) = (rd.exact3()?, rd.exact3()?);
+        (p.heading, p.turned) = (rd.exact()?, rd.exact()?);
+        rd.exact()?
+    } else {
+        (p.r, p.v) = (rd.short3(LENGTH)?, rd.short3(SPEED)?);
+        p.heading = rd.short(TURN)?;
+        rd.short(LENGTH)?
+    };
+    p.lift = (b & 2 != 0).then_some(lift);
+    Some(p)
 }
 
 /// The player's own ship, bit for bit: only so the prediction comes out the same.
@@ -521,9 +631,10 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     ] {
         w.count(n);
     }
+    write_person(w, &f.person, true);
 }
 
-fn empty_flight(phase: Phase) -> Flight {
+fn empty_flight(id: u32, phase: Phase) -> Flight {
     Flight {
         phase,
         goal: Port::LONGSHORE,
@@ -534,6 +645,7 @@ fn empty_flight(phase: Phase) -> Flight {
         bump: MetersPerSecond::ZERO,
         origin: Vec3::ZERO,
         leaving: None,
+        person: Person::at_helm(id),
     }
 }
 
@@ -594,7 +706,7 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
         w: rd.exact()?,
     };
     let mut c = craft(id, team, r, v, attitude, Phase::Free);
-    let mut f = empty_flight(Phase::Free);
+    let mut f = empty_flight(id, Phase::Free);
     let s = &mut c.ship;
     (s.rate, s.thrust) = (rate, thrust);
     (c.around.reference, c.around.up) = (reference, up);
@@ -647,6 +759,7 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     ] {
         *n = rd.count()?;
     }
+    f.person = read_person(rd, id, true)?;
     Some((c, f))
 }
 
@@ -662,6 +775,7 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     w.short(s.hull, UNIT);
     w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
     w.count(c.defending.unwrap_or(0));
+    write_person(w, &f.person, false);
 }
 
 fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
@@ -678,7 +792,14 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     s.class = pick(&Class::ALL, b >> 5)?;
     c.shelter = b & 16 != 0;
     c.defending = number(rd.count()?);
-    Some((c, empty_flight(phase)))
+    let person = read_person(rd, id, false)?;
+    Some((
+        c,
+        Flight {
+            person,
+            ..empty_flight(id, phase)
+        },
+    ))
 }
 
 fn write_things(w: &mut Writer, from: (Vec3, Vec3), f: &combat::State) {
@@ -959,6 +1080,7 @@ impl Tell {
                     w.count(e.ships);
                     w.count(e.drones);
                     w.count(e.lost);
+                    w.byte(e.look);
                 }
                 w.count(x.away.len() as u32);
                 for a in &x.away {
@@ -991,6 +1113,7 @@ impl Tell {
                         ships: r.count()?,
                         drones: r.count()?,
                         lost: r.count()?,
+                        look: r.byte()?,
                     });
                 }
                 let mut away = Vec::new();

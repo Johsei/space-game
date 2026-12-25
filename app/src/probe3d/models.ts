@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 
 import type { WoundPlace } from "./damage";
-import { Kit } from "./kit";
+import { Kit, type V3 } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
 export type Mat =
@@ -138,9 +138,10 @@ type Part = "bow" | "front" | "tanks" | "left" | "right" | "drive" | `box${numbe
 function shipParts(of: (part: Part) => Kit<Mat>): void {
   let k = of("bow");
   // Docking port and bridge
-  k.lathe("steel", [[0, 28.2], [0.75, 28.2], [0.95, 28], [0.95, 27.4], [1.25, 27.2], [1.25, 26.6]]);
-  k.torus("dark", 0.95, 0.1, [0, 28.1, 0], [Math.PI / 2, 0, 0]);
-  k.lathe("hull", [[1.25, 26.6], [2.1, 26], [2.75, 24.9], [3.15, 23.6], [3.25, 22.6]]);
+  // Wide enough to walk through (core/src/inside.rs)
+  k.lathe("steel", [[0, 28.2], [1.25, 28.2], [1.45, 28], [1.45, 27.4], [1.65, 27.2], [1.65, 26.5]]);
+  k.torus("dark", 1.45, 0.1, [0, 28.1, 0], [Math.PI / 2, 0, 0]);
+  k.lathe("hull", [[1.65, 26.5], [2.2, 26], [2.75, 24.9], [3.15, 23.6], [3.25, 22.6]]);
   k.lathe("dark", [[3.3, 22.7], [3.42, 22.55], [3.42, 22.1], [3.3, 21.95]]);
   for (let i = 0; i < 9; i++) {
     const a = ((i - 4) * Math.PI) / 11;
@@ -149,6 +150,20 @@ function shipParts(of: (part: Part) => Kit<Mat>): void {
       k.box("window", 0.6, 0.78, 0.06, [0, 0, 3.0], [-0.32, 0, 0]);
     });
   }
+  // The cockpit: a glass dome that looks out over the bow
+  k.within([-2.1, 24.5, 0], [0, 0, Math.PI / 2], () => {
+    const dome = (r: number, from = 0): [number, number][] => Array.from({ length: 9 }, (_, i) => {
+      const a = from + (i / 8) * (Math.PI / 2 - from);
+      return [r * Math.cos(a), 0.5 + 1.12 * r * Math.sin(a)];
+    });
+    k.lathe("steel", [[2.35, -0.6], [2.25, 0.35], [2.0, 0.6]], [0, 0, 0], [0, 0, 0], 32);
+    k.lathe("glass", dome(1.95).map(([r, h]) => [r, h] as const), [0, 0, 0], [0, 0, 0], 32);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 4 + Math.PI / 8;
+      const arc = dome(1.98).map(([r, h]): V3 => [r * Math.cos(a), h, r * Math.sin(a)]);
+      k.pipe("dark", [...arc, ...arc.slice(0, -1).reverse().map(([x, h, z]): V3 => [-x, h, -z])], 0.055, 5);
+    }
+  });
   // Habitat with two rows of windows
   k.tube("hull", 3.55, 3.3, 3, [0, 20.5, 0]);
   k.torus("steel", 3.62, 0.09, [0, 18.95, 0], [Math.PI / 2, 0, 0]);

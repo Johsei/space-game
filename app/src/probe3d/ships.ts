@@ -77,7 +77,7 @@ const HERON = {
     onSide(BODY, -4, 5, 1), onSide(SAIL, 6, 11, -1), onSide(KEEL, 9, -5.6, -1), onSide(BODY, -36, 5, -1),
     onSide(SAIL, -14, 12, 1), onSide(BODY, 18, 4.6, -1), onSide(KEEL, -20, -8, 1), onSide(SAIL, 24, 7, 1),
   ],
-  hole: 1.5, guns: [new THREE.Vector3(-11.4, 20.5, 0), new THREE.Vector3(-13, -15, 0)] as const, back: 1.85, blast: 1.7, seat: new THREE.Vector3(28, 10.6, 0),
+  hole: 1.5, guns: [new THREE.Vector3(-11.4, 20.5, 0), new THREE.Vector3(-13, -15, 0)] as const, back: 1.85, blast: 1.7, seat: new THREE.Vector3(23.4, 10.6, 0),
 };
 
 const ALBATROSS = {

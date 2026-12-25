@@ -38,6 +38,27 @@ describe("one flight", () => {
     assert.ok(s.now.bumpMPerS < 0.7 && s.view.fuel === 1);
   });
 
+  it("lets the player get up in the berth, walk and take the helm again", () => {
+    const s = new SortieSession(1, SortieStart.Docked);
+    assert.ok(!s.manned && !s.mayWalk);
+    s.stay();
+    wait(s, 0.1);
+    assert.ok(s.manned && s.onFoot && s.docked);
+    const from = s.now.foot.at;
+    s.walk.ahead = 1;
+    wait(s, 0.5);
+    s.walk.ahead = 0;
+    wait(s, 1);
+    const { x, z } = s.now.foot.at;
+    const gone = Math.hypot(x - from.x, z - from.z);
+    assert.ok(gone > 0.1 && gone < 4.2, `${gone} m`);
+    s.toHelm();
+    wait(s, 0.1);
+    assert.ok(!s.onFoot && s.docked);
+    s.undock();
+    assert.ok(s.running);
+  });
+
   it("does the same whatever the frame rate", () => {
     const fly = (dt: number) => {
       const s = new SortieSession(3, SortieStart.Approach);

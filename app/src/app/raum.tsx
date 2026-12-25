@@ -17,6 +17,7 @@ import { lastShip, ShipPicker } from "@/components/ship-picker";
 import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomRefusal, roomScene, type RoomSetup, RoomSkill } from "@/core/room";
 import { SortiePhase } from "@/core/sortie";
+import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, metres, pace } from "@/flight/words";
 import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from "@/online/link";
@@ -26,6 +27,7 @@ import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words"
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
+import { TouchButton } from "@/components/touch-controls";
 import { useQuality } from "@/use-quality";
 
 const START: RoomSetup = { mode: RoomMode.Everyone, bots: 2, skill: RoomSkill.Medium };
@@ -50,7 +52,7 @@ export default function RoomScreen() {
   const enter = (code: string) => {
     storePlayer({ ...player, name });
     sound.wake();
-    open(new RoomSession(code, roomUrl(code), { ...player, name, model }, setup));
+    open(new RoomSession(code, roomUrl(code), { ...player, name, model, figure: figureOf(loadSetup().figure, player.key) }, setup));
     router.setParams({ code });
   };
 
@@ -130,7 +132,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
 }) {
   const { height } = useWindowDimensions();
   const [begun, setBegun] = useState(false);
-  const graphics = useQuality(begun && session.running);
+  const graphics = useQuality(begun && (session.running || session.onFoot));
   const [draft, setDraft] = useState<RoomSetup>();
   const [killer, setKiller] = useState("");
   const [, redraw] = useState(0);
@@ -182,6 +184,13 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   };
 
   const lost = now.phase !== SortiePhase.Free && now.phase !== SortiePhase.Docked;
+  /** Through the lock and into the others' ships instead of away from the station. */
+  const stay = () => {
+    sound.wake();
+    session.waiting = false;
+    setBegun(true);
+    session.stay();
+  };
   const card = !begun ? (
     <>
       <ScrollView style={{ maxHeight: height * 0.72 - 60 }} contentContainerStyle={styles.list}>
@@ -200,6 +209,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
         if (session.docked) session.undock();
         setBegun(true);
       }} />
+      {session.docked && <Button title="Herumlaufen" kind="secondary" testID="room-stay" onPress={stay} />}
     </>
   ) : lost ? (
     <>
@@ -216,6 +226,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
       <Text style={flightStyles.body}>{now.bumpMPerS > 0 ? `Eingerastet mit ${pace(now.bumpMPerS)}. ` : ""}Tank, Hülle und Munition sind voll.</Text>
       {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
       <Button title="Ablegen" testID="room-undock" onPress={() => session.undock()} />
+      <Button title="Herumlaufen" kind="secondary" testID="room-walk" onPress={stay} />
     </>
   );
 
@@ -223,7 +234,8 @@ function RoomFlight({ session, visible, sound, onLeave }: {
     ? { text: "Verbindung weg. Der Bordcomputer fliegt, bis du wieder da bist …", bad: true } : undefined;
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
-      card={card} panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
+      card={card} berth={() => <TouchButton label="Ablegen" testID="room-cast-off" height={48} main onTap={() => session.undock()} />}
+      panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
       status={status} tell={tell} onFrame={onFrame}
       items={(open) => [{ icon: "people", label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />
   );

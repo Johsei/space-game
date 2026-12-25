@@ -619,6 +619,10 @@ export class CombatRenderer extends Stage {
 
   private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
     const [w, h] = this.readyInk();
+    if (!this.atHelm) {
+      this.ink.clearRect(0, 0, w, h);
+      return;
+    }
     const on = this.opt.session.running;
     const data: HudData = {
       missiles: on ? view.missiles.map((m) => {
@@ -637,6 +641,11 @@ export class CombatRenderer extends Stage {
     };
     this.moreMarks(data);
     drawHud(this.ink, w, h, data);
+  }
+
+  /** Marks are for whoever flies. */
+  protected get atHelm(): boolean {
+    return true;
   }
 
   protected shadowArea() {

@@ -13,6 +13,7 @@ use sim::trial;
 use sim::units::Seconds;
 
 use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules, Passing};
+use crate::foot::{self, FootView, FootWalk};
 use crate::pilot::{Quaternion, Vector};
 
 /// Where a flight begins.
@@ -488,6 +489,8 @@ pub struct SortieView {
     pub bump_m_per_s: f64,
     /// The way to the port.
     pub approach: SortieApproach,
+    /// The player as a person.
+    pub foot: FootView,
 }
 
 /// The orbit of the ship with its engines off.
@@ -658,6 +661,7 @@ impl Sortie {
         controls: CombatControls,
         rules: HelmRules,
         orders: SortieOrders,
+        walk: FootWalk,
         steps: u32,
     ) -> Arc<Self> {
         let mut state = self.state.clone();
@@ -668,6 +672,7 @@ impl Sortie {
             controls: controls.into(),
             rules: rules.into(),
             orders: orders.into(),
+            walk: walk.into(),
         };
         for _ in 0..steps {
             // A lost ship ends the flight alone, and the dock ends the task.
@@ -733,6 +738,30 @@ impl Sortie {
     #[must_use]
     pub fn launch(&self, target: u32) -> Arc<Self> {
         self.after(|s| s.launch(0, target))
+    }
+
+    /// Gets up from the helm.
+    #[must_use]
+    pub fn get_up(&self) -> Arc<Self> {
+        self.after(|s| s.get_up(0))
+    }
+
+    /// Takes the helm again, standing beside it.
+    #[must_use]
+    pub fn sit_down(&self) -> Arc<Self> {
+        self.after(|s| s.sit_down(0))
+    }
+
+    /// To the own helm from wherever one is, for testing.
+    #[must_use]
+    pub fn to_helm(&self) -> Arc<Self> {
+        self.after(|s| s.to_helm(0))
+    }
+
+    /// The lift goes up or down.
+    #[must_use]
+    pub fn ride(&self, up: bool) -> Arc<Self> {
+        self.after(|s| s.ride(0, up))
     }
 
     /// The orbit of the ship as `points` + 1 places.
@@ -917,6 +946,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             offset_ok: a.offset() <= limit::OFFSET,
             angle_ok: a.angle <= limit::ANGLE,
         },
+        foot: foot::view(s, i),
     }
 }
 
