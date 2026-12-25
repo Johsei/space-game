@@ -2,9 +2,11 @@
 // this machine (AP-27). The CI runs this; by
 // hand it also takes pictures. Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
-//   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful]
+//   node tools/dev/room.mjs [--size 390x700] [--shots] [--beautiful] [--visit]
+//
+// --visit: Ben also walks on into Ada's ship up to her bridge, two minutes more.
 import { draw, drawn, grab } from "./browser.mjs";
-import { check, REST, start } from "./phones.mjs";
+import { check, REST, start, walk } from "./phones.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--size");
@@ -46,11 +48,77 @@ await run(async () => {
   await a.tap("ship-Albatross");
   await a.has("ship-facts", "214 m");
   await a.shot("lobby");
+  // Both leave their seats and meet in the hall of the station (AP-41).
   for (const x of [a, b]) {
-    await x.tap("room-start");
-    await x.page.getByTestId("flight-menu").waitFor();
+    await x.tap("room-stay");
+    await x.page.getByTestId("walk-controls").waitFor();
     await grab(x.page);
     await draw(x.page, false);
+  }
+  await Promise.all([[a, [[45, 0], [44, 0]]], [b, [[20, 0], [19, 0]]]].map(async ([x, way]) => {
+    await walk(x.page, way);
+    await x.page.evaluate(() => S.ride(false));
+    await x.until(() => S.now.foot.riding);
+    await x.until(() => !S.now.foot.riding);
+  }));
+  // From the tower of the Albatross it is two decks down.
+  await a.page.evaluate(() => S.ride(false));
+  await a.until(() => S.now.foot.at.y < 0 && !S.now.foot.riding);
+  /** Through the lock into the hall, to a place on the own side of the globe. */
+  const out = async (x, port) => {
+    await walk(x.page, port);
+    const { x: px, z: pz } = await x.page.evaluate(() => S.now.foot.at);
+    const far = Math.hypot(px, pz);
+    await walk(x.page, [...[165, 90, 32, 11].map((r) => [px * r / far, pz * r / far])]);
+  };
+  await Promise.all([out(a, [[60, 0], [106, 0], [110, 0]]), out(b, [[32, 0], [43, 0], [68, 0], [72, 0]])]);
+  check(true, "both have walked through the locks into the station");
+  const meets = (x, id) => x.until((id) => S.now.foot.people.some((p) => !p.local && p.id === id), id);
+  await Promise.all([meets(b, await a.page.evaluate(() => S.room.me)), meets(a, await b.page.evaluate(() => S.room.me))]);
+  check(true, "each sees the other one there");
+  if (pictures) {
+    await b.page.evaluate(() => {
+      const [p, q] = [S.now.foot.people.find((p) => !p.local).at, S.now.foot.at];
+      R.stroll.yaw = Math.atan2(-(p.z - q.z), p.x - q.x) - S.now.foot.turnedRad;
+    });
+    await draw(b.page, true);
+    await b.page.waitForTimeout(4000);
+    await b.shot("met");
+    await draw(b.page, false);
+  }
+  if (args.includes("--visit")) {
+    const ship = await b.page.evaluate(() => S.now.foot.places.find((p) => p.model === 2));
+    const [c, s] = [Math.cos(ship.angleRad), Math.sin(ship.angleRad)];
+    const there = (x) => [ship.at.x + x * c, ship.at.z - x * s];
+    const lock = there(108.2);
+    const far = Math.hypot(...lock);
+    // Around the globe, and into the arm where the Albatross lies
+    const { x: bx, z: bz } = await b.page.evaluate(() => S.now.foot.at);
+    const [from, to] = [Math.atan2(bz, bx), Math.atan2(lock[1], lock[0])];
+    const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    await walk(b.page, [...[0.2, 0.4, 0.6, 0.8, 1].map((t) => [14 * Math.cos(from + turn * t), 14 * Math.sin(from + turn * t)]),
+      ...[32, 90, 165].map((r) => [lock[0] * r / far, lock[1] * r / far]), there(104)]);
+    check(await b.page.evaluate(() => S.now.foot.places[0].model === 2), "Ben is aboard Ada's ship");
+    await a.page.evaluate(() => S.toHelm());
+    await walk(b.page, [[82, 0], [77, 0], [60, 0], [44, 0]]);
+    for (const y of [5, 20]) {
+      await b.page.evaluate(() => S.ride(true));
+      await b.until((y) => S.now.foot.at.y > y && !S.now.foot.riding, y);
+    }
+    await walk(b.page, [[48.4, 0], [48.6, 2.6]]);
+    await b.page.evaluate(() => { const [p, q] = [S.now.foot.people.find((p) => p.seated).at, S.now.foot.at]; R.stroll.yaw = Math.atan2(-(p.z - q.z), p.x - q.x) - S.now.foot.turnedRad; });
+    if (pictures) {
+      await draw(b.page, true);
+      await b.page.waitForTimeout(6000);
+      await b.shot("visit");
+      await draw(b.page, false);
+    }
+    check(await b.page.evaluate(() => S.now.foot.people.some((p) => p.seated)), "Ada is at her helm, and Ben stands beside her");
+  }
+  for (const x of [a, b]) {
+    if (await x.page.evaluate(() => S.onFoot)) await x.tap("walk-helm");
+    await x.tap("room-cast-off");
+    await x.page.getByTestId("combat-thrust").waitFor();
   }
   await b.until(() => S.now.ships.length === 1 && S.nameOf(S.now.ships[0].id) === "Ada");
   const far = () => b.page.evaluate(() => { const [p, q] = [S.now.ships[0].position, S.view.position]; return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); });

@@ -57,6 +57,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-050](entscheidungen/E-050.md) Brücken als eigener Raum über dem Bild von draußen, Menschen aus Microsoft Rocketbox, Grafikstufe automatisch
 - [E-052](entscheidungen/E-052.md) Eine Karte für alles: im Flug dieselbe wie sonst, mit Bezugsebene
 - [E-053](entscheidungen/E-053.md) Eine Gestaltung für App und Flug: gekappte Ecken, Symbole, der Hebel zeigt das Triebwerk
+- [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 
 ## Arbeitsweise
