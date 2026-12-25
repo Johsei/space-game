@@ -27,6 +27,9 @@ export async function serve() {
 const SWITCHES = [
   "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan",
   "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+  // Marks and instruments (2D canvases) are drawn sixty times a second. The imitated graphics chip does not keep
+  // up and the page is not told: screenshots and leaving the page then wait for a minute. So the processor draws them.
+  "--disable-accelerated-2d-canvas", "--disable-gpu-rasterization",
 ];
 /** Which of them works depends on how Chromium was built. With the wrong one everything runs, but the
  *  picture stays empty: until PR 46 the CI looked at nothing and was content. */
