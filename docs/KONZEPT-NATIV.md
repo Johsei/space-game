@@ -37,6 +37,17 @@ Der Weg dorthin ist schon offen. Spielregeln, Physik und Netz stecken im Rust-Ke
 | **D** | Neues Bild in Rust mit Bevy [9] oder in Godot | zehn und mehr Pakete | volle Kontrolle, am schnellsten | alle Modelle, Räume, Menschen und Effekte neu. Lange zwei Fassungen |
 | **E** | Unity oder Unreal | wie D | beste Werkzeuge für Menschen | schlecht geeignet, wenn vor allem KI-Agenten bauen: vieles entsteht dort mit der Maus im Editor |
 
+## Nachgefragt: Godot, oder Rust statt three.js?
+
+Jojo, 26.12.2026. Anlass waren Berichte aus einem Forum. **Vorschlag: beides vorerst nicht.** 🧑
+
+- **Godot im Browser wäre ein Rückschritt.** Dort gibt es nur den einfachsten der drei Renderer über WebGL 2, WebGPU unterstützt Godot nicht, und für Safari nennt die Anleitung selbst Probleme [13]. Die schönen Dinge (indirektes Licht in Echtzeit, Nebel mit Volumen, Spiegelungen) hat nur „Forward+“, gedacht für den PC; der Renderer für Handys kann sie nicht und erlaubt acht Lampen je Netz [14].
+- **Godot auf dem PC könnte schöner sein** als heute der Browser. Wer nur für Steam baut, wechselt mit gutem Grund. Wir verlören den Link, der überall läuft.
+- **Ruckler** nimmt Godot einem zum Teil ab: Es übersetzt Shader beim Laden und hat Ersatz-Shader für den Rest [15]. Unsere hatten Ursachen im eigenen Code und ließen sich beheben (`LEISTUNG.md`).
+- **Rust für das Bild im Browser** (wgpu, Bevy) spart Rechenarbeit erst bei Tausenden einzelnen Teilen [16]. Wir zeichnen 60 bis 240. Gerechnet wird bei uns schon in Rust, und auf Jojos iPhone bremst an Bord der Grafikchip, für den es gleich ist, wer die Aufträge schreibt. Bevy nennt WebGPU im Browser selbst noch einen Versuch.
+- **Wird ein Wechsel später schwerer?** Nur beim Bild. Regeln, Physik und Netz sind davon unabhängig, die Modelle entstehen im Code und ließen sich als glTF ausgeben. Räume, Menschen, Shader und Bedienung müssten neu gebaut werden, heute wie später.
+- **Wer es genau wissen will:** eine begrenzte Probe, eine Station und eine Brücke in Godot auf dem PC, daneben dasselbe im Browser. Für einen PC-Client ist Godot ohnehin vorgemerkt (E-009).
+
 ## Vorschlag
 
 1. **Jetzt: A.** Zuerst auf zwei, drei echten Handys messen, in Flug, Brücke und Halle, je 15 Minuten, auch auf Wärme. Dann die günstigen Verbesserungen: unbewegte Teile als Bündel zeichnen (dafür gebaut, spart Rechenarbeit), kleinere Bildformate im Grafikspeicher, das Bild in einem eigenen Thread.
@@ -78,3 +89,7 @@ Abgerufen am 25.12.2026. Mit * nur als Suchergebnis gelesen, die Seite selbst wa
 10. [Apple: Konten im Vergleich](https://developer.apple.com/support/compare-memberships/)
 11. [Google Play: Test vor der Freigabe](https://support.google.com/googleplay/android-developer/answer/14151465) *
 12. [Expo: Preise](https://expo.dev/pricing) *
+13. [Godot 4.7: Export ins Web](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_web.html), 26.12.2026
+14. [Godot 4.7: Renderer im Vergleich](https://docs.godotengine.org/en/4.7/tutorials/rendering/renderers.html), 26.12.2026
+15. [Godot 4.7: Ruckler durch Shader](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html), 26.12.2026
+16. [web3d-benchmarks](https://github.com/pepsipu/web3d-benchmarks), 26.12.2026, ein Entwickler, Gerät nicht genannt: bei 2.048 Würfeln wgpu weit vorn, bei 32 ist Bevy das langsamste

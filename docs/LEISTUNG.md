@@ -163,11 +163,12 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Den Raum billiger zeichnen, an Bord der größte Posten (5 bis 8 ms): weniger Lampen je Fläche, oder ihr Licht vorab in die Räume rechnen. Danach das Hochrechnen (2 bis 3 ms).
+1. Den Raum billiger zeichnen, an Bord der größte Posten (5 bis 8 ms): weniger Lampen je Fläche, oder ihr Licht vorab in die Räume rechnen. three.js bringt seit r188 (unsere Fassung) Werkzeuge dafür mit: Licht in ein Gitter (`LightProbeGrid`) oder in die Ecken der Modelle (Beispiel `webgpu_baking_vertex`). Danach das Hochrechnen (2 bis 3 ms).
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
 5. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
+6. Messen, was Knöpfe, Markierungen und Hologramm über dem Bild kosten. Andere berichten von starken Einbrüchen auf Handys; unser Messflug zeichnet ohne sie und sieht das nicht.
 
 ## 6. Quellen
 
