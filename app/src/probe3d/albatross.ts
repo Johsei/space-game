@@ -25,6 +25,10 @@ const TAIL: Section[] = [
   [-53.4, 14, 14.9, 6, 5.4, 0.4], [-58.6, 14, 17.4, 6, 4.4], [-60, 14, 23, 6, 3.2], [-84.6, 13.6, 23, 5, 2.6], [-87.4, 13.5, 18, 4.8, 2.8], [-92, 13.5, 15.6, 4.4, 3],
   [-104.6, 13.4, 14, 3.2, 2.6, 0.2],
 ];
+/** The bridge on top of the first house. */
+const HEAD: Section[] = [
+  [57.9, 25.2, 31.6, 4.4, 4.1, 0.4], [55.4, 25, 32, 6.6, 6.2, 0.6], [51.4, 24.9, 32.2, 8.3, 7.7, 0.7], [47.2, 24.9, 32.2, 8.3, 7.7, 0.7], [44.2, 25, 31.2, 7.2, 6, 0.8],
+];
 /** Below the bow. */
 export const CHIN: Section[] = [
   [80.6, -1.2, 8, 7.8, 9, 1.2], [76, -2, 8, 8.2, 10, 1.2], [26, -3.6, 9, 7.4, 11, 1.2], [20, -0.5, 9, 6, 10, 1], [15, 6.5, 9, 5, 9, 0.4],
@@ -73,6 +77,12 @@ function parts(k: Kit<Mat>): void {
 
   // Three houses on deck, the first one is the bridge
   k.loft("shell", BRIDGE.map(outline));
+  // The bridge itself: a head across the tower, glass all around the front (core/src/inside.rs)
+  k.loft("gun", ([[57, 23.4, 25.2, 3.4, 4.6, 0.4], [51, 22.6, 25.2, 5, 8, 0.5], [44.6, 22.6, 25.2, 5, 7.4, 0.5]] as Section[]).map(outline));
+  k.loft("shell", HEAD.map(outline));
+  k.loft("glass", HEAD.slice(0, 4).map(([y, , , wl, wh, cut = 0.4], i) => outline([y + (i < 3 ? 0.12 : 0), 26.9, 30.6, wl + 0.1, wh + 0.14, cut * 0.4])));
+  for (const [y, , , wl, wh] of HEAD.slice(0, 4)) both((s) => k.rod("dark", [26.8, y + 0.2, s * (wl + 0.12)], [30.7, y + 0.2, s * (wh + 0.12)], 0.13));
+  for (const z of [-2.1, -0.7, 0.7, 2.1]) k.rod("dark", [26.8, HEAD[0][0] + 0.2, z], [30.7, HEAD[0][0] + 0.2, z], 0.11);
   k.loft("shell", HOUSE.map(outline));
   k.loft("armor", TAIL.map(outline));
   both((s) => {
