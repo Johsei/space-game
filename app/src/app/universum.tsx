@@ -87,7 +87,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
   onLeave: () => void;
 }) {
   const { height } = useWindowDimensions();
-  const graphics = useQuality(session.running);
+  const graphics = useQuality(session.running || session.onFoot);
   const [, redraw] = useState(0);
   const last = useRef({ entries: session.room.entries as readonly RoomEntry[], drawn: 0 });
   const { room, now } = session;

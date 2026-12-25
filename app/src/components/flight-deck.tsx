@@ -11,6 +11,7 @@ import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial }
 import { DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
+import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
@@ -20,7 +21,7 @@ import { stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
-import type { HelmSetup } from "@/flight/setup";
+import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
 import { alarm, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
@@ -114,7 +115,7 @@ export function FlightDeck({
   }, [session]);
   const chart = useMemo(() => new FlightChart(session, light), [session, light]);
 
-  const helm = useHelm(session, visible, (code) => {
+  const helm = useHelm(session, visible && !session.onFoot, (code) => {
     if (code === "KeyM") toggleMap();
     else if (code === "KeyC") toggleBridge();
     else if (code === "KeyB") session.order({ berth: !session.orders.berth });
@@ -125,6 +126,7 @@ export function FlightDeck({
   const { setup, menu, lever, throttle, setLever, thumbs } = helm;
   const named = setup.names || session.lesson !== undefined;
   session.orders.reference = REFERENCE[setup.reference];
+  if (session.alone) session.figure = figureOf(setup.figure, "");
   const camera = setup.view;
   const setCamera = (view: HelmSetup["view"]) => helm.look(view);
   const toggleBridge = () => setCamera(camera === "bridge" ? "chase" : "bridge");
@@ -168,7 +170,7 @@ export function FlightDeck({
 
   const frame = (events: readonly CombatEvent[]) => {
     const t = performance.now();
-    helm.poll(t);
+    if (!session.onFoot) helm.poll(t);
     sound.update(session, events);
     const text = tell?.(events) ?? headline(events, session.view.id);
     if (text) {
@@ -192,12 +194,20 @@ export function FlightDeck({
 
   const spot = map ? undefined : scopeSpot(setup, width, height, insets, zoom);
   // On the bridge the hologram stands in the room, not in a corner of the screen.
-  const corner = camera === "bridge" ? undefined : spot;
+  const corner = camera === "bridge" || session.onFoot ? undefined : spot;
   const station = session.orders.reference === SortieReference.Station
     || (session.orders.reference === SortieReference.Auto && now.nearStation);
   /** Somebody is at work, and nothing covers the screen. */
   const manned = ready && begun && (free || berthed) && !menu;
-  const flying = manned && free;
+  /** Out of the seat: nothing that steers the ship is within reach. */
+  const onFoot = session.onFoot;
+  const getUp = () => {
+    setLever(0);
+    setPanel(undefined);
+    setFold(false);
+    session.getUp();
+  };
+  const flying = manned && free && !onFoot;
   const warning = !begun ? undefined : free ? status ?? alarm(now, orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
   const { approach } = now;
@@ -300,7 +310,7 @@ export function FlightDeck({
   };
   const carded = ready && !menu && (!begun || (lost ? ended : !free && !berthed));
   // From outside the docked ship stands above the bar; from the bridge nothing gives way to it.
-  const barred = manned && berthed && camera !== "bridge";
+  const barred = manned && berthed && !onFoot && camera !== "bridge";
   const cover = barred ? { right: 0, bottom: bar + insets.bottom + 2 * space.s } : !carded || size.height === 0 ? undefined
     : wide ? { right: size.width + insets.right + 2 * space.m, bottom: 0 } : { right: 0, bottom: size.height + insets.bottom + space.l };
   const shown = panel === "computer" ? computer : panel === undefined ? undefined : panels[panel];
@@ -354,15 +364,16 @@ export function FlightDeck({
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {manned ? (
           <HudCorner mirrored={mirrored}>
-            <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} notes={wide ? undefined : dialNotes} />
+            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} notes={wide ? undefined : dialNotes} />}
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
-                {!map && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
+                {!map && (camera === "bridge" || berthed) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" onTap={getUp} />}
+                {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
-                {looked && !map && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
+                {looked && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
-              {wide && <DialNotes notes={dialNotes} arcs={arcs} />}
+              {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
               {wide && map && orbit && <OrbitTable orbit={orbit} />}
             </View>
           </HudCorner>
@@ -391,6 +402,10 @@ export function FlightDeck({
           {warning && <Text style={[styles.banner, warning.bad ? styles.bad : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
           {banner && <Text style={[styles.banner, banner.bad && styles.bad]} testID="combat-banner">{banner.text}</Text>}
         </View>
+      )}
+
+      {manned && onFoot && !map && (
+        <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} wide={wide} />
       )}
 
       {corner && manned && (
@@ -453,7 +468,7 @@ export function FlightDeck({
           maxHeight={height - besideTop - insets.bottom - 12} />
       )}
 
-      {manned && berthed && !map && (
+      {manned && berthed && !onFoot && !map && (
         <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.s }]} pointerEvents="box-none">
           <View style={styles.berth} testID="flight-berth-bar" onLayout={(e) => setBar(Math.round(e.nativeEvent.layout.height))}>
             {berth?.(openPanel)}

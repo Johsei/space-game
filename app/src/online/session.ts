@@ -75,6 +75,10 @@ export abstract class OnlineSession extends Flight {
     return e === undefined ? "" : e.pilot === RoomPilot.Bot ? botName(id) : e.name;
   }
 
+  override figureAt(id: number): number {
+    return this.entry(id)?.look ?? 0;
+  }
+
   private connect(): void {
     clearTimeout(this.again);
     if (this.left) return;
@@ -242,6 +246,7 @@ export abstract class OnlineSession extends Flight {
 export class RoomSession extends OnlineSession {
   constructor(code: string, url: string, player: Pilot, setup: RoomSetup, open?: Open) {
     super(code, url, join(player, RoomClient.join(player.key, player.name, player.model, setup)), open);
+    this.figure = player.figure ?? 0;
     this.armed = true;
   }
 
@@ -256,6 +261,7 @@ export class UniverseSession extends OnlineSession {
   /** `found` makes a new universe if there is none with this code. The class is for a new ship. */
   constructor(code: string, url: string, player: Pilot, found: boolean, open?: Open) {
     super(code, url, join(player, RoomClient.universe(player.key, player.name, player.model, found)), open);
+    this.figure = player.figure ?? 0;
   }
 
   /** It is the player's ship, also while it lies docked: bridge and hologram stay on. */

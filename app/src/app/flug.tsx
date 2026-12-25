@@ -35,7 +35,7 @@ export default function FlightScreen() {
   const [session, setSession] = useState(() => newFlight(SortieStart.Docked));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
-  const graphics = useQuality(begun && session.running);
+  const graphics = useQuality(begun && (session.running || session.onFoot));
   const [tuning, setTuning] = useState(false);
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
@@ -181,6 +181,11 @@ export default function FlightScreen() {
         )}
         <TouchButton label={docked ? "Ablegen" : "Neu ab Carillon"} testID="flight-start" height={48} main={!done && (schooled || begun)}
           onTap={() => begin(SortieStart.Docked)} />
+        {!lesson && docked && <TouchButton label="Herumlaufen" testID="flight-stay" height={48} onTap={() => {
+          sound.wake();
+          setBegun(true);
+          session.stay();
+        }} />}
         <TouchButton label="Andocken" testID="flight-start-dock" height={48} onTap={() => begin(SortieStart.Approach)} />
         <TouchButton label="Gefecht" testID="flight-start-fight" height={48} onTap={() => begin(SortieStart.Raid)} />
         {!begun && !lesson && !tuning && <TouchButton label="Bild" testID="flight-tuning" height={48} onTap={() => setTuning(true)} />}
@@ -198,7 +203,8 @@ export default function FlightScreen() {
 
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
-      card={card} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
+      card={card} berth={() => <TouchButton label="Ablegen" testID="flight-undock" height={48} main onTap={() => begin(SortieStart.Docked)} />}
+      panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
       items={(open) => lesson ? [{ icon: "close", label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         icon: "fight", label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {
           session.armed = !session.armed;

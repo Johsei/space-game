@@ -158,6 +158,15 @@ export class Bridge implements Inner {
     return this.interior.bridge;
   }
 
+  /** The player's eyes in the axes of the place where they are, turned like the bridge's room. */
+  get eyeInPlace(): THREE.Vector3 {
+    return this.camera.position.clone().sub(this.interior.offset);
+  }
+
+  get whereabouts(): string {
+    return this.interior.whereabouts;
+  }
+
   private placeOf(m: ShipModel): BridgePlace {
     const { origin, seat, lamps } = this.aboard(m).room;
     return { at: [0, origin.y, -origin.x], seat, lamps };
@@ -357,7 +366,7 @@ export class Bridge implements Inner {
   /** Rooms, doors, people and lamps around the player. */
   private around(w: Walk, dt: number, eye: THREE.Vector3): void {
     const { group, room } = this.now!;
-    this.interior.update(dt, w, w.yaw, eye, this.camera);
+    this.interior.update(dt, w, w.foot.seated ? this.camera.rotation.y : w.yaw, eye, this.camera);
     group.visible = this.interior.bridge;
     group.position.setFromMatrixPosition(this.interior.home);
     group.quaternion.setFromRotationMatrix(this.interior.home);

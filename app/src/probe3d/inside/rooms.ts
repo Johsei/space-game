@@ -370,6 +370,8 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
     if (p.cells[0] !== c.index && l.cells[p.cells[0]].kind !== RoomKind.Bridge) continue;
     const d = [p.to[0] - p.from[0], p.to[2] - p.from[2]];
     const long = Math.hypot(d[0], d[1]);
+    // Level floor and ramp meet without a wall between them.
+    if (long < 0.01) continue;
     const mid: V3 = [(p.from[0] + p.to[0]) / 2, Math.max(p.from[1], p.to[1]), (p.from[2] + p.to[2]) / 2];
     k.frame(mid, [d[1] / long, 0, -d[0] / long], [d[0] / long, 0, d[1] / long], () => sleeve(k, long, p.half, p.high, taste.floor));
   }

@@ -72,12 +72,15 @@ export abstract class Flight implements FightSource {
   warp = 1;
   /** Where the player walks and looks; the core hears it only while they are on foot. */
   readonly walk: FootWalk = { ahead: 0, aside: 0, facingRad: 0 };
+  /** Which of the `FIGURES` the player is. */
+  figure = 0;
   /** Drones and ships marked for guided missiles. */
   readonly marked = new Set<number>();
   /** What the player wants to know more about, by its name on the map; the same there and here. */
   picked?: string;
   onChange: () => void = () => {};
   private readonly lastWords = new LastWords();
+  private staying = false;
   private decoyAsked = false;
   private readonly inputs = new Inputs();
 
@@ -109,6 +112,11 @@ export abstract class Flight implements FightSource {
     return "";
   }
 
+  /** Which of the `FIGURES` the player of the ship with this number is. */
+  figureAt(_id: number): number {
+    return 0;
+  }
+
   /** What cost the ship; there until the next one flies. */
   get fate(): Fate | undefined {
     return this.lastWords.fate;
@@ -134,9 +142,16 @@ export abstract class Flight implements FightSource {
     return this.now.phase === SortiePhase.Docked;
   }
 
-  /** Somebody is at work on board. Where the player only begins a flight that is while it flies. */
+  /** Somebody is at work on board. Where the player only begins a flight that is while it flies, or while they
+   *  stay on board of the docked ship (`stay`). */
   get manned(): boolean {
-    return this.running;
+    return this.running || (this.docked && this.staying);
+  }
+
+  /** Docked, the player leaves the seat and has a look around; until the ship casts off. */
+  stay(): void {
+    this.staying = true;
+    this.getUp();
   }
 
   /** The player is not at the helm but walks about, on board or elsewhere. */
@@ -222,6 +237,7 @@ export abstract class Flight implements FightSource {
     this.inputs.release();
     this.warp = 1;
     this.marked.clear();
+    this.staying = false;
     if (this.running) this.lastWords.clear();
     this.onChange();
   }

@@ -150,11 +150,13 @@ export class OwnBody {
   }
 
   /** `at`: the feet, in the axes of the scene. */
-  update(dt: number, at: THREE.Vector3, yaw: number, speed: number, seat?: Seat): void {
+  update(dt: number, at: THREE.Vector3, yaw: number, speed: number, seat?: Seat, looks = 0): void {
     const { person } = this;
     if (!person) return;
+    // Whoever looks over their shoulder would look into their own collar.
+    person.group.visible = Math.abs(Math.atan2(Math.sin(looks), Math.cos(looks))) < 1.5;
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 10));
-    const back = seat ? seat.back : 0.14;
+    const back = seat ? seat.back : 0.19;
     person.group.position.set(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     person.group.rotation.y = yaw + Math.PI;
     animate(person, dt, { speed: this.speed, seat });

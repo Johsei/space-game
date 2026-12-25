@@ -149,6 +149,13 @@ export class Interior {
     this.group.add(this.walkers.group, this.body.group);
   }
 
+  /** Ship or station and the room, in words. */
+  get whereabouts(): string {
+    const p = this.places.get(this.here);
+    const c = p?.kind.layout.cells[this.cell];
+    return p && c ? `${p.kind.name} · ${ROOM_NAME[c.kind] ?? ""}` : "";
+  }
+
   private kind(near: Pick<NearPlace, "station" | "model">): Kind {
     const { station, model } = near;
     const key = station !== undefined ? `station-${station}` : `ship-${model}`;
@@ -431,7 +438,7 @@ export class Interior {
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
     this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(...me), seat ? 0 : yaw,
-      Math.hypot(foot.velocity.x, foot.velocity.z), seat);
+      Math.hypot(foot.velocity.x, foot.velocity.z), seat, seat ? yaw : 0);
   }
 
   private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Someone {

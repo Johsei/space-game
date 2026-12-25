@@ -3,6 +3,7 @@
 //   node tools/dev/flight.mjs [--size 390x700] [--name x] [--graphics high] [--setup 'json of HelmSetup'] step step …
 //
 // Steps:  undock | dock | fight        start (docked, before the port, under attack)
+//         stay                         out of the seat while docked (AP-41)
 //         lesson                       guided first flight: goes there by link, does what it says to the end
 //                                      (pictures of every part on the way)
 //         run:12                       12 s of flight at once, without drawing
@@ -25,6 +26,9 @@
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         look:{"yaw":1.2,"zoom":0.6}  camera
+//         stroll:25,0;27,0             on foot (after `tap:walk-stand`): to these places x,z in the plan of core/src/inside.rs
+//         eyes:180,-10                 where to look on foot: degrees to the left of the nose or port, and up
+//         ride:down | ride:up          the lift, up to its next stop
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
 //         wait:800                     ms of real drawing
@@ -57,7 +61,7 @@ const page = await phone(browser, { width, height, graphics, onError: (t) => {
   console.log("PAGE ERROR", t);
 } });
 
-const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flight-start-fight" };
+const STARTS = { undock: "flight-start", dock: "flight-start-dock", fight: "flight-start-fight", stay: "flight-stay" };
 const pictures = [];
 const shoot = async (what) => {
   const file = path.join(shots, `${name}-${what}.png`);
@@ -273,7 +277,7 @@ async function chart() {
 async function flown() {
   for (let i = 0; i < 100; i++) {
     await page.waitForTimeout(200);
-    if (await reach(page) && await page.evaluate(() => S.running)) return;
+    if (await reach(page) && await page.evaluate(() => S.manned)) return;
   }
   throw new Error("no flight has begun");
 }
@@ -400,6 +404,27 @@ async function lever() {
   await page.waitForFunction(() => !S.stopping && S.view.lever === 0, null, { timeout: 20_000 });
   say(await page.evaluate(() => S.view.speedMPerS > 5), "a finger on it, even at off, ends stop");
 }
+/** On foot, at once: from place to place (x, z in the axes of the ship or station one is in; heading 0 is to the
+ *  nose or the port). Over a sill the next place counts from there. */
+const stroll = (way) => page.evaluate((way) => {
+  const home = () => JSON.stringify([S.now.foot.atHome, S.now.foot.places[0].station, S.now.foot.places[0].ship]);
+  for (const [x, z] of way) {
+    const from = home();
+    for (let i = 0; i < 4000 && home() === from; i++) {
+      const { at, turnedRad } = S.now.foot;
+      const [dx, dz] = [x - at.x, z - at.z];
+      if (Math.hypot(dx, dz) < 0.35) break;
+      const yaw = Math.atan2(-dz, dx) - turnedRad;
+      Object.assign(S.walk, { ahead: Math.min(1, Math.hypot(dx, dz)), aside: 0, facingRad: yaw });
+      R.stroll.yaw = yaw;
+      S.advance(1 / 60);
+    }
+  }
+  Object.assign(S.walk, { ahead: 0, aside: 0 });
+  for (let i = 0; i < 60; i++) S.advance(1 / 60);
+  const { at, atHome, places } = S.now.foot;
+  return { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2), atHome, station: places[0].station, places: places.length };
+}, way);
 /** Once the picture came back only after the page had been loaded again. */
 async function chip() {
   await page.evaluate(() => {
@@ -586,6 +611,16 @@ try {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
         boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));
     } else if (what === "look") await page.evaluate((o) => void Object.assign(R.gaze, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
+    else if (what === "stroll") {
+      const to = await stroll(arg.split(";").map((p) => p.split(",").map(Number)));
+      console.log(`stroll: ${JSON.stringify(to)}`);
+    } else if (what === "eyes") await page.evaluate(([yaw, pitch]) => {
+      Object.assign(R.stroll, { yaw: yaw * Math.PI / 180 - S.now.foot.turnedRad, pitch: (pitch ?? 0) * Math.PI / 180 });
+    }, arg.split(",").map(Number));
+    else if (what === "ride") await page.evaluate((up) => {
+      S.ride(up);
+      for (let i = 0; i < 400; i++) S.advance(0.05);
+    }, arg === "up");
     else if (what === "near") {
       await page.evaluate((name) => {
         R.spied = name;
