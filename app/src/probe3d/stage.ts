@@ -1,9 +1,7 @@
 // `View` is what all node-material pictures share: renderer, effects, loop, frame statistics.
 // `Stage` adds the ship with its flames above the Earth, for flight mode, fight and graphics
 // probe; subclasses build their scene in `build` and move it in `frame`.
-import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
-import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
   clamp, dot, exp, Fn, mix, normalize, pass, positionWorld,
   renderOutput, smoothstep, step, texture, uniform, uv, vec3, vec4,
@@ -14,6 +12,7 @@ import { ShipModel } from "@/core/sortie";
 
 import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { cinema } from "./lens";
+import { Afar } from "./far";
 import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
@@ -21,6 +20,8 @@ import type { Bench } from "@/perf/bench";
 import { AdaptiveScale, type FrameStats, frameStats, qualityOf, type QualityKey } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
+import { Shade } from "./shade";
+import { asOnScreen, glow, normalsOf, smooth, thriftyShadow } from "./thrift";
 
 /** The model has its nose along y, the core along x. */
 export const MODEL_TURN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
@@ -127,6 +128,9 @@ const FREEING_MS = 500;
 /** Parts of a room that are prepared in one picture. */
 const PARTS_AT_ONCE = 3;
 
+/** Only the smoothed picture is kept, not the four samples it was made of. */
+const FORGETFUL = { storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false };
+
 /** A step between the scene and the screen; three.js lets it draw when a picture needs it. */
 type Drawer = { dispose(): void; updateBefore: (...a: never[]) => unknown };
 
@@ -143,16 +147,21 @@ export abstract class View implements Bench {
   private scenePass?: ReturnType<typeof pass>;
   /** The room the camera sits in, and the picture with it. */
   private inner?: Inner;
-  private innerPicture?: { of: Inner; room: ReturnType<typeof pass>; pipeline: THREE.RenderPipeline };
+  private room?: { of: Inner; pass: ReturnType<typeof pass> };
   private readonly innerPower = uniform(1);
+  /** 1 while the camera is in the room. */
+  private readonly within = uniform(0);
+  /** The scene is hidden, and its picture is already empty. */
+  private empty = false;
   /** A camera of its own for a small picture of the same scene over the first one; whoever shows it points it. */
   protected readonly second = new THREE.PerspectiveCamera(58, 1.4, 0.1, 14_000);
   private readonly inset = {
-    target: new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), place: uniform(new THREE.Vector4(0, 0, 1, 1)), on: uniform(0),
+    target: new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, ...FORGETFUL }), place: uniform(new THREE.Vector4(0, 0, 1, 1)), on: uniform(0),
     turn: 0, at: undefined as Inset | undefined,
   };
-  private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number };
-  private readonly passes: { dispose(): void }[] = [];
+  private rehearsal?: { inner: Inner; known: WeakSet<THREE.Object3D>; at: number; now: boolean };
+  /** What comes after the scenes; made anew when a room is added. */
+  private finishing: { dispose(): void }[] = [];
   /** Those of them that can be left out, see `parts`. */
   private readonly steps = new Map<string, Drawer[]>();
   /** Only `burst` draws. */
@@ -180,6 +189,8 @@ export abstract class View implements Bench {
       forceWebGL: opt.forceWebGL,
       powerPreference: "high-performance",
       alpha: false,
+      // Only finished pictures reach the screen.
+      depth: false,
     });
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.shadowMap.enabled = true;
@@ -223,7 +234,7 @@ export abstract class View implements Bench {
     const { device } = this.gl.backend as { device?: { lost: Promise<{ message: string }> } };
     void device?.lost.then((info) => this.lose(info.message));
     this.setUp();
-    this.buildPipeline();
+    this.compose();
     this.resize.observe(this.host);
     this.fit();
     this.started = true;
@@ -240,31 +251,35 @@ export abstract class View implements Bench {
   }
 
   private own<T extends { dispose(): void }>(name: string, step: T): T {
-    this.passes.push(step);
+    this.finishing.push(step);
     const all = this.steps.get(name);
     if (all) all.push(step as unknown as Drawer);
     else this.steps.set(name, [step as unknown as Drawer]);
     return step;
   }
 
-  /** The scene as a texture; shared by the picture with a room and the one without. */
-  private sceneTexture() {
-    const q = qualityOf(this.opt.quality);
-    const shadows = q.ambientOcclusion && this.surfaces;
-    if (!this.scenePass) {
-      this.scenePass = this.own("scene", pass(this.scene, this.camera, { samples: shadows ? 0 : 4 }));
-      if (shadows) this.scenePass.setMRT(sceneOutputs());
-    }
-    return this.scenePass;
+  private get shadowed(): boolean {
+    return qualityOf(this.opt.quality).ambientOcclusion && this.surfaces;
+  }
+
+  /** The picture of a scene, drawn while `needed` says so. */
+  private passOf(scene: THREE.Scene, camera: THREE.PerspectiveCamera, needed: () => boolean): ReturnType<typeof pass> {
+    const made = pass(scene, camera, this.shadowed ? { samples: 0 } : { samples: 4, ...FORGETFUL });
+    if (this.shadowed) made.setMRT(sceneOutputs());
+    const draw = made.updateBefore.bind(made);
+    made.updateBefore = (frame) => (needed() ? draw(frame) : undefined);
+    return made;
   }
 
   /** Soft shadows where surfaces meet: how much light is left. */
-  private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number) {
-    const contact = ao(of.getTextureNode("depth"), of.getTextureNode("normal"), camera);
+  private contact(of: ReturnType<typeof pass>, camera: THREE.PerspectiveCamera, radius: number, needed: () => boolean) {
+    const contact = ao(of.getTextureNode("depth"), normalsOf(of) as never, camera);
     const { cinema: fine } = qualityOf(this.opt.quality);
     contact.resolutionScale = fine ? 1 : 0.5;
     if (fine) contact.samples.value = 24;
     contact.radius.value = radius;
+    const draw = contact.updateBefore.bind(contact);
+    contact.updateBefore = (frame) => (needed() ? draw(frame) : undefined);
     this.own("contact", contact);
     return mix(0.25, 1, contact.getTextureNode().r);
   }
@@ -291,15 +306,10 @@ export abstract class View implements Bench {
     const [target, shown] = [gl.getRenderTarget(), this.scene.visible];
     this.scene.visible = true;
     gl.setRenderTarget(inset.target);
-    this.withoutShadows(() => gl.render(this.scene, this.second));
+    gl.render(this.scene, this.second);
     gl.setRenderTarget(target);
     this.scene.visible = shown;
     inset.on.value = 1;
-  }
-
-  /** Draws without working out the shadows anew. */
-  protected withoutShadows(draw: () => void): void {
-    draw();
   }
 
   /** The picture with the small one over it. `ready`: its colours are already those of the screen. */
@@ -311,60 +321,83 @@ export abstract class View implements Bench {
     return mix(picture, ready ? renderOutput(seen) : seen, inside);
   }
 
-  /** Glow around bright things, and smooth edges where the passes have none. */
-  private finish(raw: THREE.Node<"vec4">, drawn: THREE.Node<"vec4">, shadows: boolean): THREE.RenderPipeline {
+  /** From the scenes to the screen: contact shadows, glow, smooth edges. One way for outside and for the room, so there
+   *  is only one set of pictures in between. */
+  private compose(): void {
+    const old = [...this.finishing, ...(this.pipeline ? [this.pipeline] : [])];
+    this.finishing = [];
+    this.steps.clear();
+    const { room, within, shadowed } = this;
+    const { bloom, cinema: fine } = qualityOf(this.opt.quality);
+    this.scenePass ??= this.passOf(this.scene, this.camera, () => {
+      // Behind closed walls once is enough: nothing.
+      const again = this.scene.visible || !this.empty;
+      this.empty = !this.scene.visible;
+      return again;
+    });
+    this.steps.set("scene", [this.scenePass as unknown as Drawer]);
     // The Sun on polished metal can exceed what the picture is able to hold. One such pixel is infinitely bright, and the
     // glow spreads it over a third of the screen.
     const held = (x: THREE.Node<"vec4">) => vec4(clamp(x.rgb, 0, BRIGHTEST), x.a);
-    const [image, picture] = [held(raw), held(drawn)];
+    // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
+    const outside = held(this.scenePass.getTextureNode("output"));
+    let bright = outside;
+    let picture = outside;
+    if (shadowed) picture = vec4(outside.rgb.mul(mix(this.contact(this.scenePass, this.camera, this.contactRadius, () => !this.inner), 1, within)), 1);
+    if (room) {
+      this.steps.set("room", [room.pass as unknown as Drawer]);
+      const inside = held(room.pass.getTextureNode("output"));
+      const walls = inside.a.mul(within);
+      const own = inside.rgb.mul(this.innerPower).mul(within);
+      const lit = shadowed ? own.mul(mix(1, this.contact(room.pass, room.of.camera, room.of.contactRadius, () => this.drawsRoom), inside.a)) : own;
+      picture = vec4(lit.add(picture.rgb.mul(walls.oneMinus())), 1);
+      bright = vec4(own.add(outside.rgb.mul(walls.oneMinus())), 1);
+    }
     const pipeline = new THREE.RenderPipeline(this.gl);
     let sum: THREE.Node<"vec4"> = picture;
-    if (qualityOf(this.opt.quality).bloom) {
-      const glow = this.own("glow", bloom(image, 0.32, 0.55, 1.6));
-      sum = vec4(picture.rgb.add(glow.rgb), 1);
-      if (qualityOf(this.opt.quality).cinema) sum = cinema(sum, glow, this.passes);
+    if (bloom) {
+      const shine = this.own("glow", glow(bright, this.gl, 0.32, 0.55, 1.6));
+      sum = vec4(picture.rgb.add(shine.rgb), 1);
+      if (fine) sum = cinema(sum, shine, this.finishing);
     }
-    if (shadows) {
+    if (shadowed) {
       // Edges are smoothed on the finished picture, as it reaches the screen.
       pipeline.outputColorTransform = false;
-      const smooth = this.own("edges", smaa(renderOutput(sum)));
-      pipeline.outputNode = this.withInset(smooth as unknown as THREE.Node<"vec4">, true);
+      const ready = asOnScreen(renderOutput(sum));
+      this.finishing.push(ready.renderTarget!);
+      pipeline.outputNode = this.withInset(this.own("edges", smooth(ready)) as unknown as THREE.Node<"vec4">, true);
     } else pipeline.outputNode = this.withInset(sum, false);
-    return pipeline;
-  }
-
-  private buildPipeline(): void {
-    const q = qualityOf(this.opt.quality);
-    const shadows = q.ambientOcclusion && this.surfaces;
-    // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
-    const scenePass = this.sceneTexture();
-    const image = scenePass.getTextureNode("output");
-    const picture = shadows ? vec4(image.rgb.mul(this.contact(scenePass, this.camera, this.contactRadius)), 1) : image;
-    this.pipeline = this.finish(image, picture, shadows);
+    this.pipeline = pipeline;
+    for (const o of old) o.dispose();
   }
 
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
   protected setInner(inner: Inner | undefined): void {
-    this.inner = inner;
     if (inner) this.furnish(inner);
+    // Its pictures take 40 MB on a phone, as long as somebody is in there.
+    else if (this.inner) this.room!.pass.setSize(8, 8);
+    this.inner = inner;
+    this.within.value = inner ? 1 : 0;
+    this.empty = false;
   }
 
-  /** Compiles what a room needs while nobody waits for it: a few of its parts at a time are drawn under the running
-   *  picture. Also what comes later, like the crew, until somebody goes in. */
+  /** Compiles what a room needs while nobody waits for it: a few of its parts at a time are drawn, very small and unseen.
+   *  Also what comes later, like the crew, until somebody goes in. */
   protected rehearse(inner: Inner): void {
     this.furnish(inner);
-    this.rehearsal = { inner, known: new WeakSet(), at: 0 };
+    this.rehearsal = { inner, known: new WeakSet(), at: 0, now: false };
   }
 
-  private rehearseSome(): void {
+  /** Prepares some of the room with the next picture; answers how to tidy up after it. */
+  private rehearseSome(): (() => void) | undefined {
     const r = this.rehearsal;
-    if (!r || this.inner || this.time < r.at) return;
+    if (!r || this.inner || this.time < r.at) return undefined;
     const parts: THREE.Mesh[] = [];
     r.inner.scene.traverseVisible((o) => o instanceof THREE.Mesh && parts.push(o));
     const next = parts.filter((o) => !r.known.has(o)).slice(0, PARTS_AT_ONCE);
     if (next.length === 0) {
       r.at = this.time + 0.5;
-      return;
+      return undefined;
     }
     const culled = next.map((o) => o.frustumCulled);
     for (const o of parts) o.visible = next.includes(o);
@@ -372,24 +405,34 @@ export abstract class View implements Bench {
       r.known.add(o);
       o.frustumCulled = false;
     }
-    this.innerPicture!.pipeline.render();
-    for (const o of parts) o.visible = true;
-    next.forEach((o, i) => (o.frustumCulled = culled[i]));
+    r.now = true;
+    return () => {
+      r.now = false;
+      for (const o of parts) o.visible = true;
+      next.forEach((o, i) => (o.frustumCulled = culled[i]));
+    };
   }
 
-  /** The picture with this room, made once. */
-  private furnish(inner: Inner): ReturnType<typeof pass> {
-    if (this.innerPicture?.of === inner) return this.innerPicture.room;
-    this.innerPicture?.pipeline.dispose();
-    const shadows = qualityOf(this.opt.quality).ambientOcclusion && this.surfaces;
-    const outside = this.sceneTexture().getTextureNode("output");
-    const room = pass(inner.scene, inner.camera, { samples: shadows ? 0 : 4 });
+  protected get indoors(): boolean {
+    return this.inner !== undefined;
+  }
+
+  private get drawsRoom(): boolean {
+    return this.inner !== undefined || this.rehearsal?.now === true;
+  }
+
+  /** Adds this room to the picture. */
+  private furnish(inner: Inner): void {
+    if (this.room?.of === inner) return;
+    this.room?.pass.dispose();
+    const room = this.passOf(inner.scene, inner.camera, () => this.drawsRoom);
     // Where the room has nothing its picture has to be empty. It is drawn when the first effect asks
     // for it, and each of them leaves an opaque colour of its own to clear with.
     const draw = room.updateBefore.bind(room);
     const was = new THREE.Color();
     room.updateBefore = (frame) => {
       const { gl } = this;
+      room.setResolutionScale(this.inner ? 1 : 0.02);
       const alpha = gl.getClearAlpha();
       gl.getClearColor(was);
       gl.setClearColor(0x000000, 0);
@@ -397,13 +440,8 @@ export abstract class View implements Bench {
       gl.setClearColor(was, alpha);
       return done;
     };
-    this.own("room", room);
-    if (shadows) room.setMRT(sceneOutputs());
-    const inside = room.getTextureNode("output");
-    const own = shadows ? inside.rgb.mul(mix(1, this.contact(room, inner.camera, inner.contactRadius), inside.a)) : inside.rgb;
-    const picture = vec4(own.mul(this.innerPower).add(outside.rgb.mul(inside.a.oneMinus())), 1);
-    this.innerPicture = { of: inner, room, pipeline: this.finish(picture, picture, shadows) };
-    return room;
+    this.room = { of: inner, pass: room };
+    this.compose();
   }
 
   /** Measures at full resolution for `seconds`; undefined when interrupted. */
@@ -536,9 +574,10 @@ export abstract class View implements Bench {
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
-    this.rehearseSome();
+    const tidy = this.rehearseSome();
     this.drawInset();
-    (this.inner ? this.innerPicture!.pipeline : this.pipeline!).render();
+    this.pipeline!.render();
+    tidy?.();
   }
 
   private count(ms: number, now: number): void {
@@ -581,10 +620,11 @@ export abstract class View implements Bench {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
     this.tearDown();
-    for (const p of this.passes) p.dispose();
+    for (const p of this.finishing) p.dispose();
+    this.scenePass?.dispose();
+    this.room?.pass.dispose();
     this.inset.target.dispose();
     this.pipeline?.dispose();
-    this.innerPicture?.pipeline.dispose();
     // Before init() has finished it cleans up itself.
     if (this.started) this.gl.dispose();
     this.gl.domElement.remove();
@@ -601,6 +641,8 @@ export abstract class Stage extends View {
   protected backdrop!: Backdrop;
   protected materials!: Materials;
   private freeMaterials?: () => void;
+  /** Ships and stations too far away to be told apart. */
+  protected afar!: Afar;
   protected readonly ship = new THREE.Group();
   /** The main engine: hot gas, much narrower than that of the thrusters. */
   private readonly plume = new Plumes([], FLAME, MOST_ENGINES);
@@ -621,6 +663,9 @@ export abstract class Stage extends View {
   protected readonly lamps: THREE.SpotLight[] = [];
   private mirror?: Mirror;
   private shadowHalf = 0;
+  private readonly shade = new Shade();
+  /** Shadows stay as they are. */
+  private dimmed = false;
   private readonly haze = new THREE.Color();
   /** Away from the Earth and height in km, for all light. */
   protected readonly sky = { up: new THREE.Vector3(0, 1, 0), height: 400 };
@@ -641,6 +686,7 @@ export abstract class Stage extends View {
     const { shipName } = this.opt;
     this.body = shipName !== undefined && look.model === ShipModel.Kestrel ? (this.named ??= buildShip(this.materials, shipName)) : this.yard.hull(look);
     this.ship.add(this.body);
+    this.shade.forget();
     this.plume.place(look.engines, look.flame);
     this.engineLight.position.y = Math.min(...look.engines.map((e) => e.at.y)) - 4 * look.flame;
     this.engineLight.distance = 70 * look.flame;
@@ -661,16 +707,19 @@ export abstract class Stage extends View {
     const { materials, dispose } = buildMaterials(q.texels);
     this.materials = materials;
     this.freeMaterials = dispose;
+    this.afar = new Afar(materials);
     this.yard = new Shipyard(materials);
     this.ship.add(this.plume.mesh, this.engineLight);
     this.dress(this.firstLook());
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.setScalar(q.shadowMap);
+    this.sun.shadow.autoUpdate = false;
+    thriftyShadow(this.sun);
     this.scene.add(this.ship, this.sun, this.sun.target, this.earthshine);
     this.build();
   }
 
   protected step(dt: number): void {
+    this.afar.begin(this.camera);
     this.frame(dt);
     this.thrust += (this.thrustGoal - this.thrust) * Math.min(1, dt * 6);
     this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
@@ -684,24 +733,17 @@ export abstract class Stage extends View {
   protected tearDown(): void {
     for (const g of this.gases) g.dispose();
     this.backdrop?.dispose();
+    this.afar?.dispose();
     this.freeMaterials?.();
     this.mirror?.dispose();
-  }
-
-  protected override withoutShadows(draw: () => void): void {
-    const { shadow } = this.sun;
-    const { autoUpdate } = shadow;
-    shadow.autoUpdate = false;
-    draw();
-    shadow.autoUpdate = autoUpdate;
   }
 
   override parts(): Record<string, () => () => void> {
     return {
       ...super.parts(),
       shadows: () => {
-        this.sun.shadow.autoUpdate = false;
-        return () => (this.sun.shadow.autoUpdate = true);
+        this.dimmed = true;
+        return () => (this.dimmed = false);
       },
       earth: () => View.without([this.backdrop.group]),
     };
@@ -754,19 +796,28 @@ export abstract class Stage extends View {
 
   private aimSun(): void {
     const { at, half } = this.shadowArea();
+    const { shadow } = this.sun;
+    // Through a window nobody sees the edge of a shadow as sharply.
+    const texels = qualityOf(this.opt.quality).shadowMap / (this.indoors ? 2 : 1);
+    if (shadow.mapSize.x !== texels) {
+      shadow.mapSize.setScalar(texels);
+      this.shade.forget();
+      this.shadowHalf = 0;
+    }
     this.sun.target.position.copy(at);
     this.sun.position.copy(at).addScaledVector(this.backdrop.sun.value, 300);
+    if (!this.dimmed && this.sun.visible && this.shade.stale(this.scene, this.backdrop.sun.value, half, texels)) shadow.needsUpdate = true;
     if (half === this.shadowHalf) return;
     this.shadowHalf = half;
-    const cam = this.sun.shadow.camera;
+    const cam = shadow.camera;
     cam.left = cam.bottom = -half;
     cam.right = cam.top = half;
     cam.near = 10;
     cam.far = 600;
     cam.updateProjectionMatrix();
     // Offsets against self-shadowing in proportion to the size of a texel.
-    this.sun.shadow.normalBias = (3 * half) / this.sun.shadow.mapSize.x;
-    this.sun.shadow.bias = -0.0003;
+    shadow.normalBias = (3 * half) / texels;
+    shadow.bias = -0.0003;
   }
 }
 

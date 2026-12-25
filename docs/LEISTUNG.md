@@ -57,6 +57,9 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Leck:** Chromium behält etwa 12 MB je Kachel, wenn Bilder ständig in neue Texturen gehen | feste Texturen, die neu gefüllt werden |
 | 25.12.2026 | **Ruckler** bis zu einer Sekunde mitten im Gefecht: Die Spiegelung auf Metall baute ihre Werkzeuge jedes Mal neu | `Mirror` behält Werkzeuge und Ziel |
 | 25.12.2026 | **Doppelter Speicher:** Bilder blieben nach dem Hochladen auch im Hauptspeicher | `handOver` lässt sie los |
+| 25.12.2026 | **Bandbreite:** Der Weg vom Szenenbild zum Bildschirm war doppelt da (draußen und drinnen), speicherte 8 Byte je Bildpunkt und Tiefen, die niemand liest | eine Kette (`compose` in `stage.ts`), kleine Formate (`thrift.ts`): von 218 auf 105 MB je Bild, das Bild ist dasselbe |
+| 25.12.2026 | **Schatten:** Die Schattenkarte war mit 67 MB das größte Bild und wurde immer neu gezeichnet, auch wenn alles stand | 16 Bit, neu nur bei einer Bewegung um mehr als einen halben Bildpunkt der Karte (`shade.ts`), an Bord halb so fein |
+| 25.12.2026 | **Zeichenaufträge:** Ferne Schiffe kosteten je 7 bis 17, die große Station 96, auch wenn sie wenige Bildpunkte groß waren | in der Ferne ein einziges Netz je Modell (`far.ts`), das Material steht als Nummer an jeder Ecke: vor der Station 163 statt 460 |
 
 ## 5. Stand und Plan
 
@@ -64,23 +67,22 @@ Stufe Hoch, iPhone (975 × 2110), gezählt am 25.12.2026:
 
 | | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
 |---|---|---|---|---|---|
-| Bewegt je Bild, MB | 218 | 221 | 228 | 263 | 263 |
-| Texturen, MB | 580 | 587 | 580 | 540 | 550 |
-| Bilder im Hauptspeicher, MB | 46 | 45 | 46 | 51 | 60 |
-| Durchgänge | 20 | 20 | 21 | 24 | 21 |
-| Zeichenaufträge | 201 | 460 | 69 | 226 | 225 |
-| Ecken, Tausend | 1715 | 3448 | 813 | 2436 | 2679 |
-| Uploads | 281 | 869 | 54 | 333 | 258 |
+| Bewegt je Bild, MB | 105 | 72 | 72 | 117 | 116 |
+| Texturen, MB | 337 | 337 | 337 | 373 | 381 |
+| Bilder im Hauptspeicher, MB | 44 | 44 | 44 | 48 | 58 |
+| Durchgänge | 19 | 18 | 18 | 23 | 20 |
+| Zeichenaufträge | 189 | 164 | 56 | 212 | 217 |
+| Ecken, Tausend | 1681 | 3437 | 728 | 2395 | 2674 |
+| Uploads | 261 | 279 | 52 | 308 | 252 |
 
-Der größte Posten ist die Kette vom Szenenbild zum Bildschirm: volle Auflösung, acht Byte je Bildpunkt, mehrfach gespeichert, und für den Raum an Bord alles noch einmal. Der Plan in der Reihenfolge des Gewinns:
+Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Eine Kette für draußen und drinnen statt zweier. Zwischenbilder in 4 statt 8 Byte je Bildpunkt, wo man es nicht sieht. Tiefe nur speichern, wo sie jemand liest.
-2. Schattenkarte mit 16 statt 32 Bit und nur neu, wenn sich etwas bewegt.
-3. An Bord draußen nur dort zeichnen, wo Fenster sind.
-4. Stationen aus weniger, größeren Netzen: weniger Aufträge für den Rechenkern.
-5. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers.
-6. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU), sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
-7. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
+1. Messflüge echter Handys ansehen (`lab.mjs`): Die Zählung sagt, was weniger wurde, nicht, was jetzt bremst.
+2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
+3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
+4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU), sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
+5. An Bord draußen nur dort zeichnen, wo Fenster sind.
+6. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
 
 ## 6. Quellen
 

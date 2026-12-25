@@ -19,7 +19,7 @@
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser (Jojo, 25.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes:** Leistung messen und verbessern (AP-44), dann Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
+- **Als Nächstes:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -29,7 +29,7 @@
 
 | Frage | Paket |
 |---|---|
-| Messflug (Einstellungen → Grafik): einmal messen und senden, am besten auch den Dauertest. Läuft er durch? | AP-44 |
+| Messflug (Einstellungen → Grafik): einmal messen und senden, am besten auch den Dauertest. Läuft er durch? Sieht das Spiel nach dem Umbau der Grafik (PR #57) aus wie vorher? | AP-44 |
 | Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |

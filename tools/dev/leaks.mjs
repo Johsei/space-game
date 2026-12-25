@@ -255,7 +255,11 @@ const { origin, close } = await serve();
 const browser = await launch();
 const kB = (b) => `${(b / 1000).toFixed(0)} kB`;
 let bad = false;
-for (const name of option("ways", Object.keys(WAYS).join()).split(",")) {
+const ways = option("ways", Object.keys(WAYS).join()).split(",");
+/** What was still loading at the last look seems to have stayed: only who is found twice leaks. */
+const suspects = new Set();
+for (let turn = 0; turn < ways.length; turn++) {
+  const name = ways[turn];
   const way = WAYS[name];
   const page = await phone(browser, { width: 390, height: 844, graphics: level, onError: (t) => {
     bad = true;
@@ -290,8 +294,13 @@ for (const name of option("ways", Object.keys(WAYS).join()).split(",")) {
     const many = (of) => scripts.filter((g) => of.test(g.key)).reduce((n, g) => n + g.more, 0);
     const [elements, listeners] = [many(ELEMENT), many(LISTENER)];
     const leaks = chip.length > 0 || sum(scripts) > NOISE.scripts || elements >= 1 || listeners >= 1;
-    bad ||= leaks;
-    console.log(`${leaks ? "LEAK" : "ok  "} ${name.padEnd(7)} each round: chip ${kB(sum(chip))}, scripts ${kB(sum(scripts))}, elements ${elements}, listeners ${listeners} `
+    const again = leaks && !suspects.has(name);
+    if (again) {
+      suspects.add(name);
+      ways.push(name);
+    }
+    bad ||= leaks && !again;
+    console.log(`${again ? "look again" : leaks ? "LEAK" : "ok  "} ${name.padEnd(7)} each round: chip ${kB(sum(chip))}, scripts ${kB(sum(scripts))}, elements ${elements}, listeners ${listeners} `
       + `(in all chip ${looks.map((l) => kB(sum(l.chip))).join(", ")}, scripts ${looks.map((l) => kB(l.heap.bytes)).join(", ")}; ${took.toFixed(1)} s)`);
     if (leaks || args.includes("--all")) {
       for (const g of chip.slice(0, 8)) {

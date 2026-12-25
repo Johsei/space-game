@@ -41,7 +41,7 @@ interface Quay {
 
 /** The ports of one station, in its own axes. */
 export class Harbour {
-  readonly group = new THREE.Group();
+  readonly group = Object.assign(new THREE.Group(), { userData: { apart: true } });
   private readonly quays: Quay[];
   private readonly parts: THREE.InstancedMesh[];
 

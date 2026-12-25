@@ -573,3 +573,15 @@
 **Erkenntnisse:** Wer genau vor dem Port nur „Vor“ drückte, trieb durch die Drehung um die Erde mit 5 cm/s zur Seite und zerschellte. Der frühere Port hielt auch Schiffe fest, die ihn nicht als Ziel hatten.
 
 **Abnahme:** 🧑 Klappt das Andocken zuverlässig, auch an Carillon? Kommen die Warnungen zur rechten Zeit? Hilft der Leitstrahl zu viel?
+
+## AP-44 Leistung: messen, finden, vermeiden `[x]` (25.12.2026)
+
+Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen kann. Dafür regelmäßig anwendbare Methoden statt einzelner Reparaturen.
+
+- `[x]` Bildrate oben rechts, farbig, für die Testphase von Anfang an an
+- `[x]` Recherche und Doku (`docs/LEISTUNG.md`, E-058): was ein Handy bremst (Rechenzeit, Bandbreite, Speicher, Ruckler, Wärme), wie man es findet, behebt und vermeidet
+- `[x]` Messflug auf dem echten Handy, ohne Kabel und Entwicklerwerkzeug, und so, dass die Werte bei den Agenten ankommen
+- `[x]` Labor im Container: was zählbar ist, wird gezählt und nachts gegen feste Grenzen geprüft, dazu eine Suche nach Speicherlecks
+- `[x]` Die Methoden auf den heutigen Stand angewendet: halb so viele Daten je Bild, gut 40 % weniger Texturspeicher in der Außenansicht, vor der Station ein Drittel der Zeichenaufträge, dasselbe Bild
+
+**Abnahme:** 🧑 Der Messflug läuft auf Jojos Handy durch. Kein bekanntes Speicherleck, die Grenzen stehen im Nachtlauf.

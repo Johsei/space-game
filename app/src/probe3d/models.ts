@@ -387,6 +387,7 @@ function shuttle(k: Kit<Mat>, at: [number, number, number], stripe: Mat): void {
  *  people live, tanks, and far behind them the reactor with its radiators. */
 export function buildStation(m: Materials): Station {
   const spin = buildRing().build(m, true, FINE.station);
+  spin.userData.turns = true;
   const k = new Kit<Mat>(true);
   const flat: [number, number, number] = [Math.PI / 2, 0, 0];
   const around = (n: number, build: (i: number) => void) => {

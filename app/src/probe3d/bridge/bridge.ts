@@ -16,6 +16,7 @@ import { People } from "../people/person";
 import { qualityOf, type QualityKey } from "../quality";
 import type { ShipLook } from "../ships";
 import type { Inner } from "../stage";
+import { thriftyShadow } from "../thrift";
 import { albatross } from "./albatross";
 import { Crew } from "./crew";
 import { heron } from "./heron";
@@ -136,6 +137,7 @@ export class Bridge implements Inner {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
     this.sun.shadow.autoUpdate = false;
+    thriftyShadow(this.sun);
     // Low sun draws out every texel of its map into a saw-tooth: soften it over some of them.
     this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun, this.sun.target, this.fill);
