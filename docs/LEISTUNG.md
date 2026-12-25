@@ -68,6 +68,8 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Kurzer Ruckler alle 42 Sekunden:** Die Karte der Erde unter dem Schiff entstand in einem einzigen Bild neu | in Streifen, einer je Bild, mit fertigem Tausch am Ende |
 | 25.12.2026 | **Kein Schatten der Station auf sich selbst** (Jojo): Die einzige Schattenkarte reichte 60 m um das eigene Schiff, also fehlten Schatten überall sonst | eine zweite, weite Karte für die nächste Station, sonst 250 m um das Schiff. Stationen werfen ihren Schatten als ein einziges Netz (`Afar.cast`), die Karte entsteht höchstens jedes zweite Bild neu |
 | 25.12.2026 | **Pixelige Kanten** (Jojo): Bei zu wenig Tempo sank die Auflösung bis auf die Hälfte, und der Browser zog das Bild einfach groß | Hochrechnen an den Kanten entlang (`enlarged` in `thrift.ts`, der erste Teil von AMDs FSR 1) auf jeden Bildpunkt des Displays. Hoch zeichnet dafür mit 2,25 statt 2,5: Das Bild ist schärfer und kostet trotzdem nicht mehr (108 statt 110 MB je Bild, beides mit der zweiten Schattenkarte) |
+| 25.12.2026 | **Jeder Mensch, der neu ins Bild kam,** brachte eigene Material-Knoten mit. three.js schrieb und prüfte dafür jedes Mal drei neue Shader, auf dem iPhone rund 60 ms in einem Bild | alle teilen sich dieselben Knoten, was zu einer Person gehört, steht in `userData` des Materials (`skin.ts`, Test `skin.test.ts`). Gang durch die Halle im Container: 9 Personen mit neuen Shadern vorher, danach nur die ersten |
+| 25.12.2026 | **Bordanzeigen** wurden vom Grafikchip zurückgelesen, auch wenn sich nichts geändert hatte | Leinwand im Hauptspeicher (`willReadFrequently`), Lampen, Schiff und Verkehr nur neu, wenn sie etwas anderes sagen |
 | 25.12.2026 | **Kontaktschatten** lasen je Bildpunkt 36-mal die volle Tiefe und rechneten jedes Mal mit einer ganzen Matrix | erst eine kleine Karte der Entfernungen, dann 24 Blicke mit je einem Lesen und wenigen Produkten (`contact.ts`). Karten verglichen: mittlere Helligkeit Brücke 240,9 und 242,0, Halle 250,3 und 250,7 von 255 |
 | 25.12.2026 | **An Bord wurde draußen alles gezeichnet,** auch hinter den Wänden | der Raum kommt zuerst, seine Wände decken das Bild von draußen ab (`wallsOf` in `stage.ts`). Wie viel das auf dem Handy bringt, zeigt der nächste Messflug |
 | 25.12.2026 | **Scharf hochrechnen** kostete auch im leeren Himmel | wo benachbarte Bildpunkte fast gleich sind, reicht die einfache Rechnung (`enlarged`) |
@@ -131,6 +133,20 @@ Was daraus folgt:
 - **Einzelne lange Bilder:** Im ersten Lauf dauerten die langsamsten 1 % auf der Brücke im Mittel 111 ms und in der Halle 77 ms, in den Läufen danach nur 20 bis 38 ms. Es ist also etwas, das nur beim ersten Mal passiert. Der Messflug nennt jetzt die drei längsten Wartezeiten mit Zeitpunkt und Anteil der Skripte (`worst`).
 - **Mittel ist draußen nicht schneller als Hoch.** Entweder war das Handy im dritten Lauf schon warm, oder die vierfache Kantenglättung der Stufe Mittel kostet mehr, als ihre kleinere Auflösung spart. Zum Unterscheiden einmal Mittel zuerst messen.
 
+**Siebter und achter Messflug** (dasselbe iPhone, PR #62, 25.12.2026 gegen Mitternacht, 59 Hz, WebGPU, kein Verlust), zuerst Mittel, dann Hoch, dazu fünf Minuten Dauertest auf Hoch:
+
+| ms je Bild (Bilder pro Sekunde) | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| Mittel | 13,4 (60) | 10,1 (60) | 6,1 (60) | 14,9 (53) | 13,5 (57) |
+| Hoch | 14,9 (50) | 13,0 (60) | 8,5 (59) | 17,2 (46) | 19,4 (46) |
+
+- **Das Handy war diesmal langsamer:** Draußen ist am Bild nichts geändert, trotzdem dauerte derselbe Flug auf Hoch 14,9 statt 8,3 ms. Zeiten verschiedener Läufe lassen sich so nicht vergleichen, nur Posten innerhalb eines Laufs. Seit PR #63 rechnet der Messflug nach jeder Szene ein **Eichmaß** mit: immer dieselbe Arbeit für Grafikchip und Prozessor (`gauge.ts`).
+- **Kontaktschatten:** Ihr Anteil am Bild sank auf der Brücke von 20 auf 17 %, in der Halle von 24 auf 13 %.
+- **Mittel gegen Hoch:** Direkt nacheinander gemessen ist Mittel überall schneller. Der Verdacht gegen die vierfache Kantenglättung ist damit nicht bestätigt.
+- **Bordanzeigen:** 1,7 (Hoch) und 3,1 ms (Mittel) Skripte je Bild, auf der Brücke nach dem Raum der größte Posten. Safari holt eine gemalte Leinwand erst vom Grafikchip zurück, bevor es sie als Textur übergibt.
+- **Ruckler in der Halle:** drei Bilder hintereinander mit 47 bis 60 ms Skripten, wenn Menschen neu ins Bild kommen. Beides behoben, siehe Tabelle in Abschnitt 4.
+- **Dauertest:** fünf Minuten vor der Station ohne Einbruch, 4 bis 9 ms je Bild und fast immer 60 Bilder. Auf Dauer wird das Handy also nicht zu langsam.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
@@ -147,7 +163,7 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Messflug nach PR #62, einmal Mittel zuerst und dann Hoch. Je nach Ergebnis: Bordanzeigen seltener oder billiger malen, den Raum mit weniger Lampen je Fläche zeichnen, Mittel ohne vierfache Kantenglättung.
+1. Den Raum billiger zeichnen, an Bord der größte Posten (5 bis 8 ms): weniger Lampen je Fläche, oder ihr Licht vorab in die Räume rechnen. Danach das Hochrechnen (2 bis 3 ms).
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).

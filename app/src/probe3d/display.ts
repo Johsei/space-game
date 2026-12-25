@@ -19,7 +19,9 @@ export class Display {
     const canvas = document.createElement("canvas");
     canvas.width = pw;
     canvas.height = ph;
-    this.g = canvas.getContext("2d")!;
+    // Stays in main memory: to hand over a canvas of the graphics chip Safari first reads it back and waits for that
+    // (`getImageBytesFromImageBuffer` in WebKit, 1.7 to 3.1 ms a picture on the bridge, 25.12.2026).
+    this.g = canvas.getContext("2d", { willReadFrequently: true })!;
     this.map = new THREE.CanvasTexture(canvas);
     this.map.colorSpace = THREE.SRGBColorSpace;
     this.map.anisotropy = 8;

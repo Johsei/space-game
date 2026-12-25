@@ -2,6 +2,7 @@
 // carry nothing that tells who it was: kind of device and browser, no name, no address (docs/LEISTUNG.md).
 import { chip } from "@/probe3d/chip";
 import { SERVER } from "@/online/link";
+import type { Gauge } from "@/probe3d/gauge";
 import type { FrameStats, QualityKey } from "@/probe3d/quality";
 
 import type { Costs } from "./bench";
@@ -12,6 +13,8 @@ export interface Measured extends Costs {
   pace?: Pick<FrameStats, "fps" | "low">;
   /** The longest waits for a picture meanwhile: when, how long, and how much of it were scripts, s and ms. */
   worst?: FrameStats["worst"];
+  /** What the same work took right after it, ms: tells a slower game from a slower phone. */
+  gauge?: Gauge;
   draws: number;
   corners: number;
   /** Pictures left out meanwhile because the graphics chip was behind. */
