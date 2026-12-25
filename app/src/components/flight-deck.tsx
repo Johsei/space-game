@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { headline } from "@/combat/words";
 import { FlightChartView } from "@/components/flight-chart";
 import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
-import { BOW_NOTES, BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
+import { BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
@@ -228,7 +228,7 @@ export function FlightDeck({
   const flying = manned && free && !onFoot;
   const warning = !begun ? undefined : free ? status ?? alarm(now, orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
-  const hint = docking && (!guide || now.berthing) ? dockHint(now) : undefined;
+  const hint = docking && (!guide || now.berthing) ? dockHint(now, bow !== undefined) : undefined;
   const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
   const target = flying && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
   /** There is somebody to ask who has not said yes yet. */

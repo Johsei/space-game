@@ -22,10 +22,10 @@ export const ASKED = new THREE.Color(1, 0.62, 0.15);
 /** One claw, hinge at the origin: x away from the axis of the port, z out of it. */
 function claw(m: Materials): THREE.Group {
   const k = new Kit<Mat>();
-  k.box("gun", 0.7, 1.1, 1.5, [0, 0, -0.55], [0, 0, 0], 0.1);
-  for (const s of [1, -1]) k.rod("steel", [0.1, 0.34 * s, 0.1], [-0.75, 0.26 * s, 2.15], 0.17, 8);
+  k.box("orange", 0.8, 1.2, 1.5, [0, 0, -0.55], [0, 0, 0], 0.1);
+  for (const s of [1, -1]) k.rod("steel", [0.1, 0.34 * s, 0.1], [-0.75, 0.26 * s, 2.15], 0.2, 8);
   k.rod("dark", [0.42, 0, 0.2], [-0.5, 0, 1.75], 0.09, 8);
-  k.box("gun", 0.62, 0.9, 0.62, [-0.8, 0, 2.2], [0, 0.5, 0], 0.1);
+  k.box("steel", 0.62, 0.9, 0.62, [-0.8, 0, 2.2], [0, 0.5, 0], 0.1);
   k.box("orange", 1.05, 0.6, 0.34, [-1.35, 0, 1.95], [0, -0.42, 0], 0.08);
   k.box("dark", 0.16, 0.8, 0.8, [-1.86, 0, 1.6], [0, 0, 0], 0.04);
   return k.build(m, false);
@@ -88,13 +88,15 @@ export function guide(glows: Glows, camera: THREE.Camera, at: THREE.Vector3, out
   };
   const color = state === "asked" ? ASKED : GRANTED;
   const blink = state === "asked" ? 0.5 + 0.5 * Math.sin(time * 7) : 1;
-  for (let i = 0; i < 4; i++) glows.lamp(corner(4.9, i, 0.3), 1.5, color, 2.2 * blink, camera);
+  // From far behind the ship they are still points of light.
+  const lamp = (p: THREE.Vector3, size: number, power: number) => glows.lamp(p, Math.max(size, 0.008 * p.distanceTo(camera.position)), color, power, camera);
+  for (let i = 0; i < 4; i++) lamp(corner(4.9, i, 0.3), 1.5, 4 * blink);
   if (state === "asked") return;
   for (let g = 0; g < GATES.n; g++) {
     const away = GATES.first + g * GATES.step;
     // Behind the bow they would only be in the way.
-    if (away > distance - 3) break;
+    if (away > distance - 6) break;
     const phase = (g / GATES.n + time * 0.9) % 1;
-    for (let i = 0; i < 4; i++) glows.lamp(corner(3.9 + 0.055 * away, i, away), 1.1, color, 0.35 + 2 * Math.max(0, 1 - 3 * phase), camera);
+    for (let i = 0; i < 4; i++) lamp(corner(3.9 + 0.055 * away, i, away), 1.2, 1.2 + 4 * Math.max(0, 1 - 3 * phase));
   }
 }

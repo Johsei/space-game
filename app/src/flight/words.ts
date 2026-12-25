@@ -128,11 +128,11 @@ export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> =
 };
 
 /** The next move on the way to the port. */
-export function dockHint(v: SortieView): string {
+export function dockHint(v: SortieView, camera = false): string {
   const a = v.approach;
   if (v.clamps > 0) return "Die Klammern haben das Schiff und ziehen es ins Dock.";
   if (!v.berthing) return a.distanceM < 60 && a.angleRad < 0.4 ? "Langsam vor: Der Leitstrahl hält dich in der Mitte." : `„Andockhilfe“ stoppt das Schiff und richtet es aus.`;
   if (!a.angleOk) return "Einen Moment: Das Schiff richtet sich zum Dock aus.";
-  if (!a.offsetOk && a.distanceM < 12 * Math.hypot(a.rightM, a.upM)) return "Schiebe links zum Punkt, bis er in der Mitte steht.";
+  if (!a.offsetOk && a.distanceM < 12 * Math.hypot(a.rightM, a.upM)) return camera ? "Schiebe links zum Ring, bis er ums Kreuz liegt." : "Schiebe links zum Punkt, bis er in der Mitte steht.";
   return "Halte „Vor“, bis die Klammern zugreifen.";
 }

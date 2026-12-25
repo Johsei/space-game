@@ -72,9 +72,6 @@ export function DockGauge({ session, hint }: { session: Flight; hint?: string })
 
 /** Opening of the bow camera, degrees from top to bottom, as in `probe3d/stage.ts`. */
 const BOW_FOV = 58;
-/** Room for the numbers under its picture, px. */
-export const BOW_NOTES = 34;
-
 /** Frame, cross hairs and numbers over the picture of the bow camera. The ring lies on the station's
  *  port; the ship is right when it is around the cross. */
 export function BowCamera({ session, width, height, onClose }: { session: Flight; width: number; height: number; onClose: () => void }) {
@@ -92,17 +89,19 @@ export function BowCamera({ session, width, height, onClose }: { session: Flight
   return (
     <View testID="bow-camera" pointerEvents="box-none">
       <View style={[styles.bow, { width, height }]} pointerEvents="box-none">
-        <View style={[styles.line, { left: width / 2 - 14, width: 28, top: height / 2 - 1.5, height: 1 }]} pointerEvents="none" />
-        <View style={[styles.line, { top: height / 2 - 14, height: 28, left: width / 2 - 1.5, width: 1 }]} pointerEvents="none" />
-        <View pointerEvents="none" style={[styles.goal, !good && { borderColor: colors.warn }, {
-          width: ring, height: ring, borderRadius: ring, left: width / 2 - ring / 2 - 1 + spot(a.rightM, width / 2 - 10), top: height / 2 - ring / 2 - 1 - spot(a.upM, height / 2 - 10),
-        }]} />
+        {clamps === 0 && <>
+          <View style={[styles.line, { left: width / 2 - 14, width: 28, top: height / 2 - 1.5, height: 1 }]} pointerEvents="none" />
+          <View style={[styles.line, { top: height / 2 - 14, height: 28, left: width / 2 - 1.5, width: 1 }]} pointerEvents="none" />
+          <View pointerEvents="none" style={[styles.goal, !good && { borderColor: colors.warn }, {
+            width: ring, height: ring, borderRadius: ring, left: width / 2 - ring / 2 - 1 + spot(a.rightM, width / 2 - 10), top: height / 2 - ring / 2 - 1 - spot(a.upM, height / 2 - 10),
+          }]} />
+        </>}
         <Text style={[styles.small, { position: "absolute", left: 7, top: 4 }]}>{clamps > 0 ? "Klammern greifen" : "Bug"}</Text>
         <View style={{ position: "absolute", right: 0, top: 0 }}>
           <TouchButton icon="close" label="Bugkamera aus" testID="bow-close" width={34} height={34} onTap={onClose} />
         </View>
       </View>
-      <View style={styles.bowNotes} pointerEvents="none" testID="flight-gauge">
+      <View style={[styles.bowNotes, { width }]} pointerEvents="none" testID="flight-gauge">
         {value("Dock", metres(a.distanceM), true)}
         {value("Tempo", pace(a.closingMPerS), a.speedOk)}
         {value("Versatz", metres(off), a.offsetOk)}

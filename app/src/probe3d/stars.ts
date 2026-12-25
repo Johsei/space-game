@@ -15,6 +15,8 @@ const STARS = "/stars-8m.bin";
 const GALAXY = "milky-way.webp";
 /** Smallest width of a star's quad in pixels; about half of it glows. */
 const LEAST_PX = 3.7;
+/** In a picture of fewer lines than this the quads are bigger, and the stars have to be as much fainter. */
+const FULL_LINES = 800;
 
 export class Stars {
   readonly group = new THREE.Group();
@@ -87,7 +89,7 @@ export class Stars {
     })();
     mat.colorNode = Fn(() => {
       const d = length(uv().sub(0.5)).mul(2);
-      return starLook.xyz.mul(exp(d.mul(d).mul(-5))).mul(smoothstep(1, 0.8, d)).mul(this.light);
+      return starLook.xyz.mul(exp(d.mul(d).mul(-5))).mul(smoothstep(1, 0.8, d)).mul(this.light).mul(screenSize.y.div(FULL_LINES).clamp(0.2, 1));
     })();
     const stars = new THREE.Mesh(g, mat);
     stars.frustumCulled = false;

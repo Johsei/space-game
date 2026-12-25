@@ -623,7 +623,7 @@ pub fn sortie_scene() -> SortieScene {
         warp_floor_m: core::WARP_FLOOR.0,
         burn_height_m: core::BURN_HEIGHT.0,
         tubes: core::TUBES,
-        offset_limit_m: pilot::limit::OFFSET.0,
+        offset_limit_m: core::CLAMP_OFFSET.0,
         ports: Port::all()
             .map(|p| PortScene {
                 station: p.station.into(),
@@ -903,7 +903,6 @@ pub(crate) fn events_of(s: &State, i: usize) -> impl Iterator<Item = CombatEvent
 
 /// Everything there is to show for ship `i`.
 pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView {
-    use pilot::limit;
     let flight = &s.flights[i];
     let craft = &s.fight.crafts[i];
     let ship = &craft.ship;
@@ -1027,9 +1026,9 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             right_m: a.right.0,
             up_m: a.up.0,
             angle_rad: a.angle.0,
-            speed_ok: a.speed <= limit::SPEED,
-            offset_ok: a.offset() <= limit::OFFSET,
-            angle_ok: a.angle <= limit::ANGLE,
+            speed_ok: a.speed <= core::CLAMP_SPEED || flight.grip.is_some(),
+            offset_ok: a.offset() <= core::CLAMP_OFFSET,
+            angle_ok: a.angle <= core::CLAMP_ANGLE,
         },
         foot: foot::view(s, i),
     }

@@ -198,7 +198,8 @@ export abstract class Flight implements FightSource {
 
   order(o: Partial<SortieOrders>): void {
     if (o.autopilot || o.berth) this.inputs.release();
-    Object.assign(this.orders, o);
+    // Both turn the nose: the way into the port comes first.
+    Object.assign(this.orders, o, o.berth && { pointing: SortiePointing.Free });
     this.onChange();
   }
 

@@ -30,7 +30,7 @@ use crate::person::{Person, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
 use crate::sight::{self, Danger, Passing};
-use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Seconds};
+use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Radians, Seconds};
 use crate::universe::{self, Record, Whereabouts};
 use crate::vec3::Vec3;
 
@@ -91,11 +91,13 @@ const FORESIGHT: f64 = 14.0;
 const ANSWER: f64 = 2.5;
 /// Only this close to a station one can ask it for a port; the permission ends there, too.
 pub const HAILING_RANGE: Meters = Meters(20_000.0);
-/// The clamps of a port reach for a ship this far before it and this far off its axis, m …
-const CLAMP_REACH: (f64, f64) = (2.5, 1.2);
-/// … turned by no more than this, rad …
-const CLAMP_ANGLE: f64 = 0.26;
-/// … and no faster than this.
+/// The clamps of a port reach for a ship this far before it, m.
+const CLAMP_REACH: f64 = 2.5;
+/// The farthest it may be off the axis for them …
+pub const CLAMP_OFFSET: Meters = Meters(1.2);
+/// … the most it may be turned, 15 degrees …
+pub const CLAMP_ANGLE: Radians = Radians(std::f64::consts::PI / 12.0);
+/// … and the fastest it may move.
 pub const CLAMP_SPEED: MetersPerSecond = MetersPerSecond(1.2);
 /// They take so long to draw it in, s.
 pub const CLAMP_TIME: Seconds = Seconds(3.0);
@@ -632,9 +634,9 @@ impl State {
         f.goal.station.ports().find(|&port| {
             let a = pilot::approach(p, port);
             a.ahead.0 > -0.3
-                && a.ahead.0 < CLAMP_REACH.0
-                && a.offset().0 < CLAMP_REACH.1
-                && a.angle.0 < CLAMP_ANGLE
+                && a.ahead.0 < CLAMP_REACH
+                && a.offset() < CLAMP_OFFSET
+                && a.angle < CLAMP_ANGLE
                 && -p.v.dot(port.axis()) > -0.05
                 && !self.occupied(i, port)
         })
@@ -1531,6 +1533,7 @@ impl State {
         let f = &mut self.flights[i];
         f.goal = port;
         f.grip = Some(CLAMP_TIME);
+        f.bump = MetersPerSecond(p.v.norm());
         true
     }
 

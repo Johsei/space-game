@@ -33,6 +33,9 @@ const JETS_FROM_INSIDE = 0.22;
 /** So long after the first picture the bridge is prepared, s. */
 const REHEARSE_S = 1.2;
 
+/** Room for the numbers under the picture of the bow camera, px. */
+const BOW_NOTES = 38;
+
 export type CameraKey = "chase" | "bridge" | "nose";
 
 export interface SortieOptions extends CombatOptions {
@@ -381,6 +384,16 @@ export class SortieRenderer extends CombatRenderer {
       }
     }
     if (!this.bow) return;
+    if (now.clamps > 0) {
+      // Once the clamps close in, a camera of the station beside the port shows more.
+      const { at, out } = this.goal();
+      const up = Y.clone().applyQuaternion(turn);
+      this.second.position.copy(at).addScaledVector(out, 6.5).addScaledVector(up, 5).addScaledVector(up.clone().cross(out), 9.5);
+      this.second.up.copy(up);
+      this.second.lookAt(at.clone().addScaledVector(out, 1.4));
+      this.second.updateMatrixWorld();
+      return;
+    }
     this.second.position.set(this.look.port + 0.05, 0, 0).applyQuaternion(q);
     this.second.up.copy(Y).applyQuaternion(q);
     this.second.lookAt(X.clone().applyQuaternion(q).multiplyScalar(100).add(this.second.position));
@@ -610,7 +623,7 @@ export class SortieRenderer extends CombatRenderer {
   /** Names make room for the picture of the bow camera, too. */
   protected override disc(): HudData["disc"] {
     const { bow } = this;
-    return bow ? { x: bow.x + bow.width / 2, y: bow.y + bow.height / 2, r: bow.width / 2 } : super.disc();
+    return bow ? { x: bow.x + bow.width / 2, y: bow.y + bow.height / 2 + BOW_NOTES / 2, r: bow.width / 2 + 4 } : super.disc();
   }
 
   protected override scopeSpot(): ScopeSpot | undefined {
@@ -765,6 +778,8 @@ export class SortieRenderer extends CombatRenderer {
       if (!first && (!named || now.threatened)) return;
       const mark = this.mark(p);
       if (mark.inside ? !this.clear(p) && told.danger === Danger.Clear : !first) return;
+      // On the last metres a name from behind the station would lie across the port.
+      if (!first && now.guided && now.approach.distanceM < 200 && now.clearance === SortieClearance.Granted) return;
       const wide = (radius / p.length()) * px;
       found.push({
         key, mark, lines: [words, metres(p.length())], passing: told, more: this.about(key, passing), picked, first, far: p.length(),
@@ -787,6 +802,13 @@ export class SortieRenderer extends CombatRenderer {
     const over = (a: HudMark, b: HudMark) => a.inside && b.inside && Math.abs(a.x - b.x) < 150 && Math.abs(a.y - b.y) < 50;
     const all = [...vessels, ...found].sort((a, b) => Number(b.first) - Number(a.first))
       .filter(({ mark, first }, i, list) => first || ![...taken, ...list.slice(0, i).map((o) => o.mark)].some((o) => over(o, mark)));
+    // Two arrows at the same place of the rim: one below the other
+    const rim = taken.filter((m) => !m.inside);
+    for (const t of all) {
+      if (t.mark.inside) continue;
+      while (rim.some((m) => Math.abs(m.x - t.mark.x) < 110 && Math.abs(m.y - t.mark.y) < 40)) t.mark = { ...t.mark, y: t.mark.y + 42 };
+      rim.push(t.mark);
+    }
     this.contacts.push(...all);
     return all;
   }
