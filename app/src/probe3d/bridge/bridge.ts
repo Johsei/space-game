@@ -21,7 +21,7 @@ import { albatross } from "./albatross";
 import { Crew } from "./crew";
 import { heron } from "./heron";
 import { kestrel } from "./kestrel";
-import { H, type Ink, PAINT, type ScreenKey, W } from "./paint";
+import { H, type Ink, PAINT, SAYS, type ScreenKey, W } from "./paint";
 import type { Mats, Room } from "./parts";
 
 interface Style {
@@ -119,6 +119,7 @@ export class Bridge implements Inner {
   private now?: Aboard & { model: ShipModel };
   private data?: BridgeData;
   private readonly drawn = new Map<ScreenKey, number>();
+  private readonly said = new Map<ScreenKey, string>();
   private readonly sunWas = new THREE.Vector3();
   private readonly shadowAt = new THREE.Vector3();
   private half = 1;
@@ -264,6 +265,7 @@ export class Bridge implements Inner {
     });
     this.sunWas.set(0, 0, 0);
     this.drawn.clear();
+    this.said.clear();
   }
 
   /** Half the width of what the Sun throws shadows in, m. */
@@ -413,8 +415,11 @@ export class Bridge implements Inner {
       if (late >= 1 && (!next || late > next.late)) next = { key, late };
     }
     if (!next) return;
-    displays.get(next.key)!.draw();
     this.drawn.set(next.key, this.time);
+    const says = SAYS[next.key]?.(this.data, this.time);
+    if (says !== undefined && says === this.said.get(next.key)) return;
+    if (says !== undefined) this.said.set(next.key, says);
+    displays.get(next.key)!.draw();
   }
 
   /** Whether a window is open to this direction (axes of the world), or a wall is in the way. */

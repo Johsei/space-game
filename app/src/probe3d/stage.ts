@@ -12,6 +12,7 @@ import { ShipModel } from "@/core/sortie";
 import { Backdrop, SUN_LIGHT } from "./backdrop";
 import { BEHIND, chip, granted, inSight, isSafari, noteLoss, Queue } from "./chip";
 import { contactOf } from "./contact";
+import { gauge, type Gauge } from "./gauge";
 import { cinema } from "./lens";
 import { Afar } from "./far";
 import { forget } from "./kit";
@@ -137,6 +138,11 @@ const FORGETFUL = { storeMultisampledColorBuffer: false, storeMultisampledDepthB
 
 /** A step between the scene and the screen; three.js lets it draw when a picture needs it. */
 type Drawer = { dispose(): void; updateBefore: (...a: never[]) => unknown };
+
+/** What three.js keeps of the graphics chip, one of the two. */
+interface Chip {
+  backend: { device?: GPUDevice; gl?: WebGL2RenderingContext };
+}
 
 /** Renderer, effects, the loop and frame statistics, without a scene of its own. */
 export abstract class View implements Bench {
@@ -590,7 +596,7 @@ export abstract class View implements Bench {
 
   async burst(n: number): Promise<{ all: number; scripts: number }> {
     if (this.disposed || this.gone || !this.started) throw new Error("no picture");
-    const { backend } = this.gl as unknown as { backend: { device?: GPUDevice; gl?: WebGL2RenderingContext } };
+    const { backend } = this.gl as unknown as Chip;
     await inSight();
     const from = performance.now();
     let scripts = 0;
@@ -603,10 +609,23 @@ export abstract class View implements Bench {
       scripts += performance.now() - start;
       if (backend.device) done.push(backend.device.queue.onSubmittedWorkDone());
     }
+    await this.through();
+    return { all: performance.now() - from, scripts };
+  }
+
+  /** How fast the device itself is right now. */
+  async gauge(): Promise<Gauge> {
+    if (this.disposed || this.gone || !this.started) throw new Error("no picture");
+    await inSight();
+    return gauge(this.gl, () => this.through());
+  }
+
+  /** Waits until the graphics chip has done everything it was given. */
+  private async through(): Promise<void> {
+    const { backend } = this.gl as unknown as Chip;
     if (backend.device) await backend.device.queue.onSubmittedWorkDone();
     // Reading a pixel waits for everything before it.
     else backend.gl?.readPixels(0, 0, 1, 1, backend.gl.RGBA, backend.gl.UNSIGNED_BYTE, new Uint8Array(4));
-    return { all: performance.now() - from, scripts };
   }
 
   parts(): Record<string, () => () => void> {

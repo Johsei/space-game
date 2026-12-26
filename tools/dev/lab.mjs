@@ -14,6 +14,8 @@ else for (const { at, report: r } of reports) {
   if (scenes.length) {
     row("", (s) => s.scene);
     for (const key of ["ms", "scripts", "draws"]) row(key, (s) => s[key]);
+    row("gauge chip", (s) => s.gauge?.chip);
+    row("gauge scripts", (s) => s.gauge?.scripts);
     row("fps", (s) => s.pace?.fps);
     row("slowest 1 %", (s) => s.pace?.low);
     row("left out", (s) => s.skipped);

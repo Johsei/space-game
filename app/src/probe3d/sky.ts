@@ -5,7 +5,7 @@
 // furthest first. The group's own axes are those of the scene: ecliptic of J2000.
 import {
   cameraPosition, cross, dot, exp, float, Fn, length, max, mix, normalize,
-  positionWorld, smoothstep, texture, uniform, uv, vec2, vec3,
+  positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -13,6 +13,7 @@ import type { SceneKey, SceneSnapshot, Vec } from "@/core/scene";
 import { COLS, FADE_S, RAD, ROWS, TILE, tilesBelow } from "@/scene3d/tiles-below";
 
 import { SUN_LIGHT } from "./backdrop";
+import { nightHaze, nightRim, VEIL } from "./night-air";
 import { Stars } from "./stars";
 import { noiseTexture } from "./textures";
 import { KEEP_NORMALS } from "./normals";
@@ -112,7 +113,7 @@ export class Sky {
         const air = float(1).sub(exp(float(-0.085).div(mu)));
         const haze = mix(vec3(0.9, 0.4, 0.2), vec3(0.24, 0.47, 0.95), smoothstep(-0.02, 0.22, ndl))
           .mul(smoothstep(-0.14, 0.25, ndl)).mul(1.05);
-        return mix(lit.add(vec3(1, 0.68, 0.36).mul(city).mul(1.5)).add(moonlit), haze, air);
+        return mix(lit.add(vec3(1, 0.68, 0.36).mul(city).mul(1.5)).add(moonlit), haze, air).add(nightHaze(vec3(air), mu, ndl));
       })();
       mat.depthWrite = false;
       return mat;
@@ -122,8 +123,8 @@ export class Sky {
     globe.frustumCulled = false;
     this.earth.add(globe);
 
-    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthWrite: false });
-    airMat.colorNode = Fn(() => {
+    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, mrtNode: KEEP_NORMALS, depthWrite: false, ...VEIL });
+    airMat.outputNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition)).toVar();
       const c = this.earthAt.sub(cameraPosition).toVar();
       const nearest = ray.mul(dot(c, ray)).sub(c).toVar();
@@ -134,8 +135,8 @@ export class Sky {
       const high = mix(vec3(0.16, 0.24, 0.7), vec3(0.12, 0.34, 1), smoothstep(-0.1, 0.2, s));
       const forward = max(dot(ray, sun), 0).pow(24).mul(3).add(1);
       const day2 = low.mul(exp(h.div(-7))).mul(0.95).add(high.mul(exp(h.div(-20))).mul(0.6)).mul(lit).mul(forward);
-      const glow = vec3(0.05, 0.1, 0.05).mul(exp(h.sub(90).div(7).pow(2).negate())).mul(0.35).mul(smoothstep(0, -0.2, s));
-      return day2.add(glow);
+      const night = nightRim(h, s).toVar();
+      return vec4(day2.add(night.xyz), night.w);
     })();
     this.air = new THREE.Mesh(new THREE.SphereGeometry(65.01, 192, 96), airMat);
     this.air.renderOrder = -13;

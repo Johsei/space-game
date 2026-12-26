@@ -6,7 +6,7 @@
 // flights it is a stage set: place and lighting are chosen for the look, not taken from the core.
 // In the universe Sun, stars and ground stand as they do at that moment (`Place.sky`).
 import {
-  cameraPosition, dFdx, dFdy, dot, exp, Fn, float,
+  cameraPosition, dFdx, dFdy, dot, exp, Fn, float, If,
   length, max, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec3,
   vec4,
 } from "three/tsl";
@@ -15,6 +15,7 @@ import * as THREE from "three/webgpu";
 import { CLOUD_TOP, EarthMaps, triplanar } from "./earth-maps";
 import { starsFor } from "./heavens";
 import { KEEP_NORMALS } from "./normals";
+import { AIR, AIR_H, ALONG, nightHaze, nightRim, VEIL } from "./night-air";
 import type { Quality } from "./quality";
 import { Stars } from "./stars";
 
@@ -22,11 +23,13 @@ const EARTH_R = 6371;
 const ORBIT_R = EARTH_R + 400;
 /** Radiance of the sunlit white surface; the scene's sunlight uses the same value. */
 export const SUN_LIGHT = 5.5;
-/** How much of the light the air scatters or swallows on the way straight down, for red, green and blue: molecules
- *  (680, 550 and 440 nm) and a little dust. */
-const AIR = [0.052, 0.112, 0.262] as const;
-/** Scale height of the air, km. */
-const AIR_H = 8;
+/** Stretches of a ray that grazes the air: km from its lowest point, share of the air it meets there, and the share
+ *  between it and the eye. */
+const WAY = [-1.75, -1.25, -0.75, -0.25, 0.25, 0.75, 1.25, 1.75].map((x, i, all) => {
+  const dense = all.map((y) => Math.exp((-y * y) / 2));
+  const sum = dense.reduce((a, b) => a + b);
+  return { t: x * Math.sqrt(EARTH_R * AIR_H), share: dense[i] / sum, before: (dense.slice(0, i).reduce((a, b) => a + b, 0) + dense[i] / 2) / sum };
+});
 /** So much more light than after one scattering alone comes out of the air. */
 const TWICE = [1.12, 1.22, 1.45] as const;
 /** Turning rate of the Earth against the stars, rad/s. */
@@ -186,32 +189,46 @@ export class Backdrop {
         .mul(molecules(toEye).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI)).mul(smoothstep(-0.12, 0.04, ndl));
       // Low light on the way out of the air is red.
       const dusk = mix(exp(some.mul(mass(high)).mul(0.35).negate()), vec3(1), smoothstep(0, 0.2, ndl));
-      return lit.add(vec3(1, 0.68, 0.36).mul(city).mul(sparkle).mul(1.5)).add(moonlit).mul(seen).add(haze.mul(dusk));
+      return lit.add(vec3(1, 0.68, 0.36).mul(city).mul(sparkle).mul(1.5)).add(moonlit).mul(seen).add(haze.mul(dusk))
+        .add(nightHaze(seen.oneMinus(), mu, ndl));
     })();
     // From 100 km up the edge of these corners is off by less than half a pixel.
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 216, 108), ground);
 
-    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
-    airMat.colorNode = Fn(() => {
+    const airMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, mrtNode: KEEP_NORMALS, ...VEIL });
+    airMat.outputNode = Fn(() => {
       const ray = normalize(positionWorld.sub(cameraPosition));
       const c = this.down;
       // Looking up from inside the air, its thickest part is where the eye is.
       const nearest = ray.mul(max(dot(c, ray), 0)).sub(c).toVar();
-      const h = max(length(nearest).sub(EARTH_R), 0).toVar();
-      const s = dot(normalize(nearest), this.sun).toVar();
-      // The ray grazes the air: how much of it lies in the way falls off with height, blue last.
-      const thin = exp(h.div(-AIR_H)).toVar();
-      const seen = air.mul(thin).mul(72).negate().exp().oneMinus();
-      const high = s.add(s.mul(s).add(0.0016).sqrt()).mul(0.5);
-      // The Sun shines through the same air first, and below the edge only the upper air still sees it.
-      const down = exp(air.mul(thin).mul(mass(high)).mul(0.8).negate()).mul(smoothstep(h.div(-900).sub(0.05), 0.04, s));
-      const c0 = dot(ray, this.sun);
-      // The Sun just behind the rim lights the dust right in front of it.
-      const forward = max(c0, 0).pow(24).mul(2.5).add(max(c0, 0).pow(4).mul(0.5));
-      const day = seen.mul(down).mul(molecules(c0).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI));
-      // Thin green line of airglow at night.
-      const glow = vec3(0.05, 0.1, 0.05).mul(exp(h.sub(90).div(7).pow(2).negate())).mul(0.35).mul(smoothstep(0, -0.2, s));
-      return day.add(glow);
+      const above = length(nearest).sub(EARTH_R).toVar();
+      const h = max(above, 0).toVar();
+      const shown = vec4(0).toVar();
+      // The Earth covers the rest right after; its corners lie up to 700 m too low.
+      If(above.greaterThan(-2), () => {
+        const s = dot(normalize(nearest), this.sun).toVar();
+        // The ray grazes the air: how much of it lies in the way falls off with height, blue last.
+        const thin = exp(h.div(-AIR_H)).toVar();
+        const c0 = dot(ray, this.sun).toVar();
+        // What every stretch of the way adds. With the Sun behind the rim the far end still lies in its light, which came
+        // through a lot of air itself and is red below and blue above: dusk.
+        const lit = vec3(0).toVar();
+        for (const { t, share, before } of WAY) {
+          const up = s.add(c0.mul(t / EARTH_R)).toVar();
+          const rise = float(1).div(up.abs().add(0.026)).toVar();
+          // Below the horizontal sunlight first comes down through the air and then up again.
+          const dip = exp(up.mul(up).mul(EARTH_R / (2 * AIR_H)).min(12)).mul(2 * 38.5).sub(rise);
+          const there = Math.exp((t * t) / (-2 * EARTH_R * AIR_H));
+          const sunny = air.mul(thin).mul(there).mul(mix(dip, rise, step(0, up))).negate().exp();
+          lit.addAssign(air.mul(thin).mul(share * ALONG).mul(sunny).mul(air.mul(thin).mul(before * ALONG).negate().exp()));
+        }
+        // The Sun just behind the rim lights the dust right in front of it.
+        const forward = max(c0, 0).pow(24).mul(2.5).add(max(c0, 0).pow(4).mul(0.5));
+        const day = lit.mul(molecules(c0).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI));
+        const night = nightRim(h, s).toVar();
+        shown.assign(vec4(day.add(night.xyz), night.w));
+      });
+      return shown;
     })();
     const rim = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
 
@@ -227,8 +244,9 @@ export class Backdrop {
     this.disc.scale.setScalar(2 * 8000 * Math.tan((0.265 * Math.PI) / 180) / 0.044);
 
     this.group.add(this.disc, rim, this.earth);
-    this.disc.renderOrder = -30;
-    rim.renderOrder = -20;
+    rim.renderOrder = -30;
+    // Mostly glare in the lens, which no air dims.
+    this.disc.renderOrder = -20;
     this.earth.renderOrder = -10;
     for (const mesh of [this.disc, rim, this.earth]) {
       const mat = mesh.material as THREE.Material;

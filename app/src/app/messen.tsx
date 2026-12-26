@@ -147,7 +147,9 @@ export default function BenchScreen() {
         };
         if (!moving) await enter();
         const c = await costs(bench, tell, szenen ? 1 : undefined);
-        found.scenes.push({ scene: key, ...c, pace: pace && { fps: pace.fps, low: pace.low }, worst: pace?.worst, skipped, ...r.drawn });
+        const gauge = await r.gauge();
+        here();
+        found.scenes.push({ scene: key, ...c, gauge, pace: pace && { fps: pace.fps, low: pace.low }, worst: pace?.worst, skipped, ...r.drawn });
       }
       await rate();
       setReport(found);

@@ -272,20 +272,33 @@ const near: Painter = (g, d, c) => {
   });
 };
 
+/** Lamps: what they say, whether they are lit, and their colour. */
+const lit = (d: BridgeData, time: number): [string, boolean, string][] => {
+  const blink = time % 0.7 < 0.4;
+  return [
+    ["SCHUB", d.push > 0.05, "#ffa23e"], ["AUTO", d.state === "Autopilot" || d.state === "Andockhilfe", "#53c7ff"], ["DOCK", d.docked !== undefined, GOOD],
+    ["WAFFEN", d.guns !== undefined, WARN], ["RAKETE", d.threat !== undefined && blink, RED], ["HÜLLE", d.hull < 0.5 && blink, RED],
+  ];
+};
 /** The row of lamps under the window; the canvas is 1080 × 72. */
 const lamps: Painter = (g, d, _c, time) => {
   g.fillStyle = "#04070a";
   g.fillRect(0, 0, W, 72);
-  const blink = time % 0.7 < 0.4;
-  const list: [string, boolean, string][] = [
-    ["SCHUB", d.push > 0.05, "#ffa23e"], ["AUTO", d.state === "Autopilot" || d.state === "Andockhilfe", "#53c7ff"], ["DOCK", d.docked !== undefined, GOOD],
-    ["WAFFEN", d.guns !== undefined, WARN], ["RAKETE", d.threat !== undefined && blink, RED], ["HÜLLE", d.hull < 0.5 && blink, RED],
-  ];
+  const list = lit(d, time);
   const wide = W / list.length;
   list.forEach(([text, on, color], i) => {
     box(g, i * wide + 7, 9, wide - 14, 54, 8, on ? color : "#10181f");
     write(g, text, (i + 0.5) * wide, 46, 28, on ? "#0b0700" : "#46606e", 800, "center", wide - 26);
   });
+};
+
+/** What a display would say, for those that say the same for long: painted and handed over only when that changes. */
+export const SAYS: Partial<Record<ScreenKey, (d: BridgeData, time: number) => string>> = {
+  lamps: (d, time) => lit(d, time).map(([, on]) => Number(on)).join(""),
+  ship: (d) => [
+    d.model, ...[d.hull, d.tank, d.crew, d.guns?.heat ?? -1].map((v) => Math.round(v * 200)), d.guns?.on, d.tubes, d.decoys, d.most.tubes, d.most.decoys,
+  ].join(),
+  near: (d) => d.near.map((n) => `${n.name} ${n.note} ${n.kind}`).join(),
 };
 
 export const PAINT: Record<ScreenKey, Painter> = { flight, ship, scope, orbit, near, lamps };
