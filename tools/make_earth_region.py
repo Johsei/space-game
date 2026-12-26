@@ -24,7 +24,7 @@ from rasterio.enums import Resampling
 from scipy import ndimage
 
 S2 = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021"
-WORLD_TILE = 15  # degrees; the same number stands in app/src/scene3d/earth-tiles.ts
+WORLD_TILE = 15  # degrees; the same number stands in app/src/scene3d/tiles-below.ts
 WORLD_PX = 64  # per degree
 
 

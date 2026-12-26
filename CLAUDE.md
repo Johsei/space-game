@@ -45,6 +45,7 @@ tools/dev/wasm.sh           # nach Änderungen an core/ oder bindings/, vor dem 
 node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der Datei
 node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container
 node tools/dev/universe.mjs --shots  # Startseite und zwei Handys in einem Universum
+node tools/dev/map.mjs          # Karte und Startseite ohne Server, auch Kamerafahrten Bild für Bild
 tools/dev/pr-wait.sh 28     # wartet auf Merge und Veröffentlichung (im Hintergrund)
 cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots
 ```

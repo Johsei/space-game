@@ -25,8 +25,8 @@ export function tilesBelow(lat: number, lon: number, height: number): TileId[] {
 
 /** All tiles up to the horizon, for a picture that is painted once and then kept; none from so far
  *  away that the global map is as fine. */
-export function tilesInView(lat: number, lon: number, height: number): TileId[] {
-  return height > 0.7 ? [] : within(lat, lon, horizon(height) + 4);
+export function tilesInView(lat: number, lon: number, height: number, highest = 0.7): TileId[] {
+  return height > highest ? [] : within(lat, lon, horizon(height) + 4);
 }
 
 const horizon = (height: number) => Math.acos(1 / (1 + Math.max(height, 0))) / RAD;

@@ -621,3 +621,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Gemessen:** Wer nichts tut, überlebt das Übungsgefecht nie (0 von 80), der Bordcomputer 75 bis 78 von 80.
 
 **Abnahme:** 🧑 Gefecht fühlt sich echt und verständlich an, Zahlen passen.
+
+## AP-49 Erde auf der Karte und Kamerafahrt `[x]` (Wunsch von Jojo, 25.12.2026)
+
+- **Erde:** Startseite und Karte zeigen dieselbe Erde wie der Flug: Wolken und Boden aus denselben Kacheln, Luft, Dämmerung, Lichter der Städte, Spiegelung auf dem Meer. Boden und Wolken liegen in einem Bild, das in der Mitte so scharf ist wie der Bildschirm und beim Weiterfliegen neu gemalt wird (`scene3d/earth.ts`)
+- **Nacht:** heller als im Flug, damit man auf einer Karte Land und Wolken erkennt
+- **Startseite:** in der vollen Auflösung des Handys
+- **Kamerafahrt:** Vorher führte der Weg vom Schiff zur Umlaufbahn durch die Erde hindurch. Jetzt zieht sich die Kamera erst zurück, bis beides ins Bild passt, und das Schiff bleibt dabei immer zu sehen (`scene3d/journey.ts`, Verfahren von van Wijk und Nuij). Das gilt für jede Fahrt auf der Karte, auch von Planet zu Planet
+- **Tests:** `map-camera.test.ts` (Anfang, Ende, Schiff bleibt im Bild, Schärfe). Werkzeug `tools/dev/map.mjs`
+
+**Grenzen:** Die feinste Vorlage hat 1,7 km je Bildpunkt, näher heran wird es weich.
+
+**Abnahme:** 🧑 Erde gefällt, Fahrt ist nachvollziehbar.
