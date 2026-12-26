@@ -75,7 +75,9 @@ export default function FlightScreen() {
     if (!start) return;
     // Before a fight the player chooses ship and enemies.
     const fight = start === SortieStart.Raid;
-    setSession(newFlight(fight ? SortieStart.Docked : start));
+    const s = newFlight(fight ? SortieStart.Docked : start);
+    s.expecting = fight;
+    setSession(s);
     setChoosing(fight);
     setBegun(!fight);
     router.setParams({ start: undefined });
@@ -217,7 +219,7 @@ export default function FlightScreen() {
         <>
           <Text style={styles.title}>Angedockt</Text>
           <Text style={styles.body} testID="flight-docked">
-            Die Klammern halten das Schiff. Tank, Hülle und Munition sind wieder voll. Nächstes Ziel: {STATION_NAME[now.goal]}.
+            Die Klammern halten das Schiff. Tank, Hülle und Munition sind wieder voll. {waves ? "Die nächste Welle wartet, bis du ablegst." : `Nächstes Ziel: ${STATION_NAME[now.goal]}.`}
           </Text>
           {session.mayBoard && <ShipPicker model={now.model} onPick={(m) => session.board(m)} />}
         </>

@@ -75,6 +75,7 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **Scharf hochrechnen** kostete auch im leeren Himmel | wo benachbarte Bildpunkte fast gleich sind, reicht die einfache Rechnung (`enlarged`) |
 | 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
 | 26.12.2026 | **Räume an Bord** rechneten für jeden Bildpunkt fünf Lampen und ein Spiegelbild der Umgebung aus | Licht vorab gerechnet, je Bildpunkt zwei Blicke in eine kleine Textur (`inside/light.ts`, E-062). Auf dem Handy: Brücke 18 statt 30 % der Zeit für den Raum, Brücke und Halle jetzt mit 59 und 60 statt 46 Bildern (neunter Messflug) |
+| 26.12.2026 | **Ruckler beim ersten Gegner einer Klasse:** Rumpf, Löcher, Trümmer und das Netz für die Ferne entstanden erst, als das Schiff auftauchte, dazu ein neuer Shader. 128 ms Skripte in einem Bild (Container) | `Fleet.prepare` baut alle drei Klassen, solange die Karte vor dem Gefecht zu sehen ist, und jede Kopie kommt vom fertigen Muster: 24 ms. Kostet 8 MB Puffer |
 
 **Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Ein Entwickler von WebKit nennt dort noch eine zweite Grenze: Jeder Auftrag kann rund 1 MB belegen, etwa 250 gleichzeitig reichen auf iOS, damit das System den Grafikprozess beendet. Ein Bild von uns sind rund 20 Aufträge. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
 
@@ -175,6 +176,8 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 | Zeichenaufträge | 209 | 203 | 57 | 224 | 192 |
 | Ecken, Tausend | 2387 | 3567 | 728 | 2743 | 2873 |
 | Uploads | 277 | 366 | 52 | 330 | 231 |
+
+Seit AP-53 zeigt die Szene „Gefecht“ drei Lenkwaffen im Anflug statt zwei, ihre Zahlen sind mit früheren nur ungefähr vergleichbar.
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 

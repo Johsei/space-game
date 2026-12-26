@@ -74,6 +74,8 @@ export abstract class Flight implements FightSource {
   };
   /** Weapons are unlocked. */
   armed = false;
+  /** They soon will be: the picture gets the ships of the others ready. */
+  expecting = false;
   /** The point defence may fire while they are. */
   guns = true;
   warp = 1;

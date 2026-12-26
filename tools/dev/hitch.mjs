@@ -48,6 +48,9 @@ const WAYS = {
   "lost-Albatross": lost("Albatross"),
   "lost-bridge": lost("Heron", "bridge"),
   fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => (S.call(0), S.call(1))), s: 40 },
+  // Attackers of every class arrive, shoot and fall apart: the waves up to the fourth, with the ship's own pilot at the helm.
+  waves: { ship: "Heron", start: "flight-start-fight", act: (page) => page.evaluate(() => S.order({ autopilot: true })), s: 260, dt: 1 / 15,
+    end: (page) => page.evaluate(() => S.waves.held >= 4 || !S.running) },
   // Out of the light of the Sun and back, at a hundred times the pace.
   night: { ship: "Kestrel", start: "flight-start", act: quick, s: 60, end: (page) => page.evaluate(() => {
     if (R.sun.intensity === 0) window.wasDark = true;
