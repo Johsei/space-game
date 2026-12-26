@@ -125,6 +125,15 @@ async function touch() {
   await page.keyboard.press("Control+a");
   const marked = await page.evaluate(() => getSelection().toString().trim());
   if (marked) throw new Error(`text can be marked: ${marked}`);
+  // An iPhone once said the page was not high at all, and the lever was gone.
+  const lever = () => page.getByTestId("helm-throttle").boundingBox();
+  const { height } = await lever();
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => 0 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  await page.waitForTimeout(300);
+  if ((await lever()).height !== height || height < 100) throw new Error(`the lever is ${(await lever()).height} high instead of ${height}`);
   const steer = { ...await at("combat-steer"), id: 1 };
   const thrust = { ...await at("combat-thrust"), id: 2 };
   const pushed = { ...steer, x: steer.x + 35 };

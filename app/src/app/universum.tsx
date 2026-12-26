@@ -2,7 +2,7 @@
 // under way or docked, on the bridge or from outside. The server decides everything (net::host).
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/components/button";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
@@ -23,6 +23,7 @@ import { storeUniverse, universe } from "@/online/universe";
 import { useSession } from "@/online/use-session";
 import { useStoredUniverse } from "@/online/use-universe";
 import { changes, TURNED_AWAY } from "@/online/words";
+import { usePageSize } from "@/page-size";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
 import { useQuality } from "@/use-quality";
@@ -87,7 +88,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
   sound: ReturnType<typeof useFlightSound>;
   onLeave: () => void;
 }) {
-  const { height } = useWindowDimensions();
+  const { height } = usePageSize();
   const graphics = useQuality(session.running || session.onFoot);
   const [, redraw] = useState(0);
   const last = useRef({ entries: session.room.entries as readonly RoomEntry[], drawn: 0 });

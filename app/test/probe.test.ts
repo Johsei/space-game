@@ -22,7 +22,7 @@ describe("graphics probe", () => {
     const a = new AdaptiveScale();
     play(a, 16.7, 20);
     assert.equal(a.scale, 1);
-    play(a, 40, 2.2);
+    play(a, 40, 3.2); // the contact shadows go first
     assert.ok(a.scale < 0.7 && a.scale > 0.5);
     play(a, 40, 30);
     assert.equal(a.scale, 0.5);
@@ -30,6 +30,8 @@ describe("graphics probe", () => {
 
   it("it recovers, and waits longer after each failed trial", () => {
     const a = new AdaptiveScale();
+    play(a, 25, 1.1);
+    assert.ok(a.plain && a.scale === 1);
     play(a, 25, 1.1);
     const reduced = a.scale;
     assert.ok(reduced < 1);
@@ -41,6 +43,24 @@ describe("graphics probe", () => {
     assert.equal(a.scale, again);
     play(a, 16.7, 5);
     assert.ok(a.scale > again);
+  });
+
+  it("an iPhone 14 on the bridge gets by without contact shadows and with few pixels less", () => {
+    const a = new AdaptiveScale();
+    let [low, back] = [1, 0];
+    for (let t = 0; t < 300_000;) {
+      // Its test flight of 26.12.2026: 17.25 ms, of it 2 for contact shadows and 10.5 for pixels; a picture that comes
+      // too late for the screen has to wait for the next one, now and then.
+      const cost = 17.25 - (a.plain ? 2 : 0) - 10.5 * (1 - a.scale ** 2);
+      const ms = 16.7 + Math.max(0, cost - 15) * 3.2;
+      const was = a.plain;
+      a.frame(ms);
+      if (was && !a.plain) back++;
+      low = Math.min(low, a.scale);
+      t += ms;
+    }
+    assert.ok(a.plain && low >= 0.9, `${low}`);
+    assert.ok(back >= 1 && back <= 2, "seldom tries them again");
   });
 
   it("a pause in the background changes nothing", () => {

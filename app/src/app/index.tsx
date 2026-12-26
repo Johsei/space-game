@@ -2,7 +2,7 @@
 // be flown (E-051). Whatever happens under "Simulator" does not touch the ship.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Segmented } from "@/components/controls";
@@ -19,6 +19,7 @@ import { PLACE_NAMES } from "@/game-text";
 import { loadPlayer, storePlayer } from "@/online/link";
 import { enterUniverse, readShipKey, readUniverse, type Universe, universes } from "@/online/universe";
 import { type Link, useUniverse } from "@/online/use-universe";
+import { usePageSize } from "@/page-size";
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, maxContentWidth, space, typeface } from "@/theme";
@@ -30,7 +31,7 @@ const WIDE = 900;
 const LYING = 640;
 
 export default function StartScreen() {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePageSize();
   const insets = useSafeAreaInsets();
   const [active, setActive] = useState(true);
   // Tabs stay mounted when left: elsewhere nothing here need move or ask.

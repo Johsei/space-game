@@ -2,7 +2,7 @@
 // The room on the server decides everything (net::host), this page only asks and shows.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { weapon } from "@/combat/fate";
 import { Button } from "@/components/button";
@@ -25,6 +25,7 @@ import { inviteLink, loadPlayer, newCode, readCode, roomUrl, storePlayer } from 
 import { RoomSession } from "@/online/session";
 import { useSession } from "@/online/use-session";
 import { changes, REFUSED, setupText, shotDown, standing } from "@/online/words";
+import { usePageSize } from "@/page-size";
 import { loadSettings } from "@/save";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
@@ -131,7 +132,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   sound: ReturnType<typeof useFlightSound>;
   onLeave: () => void;
 }) {
-  const { height } = useWindowDimensions();
+  const { height } = usePageSize();
   const [begun, setBegun] = useState(false);
   const graphics = useQuality(begun && (session.running || session.onFoot));
   const [draft, setDraft] = useState<RoomSetup>();

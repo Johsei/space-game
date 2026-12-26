@@ -2,7 +2,7 @@
 // same ship, picture and controls as every other flight. Practice only.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { FlightDeck } from "@/components/flight-deck";
 import { flightStyles as styles, Row } from "@/components/flight-parts";
@@ -14,6 +14,7 @@ import { SortieSession } from "@/flight/sortie";
 import { LEVEL_HINT, LEVELS, report } from "@/flight/stealth";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, SHIP_NAME } from "@/flight/words";
+import { usePageSize } from "@/page-size";
 import { useQuality } from "@/use-quality";
 
 /** A practice that waits for its start; any number will do as a seed. */
@@ -26,7 +27,7 @@ function prepare(model: ShipModel, level: HuntLevel): SortieSession {
 type Stage = "ready" | "flying" | "safe";
 
 export default function StealthScreen() {
-  const { width } = useWindowDimensions();
+  const { width } = usePageSize();
   const [model, setModel] = useState(lastShip);
   const [level, setLevel] = useState(HuntLevel.Calm);
   const [session, setSession] = useState(() => prepare(model, level));

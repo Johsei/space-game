@@ -2,7 +2,7 @@
 // orbit. Practice only: it has nothing to do with the game's save.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles as styles, Row } from "@/components/flight-parts";
@@ -17,6 +17,7 @@ import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, STATION_NAME } from "@/flight/words";
 import { readCode } from "@/online/link";
 import { shotDown, SKILLS, waveLine, waveNews } from "@/online/words";
+import { usePageSize } from "@/page-size";
 import type { LightKey } from "@/probe3d/stage";
 import { loadSettings, storeSettings } from "@/save";
 import { useQuality } from "@/use-quality";
@@ -42,7 +43,7 @@ const heldText = (n: number) =>
   n === 0 ? "Keine Welle überstanden." : n === 1 ? "Eine Welle überstanden." : `${n}\u00a0Wellen überstanden.`;
 
 export default function FlightScreen() {
-  const { width } = useWindowDimensions();
+  const { width } = usePageSize();
   const [session, setSession] = useState(() => newFlight(SortieStart.Docked));
   const [light, setLight] = useState<LightKey>("day");
   const [begun, setBegun] = useState(false);
