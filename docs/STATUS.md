@@ -46,6 +46,7 @@
 | Neue Tasten im Flug: Findet man ohne Text jeden Knopf? Gefallen Form und Farben, fühlt sich der mitfahrende Hebel richtig an? | AP-39 |
 | Balken unter den Entfernungen: Sieht man ohne Zahlen, ob man näher kommt und wie schnell? Kommt „Jetzt bremsen“ zur rechten Zeit? | AP-38 |
 | Karte im Flug: Hologramm gedrückt halten. Liest man ab, wer wohin fliegt? Hilft die Ebene, und welche soll Standard sein? | AP-37 |
+| Erde auf Startseite und Karte: Gefällt sie? Ist die Fahrt zwischen „Umgebung“ und „Umlaufbahn“ jetzt nachvollziehbar, stimmt ihr Tempo? | AP-49 |
 | Startseite: Findet man sich zurecht, stimmt die Reihenfolge? Läuft das Bild flüssig? | AP-35 |
 | Mit zwei Handys ins selbe Universum, eines geht und kommt wieder: Klasse, Tank, Schäden und Ort noch da? | AP-35 |
 | Raum mit einem zweiten Handy, bei dem es hing: Läuft es jetzt? Welches Gerät und welcher Browser ist es? | AP-34 |
