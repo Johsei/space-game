@@ -5,6 +5,7 @@ import * as THREE from "three/webgpu";
 import { type HandAt, type People, type Person, type PersonKey } from "../people/person";
 import { held, type Vec } from "../people/rig";
 import type { QualityKey } from "../quality";
+import type { Lit } from "./light";
 
 /** Somebody as the picture needs them: all in the axes of the scene. */
 export interface Someone {
@@ -18,6 +19,8 @@ export interface Someone {
   /** m/s over the floor. */
   speed: number;
   seat?: Seat;
+  /** Of the room they are in. */
+  lit: Lit;
 }
 
 /** The player's place on a bridge, in its room: floor under the seat, wrists of a woman and of a man. */
@@ -103,6 +106,7 @@ export class Walkers {
       if (!person) continue;
       const { group } = person;
       group.visible = true;
+      group.userData.lit = p.lit;
       group.position.copy(s.at);
       if (p.seat) group.position.y += p.seat.up;
       group.rotation.y = s.yaw + Math.PI;

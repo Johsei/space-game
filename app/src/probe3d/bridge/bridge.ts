@@ -12,6 +12,7 @@ import { Display } from "../display";
 import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
 import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
+import { type Glow, Lit, RoomLight } from "../inside/light";
 import { People } from "../people/person";
 import { qualityOf, type QualityKey } from "../quality";
 import type { ShipLook } from "../ships";
@@ -24,7 +25,7 @@ import { kestrel } from "./kestrel";
 import { H, type Ink, PAINT, SAYS, type ScreenKey, W } from "./paint";
 import type { Mats, Room } from "./parts";
 
-interface Style {
+export interface Style {
   build: (m: Mats) => Room;
   tint: Partial<Record<CabinMat, string>>;
   ink: Ink;
@@ -33,7 +34,7 @@ interface Style {
 }
 
 /** Every class has colours of its own: paint, light strips, displays. */
-const STYLES: Record<ShipModel, Style> = {
+export const STYLES: Record<ShipModel, Style> = {
   [ShipModel.Kestrel]: {
     build: kestrel, tint: {}, cloth: "#33455c",
     ink: { top: "#06202f", back: "#03101a", line: "#1d5876", dim: "#6fa9c4", text: "#d8f3ff", accent: "#53c7ff" },
@@ -52,11 +53,7 @@ const STYLES: Record<ShipModel, Style> = {
 const EVERY: Record<ScreenKey, number> = { flight: 0.12, scope: 0.2, lamps: 0.2, ship: 0.4, near: 0.8, orbit: 1.5 };
 const KEYS = Object.keys(EVERY) as ScreenKey[];
 const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.6, high: 0.75, ultra: 1 };
-const UPRIGHT = new THREE.Vector3(0, 1, 0);
-const ROOM_LIGHT = new THREE.Color("#fff3e2");
-const FLOOR_LIGHT = new THREE.Color("#8d8680");
 const DARK = new THREE.Color("#0a0c10");
-const RED_ALERT = new THREE.Color("#ff3a22");
 
 /** From the room's axes (x starboard, y up, z aft) to the ship's (x nose, y up, z starboard). */
 export const ROOM_TURN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
@@ -105,7 +102,9 @@ export class Bridge implements Inner {
   /** Of the light the class of the ship asks for. */
   private readonly sun = new THREE.DirectionalLight("#fff", 0);
   private readonly fill = new THREE.HemisphereLight("#9cc0ff", "#0a0c10", 0.2);
-  private readonly lamps: THREE.PointLight[] = [];
+  /** All lamps of all rooms, worked out beforehand. */
+  private readonly lamps = new RoomLight();
+  private readonly glow: Glow = { power: 1, red: 0 };
   private readonly reflections: THREE.RenderTarget;
   private readonly people: People;
   private readonly surfaces: ReturnType<typeof cabinSurfaces>;
@@ -140,7 +139,7 @@ export class Bridge implements Inner {
     this.people = new People(qualityOf(quality).texels);
     this.surfaces = cabinSurfaces(qualityOf(quality).texels);
     this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
-      () => (this.sun.shadow.needsUpdate = true));
+      () => (this.sun.shadow.needsUpdate = true), this.glow);
     this.scene.add(this.interior.group);
     this.scene.environment = this.reflections.texture;
     this.sun.castShadow = true;
@@ -149,13 +148,8 @@ export class Bridge implements Inner {
     thriftyShadow(this.sun);
     // Low sun draws out every texel of its map into a saw-tooth: soften it over some of them.
     this.sun.shadow.radius = 2.5;
-    this.scene.add(this.sun, this.sun.target, this.fill);
-    // Always the same number, or every material would be compiled anew for another ship.
-    for (let i = 0; i < 5; i++) {
-      const lamp = new THREE.PointLight("#fff", 0, 4, 1.8);
-      this.lamps.push(lamp);
-      this.scene.add(lamp);
-    }
+    this.scene.add(this.sun, this.sun.target, this.fill, this.lamps);
+    this.lamps.load().catch((e: unknown) => console.warn("light:", e));
   }
 
   get room(): Room {
@@ -181,8 +175,8 @@ export class Bridge implements Inner {
   }
 
   private placeOf(m: ShipModel): BridgePlace {
-    const { origin, seat, lamps } = this.aboard(m).room;
-    return { at: [0, origin.y, -origin.x], seat, lamps };
+    const { origin, seat } = this.aboard(m).room;
+    return { at: [0, origin.y, -origin.x], seat };
   }
 
   /** The bridge of somebody else's ship. */
@@ -239,6 +233,7 @@ export class Bridge implements Inner {
       group.add(cone);
       const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => (this.sun.shadow.needsUpdate = true), true);
       group.add(crew.group);
+      group.userData.lit = new Lit(`bridge-${model}`, group, this.glow);
       own = { room, group, free: dispose, displays, crew };
       this.rooms.set(model, own);
       group.visible = false;
@@ -254,15 +249,9 @@ export class Bridge implements Inner {
     const own = this.aboard(model);
     for (const [key, r] of this.rooms) r.group.visible = key === model;
     this.now = { ...own, model };
-    const { ambient, half, lamps } = own.room;
+    const { ambient, half } = own.room;
     this.scene.environmentIntensity = ambient;
     this.shadowBox(half);
-    this.lamps.forEach((lamp, i) => {
-      const l = lamps[i];
-      if (!l) return;
-      lamp.position.set(...l.at);
-      lamp.distance = l.reach;
-    });
     this.sunWas.set(0, 0, 0);
     this.drawn.clear();
     this.said.clear();
@@ -328,36 +317,18 @@ export class Bridge implements Inner {
       this.shadowAt.copy(eye);
       this.sun.shadow.needsUpdate = true;
     }
-    // The Earth shines onto the bridge; in the other rooms it is what lamps, walls and floor throw to and fro.
-    const rooms = onFoot && !this.atBridge;
-    this.fill.position.copy(rooms ? UPRIGHT : w.up.clone().negate().applyQuaternion(back));
-    this.fill.color.copy(rooms ? ROOM_LIGHT : w.earth);
-    this.fill.groundColor.copy(rooms ? FLOOR_LIGHT : DARK);
-    this.fill.intensity = rooms ? 1.5 : 0.16 + 0.5 * w.earthPower;
+    // The Earth shines onto the bridge
+    this.fill.position.copy(w.up).negate().applyQuaternion(back);
+    this.fill.color.copy(w.earth);
+    this.fill.groundColor.copy(DARK);
+    this.fill.intensity = onFoot && !this.atBridge ? 0 : 0.16 + 0.5 * w.earthPower;
 
     // Red when somebody shoots; hits make the light flicker
     this.alert += ((this.data?.threatened ? 1 : 0) - this.alert) * (1 - Math.exp(-dt * 3));
     const beat = 0.75 + 0.25 * Math.sin(t * 3.2);
     const flicker = w.shake > 0.35 && Math.random() < w.shake * 0.5 ? 0.35 : 1;
-    this.lamps.forEach((lamp, i) => {
-      const near = onFoot ? this.interior.lamps[i] : undefined;
-      const l = near ?? room.lamps[i];
-      if (!l) {
-        lamp.intensity = 0;
-        return;
-      }
-      if (near) {
-        lamp.position.set(...near.at);
-        lamp.distance = near.reach;
-        lamp.color.set(near.color);
-        lamp.intensity = near.power * near.share * flicker;
-        return;
-      }
-      // Lamps at the displays keep their colour.
-      const share = l.reach > 3 || room.half < 3 ? this.alert * 0.85 : 0;
-      lamp.color.set(l.color).lerp(RED_ALERT, share);
-      lamp.intensity = l.power * flicker * (1 - share + share * beat);
-    });
+    this.glow.red = this.alert * 0.85 * beat;
+    this.glow.power = flicker * (1 - this.alert * 0.85 * (1 - beat));
     for (const [key, d] of displays) d.bright.value = flicker === 1 || key === "lamps" ? 1 : 0.4;
 
     const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried, dressed: this.data?.dressed ?? 0, out: this.data?.out ?? 0 };
@@ -390,14 +361,7 @@ export class Bridge implements Inner {
     const { seated } = w.foot;
     const half = seated || this.interior.bridge ? room.half : 20;
     if (half !== this.half) this.shadowBox(half);
-    this.scene.environmentIntensity += ((seated || this.interior.bridge ? room.ambient : 1.2) - this.scene.environmentIntensity) * (1 - Math.exp(-dt * 3));
-    if (!seated) return;
-    this.lamps.forEach((lamp, i) => {
-      const l = room.lamps[i];
-      if (!l) return;
-      lamp.position.set(...l.at);
-      lamp.distance = l.reach;
-    });
+    this.scene.environmentIntensity += ((seated || this.interior.bridge ? room.ambient : 0.5) - this.scene.environmentIntensity) * (1 - Math.exp(-dt * 3));
   }
 
   /** One display in a picture, the one that has waited longest. */
@@ -455,6 +419,7 @@ export class Bridge implements Inner {
       for (const d of displays.values()) d.dispose();
     }
     this.reflections.dispose();
+    this.lamps.dispose();
     this.sun.dispose();
   }
 }

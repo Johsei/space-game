@@ -25,9 +25,9 @@ export function kestrel(m: Mats): Room {
     screens: [slope("main", "flight"), slope("ship", "ship"), slope("scope", "scope"), { shows: "lamps", w: 0.5, h: 0.0333, at: lamps.toArray(), to: eye }],
     holo: { at: HOLO_AT.clone().add(new THREE.Vector3(0, 0.2, 0)), size: 0.42, foot: HOLO_AT.y + 0.02 },
     lamps: [
-      { color: "#54c4ff", power: 0.5, reach: 2.2, at: [0, 0.98, -0.72] },
-      { color: "#54c4ff", power: 0.3, reach: 1.8, at: around(41, 0.72, 0.98).toArray() },
-      { color: "#54c4ff", power: 0.3, reach: 1.8, at: around(-41, 0.72, 0.98).toArray() },
+      { color: "#54c4ff", power: 1.3, reach: 2.2, at: [0, 0.98, -0.72] },
+      { color: "#54c4ff", power: 0.8, reach: 1.8, at: around(41, 0.72, 0.98).toArray() },
+      { color: "#54c4ff", power: 0.8, reach: 1.8, at: around(-41, 0.72, 0.98).toArray() },
       { color: "#ffe2bd", power: 2.4, reach: 4, at: [0, 2.15, -0.25] },
     ],
     ambient: 0.9, half: 2.4, lever: cabin.lever.pull,

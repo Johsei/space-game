@@ -26,13 +26,6 @@ export interface Taste {
   hull?: readonly (readonly [number, number])[];
 }
 
-export interface Lamp {
-  at: V3;
-  color: string;
-  power: number;
-  reach: number;
-}
-
 const { Lock, Corridor, Gallery, Airlock, Lobby, Mess, Quarters, Clinic, Hold, Hall, Office } = RoomKind;
 
 /** What stands over a door that leads there. */
@@ -249,29 +242,8 @@ function sleeve(k: RoomKit, long: number, half: number, high: number, floor: Roo
   if (long > 1) for (const s of [1, -1]) k.box("white", 0.03, 0.02, long * 0.8, [s * half * 0.6, high - 0.01, 0]);
 }
 
-/** Lamps under the ceiling of a room. */
-export function lampsOf(c: Cell, taste: Taste): Lamp[] {
-  const color = WARM.includes(c.kind) ? taste.warm : taste.cool;
-  if (c.long === 0) {
-    const all: Lamp[] = [{ at: [c.a[0], c.a[1] + 5, c.a[2]], color: "#7fd0ff", power: 60, reach: 26 }];
-    for (let i = 0; i < 8; i++) {
-      const a = ((i + 0.5) * Math.PI) / 4;
-      all.push({ at: [c.a[0] + 0.62 * c.half * Math.sin(a), c.a[1] + 5.6, c.a[2] + 0.62 * c.half * Math.cos(a)], color, power: 90, reach: 24 });
-    }
-    return all;
-  }
-  const step = Math.max(3.6, Math.min(8, 2.4 * c.half));
-  const n = Math.max(1, Math.round(c.long / step));
-  const rows = c.half > 4 ? [-0.5, 0.5] : [0];
-  return Array.from({ length: n }, (_, i) => rows.map((r): Lamp => {
-    const t = (i + 0.5) / n;
-    const s = r * c.half;
-    return {
-      at: [c.a[0] + (c.b[0] - c.a[0]) * t + c.way[1] * s, c.a[1] + (c.b[1] - c.a[1]) * t + c.high - 0.45, c.a[2] + (c.b[2] - c.a[2]) * t - c.way[0] * s],
-      color, power: 3.4 + 2.6 * Math.min(4, c.half), reach: Math.max(5.5, 2.6 * c.half + 2),
-    };
-  })).flat();
-}
+/** Colour of the lamps in a room. How much light they give follows from their size (scripts/bake-light.ts). */
+export const lampColor = (c: Cell, taste: Taste) => (WARM.includes(c.kind) ? taste.warm : taste.cool);
 
 /** A round hall with a dome. Around it, between the ways in, stands a wall with a bench of plants. */
 function round(o: Walls, c: Cell, names: readonly string[]): void {

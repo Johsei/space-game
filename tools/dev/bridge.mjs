@@ -86,6 +86,7 @@ const { outputFiles } = await build({
   alias: { "@": path.join(here, "app/src") }, logLevel: "error", loader: { ".wasm": "empty" },
 });
 const server = http.createServer((q, r) => {
+  if (q.url.startsWith("/light/")) return fs.createReadStream(path.join(here, "app/public/light", path.basename(q.url))).on("error", () => r.writeHead(404).end()).pipe(r);
   if (q.url.startsWith("/people/")) return fs.createReadStream(path.join(here, "app/public/people", path.basename(q.url))).on("error", () => r.writeHead(404).end()).pipe(r);
   r.setHeader("content-type", q.url === "/x.js" ? "text/javascript" : "text/html");
   r.end(q.url === "/x.js" ? outputFiles[0].text : "<body style='margin:0;background:#10141d'><script src=/x.js></script>");
