@@ -6,7 +6,7 @@ use common::assert_near;
 use sim::class::Class;
 use sim::combat::{BOOST, Controls, SIDE, State, ecliptic_north};
 use sim::helm::{self, Around, Jets, REAL_SIDE, REAL_TURN_ACCELERATION, Rules, Steering, TANK};
-use sim::pilot::STEP;
+use sim::pilot::{Attitude, STEP};
 use sim::{Kilograms, Vec3};
 
 fn at_rest(rules: Rules) -> State {
@@ -549,4 +549,34 @@ fn the_tank_is_worth_a_change_of_velocity() {
     assert_near(worth(0.0), 0.0, 0.0);
     // A lighter ship gets more out of the second half: ln 1.1 is more than half of ln 1.2.
     assert_near(worth(0.5), 190_620.36, 0.01);
+}
+
+#[test]
+fn yaw_does_not_roll_the_ship() {
+    // Nose on the horizon, 45° above and 45° below it: full yaw for a turn and a half must leave
+    // the ship's own up in the plane of nose and sky, and nothing swings back afterwards.
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    for climb in [0.0, 1.0, -1.0] {
+        let mut s = at_rest(direct());
+        let nose = Vec3::new(1.0, climb, 0.0);
+        s.crafts[0].ship.attitude = Attitude::facing(nose / nose.norm());
+        run(&mut s, &Controls::default(), 3.0);
+        let c = Controls {
+            yaw: 1.0,
+            ..Controls::default()
+        };
+        let mut most: f64 = 0.0;
+        for t in 0..1_200 {
+            let c = if t < 1_000 { c } else { Controls::default() };
+            run(&mut s, &c, STEP.0);
+            let a = s.crafts[0].ship.attitude;
+            let right = a.apply(Vec3::new(0.0, 0.0, 1.0));
+            most = most.max(libm::asin(right.dot(up).abs()));
+        }
+        assert!(
+            most.to_degrees() < 2.0,
+            "{climb}: {} deg",
+            most.to_degrees()
+        );
+    }
 }

@@ -653,6 +653,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** `light.test.ts`: Datei gehört zu den heutigen Räumen, kein Raum ist finster oder grell, Punkte landen an der richtigen Stelle, Strahlen treffen die nächste Wand
 - **Nachtlauf:** Vier Grenzen der Leistungsprüfung waren seit AP-48 überschritten, der Nachtlauf wäre rot geworden. Die Raumanzüge belegen 3,9 MB im Grafikchip (sie liegen bereit, damit das Anziehen nicht ruckelt), der freie Flug hat 239 statt 209 Zeichenaufträge (Türme und Rohre, dazu der Verkehr am Hafen). Das Gefecht maß ein Schiff ohne Pilot, das jetzt mitten in der Messung stirbt: Dort fliegt nun der Bordcomputer. Die Grenzen sind entsprechend neu gesetzt
 
-**Grenzen:** Licht fällt nicht durch offene Türen, harte Schatten wirft nur die Sonne. Gewinn auf dem Handy noch nicht gemessen.
+**Grenzen:** Licht fällt nicht durch offene Türen, harte Schatten wirft nur die Sonne. Auf dem iPhone gemessen: An Bord 59 und 60 statt 46 Bilder pro Sekunde (`LEISTUNG.md`).
 
 **Abnahme:** 🧑 Räume gefallen, Messflug zeigt an Bord weniger Zeit als vorher.
+
+## AP-52 Gieren ohne Rollen, Gefechtsstand zum Rollen, Messflug-Knopf `[x]` (Hinweise von Jojo, 26.12.2026)
+
+- **Gieren:** Weit weg von Stationen legte sich das Schiff mit bis zu 43 Grad in die Kurve wie ein Flugzeug, das war einmal Absicht. Jetzt bleibt es gerade. Zeigt die Nase schräg nach oben oder unten, dreht es genau so viel mit, dass der Horizont waagerecht bleibt, statt erst zu kippen und sich danach aufzurichten. Nahe am Lot nach oben und unten gibt es keinen Horizont, dort lässt es das (`helm.rs`)
+- **Gefechtsstand** und alle anderen Fenster neben der Anzeige lassen sich rollen, wenn sie nicht ganz hinpassen (quer gehalten fehlte das Schadensbild)
+- **Messflug:** Das erste Tippen wechselt sofort die Seite, weiteres Tippen startet nichts mehr. Neuer Messflug ausgewertet (`LEISTUNG.md`)
+- **Tests:** `yaw_does_not_roll_the_ship`, `bench.mjs` tippt dreimal
+
+**Abnahme:** 🧑 im Flug.

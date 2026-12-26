@@ -24,7 +24,10 @@ try {
     failed = true;
   } });
   await page.goto(`${origin}/messen?szenen=${scenes}`);
-  await page.getByTestId("bench-start").click();
+  // Impatient: three taps before anything can have happened must still be one run.
+  await page.getByTestId("bench-start").evaluate((b) => {
+    for (let i = 0; i < 3; i++) b.click();
+  });
   let last = "";
   const end = Date.now() + 900_000;
   for (;;) {

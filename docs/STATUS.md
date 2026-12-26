@@ -29,15 +29,16 @@
 
 | Frage | Paket |
 |---|---|
-| Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? Dazu ein Messflug auf Hoch, um zu sehen, was es bringt | AP-51, E-062 |
-| Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? Passt es, dass das alte Lagebild über 50.000 km weg ist? | AP-50, E-061 |
+| Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? | AP-51, E-062 |
+| Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? | AP-50, E-061 |
 | Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
 | Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |
+| Gieren weit weg von Stationen: Bleibt das Schiff jetzt gerade, auch mit der Nase schräg nach oben oder unten? | AP-52 |
 | Wirft die große Station jetzt Schatten auf sich selbst, und wirken sie echt? | AP-47 |
 | „Volle Auflösung“ (Einstellungen → Grafik): Sieht man einen Unterschied zu „aus“? Bleibt es flüssig, wird das Handy warm? | AP-47 |
 | Explosion des eigenen Schiffs: Erscheint sie sofort und flüssig? Bleibt der Gashebel immer da, und passt es, dass man mit ihm den Assistenten beendet? | AP-45 |
 | Rand der Erde bei Nacht und in der Dämmerung: Wirkt die Luft jetzt echt, hell genug, nicht zu grün? | AP-42 |
-| Läuft es in der Halle ohne Ruckler, wenn Menschen ins Bild kommen? Dazu bei Gelegenheit ein Messflug auf Hoch | AP-44, AP-45 |
+| Läuft es in der Halle ohne Ruckler, wenn Menschen ins Bild kommen? | AP-44, AP-45 |
 | Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |
