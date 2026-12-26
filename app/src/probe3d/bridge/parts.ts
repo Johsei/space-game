@@ -4,7 +4,7 @@ import type { Seat } from "../inside/walkers";
 import * as THREE from "three/webgpu";
 
 import { type CabinMat, glassMaterial, upholstery } from "../cabin";
-import type { Kit, V3 } from "../kit";
+import { Kit, type V3 } from "../kit";
 import type { PersonKey } from "../people/person";
 import { NEARER } from "../people/places";
 import type { Duty, Post } from "./crew";
@@ -34,6 +34,8 @@ export interface EyeView {
 }
 
 export interface Room {
+  /** Of the seat of the player. */
+  belts: THREE.Group;
   /** Its origin in the plan of the ship (sim::inside): along the nose and up, m. */
   origin: { x: number; y: number };
   /** The player's own place. */
@@ -126,6 +128,7 @@ export function post(k: Room3, rnd: () => number, room: { screens: ScreenAt[]; c
   const nearer = NEARER[person[0] as "f" | "m"];
   const seat: V3 = [at[0] - Math.sin(yaw) * nearer, at[1], at[2] - Math.cos(yaw) * nearer];
   chair(k, seat, yaw, trim === "amber" ? "orange" : "pale");
+  belts(k, seat, yaw);
   room.crew.push({ person, duty, at: seat, yaw, displays: desk(k, rnd, room.screens, at, yaw, w, shows, trim, clear) });
 }
 
@@ -274,19 +277,6 @@ export function wall(k: Room3, rnd: () => number, a: readonly [number, number], 
   });
 }
 
-/** Lit frame of a sliding door, 2.1 m high; `at` on the floor, faces along z turned by `yaw`. What slides in it
- *  belongs to the rooms behind (inside/interior.ts). */
-export function door(k: Room3, at: V3, yaw: number): void {
-  k.within(at, [0, yaw, 0], () => {
-    for (const s of [1, -1]) {
-      k.box("steel", 0.12, 2.2, 0.16, [s * 0.6, 1.1, 0.05], [0, 0, 0], 0.02);
-      k.box("strip", 0.012, 2, 0.01, [s * 0.545, 1.04, 0.125]);
-    }
-    k.box("steel", 1.32, 0.14, 0.16, [0, 2.17, 0.05], [0, 0, 0], 0.02);
-    k.box("green", 0.2, 0.03, 0.01, [0, 2.17, 0.135]);
-  });
-}
-
 /** Floor tiles from `x0`, `z0` to `x1`, `z1` at height `y`. */
 export function tiles(k: Room3, x0: number, z0: number, x1: number, z1: number, y: number, paint: CabinMat = "black"): void {
   k.box("panel", x1 - x0, 0.06, z1 - z0, [(x0 + x1) / 2, y - 0.045, (z0 + z1) / 2]);
@@ -298,6 +288,74 @@ export function tiles(k: Room3, x0: number, z0: number, x1: number, z1: number, 
       k.box(paint, w - 0.025, 0.02, d - 0.025, [x0 + (i + 0.5) * w, y - 0.012, z0 + (j + 0.5) * d]);
     }
   }
+}
+
+/** The aft wall of a bridge from `x0` to `x1` and from `y0` up to `y1`: under thrust it is the floor on which one stands. */
+export function aftDeck(k: Room3, x0: number, x1: number, y0: number, y1: number, z: number, paint: CabinMat = "black"): void {
+  // Its tiles look ahead: their z is the height.
+  k.within([0, 0, z], [-Math.PI / 2, 0, 0], () => {
+    tiles(k, x0, y0, x1, y1, 0, paint);
+    for (const x of [x0 + 0.06, x1 - 0.06]) k.box("strip", 0.012, 0.012, y1 - y0 - 0.1, [x, 0.012, (y0 + y1) / 2]);
+  });
+}
+
+/** The way onto a bridge from the decks: an opening `long` m from the aft deck at `z` on, in what the crew in their seats
+ *  have under their feet at `y`. */
+export function wayIn(k: Room3, y: number, z: number, half: number, long: number): void {
+  k.within([0, y, z], [-Math.PI / 2, 0, 0], () => {
+    for (const s of [1, -1]) {
+      k.box("steel", 0.1, long, 0.06, [s * (half + 0.05), long / 2, 0], [0, 0, 0], 0.02);
+      k.box("strip", 0.012, long - 0.1, 0.01, [s * (half + 0.012), long / 2, 0.034]);
+      k.pipe("orange", [[s * (half + 0.16), long * 0.4, 0], [s * (half + 0.16), long * 0.42, 0.08], [s * (half + 0.16), long * 0.68, 0.08], [s * (half + 0.16), long * 0.7, 0]], 0.016, 8);
+    }
+    k.box("steel", 2 * half + 0.2, 0.1, 0.06, [0, long + 0.05, 0], [0, 0, 0], 0.02);
+  });
+}
+
+/** Belts over the shoulders and the lap of whoever sits in the chair at `at`. */
+export function belts(k: Room3, at: V3, yaw: number, mat: CabinMat = "black"): void {
+  k.within(at, [0, yaw, 0], () => {
+    for (const s of [1, -1]) {
+      // From the back of the seat over the shoulder down to the buckle
+      const way: V3[] = [[s * 0.1, 1.12, 0.2], [s * 0.115, 1.13, 0.1], [s * 0.115, 1.06, -0.035], [s * 0.1, 0.9, -0.105], [s * 0.05, 0.72, -0.1]];
+      strap(k, mat, way);
+      strap(k, mat, [[s * 0.25, 0.5, 0.12], [s * 0.2, 0.6, 0.0], [s * 0.1, 0.665, -0.085], [0.0, 0.68, -0.105]]);
+    }
+    k.box("steel", 0.07, 0.07, 0.018, [0, 0.69, -0.112], [0.1, 0, 0], 0.01);
+    k.box("orange", 0.035, 0.035, 0.008, [0, 0.69, -0.124], [0.1, 0, 0], 0.004);
+  });
+}
+
+/** The belts of the player's own chair: they are only to be seen while somebody wears them. */
+export function belted(m: Mats, at: V3): THREE.Group {
+  const k = new Kit<CabinMat>();
+  belts(k, at, 0);
+  const group = k.build(m);
+  group.name = "belts";
+  return group;
+}
+
+/** A band 4.5 cm wide along the points, flat towards the middle of the seat. */
+function strap(k: Room3, mat: CabinMat, way: readonly V3[]): void {
+  const line = new THREE.CatmullRomCurve3(way.map((p) => new THREE.Vector3(...p)), false, "centripetal").getPoints(14);
+  const middle = new THREE.Vector3(0, 0.75, 0.12);
+  const at: number[] = [], uv: number[] = [], index: number[] = [];
+  line.forEach((p, i) => {
+    const along = line[Math.min(i + 1, line.length - 1)].clone().sub(line[Math.max(0, i - 1)]);
+    const out = p.clone().sub(middle).setY(0.4 * (p.y - middle.y));
+    const side = along.cross(out).normalize().multiplyScalar(0.0225);
+    for (const s of [-1, 1]) {
+      at.push(p.x + s * side.x, p.y + s * side.y, p.z + s * side.z);
+      uv.push(0.3 + 0.02 * s, i * 0.05);
+    }
+    if (i > 0) index.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i, 2 * i - 1, 2 * i + 1);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.add(mat, g);
 }
 
 /** The projector: a round table with light at its rim; `at` is the middle of its top. */

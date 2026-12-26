@@ -61,6 +61,9 @@ const DARK = new THREE.Color("#0a0c10");
 export const ROOM_TURN = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
   new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)));
 
+/** And to those of the decks, where up is towards the nose: the bridge lies on its back there. */
+const LAID = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+
 /** What shines in from outside and shakes the room. Directions in the axes of the world. */
 export interface Weather {
   attitude: THREE.Quaternion;
@@ -78,10 +81,9 @@ export interface Weather {
 }
 
 /** The player as a person: at the helm or walking about (AP-41). */
-export interface Walk extends Omit<Afoot, "weapon"> {
-  /** Where they look on foot, rad: in the axes of the place, and up. */
+export interface Walk extends Omit<Afoot, "weapon" | "floats" | "slips"> {
+  /** Where they look on foot, rad, in the axes of the place. */
   yaw: number;
-  pitch: number;
 }
 
 /** Half the width of what the Sun throws shadows in for somebody on foot, m. Farther away it does not shine at all:
@@ -90,6 +92,11 @@ const SUN_REACH = 16;
 /** Eyes over the floor when standing, m, and how they rise and fall while walking. */
 const EYES = { f: 1.6, m: 1.72 };
 const BOB = 0.018;
+/** To lose the floor and to stand on it again, s; and to get used to a new up: out of the seat, through a port. */
+const FLOAT_S = 0.6;
+const SLIP_S = 0.8;
+/** Farther than this nobody slips, m: they are somewhere else. */
+const SLIP_MOST = 4;
 /** How far the eyes sink when ducking, m; as in the core. */
 const SINK = 0.64;
 /** View on foot, degrees: tall and wide, and with the gun before the eye. */
@@ -122,6 +129,11 @@ export class Bridge implements Inner {
   private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
   private stride = 0;
   private standing = 0;
+  /** How much of the player floats, 0..1. */
+  private floats = 0;
+  /** The last view, and what is still left of it since up is somewhere else, 1..0. */
+  private last?: { place: string; seated: boolean; back: THREE.Matrix4; at: THREE.Vector3; turn: THREE.Quaternion };
+  private readonly slip = { left: 0, at: new THREE.Vector3(), turn: new THREE.Quaternion() };
   /** The player lies on the floor, 0..1. */
   private fallen = 0;
   private readonly weapon: Weapon = { pitch: 0, aimed: 0, lowered: 0, kick: 0, stride: 0 };
@@ -177,9 +189,9 @@ export class Bridge implements Inner {
     return this.interior.bridge;
   }
 
-  /** The player's eyes in the axes of the place where they are, turned like the bridge's room. */
+  /** The player's eyes in the axes of the rooms of the place where they are. */
   get eyeInPlace(): THREE.Vector3 {
-    return this.camera.position.clone().sub(this.interior.offset);
+    return this.camera.position.clone().applyMatrix4(this.interior.back);
   }
 
   get whereabouts(): string {
@@ -188,7 +200,7 @@ export class Bridge implements Inner {
 
   private placeOf(m: ShipModel): BridgePlace {
     const { origin, seat } = this.aboard(m).room;
-    return { at: [0, origin.y, -origin.x], seat };
+    return { at: [0, origin.x, origin.y], turn: LAID, seat };
   }
 
   /** See `Interior.expect`. */
@@ -228,7 +240,7 @@ export class Bridge implements Inner {
       const k = SHARP[this.quality];
       const displays = new Map<ScreenKey, Display>();
       const group = new THREE.Group();
-      group.add(room.group, room.glass);
+      group.add(room.group, room.glass, room.belts);
       for (const { shows, w, h, at, to, clear } of room.screens) {
         let d = displays.get(shows);
         if (!d) {
@@ -303,21 +315,26 @@ export class Bridge implements Inner {
 
     // The view from the seat: pressed back by the engine, shaken by hits
     const view = aspect < 1 ? room.tall : room.wide;
-    const goal = new THREE.Vector3(w.thrust.z, w.thrust.y, -w.thrust.x).multiplyScalar(-0.0016).clampLength(0, 0.07);
+    const goal = new THREE.Vector3(w.thrust.z, w.thrust.y, -w.thrust.x).multiplyScalar(onFoot ? 0 : -0.0016).clampLength(0, 0.07);
     this.pushed.lerp(goal, 1 - Math.exp(-dt * 5));
     const rough = 0.00035 * w.thrust.length() / 10 + 0.02 * w.shake * w.shake;
     const t = this.time;
     const eye = new THREE.Vector3(...view.eye);
     if (walk) this.interior.settle(walk);
-    if (onFoot) eye.copy(this.through(walk, this.eyes(walk, dt)));
-    else this.standing = 0;
+    if (onFoot) eye.copy(this.through(walk, this.eyes(walk, dt).applyMatrix4(this.interior.frame)));
+    else this.standing = this.floats = 0;
     if (walk) this.handle(walk, dt);
-    this.camera.position.copy(eye).add(this.pushed)
-      .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
     const { aimed, kick } = this.weapon;
     const fell = THREE.MathUtils.smoothstep(this.fallen, 0, 1);
-    if (onFoot) this.camera.rotation.set(walk.pitch * (1 - fell) + 0.012 * kick + 0.5 * fell, walk.yaw, 0.9 * fell, "YXZ");
-    else this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -0.85, 1.35), yaw, 0, "YXZ");
+    const sway = 0.012 * this.floats;
+    const turn = new THREE.Quaternion().setFromEuler(onFoot
+      ? new THREE.Euler(walk.pitch * (1 - fell) + 0.012 * kick + 0.5 * fell + sway * Math.sin(0.9 * t), walk.yaw, 0.9 * fell + 1.4 * sway * Math.sin(0.61 * t), "YXZ")
+      : new THREE.Euler(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -0.85, 1.35), yaw, 0, "YXZ"));
+    if (onFoot) turn.premultiply(new THREE.Quaternion().setFromRotationMatrix(this.interior.frame));
+    this.settle(dt, eye, turn, walk);
+    this.camera.quaternion.copy(turn);
+    this.camera.position.copy(eye).add(this.pushed)
+      .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
     const [far, near] = SIGHT[aspect < 1 ? "tall" : "wide"];
     this.camera.fov = THREE.MathUtils.clamp(onFoot ? THREE.MathUtils.lerp(far, near, THREE.MathUtils.smoothstep(aimed, 0, 1)) : view.fov * zoom, 22, 96);
     this.camera.far = onFoot ? 180 : 40;
@@ -325,7 +342,7 @@ export class Bridge implements Inner {
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
 
-    if (walk) this.around(walk, dt, eye);
+    if (walk) this.around(walk, dt, eye, yaw);
 
     // Light from outside
     const afoot = onFoot && !this.atBridge;
@@ -365,17 +382,50 @@ export class Bridge implements Inner {
     if (!this.without.displays) this.paint(displays);
   }
 
-  /** Eyes of somebody on foot, in the axes of the scene. They stand up within a moment. */
+  /** Where up changes, the view turns over into the new one instead of jumping. */
+  private settle(dt: number, at: THREE.Vector3, turn: THREE.Quaternion, walk?: Walk): void {
+    const { slip, last, interior } = this;
+    if (!walk || walk.foot.ride) {
+      this.last = undefined;
+      slip.left = 0;
+      return;
+    }
+    const now = { place: interior.place, seated: walk.foot.seated };
+    if (last && (last.place !== now.place || last.seated !== now.seated)) {
+      const there = interior.placed(last.place);
+      if (there) {
+        // The old eyes, in the axes that the scene has now
+        const m = interior.frame.clone().multiply(there).multiply(last.back);
+        const was = last.at.clone().applyMatrix4(m);
+        slip.left = was.distanceTo(at) < SLIP_MOST ? 1 : 0;
+        slip.at.copy(was).sub(at);
+        slip.turn.setFromRotationMatrix(m).multiply(last.turn).multiply(turn.clone().invert());
+      }
+    }
+    slip.left = Math.max(0, slip.left - dt / SLIP_S);
+    const share = THREE.MathUtils.smootherstep(slip.left, 0, 1);
+    at.addScaledVector(slip.at, share);
+    turn.premultiply(new THREE.Quaternion().slerp(slip.turn, share));
+    this.last = { ...now, back: interior.back.clone(), at: at.clone(), turn: turn.clone() };
+  }
+
+  /** Eyes of somebody on foot, in the axes of the place. They stand up within a moment. */
   private eyes(w: Walk, dt: number): THREE.Vector3 {
     const { foot, at } = w;
-    const speed = Math.hypot(foot.velocity.x, foot.velocity.z);
+    const speed = foot.adrift ? 0 : Math.hypot(foot.velocity.x, foot.velocity.z);
     this.stride += dt * (speed > 0.25 ? 5.2 + 1.5 * speed : 0);
     this.standing = Math.min(1, this.standing + dt / 0.7);
     const high = w.figure < 4 ? EYES.f : EYES.m;
     const rise = 1.2 + (high - 1.2) * THREE.MathUtils.smoothstep(this.standing, 0, 1);
     this.fallen = THREE.MathUtils.clamp(this.fallen + (foot.outS > 0 ? dt : -dt) / 0.6, 0, 1);
     const height = THREE.MathUtils.lerp(rise - SINK * foot.low, 0.3, THREE.MathUtils.smoothstep(this.fallen, 0, 1));
-    return new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x).add(this.interior.offset);
+    this.floats = THREE.MathUtils.clamp(this.floats + (foot.adrift ? dt : -dt) / FLOAT_S, 0, 1);
+    const stands = new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x);
+    // Afloat the head is right above the middle of the body, a little towards where it looks: so the core has it, too.
+    const { yaw, pitch } = w;
+    const sight = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const afloat = new THREE.Vector3(at.z, at.y + 1, -at.x).addScaledVector(sight, 0.2);
+    return stands.lerp(afloat, THREE.MathUtils.smoothstep(this.floats, 0, 1));
   }
 
   /** Whoever has just burnt their way in comes along the hole to where they stand. */
@@ -402,10 +452,12 @@ export class Bridge implements Inner {
   }
 
   /** Rooms, doors, people and lamps around the player. */
-  private around(w: Walk, dt: number, eye: THREE.Vector3): void {
+  private around(w: Walk, dt: number, eye: THREE.Vector3, looks: number): void {
     const { group, room } = this.now!;
-    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined }, w.foot.seated ? this.camera.rotation.y : w.yaw, eye, this.camera);
+    const floats = THREE.MathUtils.smoothstep(this.floats, 0, 1);
+    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, slips: this.slip.left > 0.3 }, w.foot.seated ? looks : w.yaw, eye, this.camera);
     group.visible = this.interior.bridge;
+    room.belts.visible = w.foot.seated;
     group.position.setFromMatrixPosition(this.interior.home);
     group.quaternion.setFromRotationMatrix(this.interior.home);
     group.updateMatrixWorld();

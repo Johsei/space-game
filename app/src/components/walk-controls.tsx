@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { ThumbStick, TouchButton } from "@/components/touch-controls";
 import type { Flight, Grip } from "@/flight/flight";
-import { boardingNews, GRIPS, STRIDES } from "@/flight/walk";
+import { boardingNews, GRIPS, STRIDES, weightWords } from "@/flight/walk";
 import { colors, typeface } from "@/theme";
 
 export interface WalkControlsProps {
@@ -44,6 +44,11 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
     session.grip("sprint", on);
   };
 
+  const boots = () => {
+    session.walk.loose = !session.walk.loose;
+    session.onChange();
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const held = new Set<string>();
@@ -61,6 +66,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
       if (e.metaKey || e.altKey || e.repeat) return;
       if (e.code === "KeyE") act.current();
       if (e.code === "KeyQ" && latest.current.mayShoot) session.draw(!session.gunOut);
+      if (e.code === "KeyB") boots();
       if (e.code === "Space") e.preventDefault();
       press(e.code, true);
       held.add(e.code);
@@ -105,6 +111,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
         <Text style={styles.place} testID="walk-where">{ride ? "" : where}</Text>
+        <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose)}</Text>
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
           <View style={styles.news} testID="walk-news">
@@ -115,12 +122,19 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
       </View>
       {free && <>
         <View style={[styles.stick, { left: wide ? 40 : 24, bottom: bottom + 34 }]} pointerEvents="box-none">
-          <ThumbStick label="Gehen" icon="walk" testID="walk-stick" words={{ up: "vor", down: "zurück" }} onMove={move} />
+          <ThumbStick label={foot.adrift ? "Ziehen" : "Gehen"} icon={foot.adrift ? "hold" : "walk"} testID="walk-stick" words={{ up: "vor", down: "zurück" }} onMove={move} />
         </View>
         <View style={[styles.beside, { left: wide ? 178 : 24, bottom: bottom + (wide ? 34 : 172) }]} pointerEvents="box-none">
-          <TouchButton icon="run" label="Rennen" testID="walk-sprint" height={46} active={sprint} onTap={() => run(!sprint)} />
-          <TouchButton icon="duck" label="Ducken" testID="walk-duck" height={46} active={session.walk.duck} onTap={toggle("duck")} />
-          <TouchButton icon="jump" label="Springen" testID="walk-jump" height={46} onHold={hold("jump")} />
+          {foot.adrift ? <>
+            <TouchButton icon="hold" label="Festhalten" testID="walk-hold" height={46} active={session.walk.duck} disabled={!foot.inReach && !session.walk.duck} onTap={toggle("duck")} />
+            <TouchButton icon="push" label="Abstoßen" testID="walk-jump" height={46} disabled={!foot.inReach} onHold={hold("jump")} />
+          </> : <>
+            <TouchButton icon="run" label="Rennen" testID="walk-sprint" height={46} active={sprint} onTap={() => run(!sprint)} />
+            <TouchButton icon="duck" label="Ducken" testID="walk-duck" height={46} active={session.walk.duck} onTap={toggle("duck")} />
+            <TouchButton icon="jump" label={foot.booted ? "Abstoßen" : "Springen"} testID="walk-jump" height={46} onHold={hold("jump")} />
+          </>}
+          {(foot.adrift || foot.booted || session.walk.loose) &&
+            <TouchButton icon="boots" label="Magnetschuhe" testID="walk-boots" height={46} active={!session.walk.loose} onTap={boots} />}
         </View>
         <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
           {foot.canRideUp && <TouchButton both main icon="rise" label="Nach oben" testID="walk-up" height={50} onTap={() => session.ride(true)} />}
@@ -151,6 +165,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
 const styles = StyleSheet.create({
   where: { position: "absolute", left: 70, right: 70, alignItems: "center", gap: 6 },
   place: { color: colors.text, fontSize: 15, fontWeight: "700", textShadowColor: "#000", textShadowRadius: 6 },
+  weight: { color: colors.muted, fontSize: 12, fontWeight: "600", marginTop: -4, textShadowColor: "#000", textShadowRadius: 5 },
   health: { width: 120 },
   track: { height: 5, borderRadius: 3, overflow: "hidden", backgroundColor: "rgba(9, 14, 30, 0.6)", alignSelf: "stretch" },
   fill: { height: 5, borderRadius: 3 },

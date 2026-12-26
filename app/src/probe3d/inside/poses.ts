@@ -46,6 +46,30 @@ const now = (t: number, every: number, share: number) => {
   return x < 1 ? Math.min(1, 4 * x, 4 * (1 - x)) : 0;
 };
 
+/** So far the knees of somebody afloat come up, m: that is how the body rests when nothing pulls at it. */
+export const AFLOAT = 0.3;
+
+/** Afloat: the arms rise before the chest by themselves. With `pulls` one hand after the other takes hold ahead and passes
+ *  the bar down along the body; `along`: how far they have come, m. */
+export function drift(sex: "f" | "m", t: number, pulls: number, along: number): Doing {
+  const high = SHOULDER[sex] - AFLOAT;
+  const arm = (k: 1 | -1): HandAt => {
+    const rest: Vec = [k * (0.3 + 0.02 * wave(t + k, 5.3)), high - 0.17 + 0.025 * wave(t + 2 * k, 4.1), 0.37 + 0.02 * wave(t, 6.7)];
+    const x = ((along / 1.1 + (k > 0 ? 0 : 0.5)) % 1 + 1) % 1;
+    // Two thirds of the time it holds on and moves back, then it swings ahead again.
+    const back = x < 0.66 ? x / 0.66 : 1 - (x - 0.66) / 0.34;
+    const s = back * back * (3 - 2 * back);
+    const pull: Vec = [k * 0.24, high + 0.2 - 0.5 * s, 0.5 - 0.22 * s];
+    const at = rest.map((r, i) => r + (pull[i] - r) * pulls) as unknown as Vec;
+    const firm = pulls * (x < 0.66 ? 1 : 0.35);
+    return {
+      at, share: 1, hold: held([k * (-0.35 + 0.1 * pulls), 0.35 + 0.4 * pulls, 0.85], [-0.55 * k * (1 - pulls), -0.8, 0.2 + 0.4 * pulls]),
+      fingers: LOOSE.map((l, i) => l + (FIRM[i] - l) * firm),
+    };
+  };
+  return { left: arm(1), right: arm(-1), low: AFLOAT, lean: [0.12, 0] };
+}
+
 /** Answers what the limbs do and what is in the right hand. */
 export function stance(s: Stance): Doing & { holds?: "gun" | "cup" } {
   const { sex, low, time: t } = s;
@@ -104,6 +128,12 @@ export function stance(s: Stance): Doing & { holds?: "gun" | "cup" } {
       return k > 0 ? {
         right: { at: [-0.2 + beat, 1.12 + beat, 0.3], share: k, hold: held([0.3, 0.25, 1], [0.5, 0.85, 0]), fingers: [0.1, 0.2, 0.25, 0.3, 0.35] },
       } : {};
+    }
+    case PersonDoing.Brace: {
+      // Bent, wide, both hands around a bar at the wall
+      const shake = 0.006 * wave(t, 0.23);
+      const bar = (k: number): HandAt => ({ at: [k * 0.26, high - 0.32 + shake, 0.4], share: 1, hold: held([-0.2 * k, 0.1, 1], [0, -1, 0]), fingers: FIRM });
+      return { left: bar(1), right: bar(-1), low: 0.24, lean: [0.34, 0.05 * wave(t, 1.9)] };
     }
     case PersonDoing.Sit: {
       const [x, y, z] = LAP[sex];

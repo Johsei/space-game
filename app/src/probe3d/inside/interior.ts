@@ -4,6 +4,7 @@
 import * as THREE from "three/webgpu";
 
 import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
+import type { Quaternion } from "@/core/pilot";
 import { FIGURES } from "@/flight/setup";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 
@@ -20,7 +21,7 @@ import { Board } from "./board";
 import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, toRoom, turnedAbout, type V3 } from "./layout";
 import { type Glow, Lit } from "./light";
-import { buildRoom, type Built, hasWindows, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
+import { buildRoom, type Built, hasWindows, LADDER, ladder, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
 import { buildHole, DEEPEST, HOLE, layPlate, MIDDLE, Skirmish, type Wound } from "./skirmish";
 import { OwnBody, type Seat, type Someone, Walkers, type Weapon } from "./walkers";
 
@@ -67,15 +68,16 @@ export interface ClassStyle {
 
 /** The part of a bridge that belongs to the plan of the ship. */
 export interface BridgePlace {
-  /** Origin of the bridge's room in the plan's room axes. */
+  /** Origin of the bridge's room in the axes of the decks. It lies there on its back: what is aft in it is down on board. */
   at: V3;
+  turn: THREE.Quaternion;
   seat: Seat;
 }
 
 /** What the rooms need to know besides the core's view. */
 export interface Afoot {
   foot: FootView;
-  /** Where the feet are, softened between two steps of the core. */
+  /** Where the feet are (1 m below the middle of somebody adrift), softened between two steps of the core. */
   at: { x: number; y: number; z: number };
   ship: number;
   model: ShipModel;
@@ -91,6 +93,11 @@ export interface Afoot {
   hostile: (ship: number) => boolean;
   /** The gun of the player, while it is in the hand. */
   weapon?: Weapon;
+  /** Where they look, up, rad, and how much of them floats, 0..1. */
+  pitch: number;
+  floats: number;
+  /** Their eyes are still on the way to where they belong, and would see their own collar. */
+  slips: boolean;
 }
 
 /** What enemies wear: dark, also their suits, so that nobody takes them for friends. */
@@ -139,13 +146,15 @@ interface Place {
   root: THREE.Group;
   cells: (THREE.Object3D | undefined)[];
   doors: Door[];
+  /** Hatches of the lift at its stops, and how far they are open. */
   discs: THREE.Object3D[];
+  ajar: number[];
   /** Of the hull, by the number of the pod or suit. */
   holes: Map<number, Hole>;
   /** Those who sit at their desks there, if nobody else is on that bridge. */
   crew?: THREE.Object3D;
   ship?: number;
-  angle: number;
+  turn: THREE.Quaternion;
   at: V3;
   /** The player's ship: its lamps turn red when somebody shoots. */
   own: boolean;
@@ -163,6 +172,15 @@ const FINE = 17;
 const EDGE_S = 6;
 const CLIMB_S = 0.9;
 
+/** Below this weight, m/s², the hatches in the decks open for whoever floats there; as in the core. */
+const CALM = 0.5;
+const ONE = new THREE.Vector3(1, 1, 1);
+const STILL = { x: 0, y: 0, z: 0, w: 1 } as const;
+/** How somebody lies in the axes of the rooms, from the core's. */
+export const turnOf = (q: Quaternion) => new THREE.Quaternion(q.z, q.y, -q.x, q.w);
+const v3 = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
+const [SPOT, BACK] = [new THREE.Vector3(), new THREE.Quaternion()];
+
 const hashed = (n: number, m: number) => ((n * 7919 + 13) % 104729) % m;
 
 export class Interior {
@@ -176,8 +194,9 @@ export class Interior {
   bridge = true;
   /** From the axes of the own bridge's room to those of the scene. */
   readonly home = new THREE.Matrix4();
-  /** Of the scene from the axes of the place where the player is, m. */
-  readonly offset = new THREE.Vector3();
+  /** From the axes of the place where the player is to those of the scene, and back. */
+  readonly frame = new THREE.Matrix4();
+  readonly back = new THREE.Matrix4();
   private readonly kinds = new Map<string, Kind>();
   private readonly known = new Map<string, Place>();
   /** Those around the player now, the one they are in first. */
@@ -221,6 +240,16 @@ export class Interior {
 
   /** To find out what they cost: nobody moves. */
   still = false;
+
+  /** Name of the place where the player is, and how a place around them lies in its axes. After `settle`. */
+  get place(): string {
+    return this.places[0]?.key ?? "";
+  }
+
+  placed(key: string): THREE.Matrix4 | undefined {
+    const p = this.places.find((q) => q.key === key);
+    return p && new THREE.Matrix4().compose(new THREE.Vector3(...p.at), p.turn, ONE);
+  }
 
   get persons(): THREE.Object3D[] {
     return [this.walkers.group, this.body.group];
@@ -296,7 +325,7 @@ export class Interior {
     return g;
   }
 
-  private place(near: NearPlace, own: boolean): Place {
+  private build(near: NearPlace, own: boolean): Place {
     const key = near.station !== undefined ? `station-${near.station}` : `ship-${near.ship}-${near.model}`;
     let p = this.known.get(key);
     if (!p) {
@@ -307,6 +336,17 @@ export class Interior {
         const { from, to } = portal;
         const c = l.cells[portal.cells[0]];
         const port = portal.kind === "port";
+        if (portal.flat) {
+          const group = new THREE.Group();
+          const leaf = this.leaf(kind, portal);
+          const [one, two] = [leaf.clone(), leaf.clone()];
+          two.rotation.y = Math.PI;
+          group.add(one, two);
+          group.position.set(from[0], from[1] - 0.08, from[2] + portal.half);
+          group.rotation.x = -Math.PI / 2;
+          root.add(group);
+          return { portal, mid: from, open: 0, wanted: 0, group, leaves: [one, two] };
+        }
         const way = port ? c.way : [to[0] - from[0], to[2] - from[2]];
         const back = port ? PORT_WALL * 0.35 : 0;
         const mid: V3 = port ? [from[0] - way[0] * back, from[1], from[2] - way[1] * back] : [(from[0] + to[0]) / 2, Math.max(from[1], to[1]), (from[2] + to[2]) / 2];
@@ -322,7 +362,7 @@ export class Interior {
       });
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
-      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, holes: new Map(), angle: 0, at: [0, 0, 0], own, lits: [] };
+      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, lits: [] };
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
       const stops = l.cells.filter((c) => c.lift);
       discs.forEach((o, i) => {
@@ -333,7 +373,7 @@ export class Interior {
       this.known.set(key, p);
       this.group.add(root);
     }
-    p.angle = near.angleRad;
+    p.turn = turnOf(near.turn);
     p.at = toRoom(near.at);
     return p;
   }
@@ -345,30 +385,47 @@ export class Interior {
     const c = p.kind.layout.cells[index];
     const frame = new THREE.Object3D();
     frame.rotation.y = c.angle;
-    if (c.kind === RoomKind.Bridge) frame.position.set(...this.bridges(p.model!).at);
+    if (c.kind === RoomKind.Bridge) {
+      const b = this.bridges(p.model!);
+      frame.position.set(...b.at);
+      frame.quaternion.copy(b.turn);
+    }
     p.root.add(frame);
     frame.updateWorldMatrix(true, false);
     const key = c.kind === RoomKind.Bridge ? `bridge-${p.model}` : `${p.model === undefined ? p.key : `ship-${p.model}`}/${c.like}`;
     return (p.lits[index] = new Lit(key, frame, p.own ? this.glow : undefined));
   }
 
-  /** Platform at every stop, and the shaft between them. */
+  /** Platform at every stop, of two halves that slide apart where nothing weighs anything, and the shaft between them. */
   private shaft(k: Kind, l: Layout, root: THREE.Group): THREE.Object3D[] {
-    const { at, radius: r, stops } = l.lift!;
+    const { at, radius: r, stops, end } = l.lift!;
     const disc = new Kit<RoomMat>();
-    disc.lathe("panel", [[0, -0.1], [r * 0.8, -0.1], [r - 0.01, -0.04], [r - 0.01, 0], [0, 0.002]], [0, 0, 0], [0, 0, 0], 40);
-    disc.torus("strip", r * 0.86, 0.007, [0, 0.004, 0], [Math.PI / 2, 0, 0], 6, 48);
-    disc.torus("orange", r - 0.03, 0.01, [0, 0.002, 0], [Math.PI / 2, 0, 0], 6, 48);
-    const floor = disc.build(k.mats);
+    const half = (points: readonly (readonly [number, number])[]) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 24, 0, Math.PI);
+    disc.add("panel", half([[0, -0.1], [r * 0.8, -0.1], [r - 0.01, -0.04], [r - 0.01, 0], [0, 0.002]]));
+    disc.add("orange", new THREE.TorusGeometry(r - 0.03, 0.01, 6, 24, Math.PI), [0, 0.002, 0], [Math.PI / 2, 0, -Math.PI / 2]);
+    disc.box("black", 0.02, 0.1, 2 * r - 0.06, [0.012, -0.045, 0]);
+    disc.box("steel", 0.05, 0.02, 0.5 * r, [0.12, 0.006, 0], [0, 0, 0], 0.006);
+    const leaf = disc.build(k.mats);
+    const floor = new THREE.Group();
+    const other = leaf.clone();
+    other.rotation.y = Math.PI;
+    floor.add(leaf, other);
     const walls = new Kit<RoomMat>();
-    for (let i = 0; i + 1 < stops.length; i++) {
+    if (l.tower) {
+      // Out through the nose, where the station begins
+      const flange = new THREE.RingGeometry(r + 0.02, r + 1.4, 48);
+      walls.add("panel", flange, [at[0], end - 0.02, at[2]], [Math.PI / 2, 0, 0]);
+      walls.torus("orange", r + 0.04, 0.03, [at[0], end - 0.03, at[2]], [Math.PI / 2, 0, 0], 8, 48);
+    }
+    for (let i = 0; i + 1 < stops.length + Number(l.tower); i++) {
       const below = l.cells.filter((c) => c.lift?.up).sort((a, b) => Math.abs(a.a[1] - stops[i]) - Math.abs(b.a[1] - stops[i]))[0];
-      const [y0, y1] = [stops[i] + (below?.high ?? 2.2), stops[i + 1]];
+      const [y0, y1] = [stops[i] + (below?.high ?? 2.2), stops[i + 1] ?? end];
       if (y1 - y0 < 0.1) continue;
       walls.tube("panel", r + 0.06, r + 0.06, y1 - y0, [at[0], (y0 + y1) / 2, at[2]], [0, 0, 0], 40, true);
       const n = Math.max(1, Math.round((y1 - y0) / 1.6));
       for (let j = 0; j < n; j++) walls.torus("white", r + 0.045, 0.014, [at[0], y0 + ((j + 0.5) * (y1 - y0)) / n, at[2]], [Math.PI / 2, 0, 0], 6, 40);
-      for (const a of [0.6, 2.2, 3.8, 5.4]) walls.rod("steel", [at[0] + (r + 0.03) * Math.sin(a), y0, at[2] + (r + 0.03) * Math.cos(a)], [at[0] + (r + 0.03) * Math.sin(a), y1, at[2] + (r + 0.03) * Math.cos(a)], 0.02, 8);
+      for (const a of [0.4, 2.7, 3.6, 5.9]) walls.rod("orange", [at[0] + (r - 0.02) * Math.sin(a), y0 + 0.05, at[2] + (r - 0.02) * Math.cos(a)], [at[0] + (r - 0.02) * Math.sin(a), y1 - 0.14, at[2] + (r - 0.02) * Math.cos(a)], 0.017, 8);
+      if (l.tower) ladder(walls, [at[0] + r - LADDER.off, at[2]], [-1, 0], y0, y1 - 0.12);
     }
     const tube = walls.build(k.mats, false);
     root.add(tube);
@@ -391,7 +448,9 @@ export class Interior {
     if (c.kind === RoomKind.Bridge) {
       o = this.furnish(p.model!, kind.board);
       p.crew = o.getObjectByName("crew");
-      o.position.set(...this.bridges(p.model!).at);
+      const b = this.bridges(p.model!);
+      o.position.set(...b.at);
+      o.quaternion.copy(b.turn);
     } else {
       const first = kind.layout.cells[c.like];
       let b = kind.built.get(c.like);
@@ -424,32 +483,37 @@ export class Interior {
 
   /** Into the axes of the place itself. */
   private inside(p: Place, at: V3): V3 {
-    return turnedAbout([at[0] - p.at[0], at[1] - p.at[1], at[2] - p.at[2]], -p.angle);
+    return v3(SPOT.set(at[0] - p.at[0], at[1] - p.at[1], at[2] - p.at[2]).applyQuaternion(BACK.copy(p.turn).conjugate()));
   }
 
   private outside(p: Place, at: V3): V3 {
-    const t = turnedAbout(at, p.angle);
-    return [t[0] + p.at[0], t[1] + p.at[1], t[2] + p.at[2]];
+    const t = SPOT.set(...at).applyQuaternion(p.turn);
+    return [t.x + p.at[0], t.y + p.at[1], t.z + p.at[2]];
   }
 
   /** Where the places stand in this picture. Comes before anybody asks where the eyes are: whoever changes the ship
    *  changes the axes of the scene, and with those of the last picture one would look out of nowhere for a moment. */
-  settle(w: Afoot): void {
+  settle(w: Omit<Afoot, "floats" | "slips">): void {
     const { foot } = w;
-    this.near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
-    this.places = this.near.map((n) => this.place(n, n.ship === w.ship));
+    this.near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, turn: STILL, at: { x: 0, y: 0, z: 0 } }];
+    this.places = this.near.map((n) => this.build(n, n.ship === w.ship));
     // On board of the own ship the scene has the axes of its bridge, or everything there would have to move.
-    this.offset.set(...(foot.atHome ? this.bridges(w.model).at : [0, 0, 0] as V3)).negate();
-    this.group.position.copy(this.offset);
+    if (foot.atHome) {
+      const b = this.bridges(w.model);
+      this.back.compose(new THREE.Vector3(...b.at), b.turn, ONE);
+    } else this.back.identity();
+    this.frame.copy(this.back).invert();
+    this.frame.decompose(this.group.position, this.group.quaternion, this.group.scale);
+    this.group.updateMatrixWorld();
     for (const p of this.places) {
       p.root.position.set(...p.at);
-      p.root.rotation.y = p.angle;
+      p.root.quaternion.copy(p.turn);
       const boat = w.enters && p.ship === w.enters.ship && w.boats.find((b) => b.id === w.enters!.boat);
       if (boat) this.hole(p, boat);
     }
   }
 
-  /** `yaw` is where the player looks, `eye` their eyes, both in the axes of the scene. */
+  /** `yaw` is where the player looks in their seat, or on foot in the axes of the place; `eye` their eyes in the scene. */
   update(dt: number, w: Afoot, yaw: number, eye: THREE.Vector3, camera: THREE.PerspectiveCamera): void {
     const { foot } = w;
     this.clock += dt;
@@ -460,21 +524,30 @@ export class Interior {
     for (const p of this.known.values()) p.root.visible = places.includes(p);
     if (this.model) this.model.visible = false;
     const home = places.find((p) => p.key === `ship-${w.ship}-${w.model}`);
-    if (home) this.home.makeRotationY(home.angle).setPosition(new THREE.Vector3(...this.outside(home, own.at)).add(this.offset));
+    if (home) this.home.compose(new THREE.Vector3(...home.at), home.turn, ONE).multiply(new THREE.Matrix4().compose(new THREE.Vector3(...own.at), own.turn, ONE)).premultiply(this.frame);
     const me = toRoom(w.at);
-    const looks: V3 = [eye.x - this.offset.x, eye.y - this.offset.y, eye.z - this.offset.z];
+    const middle: V3 = [me[0], me[1] + 1, me[2]];
+    const looks = v3(eye.clone().applyMatrix4(this.back));
 
-    const people = foot.people.map((x) => ({ x, at: toRoom(x.at) }));
-    this.slide(dt, places, [me, ...people.map((q) => q.at)]);
+    const people = foot.people.map((x) => {
+      const [at, turn] = [toRoom(x.at), turnOf(x.turn)];
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
+      return { x, at, turn, middle: [at[0] + up.x, at[1] + up.y, at[2] + up.z] as V3 };
+    });
+    this.slide(dt, places, [middle, ...people.map((q) => q.middle)]);
+    const light = Math.hypot(foot.weight.x, foot.weight.y, foot.weight.z) < CALM;
+    this.unlock(dt, here, light ? [...(foot.adrift ? [middle] : []), ...people.filter((q) => q.x.adrift).map((q) => q.middle)] : []);
 
     // What is to be seen: from room to room through everything open, also into other places
-    const cell = cellAt(here.kind.layout, foot.seated ? toRoomOf(own) : [me[0], me[1] + 0.05, me[2]]);
+    const cell = cellAt(here.kind.layout, foot.seated ? toRoomOf(own) : foot.adrift ? middle : [me[0], me[1] + 0.05, me[2]]);
     if (here.key !== this.here) this.cell = -1;
     this.here = here.key;
     if (cell !== undefined) this.cell = cell;
     const shown = new Map<Place, Set<number>>();
     const queue: { p: Place; from: number[] }[] = [{ p: here, from: this.cell < 0 ? [0] : [this.cell] }];
-    if (foot.riding) queue[0].from.push(...here.kind.layout.cells.filter((c) => c.lift).map((c) => c.index));
+    const { lift } = here.kind.layout;
+    const inShaft = lift !== undefined && foot.adrift && Math.hypot(me[0] - lift.at[0], me[2] - lift.at[2]) < lift.radius + 0.4;
+    if (foot.riding || inShaft || here.ajar.some((x) => x > 0.01)) queue[0].from.push(...here.kind.layout.cells.filter((c) => c.lift).map((c) => c.index));
     while (queue.length > 0) {
       const { p, from } = queue.pop()!;
       const was = shown.get(p) ?? new Set<number>();
@@ -517,11 +590,15 @@ export class Interior {
       if (lift) {
         const riding = p === here && foot.riding;
         p.discs.forEach((o, i) => {
-          if (i === lift.stops.length) o.visible = riding;
-          else {
-            o.visible = !riding || i === 0;
-            o.position.y = riding ? me[1] : lift.stops[i];
+          if (i === lift.stops.length) {
+            o.visible = cells.some((c) => c.lift && now.has(c.index));
+            return;
           }
+          o.visible = !riding || i === 0;
+          const open = THREE.MathUtils.smootherstep(p.ajar[i], 0, 1);
+          o.position.y = riding ? me[1] : lift.stops[i] - 0.05 * Math.min(1, 8 * open);
+          o.children[0].position.x = open * (lift.radius + 0.05);
+          o.children[1].position.x = -open * (lift.radius + 0.05);
         });
       }
     }
@@ -530,20 +607,21 @@ export class Interior {
     for (const g of this.globes) g.rotation.y += dt * 0.05;
 
     // Everybody else, nearest first
-    const list = people.map(({ x, at }) => ({ x, at, far: Math.hypot(at[0] - me[0], (at[1] - me[1]) * 3, at[2] - me[2]) }))
+    const list = people.map(({ x, at, turn, middle: mid }) => ({ x, at, turn, mid, far: Math.hypot(at[0] - me[0], (at[1] - me[1]) * 3, at[2] - me[2]) }))
       .flatMap((q) => {
         for (const p of places) {
-          const n = cellAt(p.kind.layout, this.inside(p, [q.at[0], q.at[1] + 0.05, q.at[2]]));
+          const [k, m] = q.x.adrift ? [0, 1] : [0.95, 0.05];
+          const n = cellAt(p.kind.layout, this.inside(p, [q.at[0] * k + q.mid[0] * m, q.at[1] * k + q.mid[1] * m, q.at[2] * k + q.mid[2] * m]));
           if (n !== undefined && shown.get(p)?.has(n)) return [{ ...q, lit: this.lit(p, n) }];
         }
         return [];
-      }).sort((a, b) => a.far - b.far).flatMap(({ x, at, lit }) => {
-        const one = this.someone(x, at, near, w);
+      }).sort((a, b) => a.far - b.far).flatMap(({ x, at, turn, lit }) => {
+        const one = this.someone(x, at, turn, near, w);
         return this.climb(one, x, here, w.enters !== undefined) ? [{ ...one, lit }] : [];
       });
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     // They live in the axes of the place, like the rooms.
-    view.planes.forEach((q) => q.translate(this.offset.clone().negate()));
+    view.planes.forEach((q) => q.applyMatrix4(this.back));
     if (this.still) return;
     this.walkers.update(dt, list, new THREE.Vector3(...looks), view);
     this.fight(dt, w, places, camera, people);
@@ -552,8 +630,15 @@ export class Interior {
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
     if (this.cell >= 0) this.body.group.userData.lit = this.lit(here, this.cell);
-    this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), seat ? 0 : yaw,
-      Math.hypot(foot.velocity.x, foot.velocity.z), new THREE.Vector3(...looks), foot.low, seat, seat ? yaw : 0, foot.onFoe ? 1 : this.dressed, w.weapon);
+    if (seat) this.body.hang(new THREE.Vector3(...own.at), own.turn);
+    else this.body.hang(new THREE.Vector3(), new THREE.Quaternion());
+    const { x, y, z } = foot.velocity;
+    this.body.group.visible = !w.slips;
+    this.body.update(dt, {
+      at: seat ? new THREE.Vector3(...seat.at) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), yaw: seat ? 0 : yaw, eye: new THREE.Vector3(...looks), seat,
+      speed: foot.adrift ? Math.hypot(x, y, z) : Math.hypot(x, z), low: foot.low, looks: seat ? yaw : 0, dressed: foot.onFoe ? 1 : this.dressed, weapon: w.weapon,
+      floats: w.floats, pitch: w.pitch, pulls: foot.inReach,
+    });
   }
 
   /** The holes in the walls of a place that boarders have made. */
@@ -663,8 +748,8 @@ export class Interior {
     if (t >= 1) return true;
     if (t < 0) return false;
     const h = [...here.holes.values()].reduce((a, b) => ((b.since ?? -1e3) > (a.since ?? -1e3) ? b : a));
-    const from = h.group.localToWorld(new THREE.Vector3(0, 0.25, -1.2)).sub(this.offset);
-    const step = h.group.localToWorld(new THREE.Vector3(0, 0.2, 0.15)).sub(this.offset);
+    const from = h.group.localToWorld(new THREE.Vector3(0, 0.25, -1.2)).applyMatrix4(this.back);
+    const step = h.group.localToWorld(new THREE.Vector3(0, 0.2, 0.15)).applyMatrix4(this.back);
     const goal = one.at.clone();
     if (t < 0.6) one.at.lerpVectors(from, step, t / 0.6);
     else one.at.lerpVectors(step, goal, (t - 0.6) / 0.4);
@@ -678,7 +763,7 @@ export class Interior {
   /** The player is on the way into this ship: builds one more of its rooms, so that the picture does not stand still when
    *  the hull is open. All of it stays to be seen for whoever makes it ready to be drawn (`rehearse` in stage.ts). */
   expect(ship: number, model: ShipModel, boat?: BoatView): void {
-    const p = this.place({ station: undefined, ship, model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }, false);
+    const p = this.build({ station: undefined, ship, model, turn: STILL, at: { x: 0, y: 0, z: 0 } }, false);
     p.root.visible = true;
     // Somebody with a face: on the own bridge there may be nobody one looks at.
     if (!this.model) {
@@ -707,7 +792,7 @@ export class Interior {
   private fight(dt: number, w: Afoot, places: readonly Place[], camera: THREE.Camera, people: readonly { x: NearPerson; at: V3 }[]): void {
     for (const s of w.shots) {
       const from = s.mine ? this.body.muzzle : this.walkers.muzzle(keyOf(people.find(({ x }) => x.id === s.by && (x.role === PersonRole.Player) === s.byPlayer)?.x, w));
-      const start = from ? from.sub(this.offset) : new THREE.Vector3(...toRoom(s.start)).add(new THREE.Vector3(0, -0.12, 0));
+      const start = from ? from.applyMatrix4(this.back) : new THREE.Vector3(...toRoom(s.start)).add(new THREE.Vector3(0, -0.12, 0));
       this.skirmish.shot(s, start, new THREE.Vector3(...toRoom(s.end)));
     }
     const wounds: Wound[] = [];
@@ -717,9 +802,9 @@ export class Interior {
         if (!hole) continue;
         const at = toRoom(hole.at);
         const cell = cellAt(p.kind.layout, [at[0], at[1] + 0.05, at[2]]);
-        const out = turnedAbout([hole.side, 0, 0], p.angle);
+        const out = new THREE.Vector3(hole.side, 0, 0).applyQuaternion(p.turn);
         wounds.push({
-          key: `${b.on} ${b.id}`, at: new THREE.Vector3(...this.outside(p, [this.wall(p.kind, cell, hole.side, at), at[1], at[2]])), out: new THREE.Vector3(...out), pod: b.pod, burnt: b.burnt,
+          key: `${b.on} ${b.id}`, at: new THREE.Vector3(...this.outside(p, [this.wall(p.kind, cell, hole.side, at), at[1], at[2]])), out, pod: b.pod, burnt: b.burnt,
           open: b.burnt < 1 ? undefined : this.clock - (p.holes.get(b.id)?.since ?? -1e3),
         });
       }
@@ -727,9 +812,10 @@ export class Interior {
     this.skirmish.update(dt, camera, wounds);
   }
 
-  private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Omit<Someone, "lit"> {
+  private someone(x: NearPerson, at: V3, turn: THREE.Quaternion, near: readonly NearPlace[], w: Afoot): Omit<Someone, "lit"> {
     const all = {
-      key: keyOf(x, w), at: new THREE.Vector3(...at), yaw: x.headingRad, speed: Math.hypot(x.velocity.x, x.velocity.z),
+      key: keyOf(x, w), at: new THREE.Vector3(...at), turn, yaw: x.headingRad, adrift: x.adrift,
+      speed: x.adrift ? Math.hypot(x.velocity.x, x.velocity.y, x.velocity.z) : Math.hypot(...planar(x.velocity, turn)),
       doing: x.doing, pitch: x.pitchRad, up: x.upM, low: x.low, loading: x.loading, suit: false,
     };
     if (x.role === PersonRole.Local) {
@@ -744,6 +830,7 @@ export class Interior {
       return { ...all, figure: FIGURES[hashed(x.id, FIGURES.length)], ...(x.foe ? FOE : { cloth, mark: "#b9741f" }), suit: x.role === PersonRole.Boarder || fighting };
     }
     const model = near.find((n) => n.ship === x.id)?.model;
+    if (x.seated && model !== undefined) all.turn = turn.clone().multiply(this.bridges(model).turn);
     return {
       ...all, figure: FIGURES[w.figures(x.id)] ?? "f1", ...(x.foe ? FOE : { cloth: this.classes[model ?? w.model].cloth, mark: "#b9741f" }),
       seat: x.seated && model !== undefined ? this.bridges(model).seat : undefined, suit: !x.seated && fighting,
@@ -757,24 +844,37 @@ export class Interior {
 
   /** The hatch of another place right before this one. */
   private across(places: readonly Place[], p: Place, d: Door): { p: Place; d: Door } | undefined {
-    const at = this.outside(p, d.portal.from);
+    const at = this.outside(p, heart(d.portal));
     for (const q of places) {
       if (q === p) continue;
       for (const e of q.doors) {
         if (e.portal.kind !== "port") continue;
-        const b = this.outside(q, e.portal.from);
-        if (Math.hypot(at[0] - b[0], at[1] - b[1], at[2] - b[2]) < 0.6) return { p: q, d: e };
+        const b = this.outside(q, heart(e.portal));
+        if (Math.hypot(at[0] - b[0], at[1] - b[1], at[2] - b[2]) < 0.8) return { p: q, d: e };
       }
     }
     return undefined;
   }
 
-  /** Doors open for whoever comes near; hatches only where another place lies behind them. */
+  /** The hatches between the decks open for whoever floats close to one: `near` are their middles. */
+  private unlock(dt: number, p: Place, near: readonly V3[]): void {
+    const { lift } = p.kind.layout;
+    if (!lift) return;
+    lift.stops.forEach((y, i) => {
+      const wanted = near.some((q) => Math.hypot(q[0] - lift.at[0], q[2] - lift.at[2]) < lift.radius + 0.7 && Math.abs(q[1] - y) < 2) ? 1 : 0;
+      const step = dt / DOOR_S;
+      p.ajar[i] = THREE.MathUtils.clamp(wanted, p.ajar[i] - step, p.ajar[i] + step);
+    });
+  }
+
+  /** Doors open for whoever comes near, which their middles say; hatches only where another place lies behind them. */
   private slide(dt: number, places: readonly Place[], people: readonly V3[]): void {
     for (const p of places) {
       const list = people.map((q) => this.inside(p, q));
       for (const d of p.doors) {
-        const close = list.some((q) => Math.abs(q[1] - d.mid[1]) < 1 && Math.hypot(q[0] - d.mid[0], q[2] - d.mid[2]) < NEAR_DOOR);
+        const { flat, high } = d.portal;
+        const close = list.some((q) => (flat ? Math.hypot(q[0] - d.mid[0], q[1] - d.mid[1], q[2] - d.mid[2]) < NEAR_DOOR
+          : Math.abs(q[1] - d.mid[1] - high / 2) < 0.75 + high / 2 && Math.hypot(q[0] - d.mid[0], q[2] - d.mid[2]) < NEAR_DOOR));
         d.wanted = close && (d.portal.kind === "door" || this.across(places, p, d)) ? 1 : 0;
         const step = dt / DOOR_S;
         d.open = THREE.MathUtils.clamp(d.wanted, d.open - step, d.open + step);
@@ -818,4 +918,13 @@ function keyOf(x: NearPerson | undefined, w: Afoot): string {
 }
 
 /** Somebody in the seat is on the bridge. */
-const toRoomOf = (b: BridgePlace): V3 => [b.at[0] + b.seat.at[0], b.at[1] + b.seat.at[1] + 0.05, b.at[2] + b.seat.at[2]];
+const toRoomOf = (b: BridgePlace): V3 => v3(new THREE.Vector3(...b.seat.at).add(new THREE.Vector3(0, 0.6, 0)).applyQuaternion(b.turn).add(new THREE.Vector3(...b.at)));
+
+/** The middle of an opening. */
+const heart = (p: Portal): V3 => (p.flat ? p.from : [p.from[0], p.from[1] + p.high / 2, p.from[2]]);
+
+/** How somebody moves over their own floor. */
+function planar(v: { x: number; y: number; z: number }, turn: THREE.Quaternion): [number, number] {
+  const own = new THREE.Vector3(...toRoom(v)).applyQuaternion(BACK.copy(turn).conjugate());
+  return [own.x, own.z];
+}

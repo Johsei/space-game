@@ -220,6 +220,11 @@ function wall(o: Walls, frame: THREE.Matrix4, kinds: readonly Bay[], long: numbe
       k.box("strip", 0.012, c.high - 0.06, 0.01, [c.at + s * (c.half + 0.012), c.sill + c.high / 2, 0.052]);
     }
     k.box("steel", 2 * c.half + 0.2, 0.1, 0.1, [c.at, top + 0.05, 0], [0, 0, 0], 0.02);
+    // A grip on both sides, to swing through
+    for (const s of [1, -1]) {
+      const x = c.at + s * (c.half + 0.17);
+      k.pipe("orange", [[x, c.sill + 0.95, 0], [x, c.sill + 0.97, 0.07], [x, c.sill + 1.43, 0.07], [x, c.sill + 1.45, 0]], 0.016, 8);
+    }
   }
 }
 
@@ -364,7 +369,7 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
       }
       const hole = liftHole(l, c);
       deck(o, c, far, hole);
-      if (hole) shaft(k, c, hole);
+      if (hole) shaft(k, c, hole, l.tower);
     });
   }
   for (const t of c.things) {
@@ -454,6 +459,14 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
     if (hole && Math.abs(x) * W < hole.r + 0.1) continue;
     k.rod(mat, [x * W, H - 0.07, 0], [x * W, H - 0.07, L], r, 8);
   }
+  // Bars to pull oneself along where nothing weighs anything
+  for (const s of [1, -1]) {
+    const x = s * (narrow ? W - cf - 0.06 : 0.62 * W);
+    if (hole && Math.abs(x - hole.x) < hole.r + 0.12) continue;
+    k.rod("orange", [x, H - 0.2, 0.12], [x, H - 0.2, L - 0.12], 0.017, 8);
+    const m = Math.max(1, Math.round(L / 1.5));
+    for (let i = 0; i <= m; i++) k.rod("steel", [x, H - 0.2, 0.16 + (i * (L - 0.32)) / m], [x, H - 0.02, 0.16 + (i * (L - 0.32)) / m], 0.011, 6);
+  }
   if (W > 1.7) {
     // Big flat lamps
     const rows = Math.max(1, Math.round(W / 2.2));
@@ -488,12 +501,28 @@ function ring(k: RoomKit, mat: RoomMat, W: number, L: number, y: number, hole: H
   k.add(mat, new THREE.ShapeGeometry(s, 24), [0, y, 0], [Math.PI / 2, 0, 0]);
 }
 
-/** Frame of the lift: rings in floor and ceiling, posts to hold on to. */
-function shaft(k: RoomKit, c: Cell, hole: Hole): void {
+/** So far the ladder stands from the edge of the shaft, m, and between its rungs. */
+export const LADDER = { off: 0.07, rung: 0.3 };
+
+/** A ladder from `y0` to `y1`, its middle at `at`, climbed from the side of `to` (level, length 1). */
+export function ladder(k: RoomKit, at: readonly [number, number], to: readonly [number, number], y0: number, y1: number): void {
+  const [ax, az] = [to[1] * 0.2, -to[0] * 0.2];
+  for (const s of [1, -1]) k.rod("steel", [at[0] + s * ax, y0, at[1] + s * az], [at[0] + s * ax, y1, at[1] + s * az], 0.02, 8);
+  const n = Math.max(1, Math.round((y1 - y0) / LADDER.rung));
+  for (let i = 0; i < n; i++) {
+    const y = y0 + ((i + 0.5) * (y1 - y0)) / n;
+    k.rod("orange", [at[0] - ax, y, at[1] - az], [at[0] + ax, y, at[1] + az], 0.014, 6);
+  }
+}
+
+/** Frame of the lift: rings in floor and ceiling, posts to hold on to, and in a ship the ladder through all decks. */
+function shaft(k: RoomKit, c: Cell, hole: Hole, climbs: boolean): void {
   const { x, z, r } = hole;
   if (c.lift!.down) ring(k, "panel", c.half, c.long, -0.03, hole);
   for (const y of [0.004, c.high - 0.02]) k.torus("strip", r + 0.03, 0.014, [x, y, z], [Math.PI / 2, 0, 0], 8, 48);
   k.torus("steel", r + 0.09, 0.03, [x, c.high - 0.03, z], [Math.PI / 2, 0, 0], 8, 48);
+  // On the starboard side of every deck, however its room runs
+  if (climbs) ladder(k, [x + c.way[1] * (r + LADDER.off), z], [-c.way[1], 0], 0, c.high);
 }
 
 function merged(list: THREE.BufferGeometry[]): THREE.BufferGeometry {

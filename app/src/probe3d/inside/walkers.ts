@@ -9,16 +9,20 @@ import { held, type Vec } from "../people/rig";
 import { MUZZLE, Things } from "../people/things";
 import type { QualityKey } from "../quality";
 import type { Lit } from "./light";
-import { grip, type Stance, stance } from "./poses";
+import { AFLOAT, drift, grip, type Stance, stance } from "./poses";
 
-/** Somebody as the picture needs them: all in the axes of the scene. */
+/** Somebody as the picture needs them: all in the axes of the place where the player is. */
 export interface Someone {
   key: string;
   figure: PersonKey;
   cloth: string;
   mark: string;
   suitCloth?: string;
+  /** Their feet; of somebody adrift 1 m below the middle. */
   at: THREE.Vector3;
+  /** How the place lies where they are; the rest counts in its axes. */
+  turn: THREE.Quaternion;
+  adrift: boolean;
   /** Turn about y: 0 looks along -z, positive to the left. */
   yaw: number;
   /** m/s over the floor. */
@@ -79,10 +83,16 @@ function animate(person: Person, dt: number, who: { speed: number; seat?: Seat; 
 /** Seconds to go over from doing one thing to another, and to fall. */
 const CHANGE_S = 0.28;
 const FALL_S = 0.7;
+/** To lose the floor, and to stand on it again. */
+const FLOAT_S = 0.6;
 
 interface Shown {
   person?: Person;
   at: THREE.Vector3;
+  turn: THREE.Quaternion;
+  /** How much of them floats, 0..1, and how far they have come that way, m. */
+  floats: number;
+  along: number;
   yaw: number;
   speed: number;
   pitch: number;
@@ -100,6 +110,8 @@ interface Shown {
   /** Not seen for so long, s. */
   away: number;
 }
+
+const [EULER, UP] = [new THREE.Euler(), new THREE.Vector3()];
 
 /** Somebody not seen for so long is forgotten, s. */
 const AWAY_S = 60;
@@ -150,7 +162,7 @@ export class Walkers {
       let s = this.all.get(p.key);
       if (!s) {
         const made: Shown = {
-          at: p.at.clone(), yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
+          at: p.at.clone(), turn: p.turn.clone(), floats: p.adrift ? 1 : 0, along: 0, yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
           lying: p.doing === PersonDoing.Down ? 1 : 0, suited: false, away: 0,
         };
         s = made;
@@ -163,8 +175,15 @@ export class Walkers {
         }, (e: unknown) => console.warn("people:", e));
       }
       // Softly to where they are; at once when they come out of a door far away.
-      if (s.at.distanceTo(p.at) > 2) s.at.copy(p.at);
-      else s.at.lerp(p.at, 1 - Math.exp(-dt * 14));
+      if (s.at.distanceTo(p.at) > 2) {
+        s.at.copy(p.at);
+        s.turn.copy(p.turn);
+      } else {
+        s.at.lerp(p.at, 1 - Math.exp(-dt * 14));
+        s.turn.slerp(p.turn, 1 - Math.exp(-dt * 5));
+      }
+      s.floats = THREE.MathUtils.clamp(s.floats + (p.adrift ? dt : -dt) / FLOAT_S, 0, 1);
+      if (p.adrift) s.along += dt * s.speed;
       const turn = Math.atan2(Math.sin(p.yaw - s.yaw), Math.cos(p.yaw - s.yaw));
       s.yaw += turn * (1 - Math.exp(-dt * 9));
       s.speed += (p.speed - s.speed) * (1 - Math.exp(-dt * 8));
@@ -185,27 +204,36 @@ export class Walkers {
       const { group } = person;
       group.visible = true;
       group.userData.lit = p.lit;
-      group.position.copy(s.at);
-      group.position.y += p.up + (p.seat?.up ?? 0);
-      // They fall on their back, the feet where they stood.
+      // They fall on their back, the feet where they stood; afloat they turn about their middle and lie along their way.
       const fall = s.lying * s.lying * (3 - 2 * s.lying);
-      group.rotation.set(-0.5 * Math.PI * fall, s.yaw + Math.PI, 0, "YXZ");
-      group.position.y += 0.13 * fall;
+      const floats = THREE.MathUtils.smoothstep(s.floats, 0, 1);
+      const tip = floats * (0.75 * s.pitch - 0.35 * Math.min(1, s.speed) + 0.07 * Math.sin(0.5 * s.time));
+      group.quaternion.setFromEuler(EULER.set(-0.5 * Math.PI * fall - tip, s.yaw + Math.PI, 0.06 * floats * Math.sin(0.37 * s.time), "YXZ")).premultiply(s.turn);
+      const up = UP.set(0, 1, 0).applyQuaternion(s.turn);
+      group.position.copy(s.at).addScaledVector(up, p.up + (p.seat?.up ?? 0) + 0.13 * fall + floats);
+      ball.center.copy(s.at).addScaledVector(up, 0.9);
+      group.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(group.quaternion), -floats);
       group.updateMatrixWorld();
-      ball.center.copy(s.at).y += 0.9;
       if (!view.intersectsSphere(ball)) continue;
       // Whoever stands close to them is looked at.
       const way = group.worldToLocal(eye.clone());
       const busy = [PersonDoing.Down, PersonDoing.Aim, PersonDoing.Guard, PersonDoing.Yield, PersonDoing.Work].includes(s.doing);
       const seen = !busy && s.speed < WALK && way.length() < 3.5 && way.z > 0.4;
       const act = this.act(s, person, p);
-      animate(person, dt, { speed: s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
+      animate(person, dt, { speed: p.adrift ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
       if (s.suited) person.wear(p.suit ? 1 : 0);
     }
   }
 
   /** What the limbs of somebody do now; from one thing to the next they go over softly. */
   private act(s: Shown, person: Person, p: Someone): Doing {
+    const armed = s.doing === PersonDoing.Aim || s.doing === PersonDoing.Guard;
+    if (s.floats > 0.4 && !armed && s.doing !== PersonDoing.Down) {
+      person.take(undefined);
+      const { left, right, low, lean } = drift(person.sex, s.time, Math.min(1, s.speed / 0.8), s.along);
+      const share = THREE.MathUtils.smoothstep(s.floats, 0.4, 1);
+      return { left: { ...left!, share }, right: { ...right!, share }, low: low! * share, lean };
+    }
     // Whoever walks has let go of the desk and the cup has a lid.
     const moving = s.speed > WALK;
     const of = (doing: PersonDoing): Stance => ({
@@ -213,6 +241,7 @@ export class Walkers {
       sex: person.sex, pitch: s.pitch, low: s.low, loading: p.loading, speed: s.speed, time: s.time,
     });
     const now = stance(of(s.doing));
+    if (s.floats > 0.4) now.low = Math.max(now.low ?? 0, AFLOAT * s.floats);
     const t = Math.min(1, s.since / CHANGE_S);
     const { holds, ...act } = t < 1 && !now.right && !now.left ? stance(of(s.before)) : now;
     const share = t >= 1 ? 1 : now.right || now.left ? t : 1 - t;
@@ -268,6 +297,31 @@ function open(person: Person, body: THREE.BufferGeometry, more = 0): THREE.Buffe
   return g;
 }
 
+/** How high the eyes are over the soles, m. */
+const SIGHT_UP = { f: 1.56, m: 1.66 } as const;
+const BACK = new THREE.Quaternion();
+
+/** The player's own body as it is in this picture: in the axes of `OwnBody.hang`. */
+export interface Own {
+  /** The feet; their eyes in the axes of the place. */
+  at: THREE.Vector3;
+  eye: THREE.Vector3;
+  yaw: number;
+  /** m/s. */
+  speed: number;
+  /** How far they have ducked, 0..1. */
+  low: number;
+  seat?: Seat;
+  /** Turn of the head in the seat, rad. */
+  looks: number;
+  dressed: number;
+  weapon?: Weapon;
+  /** How much of them floats, 0..1, where they look then, up, rad, and whether there is something to pull at. */
+  floats: number;
+  pitch: number;
+  pulls: boolean;
+}
+
 /** The player's own body: all of it but the head, which would be in the way of the eyes. */
 export class OwnBody {
   readonly group = new THREE.Group();
@@ -279,6 +333,9 @@ export class OwnBody {
   private readonly shirt = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), new THREE.MeshStandardMaterial({ color: "#14181f", roughness: 1 }));
   private gone = false;
   private speed = 0;
+  private time = 0;
+  private along = 0;
+  private pulls = 0;
   private readonly gun: THREE.Object3D;
   private drawn = 0;
 
@@ -322,24 +379,42 @@ export class OwnBody {
     }).catch((e: unknown) => console.warn("own body:", e));
   }
 
-  /** `at`: the feet, `eye`: the eyes, in the axes of the scene. `low`: how far they have ducked, 0..1. */
-  update(dt: number, at: THREE.Vector3, yaw: number, speed: number, eye: THREE.Vector3, low: number, seat?: Seat, looks = 0, dressed = 0, weapon?: Weapon): void {
+  /** Where the axes lie in which `update` counts, seen from the place: those of the bridge for somebody in its seat. */
+  hang(at: THREE.Vector3, turn: THREE.Quaternion): void {
+    this.group.position.copy(at);
+    this.group.quaternion.copy(turn);
+  }
+
+  update(dt: number, { at, yaw, speed, eye, low, seat, looks, dressed, weapon, floats, pitch, pulls }: Own): void {
     const { person } = this;
     if (!person) return;
+    this.time += dt;
+    this.along += dt * speed;
+    this.pulls += ((pulls && speed > 0.3 ? 1 : 0) - this.pulls) * (1 - Math.exp(-dt * 6));
     // Whoever looks over their shoulder would look into their own collar.
     person.group.visible = Math.abs(Math.atan2(Math.sin(looks), Math.cos(looks))) < 1.5;
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 10));
     this.drawn = THREE.MathUtils.clamp(this.drawn + (weapon ? dt : -dt) / 0.3, 0, 1);
     // The arms reach further forward when the body comes along.
     const back = seat ? seat.back : 0.19 - 0.13 * this.drawn - 0.07 * (weapon?.aimed ?? 0);
-    person.group.position.set(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
-    person.group.rotation.y = yaw + Math.PI;
+    const stands = new THREE.Vector3(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
+    // Afloat the body hangs from the eyes and follows them only partly up and down: so one sees one's own legs behind one.
+    const tip = seat ? 0 : floats * 0.6 * pitch;
+    person.group.quaternion.setFromEuler(EULER.set(-tip, yaw + Math.PI, 0, "YXZ"));
+    const below = new THREE.Vector3(0, SIGHT_UP[person.sex] - AFLOAT, back + 0.05).applyQuaternion(person.group.quaternion);
+    person.group.position.copy(stands).lerp(eye.clone().sub(below), seat ? 0 : floats);
     const act: Doing = { low: 0.6 * low };
+    if (floats > 0 && !seat) {
+      const { left, right, low: knees } = drift(person.sex, this.time, this.pulls, this.along);
+      act.low = Math.max(act.low!, knees! * floats);
+      Object.assign(act, { left: { ...left!, share: floats }, right: { ...right!, share: floats } });
+    }
     if (weapon && !seat) {
       person.take(this.gun);
-      Object.assign(act, this.hands(weapon, new THREE.Vector3(0, eye.y - at.y, back)));
+      const from = floats > 0 ? eye.clone().sub(person.group.position).applyQuaternion(BACK.copy(person.group.quaternion).conjugate()) : new THREE.Vector3(0, eye.y - at.y, back);
+      Object.assign(act, this.hands({ ...weapon, pitch: weapon.pitch - tip }, from));
     } else person.take(undefined);
-    animate(person, dt, { speed: this.speed, seat }, act);
+    animate(person, dt, { speed: this.speed * (1 - floats), seat }, act);
     // The helmet would only be a rim around the picture.
     person.wear(Math.min(1, dressed));
     const [x, y, z] = person.rig.joint("Neck");

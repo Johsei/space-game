@@ -410,14 +410,19 @@ impl State {
             Place::Pod(_) => return,
         };
         let spots = plan.spots();
+        // A small cockpit has room for nobody but whoever gets out of its seat.
         let on_bridge = |s: &Spot| plan.on_bridge(s.at);
+        let bridge = if spots.iter().any(on_bridge) {
+            bridge
+        } else {
+            0
+        };
         for k in 0..count {
             let deck: Vec<&Spot> = spots
                 .iter()
                 .filter(|s| on_bridge(s) == (k < bridge))
                 .collect();
-            // The first of three that has nobody beside it yet. In a small cockpit there is only
-            // the place beside the seat.
+            // The first of six that has nobody beside it yet.
             let mut at = plan.helm.map(|h| (h.beside, 0.0, Doing::Stand));
             for _ in 0..6 {
                 if deck.is_empty() {

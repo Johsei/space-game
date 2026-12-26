@@ -24,7 +24,8 @@ describe("rooms of a plan", () => {
       // Every way leads from one room into another, only the ports lead outside.
       const ports = l.portals.filter((p) => p.kind === "port");
       assert.equal(ports.length, plan.ways);
-      for (const p of ports) assert.ok(Math.abs(Math.hypot(p.from[0], p.from[2]) - plan.portM) < 1e-6);
+      // Out of a station one goes to the side, out of a ship through the nose, which is up on board.
+      for (const p of ports) assert.ok(Math.abs((plan.tower ? p.from[1] : Math.hypot(p.from[0], p.from[2])) - plan.portM) < 1e-6);
       const ways = plan.areas.filter((a) => a.kind === RoomKind.Door).length * plan.ways;
       assert.equal(l.portals.filter((p) => p.kind === "door").length, ways);
       // With all doors open one sees or rides everywhere.
@@ -49,13 +50,14 @@ describe("rooms of a plan", () => {
     const l = layout(shipPlan(ShipModel.Heron));
     const at = (x: number, y: number, z: number): V3 => toRoom({ x, y, z });
     const kind = (p: V3) => l.cells[cellAt(l, p)!].kind;
-    assert.equal(kind(at(68, -1, 0)), RoomKind.Lock);
-    assert.equal(kind(at(27, 2.9, 0)), RoomKind.Mess);
-    assert.equal(kind(at(19, 8.88, 0)), RoomKind.Lobby);
-    // On the ramp, half way up
-    const ramp = cellAt(l, at(36.7, 0.95, 0))!;
-    assert.ok(within(l.cells[ramp], at(36.7, 0.95, 0)));
-    // In a door
-    assert.notEqual(cellAt(l, at(31.3, 2.9, 0)), undefined);
+    assert.equal(kind(at(-1, 60.45, 0)), RoomKind.Airlock);
+    assert.equal(kind(at(3, 33.05, 1)), RoomKind.Mess);
+    assert.equal(kind(at(1.5, 21.15, 0)), RoomKind.Lobby);
+    assert.equal(kind(at(-10, 21.15, 0)), RoomKind.Bridge);
+    const way = cellAt(l, at(-6, 21.15, 0.4))!;
+    assert.ok(within(l.cells[way], at(-6, 21.15, 0.4)));
+    // In the door to the bridge, and in the shaft on the way out
+    assert.notEqual(cellAt(l, at(-8.74, 21.15, 0)), undefined);
+    assert.ok(l.cells[0].lift?.up);
   });
 });
