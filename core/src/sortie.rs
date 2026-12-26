@@ -840,6 +840,17 @@ impl State {
         self.shelter(i);
     }
 
+    /// Puts ship `i` at `r` in the station frame, at rest there, turned as `attitude` says.
+    pub(crate) fn place(&mut self, i: usize, r: Vec3, attitude: Attitude) {
+        let mut p = self.local(i);
+        self.flights[i].phase = Phase::Free;
+        (p.r, p.v, p.rate, p.attitude) = (r, Vec3::ZERO, Vec3::ZERO, attitude);
+        self.put(i, &p);
+        let c = &mut self.fight.crafts[i];
+        c.shelter = false;
+        c.was = (c.ship.r, c.ship.v);
+    }
+
     /// Takes a ship out.
     pub fn leave(&mut self, id: u32) {
         if let Some(i) = self.fight.index(id) {

@@ -16,6 +16,7 @@ import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-co
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
+import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
@@ -24,6 +25,7 @@ import { hailed, markOf, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
+import { advise, hunted } from "@/flight/stealth";
 import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
@@ -87,7 +89,8 @@ export function FlightDeck({
   const wide = width > height;
   const [ready, setReady] = useState(false);
   const [, redraw] = useState(0);
-  const [zoom, setZoom] = useState(0);
+  /** Hunters are farther away than what one fights. */
+  const [zoom, setZoom] = useState(session.hunt ? 1 : 0);
   const [map, setMap] = useState(false);
   /** The map has its picture: that of the flight can rest. */
   const [covered, setCovered] = useState(false);
@@ -213,7 +216,7 @@ export function FlightDeck({
   const bow = docking && setup.bowCamera ? {
     ...bowSize, x: Math.round(setup.holoPlace === "left" ? insets.left + 8 : width - insets.right - 8 - bowSize.width), y: insets.top + 8,
   } : undefined;
-  const spot = map || (bow && camera !== "bridge") ? undefined : scopeSpot(setup, width, height, insets, zoom);
+  const spot = map || !begun || (bow && camera !== "bridge") ? undefined : scopeSpot(setup, width, height, insets, zoom);
   // On the bridge the hologram stands in the room, not in a corner of the screen.
   const corner = camera === "bridge" || session.onFoot ? undefined : spot;
   const station = session.orders.reference === SortieReference.Station
@@ -229,17 +232,25 @@ export function FlightDeck({
     session.getUp();
   };
   const flying = manned && free && !onFoot;
-  const warning = !begun ? undefined : free ? status ?? alarm(now, orbit) : berthed ? status : undefined;
+  /** Until the ship is safe. */
+  const hunt = flying && session.hunt?.doneS === undefined ? session.hunt : undefined;
+  const advice = hunt && advise(session, hunt, setup);
+  /** Whoever shoots now gives the ship away. */
+  const unseen = hunt !== undefined && !hunted(hunt);
+  // The way through the hunters takes minutes: where it would lead in an hour does not matter.
+  const warning = !begun ? undefined : free ? status ?? alarm(now, hunt ? undefined : orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
   const hint = docking && (!guide || now.berthing) ? dockHint(now, bow !== undefined) : undefined;
   const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
-  const target = flying && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
+  const target = flying && !hunt && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
   /** There is somebody to ask who has not said yes yet. */
   const asking = target !== undefined && (!guide || guide.show === "ask");
   const mark = flying ? markOf(session, session.picked) : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
+  /** Beside the buttons at the dial, before the hologram. */
+  const between = mirrored ? { left: insets.left + 190, right: insets.right + 290 } : { left: insets.left + 290, right: insets.right + 190 };
   const need = alerts(fight);
   const arcs: Arc[] = [
     { key: "hull", name: "Hülle", value: fight.hull, alert: need.hull ?? (fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined) },
@@ -283,7 +294,7 @@ export function FlightDeck({
   const row = insets.bottom + (asking || mark ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
-    auto: session.orders.autopilot || session.orders.berth, show: guide?.show,
+    auto: session.orders.autopilot || session.orders.berth, show: guide?.show ?? advice?.show,
   };
   const dialNotes = map ? [] : [
     ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
@@ -393,11 +404,11 @@ export function FlightDeck({
             <>
               <TouchButton icon="decoy" label="Köder" count={fight.decoysLeft} testID="combat-decoy" height={46} fight disabled={fight.decoysLeft === 0}
                 onHold={(d) => thumbs({ decoy: d })} />
-              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready} disabled={!fight.aim || fight.overheated}
+              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready && !unseen} disabled={!fight.aim || fight.overheated}
                 onHold={(d) => thumbs({ fire: d })} />
-              <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
+              {!hunt && <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
                 lit={session.marked.size > 0 || guide?.show === "fire"}
-                disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
+                disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />}
             </>
           )}
         </HelmControls>
@@ -420,16 +431,16 @@ export function FlightDeck({
                 {looked && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
               {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
-              {wide && map && orbit && <OrbitTable orbit={orbit} />}
+              {wide && map && orbit && !hunt && <OrbitTable orbit={orbit} />}
             </View>
           </HudCorner>
         ) : !menu && <TouchButton icon="back" label="Zurück" testID="flight-back" onTap={leave.go} />}
-        {manned && map && orbit && !wide && <OrbitTable orbit={orbit} />}
+        {manned && map && orbit && !wide && !hunt && <OrbitTable orbit={orbit} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
 
       {begun && !menu && (free || banner || warning) && (
-        <View style={[styles.alarm, { top: alarmTop }]} pointerEvents="box-none">
+        <View style={[styles.alarm, { top: alarmTop }, wide && hunt && between]} pointerEvents="box-none">
           {guide && (
             <View style={styles.coach} testID="coach">
               <View style={styles.between}>
@@ -445,6 +456,7 @@ export function FlightDeck({
               )}
             </View>
           )}
+          {hunt && <StealthGauge hunt={hunt} advice={advice!} brief={map} />}
           {warning && <Text style={[styles.banner, warning.bad ? styles.bad : "calm" in warning && warning.calm ? styles.calm : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
           {heard && (
             <View style={styles.clearance} testID="flight-clearance" pointerEvents="none">

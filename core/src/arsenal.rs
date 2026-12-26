@@ -83,14 +83,6 @@ pub const SEEKER: Make = Make {
     frail: 0.3,
     weave: 30.0,
 };
-/// Against ships from far away ([`crate::tactics`]): bigger, and harder to stop.
-pub const HEAVY: Make = Make {
-    burn: 140.0,
-    fuel: 2_400.0,
-    frail: 0.12,
-    weave: 36.0,
-    ..SEEKER
-};
 /// Against drones: small and quick.
 pub const HUNTER: Make = Make {
     burn: 140.0,

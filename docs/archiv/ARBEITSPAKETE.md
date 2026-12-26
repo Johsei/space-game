@@ -633,3 +633,13 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die feinste Vorlage hat 1,7 km je Bildpunkt, näher heran wird es weich.
 
 **Abnahme:** 🧑 Erde gefällt, Fahrt ist nachvollziehbar.
+
+## AP-50 Schleichfahrt zum Selberfliegen `[x]` (Wunsch von Jojo, 25.12.2026, E-061)
+
+- **Kern:** `stealth.rs`: Sichtweite aus Schub, Düsen und Größe, Jäger mit drei Stimmungen, Vermutung über den Ort des Schiffs, Köder, Hafen, Hinweis zum Bremsen. Das alte Lagebild (`tactics.rs`) und die schweren Lenkwaffen sind entfernt
+- **App:** Seite „Schleichfahrt“ mit der normalen Flugansicht, Startkarte, Anzeige „wie weit sieht man mich“ mit Hinweis zum nächsten Schritt, Stimmung der Jäger an ihren Markierungen, auf der Karte Sichtkreise, Hafen und die Stelle, an der gesucht wird
+- **Tests:** `core/tests/stealth.rs` rechnet Sichtweiten und Bremsweg von Hand nach und prüft mit einem Testpiloten, dass leise Fliegen sich lohnt. `app/test/stealth.test.ts`. Bilder mit `flight.mjs sneak`
+
+**Grenzen:** Sonne, Erde im Hintergrund und Stationen im Weg spielen für die Sicht keine Rolle. Mit „Tempomat“ oder „Assistent“ gibt der Computer Gas, dunkel fliegt es sich dann schlecht.
+
+**Abnahme:** 🧑 ohne Erklärung verständlich, spannend, richtig schwer.

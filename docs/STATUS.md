@@ -16,7 +16,7 @@
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
-  - *Lagebild:* Gefecht über 50.000 km als Übung.
+  - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
 - **Als Nächstes:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
@@ -29,6 +29,7 @@
 
 | Frage | Paket |
 |---|---|
+| Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? Passt es, dass das alte Lagebild über 50.000 km weg ist? | AP-50, E-061 |
 | Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
 | Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |
 | Wirft die große Station jetzt Schatten auf sich selbst, und wirken sie echt? | AP-47 |
@@ -61,7 +62,6 @@
 | Welche der vier Arten, Gas zu geben, wird Standard? Bis dahin „Frei“ | AP-23 |
 | Gefällt die neue Station? | AP-22 |
 | Bahn heben und senken, Gegner abwehren und an Longshore andocken in einem Flug | AP-20, AP-21 |
-| Lagebild: spannend oder zu viel? | AP-18 |
 | Cockpit: Aussehen, Aufteilung, Bedienung | AP-16 |
 | Reise über Nacht: Auftrag abends annehmen, morgens nachsehen, Bericht lesen | AP-12, AP-14 |
 | Zehn Ereignisse in `content/events/` durchsehen | AP-09 |

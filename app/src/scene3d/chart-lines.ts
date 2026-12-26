@@ -51,6 +51,8 @@ export interface Sheet {
     text: (km: number) => string;
   };
   paths: Path[];
+  /** Spheres, as the circles they look like. */
+  reaches: { at: THREE.Vector3; km: number; color: string; vague?: boolean; text?: string }[];
   signs: Sign[];
   /** Points on an orbit with words beside them. */
   notes: { at: THREE.Vector3; lines: string[]; burns: boolean }[];
@@ -170,6 +172,29 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
       c.lineTo(b.x, b.y);
       c.stroke();
     }
+  }
+  c.globalAlpha = 1;
+
+  const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  for (const { at: mid, km, color, vague, text } of s.reaches) {
+    const at = spot(mid);
+    const rim = spot(mid.clone().addScaledVector(side, km));
+    if (!at || !rim || eye.distanceTo(mid) < km) continue;
+    const r = Math.hypot(rim.x - at.x, rim.y - at.y);
+    c.strokeStyle = c.fillStyle = color;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.arc(at.x, at.y, r, 0, 2 * Math.PI);
+    if (vague) c.setLineDash([4, 4]);
+    // So large that the map would only change its colour: the line says enough.
+    else if (r < 0.3 * Math.min(w, h)) {
+      c.globalAlpha = 0.1;
+      c.fill();
+    }
+    c.globalAlpha = 0.85;
+    c.stroke();
+    c.setLineDash([]);
+    if (text) words(text, at.x, at.y + r + 12, color);
   }
   c.globalAlpha = 1;
 

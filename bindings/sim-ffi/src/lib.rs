@@ -41,7 +41,6 @@ mod net;
 mod pilot;
 mod scene;
 mod sortie;
-mod tactics;
 mod traffic;
 pub use combat::*;
 pub use game::*;

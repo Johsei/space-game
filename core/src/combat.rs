@@ -45,8 +45,7 @@
 
 use crate::arsenal::{
     self, BLIND_ANGLE, Blow, DEBRIS, EJECTION, GUN_BEAT, GUN_FIELD, GUN_LAY, GUN_RATE, GUN_SLEW,
-    GUN_SPEED, GUN_SPREAD, HEAVY, HUNTER, LAUNCHERS, MOUNTS, Make, SEEKER, SPLINTERS, Shot,
-    hit_chance,
+    GUN_SPEED, GUN_SPREAD, HUNTER, LAUNCHERS, MOUNTS, Make, SEEKER, SPLINTERS, Shot, hit_chance,
 };
 use crate::class::{Ball, Class};
 use crate::condition::{self, Crew, Damage, Harm};
@@ -107,9 +106,6 @@ pub fn stands(class: Class) -> u32 {
     }
     n
 }
-
-/// Seconds between two missiles of [`State::intercept`].
-const INTERCEPT_GAP: f64 = 0.8;
 
 /// Reach of the launchers against ships, m.
 pub const LAUNCH_RANGE: f64 = 12_000.0;
@@ -260,8 +256,6 @@ pub enum Kind {
     Seeker,
     /// Against drones.
     Hunter,
-    /// Against ships, from far away.
-    Heavy,
 }
 
 impl Kind {
@@ -271,7 +265,6 @@ impl Kind {
         match self {
             Self::Seeker => &SEEKER,
             Self::Hunter => &HUNTER,
-            Self::Heavy => &HEAVY,
         }
     }
 }
@@ -629,8 +622,6 @@ pub struct State {
     /// Infinite: only a station fills up.
     pub reload: Seconds,
     pub(crate) waves: Vec<Wave>,
-    /// Make of the missiles of the waves.
-    make: Kind,
     pub(crate) next_id: u32,
     rng: Rng,
 }
@@ -725,7 +716,6 @@ impl State {
             mirror: false,
             reload: Seconds(f64::INFINITY),
             waves: Vec::new(),
-            make: Kind::Seeker,
             next_id: 1,
             rng: Rng::new(u64::from(seed), &[0xF164]),
         }
@@ -740,27 +730,6 @@ impl State {
         let craft = &mut s.crafts[0];
         craft.ship.v = Vec3::new(CRUISE, 0.0, 0.0);
         s.attack(id, &WAVES);
-        s
-    }
-
-    /// The last minute of a fight over long distances ([`crate::tactics`]): `missiles` have come
-    /// through and the ship starts with what is left of its `hull`.
-    #[must_use]
-    pub fn intercept(seed: u32, missiles: u32, hull: f64) -> Self {
-        let mut s = Self::new(seed);
-        s.crafts[0].ship.hull = hull.clamp(0.0, 1.0);
-        // Each from its own side and a little after the one before: one turn does not shake off
-        // all of them.
-        s.waves = (0..missiles)
-            .map(|i| Wave {
-                at: 2.0 + INTERCEPT_GAP * f64::from(i),
-                missiles: 1,
-                drones: 0,
-                after: 1,
-            })
-            .collect();
-        s.make = Kind::Heavy;
-        s.duration = Seconds(28.0 + INTERCEPT_GAP * f64::from(missiles));
         s
     }
 
@@ -1090,18 +1059,12 @@ impl State {
                             id,
                             by: 0,
                             team: 0,
-                            kind: self.make,
+                            kind: Kind::Seeker,
                             r,
-                            v: v0
-                                - dir
-                                    * if self.make == Kind::Heavy {
-                                        700.0
-                                    } else {
-                                        140.0
-                                    },
+                            v: v0 - dir * 140.0,
                             nose: -dir,
                             push: 0.0,
-                            fuel: self.make.make().fuel,
+                            fuel: Kind::Seeker.make().fuel,
                             age: 0.0,
                             after: craft.id,
                             lock: Lock::Ship(craft.id),

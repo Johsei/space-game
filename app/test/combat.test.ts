@@ -4,12 +4,14 @@ import { before, test } from "node:test";
 
 import { markFor } from "../src/combat/hud";
 import { combatKeys, combatPad, leverKeys } from "../src/combat/keys";
-import { CombatSession, combineInputs, IDLE, isIdle, thrustThumb } from "../src/combat/session";
+import { combineInputs, IDLE, isIdle, thrustThumb } from "../src/combat/session";
 import { LastWords, weapon } from "../src/combat/fate";
 import { headline } from "../src/combat/words";
 import { initCore } from "../src/core";
-import { CombatHappening, CombatOutcome } from "../src/core/combat";
+import { CombatHappening } from "../src/core/combat";
 import { leak, nextWound, WOUND_PLACES, woundCount } from "../src/probe3d/damage";
+import { SortieStart } from "../src/core/sortie";
+import { SortieSession } from "../src/flight/sortie";
 import { Fingers } from "../src/flight/fingers";
 import { DEFAULT_SETUP, MENU, rulesOf } from "../src/flight/setup";
 import { CORE } from "./core-file";
@@ -95,24 +97,8 @@ test("a hull shows its hits, the same for everybody", () => {
   ok(leak(0) === 1 && leak(10) > leak(30) && leak(60) === 0);
 });
 
-test("the core's pilot holds out; a finger on the stick takes over", () => {
-  const s = new CombatSession(3);
-  s.advance(1);
-  equal(s.view.timeS, 0, "nothing happens before the start");
-  s.start(true);
-  let seen = 0;
-  for (let i = 0; i < 9000 && s.running; i++) seen += s.advance(i % 3 ? 0.016 : 0.019).events.length;
-  equal(s.view.outcome, CombatOutcome.Survived);
-  ok(seen > 10 && Math.abs(s.view.timeS - s.scene.durationS) < 0.1);
-  const t = new CombatSession(3);
-  t.start(true);
-  t.setInput("touch", { ...IDLE, yaw: 0.5 });
-  ok(!t.autopilot && t.running);
-});
-
 test("a tap on the decoy between two pictures counts, once", () => {
-  const s = new CombatSession(3);
-  s.start(false);
+  const s = new SortieSession(3, SortieStart.Raid);
   s.advance(0.05);
   s.setInput("touch", { ...IDLE, decoy: true });
   s.setInput("touch", IDLE);
@@ -133,10 +119,10 @@ test("with the lever keys and triggers move the engine", () => {
 });
 
 test("the lever keeps its thrust and the ship its speed", () => {
-  const s = new CombatSession(3, false);
+  const s = new SortieSession(3, SortieStart.Approach);
   s.rules = rulesOf(DEFAULT_SETUP);
-  s.start(false);
-  equal(s.view.speedMPerS, 0);
+  s.advance(0.05);
+  equal(Math.round(s.view.speedMPerS), 0);
   s.setInput("touch", { ...IDLE, throttle: 0.5 });
   for (let i = 0; i < 40; i++) s.advance(0.05);
   // Half of 50 m/s² for two seconds, within a step
@@ -146,9 +132,13 @@ test("the lever keeps its thrust and the ship its speed", () => {
   s.advance(0.5);
   ok(Math.abs(s.view.speedMPerS - before) < 0.5);
   s.paused = true;
-  const at = s.view.timeS;
+  const at = s.now.timeS;
   s.advance(1);
-  equal(s.view.timeS, at, "the open menu stops the clock");
+  equal(s.now.timeS, at, "the open menu stops the clock");
+  s.paused = false;
+  s.waiting = true;
+  s.advance(1);
+  equal(s.now.timeS, at, "so does a card that asks");
 });
 
 test("every default is a choice in the menu", () => {

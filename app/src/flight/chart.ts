@@ -3,15 +3,22 @@
 import { dateToEt } from "@/core";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { type RoomSky, skyForLight } from "@/core/room";
-import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, shipLength, type Vec } from "@/core/scene";
+import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, type Reach, shipLength, type Vec } from "@/core/scene";
 import { SortiePhase, SortieStation, type ShipModel, type SortieOrbit } from "@/core/sortie";
 
 import { stationOf } from "./contacts";
 import type { Flight } from "./flight";
+import { MOOD_COLOR, MOOD_NAME } from "./stealth";
+import { AWAY } from "./signs";
 import { SHIP_NAME } from "./words";
 
 /** How high the Sun stands in each light of the simulator, degrees: as in the picture (probe3d/stage.ts). */
 export const SUN_HEIGHT = { day: 34.1, dawn: -18.4, night: -64.8 } as const;
+
+/** From here the way of the stealth practice fits into the picture, m. */
+const STEALTH_REACH = 46_000;
+/** Where hunters look for the ship, as a circle, m. */
+const GUESS = 500;
 
 /** What the map shows of a flight; everything from the centre of the Earth, m. */
 export interface LiveMap {
@@ -77,14 +84,28 @@ export class FlightChart {
     const ship = (model: ShipModel) => ({ model, lengthM: shipLength(model), there: true });
     const blip = (kind: Blip["kind"], name: string, foe: boolean) => (b: { id: number; position: Vector; velocity: Vector }): Blip =>
       ({ id: `${kind}-${b.id}`, kind, name, foe, position: fight(b.position), drift: loose(b.velocity) });
+    const hunt = session.hunt?.doneS === undefined ? session.hunt : undefined;
+    const hunter = (id: number) => hunt?.hunters.find((h) => h.id === id);
     const others = now.ships.filter((s) => s.phase === SortiePhase.Free || s.phase === SortiePhase.Docked).map((s): OwnSnapshot => ({
-      ...ship(s.model), id: `ship-${s.id}`, foe: !s.friend, name: session.nameOf(s.id) || SHIP_NAME[s.model], docked: s.phase === SortiePhase.Docked,
+      ...ship(s.model), id: `ship-${s.id}`, foe: !s.friend, color: hunter(s.id) && MOOD_COLOR[hunter(s.id)!.mood],
+      name: hunter(s.id) ? MOOD_NAME[hunter(s.id)!.mood] : session.nameOf(s.id) || SHIP_NAME[s.model], docked: s.phase === SortiePhase.Docked,
       position: fight(s.position), velocity: apply(turn, plus(now.velocity, minus(s.velocity, view.velocity))), drift: apply(turn, s.drift),
       attitude: times(turn, s.attitude),
     }));
+    // Inside its circle a hunter sees the ship as it is now.
+    const reaches = hunt && [
+      { position: place(around.stations[SortieStation.Carillon]), radiusM: hunt.harbourM, color: AWAY, text: "Hafen" },
+      ...hunt.hunters.flatMap((h): Reach[] => {
+        const ship = now.ships.find((s) => s.id === h.id);
+        return ship ? [{ position: fight(ship.position), radiusM: h.sightM, color: MOOD_COLOR[h.mood] }] : [];
+      }),
+      ...hunt.hunters.flatMap((h): Reach[] => (h.guess && !h.sees
+        ? [{ position: place(h.guess), radiusM: GUESS, color: MOOD_COLOR[h.mood], vague: true, text: "sucht dich hier" }] : [])),
+    ];
     return {
       et,
       near: {
+        reaches,
         own: {
           ...ship(now.model), id: "own", name: SHIP_NAME[now.model], docked: session.docked,
           position: apply(turn, at), velocity: apply(turn, now.velocity), drift: apply(turn, now.drift), attitude: times(turn, view.attitude),
@@ -117,6 +138,7 @@ export class FlightChart {
    *  nearest stations, the nearest alone when the others are far, or the whole Earth. */
   get reach(): number {
     const { now, place, view } = this.session;
+    if (this.session.hunt?.doneS === undefined && this.session.hunt) return STEALTH_REACH;
     const foes = [...view.missiles, ...view.drones, ...now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free)]
       .map((x) => x.passing!.distanceM).filter((d) => d < 20_000);
     if (now.threatened && foes.length > 0) return Math.max(3_000, 3 * Math.max(...foes));

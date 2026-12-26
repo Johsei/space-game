@@ -2,7 +2,7 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent, CrewGear } from "@/core/combat";
-import { LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView } from "@/core/sortie";
+import { type HuntLevel, LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
 import { Flight, surroundings } from "./flight";
@@ -20,15 +20,23 @@ export class SortieSession extends Flight {
   override readonly alone: boolean;
   override readonly pilot: boolean;
 
-  /** `start` undefined: the docking task of the day `seed`. School and task are for the Kestrel. */
-  constructor(seed: number, start?: SortieStart, model = ShipModel.Kestrel) {
+  /** `start` undefined: the docking task of the day `seed`. School and task are for the Kestrel.
+   *  With `level` the stealth practice, wherever `start` is. */
+  constructor(seed: number, start?: SortieStart, model = ShipModel.Kestrel, level?: HuntLevel) {
     super();
     this.pilot = this.alone = start !== undefined;
-    this.flight = start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start, model);
+    this.flight = level !== undefined ? Sortie.sneak(seed, model, level)
+      : start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start, model);
     this.now = this.before = this.flight.view();
     this.around = surroundings(this.now, this.now, 1);
     this.lesson = this.flight.lesson();
-    this.armed = start === SortieStart.Raid;
+    this.hunt = this.flight.hunt();
+    this.armed = start === SortieStart.Raid || level !== undefined;
+  }
+
+  /** Unseen past hunters into the harbour of Carillon (AP-50). */
+  static sneak(seed: number, model: ShipModel, level: HuntLevel): SortieSession {
+    return new SortieSession(seed, SortieStart.Approach, model, level);
   }
 
   /** The docking task of a day: nothing but hands on the controls, and no time-lapse. */
@@ -109,7 +117,7 @@ export class SortieSession extends Flight {
     const step = this.scene.stepS;
     const events: CombatEvent[] = [];
     let t = 1;
-    if (!this.paused) {
+    if (!this.paused && !this.waiting) {
       if (this.warp > 1 && !this.now.canWarp) this.setWarp(1);
       if (this.warp > 1) {
         this.rest = 0;
@@ -150,6 +158,7 @@ export class SortieSession extends Flight {
     const view = next.view();
     this.before = smooth ? this.now : view;
     this.now = view;
+    if (this.hunt) this.hunt = next.hunt();
     if (this.lesson) {
       const step = this.lesson.step;
       this.lesson = next.lesson();

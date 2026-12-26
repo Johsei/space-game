@@ -213,23 +213,3 @@ fn attacks_are_announced() {
             && s.crafts[0].ship.attitude.nose().norm() - 1.0 < 1e-9
     );
 }
-
-/// After a fight over long distances: only missiles, one after the other, and the hull as it was.
-#[test]
-fn intercept_brings_the_missiles_named() {
-    let mut s = State::intercept(4, 3, 0.7);
-    assert!((s.crafts[0].ship.hull - 0.7).abs() < 1e-12);
-    let mut launched = 0;
-    while s.crafts[0].outcome == Outcome::Fighting {
-        let c = instinct(&s, 0);
-        s.step(&[c]);
-        launched += s
-            .happenings
-            .iter()
-            .filter(|h| h.what == Happening::MissilesLaunched)
-            .count();
-        assert!(s.drones.is_empty());
-    }
-    assert_eq!(launched, 3);
-    assert!(s.time().0 <= s.duration.0 + STEP.0);
-}

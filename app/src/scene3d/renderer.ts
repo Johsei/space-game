@@ -1093,7 +1093,7 @@ export class SolarRenderer {
       }
       for (const k of STATION_KEYS) signs.push(sign(k, "station", near.stations[k], PLACE_COLOR, STATION_KM[k], {}));
       for (const s of near.others) {
-        signs.push(sign(`craft:${s.id}`, "ship", s, s.foe ? FOE_COLOR : OTHER_COLOR, s.lengthM / 1000, { nose: nose(s), quiet: s.docked || !s.there }));
+        signs.push(sign(`craft:${s.id}`, "ship", s, s.color ?? (s.foe ? FOE_COLOR : OTHER_COLOR), s.lengthM / 1000, { nose: nose(s), quiet: s.docked || !s.there }));
       }
       if (own) signs.push(sign("own", "ship", own, SHIP_COLOR, own.lengthM / 1000, { nose: nose(own) }));
     }
@@ -1101,6 +1101,7 @@ export class SolarRenderer {
     const bodies = (["earth", "moon"] as const).map((k) => ({ c: rel(f.bodies.get(k)!.position), r: f.bodies.get(k)!.eqR / 1000 }));
     drawChart(this.lines, {
       camera: this.camera, width: this.host.clientWidth, height: this.host.clientHeight, bodies, plane, paths, signs, notes,
+      reaches: fps ? [] : (near?.reaches ?? []).map(({ position, radiusM, ...r }) => ({ ...r, at: rel(position), km: radiusM / 1000 })),
     });
   }
 
@@ -1285,7 +1286,7 @@ export class SolarRenderer {
           key = `craft:${s.id}`;
           say(item.text, s.name);
           item.el.style.opacity = s.there ? "1" : "0.65";
-          item.el.style.color = s.foe ? FOE_COLOR : OTHER_COLOR;
+          item.el.style.color = s.color ?? (s.foe ? FOE_COLOR : OTHER_COLOR);
         }
       } else if (item.key.startsWith("blip-")) {
         const b = blips[Number(item.key.slice(5))]?.b;
@@ -1407,7 +1408,7 @@ function around(n: NearSnapshot, earth: Vec): NearSnapshot {
   const at = <T extends { position: Vec }>(c: T): T => ({ ...c, position: { x: earth.x + c.position.x, y: earth.y + c.position.y, z: earth.z + c.position.z } });
   const { carillon, highwatch, longshore } = n.stations;
   return {
-    ...n, own: n.own && at(n.own), others: n.others.map(at), blips: n.blips.map(at),
+    ...n, own: n.own && at(n.own), others: n.others.map(at), blips: n.blips.map(at), reaches: n.reaches?.map(at),
     stations: { carillon: at(carillon), highwatch: at(highwatch), longshore: at(longshore) },
   };
 }

@@ -560,7 +560,7 @@ const TURN: f64 = 0.000_1;
 const TIME: f64 = 0.002;
 /// Step for what a missile can still do, m/s.
 const FUEL: f64 = 0.1;
-const KINDS: [Kind; 3] = [Kind::Seeker, Kind::Hunter, Kind::Heavy];
+const KINDS: [Kind; 2] = [Kind::Seeker, Kind::Hunter];
 
 /// Place and velocity against the player's ship.
 fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {

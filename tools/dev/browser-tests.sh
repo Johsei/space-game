@@ -22,6 +22,7 @@ if [ "$how" = quick ]; then
   step together universe "node tools/dev/universe.mjs --quick"
 else
   step alone fight "$flight fight fight run:6 drawn shot:fight lose frames:12 drawn shot:lost"
+  step alone sneak "$flight sneak sneak 'hold:{\"throttle\":0.1}' run:30 'hold:{}' wait:500 shot:dark"
   step alone chip "$flight chip undock run:3 chip"
   step alone gas "$flight gas --graphics high tap:ship-Heron undock run:20 'look:{\"yaw\":2.4,\"pitch\":0.1,\"zoom\":0.5}' gas"
   step alone slow "$flight slow --graphics auto undock slow"

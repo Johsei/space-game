@@ -6,6 +6,7 @@
 //         stay                         out of the seat while docked (AP-41)
 //         lesson                       guided first flight: goes there by link, does what it says to the end
 //                                      (pictures of every part on the way)
+//         sneak | sneak:Alarm          the stealth practice at this level (AP-50); picture of its card on the way
 //         run:12                       12 s of flight at once, without drawing
 //         until:90                     the same up to this second of the flight, however long the steps before took
 //         frames:20                    a second of flight with everything that moves, but no picture of it
@@ -644,6 +645,19 @@ try {
       await flown();
       if (counted) await coarse();
     } else if (what === "lesson") await lesson();
+    else if (what === "sneak") {
+      await page.goto(`${origin}/schleichfahrt`);
+      await page.getByTestId("stealth-start").waitFor({ timeout: 60_000 });
+      await reach(page, "stealth-start");
+      await drawn(page);
+      await shoot("sneak");
+      await page.getByTestId("stealth-choose").click();
+      await page.getByTestId(`stealth-${arg || "Calm"}`).click();
+      await page.waitForTimeout(500);
+      await shoot("sneak-choice");
+      await page.getByTestId("stealth-start").click();
+      await flown();
+    }
     else if (what === "touch") await touch();
     else if (what === "gas") await gas();
     else if (what === "bridge") await bridge();
