@@ -46,7 +46,7 @@ B612 für Überschriften, Werte und Tasten, die Schrift des Geräts für Text zu
 | oben Mitte | Warnungen und Meldungen |
 | links unten | Schub: Hebel, darunter „Stopp“, daneben der Stick für die kleinen Düsen |
 | rechts unten | Lenken |
-| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete. Darüber, was zur Markierung gehört: „Andocken anfragen“, „Ausrichten“ |
+| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete. Darüber, was zur Markierung gehört: „Andocken anfragen“, „Ausrichten“. Im Gefecht ist „Ausrichten“ auch ohne Markierung da und nimmt den Feind, der der Nase am nächsten ist |
 
 Links ist alles, was das Schiff bewegt, rechts alles, was es dreht. Wer das Hologramm nach links legt, bekommt Zustand und Menü rechts.
 

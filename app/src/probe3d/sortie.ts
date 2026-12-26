@@ -46,6 +46,9 @@ export interface SortieOptions extends CombatOptions {
   onScope: (long: boolean) => void;
 }
 
+/** How near to an arrow a tap has to be, px. */
+const ARROW = 32;
+
 /** Hunters on the hologram, by what they are up to. */
 const MOOD_LIGHT: Record<HunterMood, THREE.Color> = {
   [HunterMood.Calm]: new THREE.Color(MOOD_COLOR[HunterMood.Calm]), [HunterMood.Curious]: new THREE.Color(MOOD_COLOR[HunterMood.Curious]),
@@ -309,8 +312,9 @@ export class SortieRenderer extends CombatRenderer {
     if (this.strolling) return false;
     const { session } = this.opt;
     const nearest = <T extends { mark: HudMark }>(all: T[], within: number): T | undefined =>
-      all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) })).filter(({ t, far }) => t.mark.inside && far < within)
-        .sort((a, b) => a.far - b.far)[0]?.t;
+      all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) }))
+        // What is outside the picture has an arrow at its rim to tap.
+        .filter(({ t, far }) => far < (t.mark.inside ? within : ARROW)).sort((a, b) => a.far - b.far)[0]?.t;
     const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
     const foe = nearest((session.armed ? [...session.view.drones, ...ships] : [])
       .map((d) => ({ id: d.id, mark: this.mark(vec(d.position).sub(vec(session.view.position))) })), 48);

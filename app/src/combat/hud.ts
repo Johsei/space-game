@@ -117,7 +117,8 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.arc(x, y, d.aim.ready ? 7 : 9, 0, 2 * Math.PI);
     if (d.aim.ready) c.fill();
     c.stroke();
-    if (d.aim.chance !== undefined) write(c, hitChance(d.aim.chance), x, y - 13);
+    // Beside the ring around the target, whose name and distance stand above and below.
+    if (d.aim.chance !== undefined) write(c, hitChance(d.aim.chance), x + 52, y + 4);
     if (d.sight?.inside && !d.aim.ready) {
       c.globalAlpha = 0.35;
       c.beginPath();
