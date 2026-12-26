@@ -99,8 +99,11 @@ function ahead(v: SortieView): string {
 export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: string; bad: boolean; calm?: boolean } | undefined {
   if (v.phase !== SortiePhase.Free) return undefined;
   if (v.warning === SortieWarning.Collision) return { text: "KOLLISION – ausweichen!", bad: true };
+  if (v.intruders && v.losing > 0) return { text: `Enterer übernehmen die Brücke: ${Math.round(100 * v.losing)} %`, bad: true };
+  const coming = v.boats.filter((b) => !b.friend && b.on === v.fight.id && b.burnt < 1);
+  if (coming.some((b) => !b.flying)) return { text: "Enterer brennen sich durch die Hülle!", bad: true };
+  if (coming.length > 0) return { text: `${coming.length > 1 ? `${coming.length} Enterkapseln` : coming[0].pod ? "Enterkapsel" : "Enteranzug"}! Antippen: alle PDC darauf`, bad: true };
   if (v.intruders && v.foot.seated) return { text: "Enterer an Bord – steh auf und wehr dich!", bad: true };
-  if (v.boats.some((b) => b.on === v.fight.id && b.burnt < 1)) return { text: "Enterer brennen sich durch die Hülle!", bad: true };
   if (v.warning === SortieWarning.Brake) return { text: `${ahead(v)} voraus: jetzt bremsen`, bad: false };
   if (v.warning === SortieWarning.Avoiding) return { text: "Kollisionsschutz hält Abstand", bad: false };
   if (v.heat > 0.6) return { text: "Das Schiff verglüht – hochziehen!", bad: true };
@@ -127,6 +130,7 @@ export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> =
   [SortiePhase.Ground]: ["Aufgeschlagen", "Das Schiff ist auf die Erde gestürzt."],
   [SortiePhase.Crash]: ["Zerschellt", "Zu schnell in die Station geflogen. Der Kollisionsschutz hält nur, was er noch bremsen kann."],
   [SortiePhase.CrewLost]: ["Crew verloren", "Das Schiff fliegt noch, aber an Bord kann niemand mehr handeln. Mit Anzug und geschlossenem Helm übersteht die Crew auch ein Leck."],
+  [SortiePhase.Taken]: ["Gekapert", "Enterer haben deine Brücke übernommen. Tippe Enterkapseln früh an, dann feuern alle PDC darauf, und verteidige die Brücke zu Fuß."],
   [SortiePhase.Shot]: ["Schiff verloren", "Die Hülle hat zu viele Treffer abbekommen."],
 };
 

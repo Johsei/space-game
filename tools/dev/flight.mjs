@@ -13,6 +13,7 @@
 //         lose                         guns off until the ship is shot down (after `fight`)
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
 //         prey                         the flight in which one boards ships (E-064), before anybody has come
+//         stormed                      runs on until an opponent's pod is 250 m away (after `fight`); not in every flight one comes
 //         when:S.prey                  runs on until this holds, for two minutes at most
 //         storm:21,0;25,0              to these places like `stroll`, and shoots at everybody of the other side on the way
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
@@ -40,6 +41,8 @@
 //         size:760x350                 turns or resizes the screen
 //         drawn                        waits until nothing is missing in the picture any more
 //         shot | shot:name             picture to target/shots/, listed at the end
+//         film:name,4,10               4 s of flight in exact steps of 1/60 s, 10 pictures a second: how something moves can
+//                                      only be judged from these, not from single pictures (E-065)
 //         cost:name                    what a picture costs here, in numbers (docs/LEISTUNG.md); the picture is black after it
 //         say:S.now.heightM            prints an expression; S = SortieSession, R = renderer
 //
@@ -696,6 +699,14 @@ try {
       await shoot("prey");
       await page.getByTestId("flight-start-fight").click();
       await flown();
+    } else if (what === "stormed") {
+      const came = await page.evaluate(() => {
+        const near = () => S.boarders && S.now.boats.some((b) => !b.friend && Math.hypot(b.position.x, b.position.y, b.position.z) < 250);
+        const end = S.now.timeS + 900;
+        while (S.running && S.now.timeS < end && !near()) S.advance(1 / 60);
+        return !!near();
+      });
+      if (!came) throw new Error("nobody came");
     } else if (what === "when") {
       const held = await page.evaluate((e) => {
         const end = S.now.timeS + 120;
@@ -754,6 +765,22 @@ try {
       await page.getByTestId(arg).click();
     } else if (what === "frames") {
       await page.evaluate((n) => { for (let i = 0; i < n; i++) { R.time += 0.05; R.frame(0.05); } }, Number(arg));
+    } else if (what === "film") {
+      const [label, seconds, rate] = arg.split(",");
+      const every = Math.round(60 / Number(rate));
+      await page.evaluate(() => R.halt(true));
+      for (let i = 0; i < Number(seconds) * Number(rate); i++) {
+        await page.evaluate((n) => {
+          paint(false);
+          for (let k = 1; k < n; k++) R.picture(1 / 60);
+          paint(true);
+          R.picture(1 / 60);
+        }, every);
+        const file = path.join(shots, `${name}-${label}-${String(i).padStart(3, "0")}.png`);
+        await page.screenshot({ path: file, timeout: 90_000 });
+        pictures.push(file);
+      }
+      await page.evaluate(() => R.halt(false));
     } else if (what === "lose") {
       const end = await page.evaluate(() => {
         S.guns = false;

@@ -22,6 +22,6 @@ export function boardingNews(session: Pick<Flight, "now">): { text: string; bad?
   }
   if (foot.atFoeHelm) return foot.held ? { text: "Die Brücke wird noch verteidigt", bad: true, share: foot.taking } : { text: "Du übernimmst das Schiff", share: foot.taking };
   if (foot.onFoe) return { text: "Bring die Brücke in deine Hand", share: foot.taking > 0 ? foot.taking : undefined };
-  if (intruders && foot.atHome) return { text: "Enterer an Bord", bad: true };
+  if (intruders && foot.atHome) return session.now.losing > 0 ? { text: "Enterer übernehmen die Brücke", bad: true, share: session.now.losing } : { text: "Enterer an Bord", bad: true };
   return undefined;
 }

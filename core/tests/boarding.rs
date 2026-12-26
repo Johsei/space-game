@@ -67,7 +67,8 @@ fn a_pod_and_a_suit_get_through_every_hull() {
                 s.flights[0].person.place == Place::Ship(id)
             });
             let burn = if pod { BURN.0.0 } else { BURN.1.0 };
-            assert!((hole - burn).abs() < 0.1, "{hole} s");
+            // Before it burns it draws the last metres in: 2.5 m take less than a second.
+            assert!(hole > burn && hole < burn + 1.0, "{hole} s");
             // Inside, beside the wall, on the floor
             let me = s.flights[0].person;
             let plan = ship(class);
@@ -207,6 +208,16 @@ fn a_pod_never_jumps() {
                     let turned = libm::acos(now.1.dot(last.1).min(1.0));
                     assert!(turned < 0.1, "{class:?} {pod}: {turned} rad");
                 }
+                // It stops before the hull and never gets into it: its bow is 2.1 m before a pod's
+                // middle and 1.2 m before that of a suit.
+                let hole =
+                    sim::boarding::nearest_hole(&s.fight.crafts[1], s.pod_axes(own).unwrap().0);
+                let (at, out) = outside(class, hole);
+                let before = (now.0 - at).dot(out);
+                assert!(
+                    before > if pod { 1.9 } else { 1.05 },
+                    "{class:?} {pod}: {before} m from the hull"
+                );
                 last = now;
                 open = s.boats.iter().any(|b| b.left <= 0.0);
                 if open {

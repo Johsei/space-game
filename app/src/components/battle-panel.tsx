@@ -6,7 +6,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { GEARS, gearLine, losses, sketch, stimLine } from "@/combat/damage";
 import { Row } from "@/components/flight-parts";
 import { TouchButton } from "@/components/touch-controls";
-import { shipFacts } from "@/core/sortie";
+import { factsOf } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { colors, space, typeface } from "@/theme";
 
@@ -18,7 +18,7 @@ const NAMES = [["gun", "PDC"], ["tube", "Rohr"], ["jet", "Düsen"], ["engine", "
 export function BattlePanel({ session, doses }: { session: Flight; doses: boolean }) {
   const { fight, model } = session.now;
   const { crew, damage } = fight;
-  const facts = shipFacts().find((f) => f.model === model)!;
+  const facts = factsOf(model);
   const { hull, spots } = sketch(facts, damage);
   const lines = losses(damage, crew);
   const px = (v: number) => (v * SIZE).toFixed(1);

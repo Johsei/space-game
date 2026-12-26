@@ -122,12 +122,14 @@ const ship: Painter = (g, d, c) => {
     write(g, "Waffen", 578, 430, 38, c.dim);
     write(g, "gesichert", 1028, 430, 44, GOOD, 700, "right");
   }
-  const count = (name: string, y: number, n: number, most: number, color: string) => {
+  const count = (name: string, y: number, n: number, most: number, color: string, part = 0, more = "") => {
     write(g, name, 578, y, 38, c.dim);
     for (let i = 0; i < most; i++) box(g, 578 + i * (450 / most), y + 18, 450 / most - 8, 24, 6, i < n ? color : "rgba(255,255,255,0.08)");
-    write(g, String(n), 1028, y, 44, n > 0 ? c.text : WARN, 700, "right");
+    // The one that is being loaded
+    if (part > 0.05 && n < most) box(g, 578 + n * (450 / most), y + 18, Math.max(6, (450 / most - 8) * part), 24, 6, c.dim);
+    write(g, `${n}${more}`, 1028, y, 44, n > 0 ? c.text : WARN, 700, "right");
   };
-  count("Lenkwaffen", 530, d.tubes, d.most.tubes, c.accent);
+  count("Lenkwaffen", 530, d.tubes, d.most.tubes, c.accent, d.loading, ` + ${d.stock}`);
   count("Köder", 630, d.decoys, d.most.decoys, "#ffa23e");
 };
 
@@ -176,7 +178,7 @@ function silhouette(g: G, d: BridgeData, x: number, y: number): void {
 }
 
 const BLIP: Record<BlipKind, [string, number]> = {
-  station: ["#7fc8ff", 13], goal: ["#ffd76a", 16], vessel: ["#b9c6d8", 8], friend: [GOOD, 13], foe: [RED, 14], missile: [RED, 9], drone: [WARN, 11],
+  station: ["#7fc8ff", 13], goal: ["#ffd76a", 16], vessel: ["#b9c6d8", 8], friend: [GOOD, 13], foe: [RED, 14], missile: [RED, 9], drone: [WARN, 11], pod: ["#ff7ad9", 13],
 };
 
 const scope: Painter = (g, d, c, time) => {
@@ -296,7 +298,7 @@ const lamps: Painter = (g, d, _c, time) => {
 export const SAYS: Partial<Record<ScreenKey, (d: BridgeData, time: number) => string>> = {
   lamps: (d, time) => lit(d, time).map(([, on]) => Number(on)).join(""),
   ship: (d) => [
-    d.model, ...[d.hull, d.tank, d.crew, d.guns?.heat ?? -1].map((v) => Math.round(v * 200)), d.guns?.on, d.tubes, d.decoys, d.most.tubes, d.most.decoys,
+    d.model, ...[d.hull, d.tank, d.crew, d.guns?.heat ?? -1].map((v) => Math.round(v * 200)), d.guns?.on, d.tubes, d.stock, Math.round(10 * (d.loading ?? 0)), d.decoys, d.most.tubes, d.most.decoys,
   ].join(),
   near: (d) => d.near.map((n) => `${n.name} ${n.note} ${n.kind}`).join(),
 };

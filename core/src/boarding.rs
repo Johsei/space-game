@@ -53,15 +53,19 @@ const AFTERMATH: f64 = 20.0;
 const HOLD: f64 = 2.5;
 /// … if it is no faster than this against it, m/s.
 const TOUCH: f64 = 14.0;
-/// Fastest it closes in, m/s, and slowest.
-const CLOSING: (f64, f64) = (280.0, 5.0);
+/// Fastest it closes in, m/s.
+const CLOSING: f64 = 280.0;
 /// It aims at a place this far beside the hull until it is on the right side of it, m.
 const BESIDE: f64 = 45.0;
 /// How far the middle of a pod, and of a suit, is outside while it burns, m: the collar at its bow
 /// lies against the hull.
 pub const OUTSIDE: (f64, f64) = (2.0, 1.15);
-/// How quickly it closes the last gap once it has taken hold, 1/s.
-const DRAW_IN: f64 = 5.0;
+/// How fast it closes the last gap once it has taken hold: so much for every metre, 1/s, and so
+/// much in any case, m/s. With that it meets the hull.
+const DRAW_IN: (f64, f64) = (2.0, 1.2);
+/// How it comes to rest before the hull: speed for every metre that is left, 1/s, and how firmly
+/// it holds the speed it wants, 1/s.
+const HALT: (f64, f64) = (2.5, 8.0);
 /// Over this distance it turns its bow to the hull, m.
 const LINE_UP: f64 = 60.0;
 /// Time until a computer opponent has another pod ready, s.
@@ -145,13 +149,20 @@ pub(crate) fn steer(m: &mut Missile, make: &Make, target: &Craft) {
     let goal = if beside { hole + out * BESIDE } else { hole };
     let to = goal - m.r;
     let far = to.norm().max(1e-6);
-    // Half of the thrust is left for whatever the other one does.
-    let speed = (make.burn * far)
-        .sqrt()
-        .clamp(CLOSING.1, CLOSING.0)
-        .min(far * 4.0 + 1.0);
+    // Far out it can stop with half of its thrust, the other half is left for whatever the other
+    // one does; the last metres it only creeps, or it would go right through the hull.
+    let soft = make.burn / (2.0 * HALT.0);
+    let speed = ((make.burn * far + soft * soft).sqrt() - soft).min(CLOSING);
+    // The hole goes round with its ship.
+    let v = v + ship.attitude.apply(ship.rate.cross(at));
     let want = v + to / far * speed;
-    let push = (want - m.v) * 3.0 + ship.attitude.apply(ship.thrust);
+    // As it comes nearer it has to become slower: what that takes is known before it is late.
+    let brake = if speed < CLOSING {
+        make.burn * speed / (2.0 * (speed + soft))
+    } else {
+        0.0
+    };
+    let push = (want - m.v) * HALT.1 - to / far * brake + ship.attitude.apply(ship.thrust);
     let size = push.norm();
     if m.age < make.light || size < 1e-6 {
         m.push = 0.0;
@@ -273,7 +284,9 @@ impl State {
             f.hangar = (f.hangar - STEP.0).max(0.0);
         }
         for b in &mut self.boats {
-            b.gap = b.gap * (1.0 - DRAW_IN * STEP.0);
+            let far = b.gap.norm();
+            let step = (DRAW_IN.0 * far + DRAW_IN.1) * STEP.0;
+            b.gap = b.gap * (1.0 - step / far.max(step));
         }
         if !self.fight.mirror {
             self.latch();
@@ -285,7 +298,9 @@ impl State {
         } else {
             for b in &mut self.boats {
                 // The host says when they are through.
-                b.left = if b.left > 0.0 {
+                b.left = if b.gap.norm() > 0.0 {
+                    b.left
+                } else if b.left > 0.0 {
                     (b.left - STEP.0).max(1e-3)
                 } else {
                     0.0
@@ -348,6 +363,10 @@ impl State {
             if b.left <= 0.0 {
                 continue;
             }
+            if b.gap.norm() > 0.0 {
+                // Its collar does not touch the hull yet.
+                continue;
+            }
             self.boats[n].left = (b.left - STEP.0).max(0.0);
             if self.boats[n].left <= 0.0 {
                 self.enter_through(&b);
@@ -374,8 +393,11 @@ impl State {
             let me = f.person;
             if me.place == Place::Pod(b.id) {
                 leader = b.by;
+                let mut gun = me.gun;
+                gun.out = true;
                 f.person = Person {
                     health: me.health,
+                    gun,
                     // Where they look stays where they look.
                     turned: crate::person::wrapped(heading - me.heading),
                     ..Person::standing(place, there(0.0, 0.7), heading)

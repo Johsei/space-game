@@ -6,7 +6,7 @@ import { type RoomSky, skyForLight } from "@/core/room";
 import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, type Reach, shipLength, type Vec } from "@/core/scene";
 import { SortiePhase, SortieStation, type ShipModel, type SortieOrbit } from "@/core/sortie";
 
-import { stationOf } from "./contacts";
+import { boatName, stationOf } from "./contacts";
 import type { Flight } from "./flight";
 import { MOOD_COLOR, MOOD_NAME } from "./stealth";
 import { AWAY } from "./signs";
@@ -112,9 +112,11 @@ export class FlightChart {
         },
         others,
         blips: [
-          ...view.missiles.map(blip("missile", "Lenkwaffe", true)),
+          ...view.missiles.filter((m) => !m.pod && !m.suit).map(blip("missile", "Lenkwaffe", true)),
           ...view.drones.map(blip("drone", "Drohne", true)),
-          ...view.own.map(blip("missile", "", false)),
+          ...view.own.filter((m) => !m.pod && !m.suit).map(blip("missile", "", false)),
+          ...around.boats.filter((b) => b.flying).map((b): Blip =>
+            ({ id: `pod-${b.id}`, kind: "pod", foe: !b.friend, name: boatName(b), position: place(b.position), drift: loose(b.velocity) })),
           ...view.decoys.map(blip("decoy", "", false)),
           ...now.traffic.map((v, i): Blip => ({
             id: `vessel-${v.name}`, kind: "vessel", foe: false, name: v.name,

@@ -139,7 +139,7 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "lamp", BODY, s, 3.6, 12, -40, 3, 0.5, 0.3, 0.9);
     for (const [y, z, w, d] of [[-20, 12.4, 6, 3], [-27, 11, 5, 4.4], [-36, 11.4, 9, 4.6]]) k.box("gun", 0.5, w, d, [top(BODY, y) + 0.05, y, s * z], [0, 0, 0], 0.15);
     turret(k, [8.2, -1.5, s * 13], 1.12);
-    silos(k, [8.4, -11.6, s * 12.8], [1, 0, 0], 3, HERON_TUBE);
+    silos(k, [8.4, -11, s * 12.8], [1, 0, 0], 4, HERON_TUBE);
     gunRing(k, [6.9, 15.5, s * 9.6], [1, 0, s * 0.3], HERON_GUN);
     gunRing(k, [7.1, -43, s * 13.6], [1, 0, s * 0.3], HERON_GUN);
     gunRing(k, [-3.4, 15.4, s * 6.6], [-0.4, 0, s], HERON_GUN);

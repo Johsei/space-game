@@ -8,7 +8,7 @@ import { gearLine, sketch, stimLine } from "../src/combat/damage";
 import { CrewGear, HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
 import { RoomSkill } from "../src/core/room";
-import { LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
+import { factsOf, LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
 import { boardingNews } from "../src/flight/walk";
@@ -189,12 +189,12 @@ describe("one flight", () => {
     s.armed = false;
     s.setInput("keys", { ...IDLE, missile: true });
     s.setInput("keys", IDLE);
-    assert.equal(s.view.tubesLeft, s.place.tubes);
+    assert.equal(s.view.tubesLeft, factsOf(s.now.model).tubes.length);
     if (!s.running) return;
     s.armed = true;
     s.mark(s.now.targets[0]);
     s.fire();
-    assert.equal(s.view.tubesLeft, s.place.tubes - 1);
+    assert.equal(s.view.tubesLeft, factsOf(s.now.model).tubes.length - 1);
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
   });
@@ -250,6 +250,7 @@ describe("boarding", () => {
     wait(s, 40, () => s.now.foot.ride?.burnt !== undefined);
     assert.match(boardingNews(s)!.text, /Brennt sich/);
     wait(s, 6, () => s.now.foot.ride === undefined);
+    s.advance(0.05);
     const { foot } = s.now;
     assert.deepEqual([foot.places[0].ship, foot.onFoe, foot.armed], [other, true, true]);
     // The pod burns for five seconds, and three of the crew of a Heron came along.

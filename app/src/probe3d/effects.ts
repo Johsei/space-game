@@ -18,6 +18,9 @@ class Pool {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private shown = 0;
+  /** The most that was in use lately. */
+  private peak = [0, 0];
+  private calls = 0;
   protected readonly m = new THREE.Matrix4();
   private readonly c = new THREE.Color();
 
@@ -42,7 +45,11 @@ class Pool {
   }
 
   end(): void {
-    const most = Math.max(this.n, this.shown);
+    // A picture that is left out never reaches the chip, and what was put away in it would stay there: all that was in use
+    // in the last second or two is sent, too.
+    if (++this.calls % 90 === 0) this.peak = [0, this.peak[0]];
+    this.peak[0] = Math.max(this.peak[0], this.n, this.shown);
+    const most = Math.max(...this.peak);
     for (let i = this.n; i < this.shown; i++) this.mesh.setMatrixAt(i, ZERO);
     this.shown = this.n;
     // Only what is in use goes to the graphics chip.

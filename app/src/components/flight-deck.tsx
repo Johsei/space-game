@@ -9,7 +9,7 @@ import { alerts } from "@/combat/damage";
 import { headline } from "@/combat/words";
 import { BattlePanel } from "@/components/battle-panel";
 import { FlightChartView } from "@/components/flight-chart";
-import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
+import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, MissileRack, StatusDial } from "@/components/flight-hud";
 import { BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { FrameRate } from "@/components/frame-rate";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
@@ -20,7 +20,7 @@ import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
 import { hailed, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
@@ -259,6 +259,7 @@ export function FlightDeck({
       key: "guns" as const, name: session.guns ? "PDC" : "PDC aus", value: session.guns ? 1 - fight.heat : 0, alert: fight.overheated ? "PDC heiß" : undefined,
     }] : []),
   ];
+  const rack = session.armed ? <MissileRack tubes={factsOf(now.model).tubes.length} loaded={fight.tubesLeft} loading={fight.tubeLoading} stock={fight.stock} /> : undefined;
   const openPanel = (p: string | undefined) => {
     setFold(false);
     setPanel(p);
@@ -427,7 +428,7 @@ export function FlightDeck({
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {manned ? (
           <HudCorner mirrored={mirrored}>
-            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} notes={wide ? undefined : dialNotes} />}
+            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} rack={rack} notes={wide ? undefined : dialNotes} />}
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />

@@ -64,7 +64,7 @@ export default function StartScreen() {
             <Text style={styles.ship} accessibilityRole="header" testID="ship-class">{SHIP_NAME[own.model]}</Text>
             <Text style={styles.where} testID="ship-where">{whereabouts(own)}</Text>
           </View>
-          <ShipState ship={own} {...full()} />
+          <ShipState ship={own} decoys={combatScene().decoys} />
           {!wide && picture}
           {link === "none"
             ? <Text style={text.warn}>Dieses Universum gibt es auf dem Server nicht mehr. Beginne unten ein neues oder lass dich einladen.</Text>
@@ -105,11 +105,6 @@ export default function StartScreen() {
     </Scroll>
   );
 }
-
-const full = () => {
-  const { tubes, decoys } = combatScene();
-  return { tubes, decoys };
-};
 
 /** Links to this page: into somebody's universe, or with the own ship from another device. */
 function useInvitation(universe: Universe | undefined) {

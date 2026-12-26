@@ -1,7 +1,7 @@
 // The marks on the picture, drawn on a 2D canvas over it: who that is, how far, whether it comes or
 // goes; threats with seconds to go, arrows for what is outside, sight and lead of the guns.
 import { Danger, type Passing } from "@/core/combat";
-import { drawBar, drawSign, REACH, type SignShape, toneOf } from "@/flight/signs";
+import { BOARDERS, drawBar, drawSign, REACH, type SignShape, toneOf } from "@/flight/signs";
 import { FEAR, isStill } from "@/flight/words";
 import { typeface } from "@/theme";
 
@@ -34,6 +34,21 @@ export interface ShipMark {
   watch?: { notice: number; color: string };
 }
 
+/** Boarders (E-065). */
+export interface BoatMark {
+  mark: HudMark;
+  name: string;
+  distance: number;
+  /** They come for the player's ship: until they are there, s. */
+  onUs: boolean;
+  timeS?: number;
+  friend: boolean;
+  /** All the guns fire at it. */
+  picked: boolean;
+  /** At a hull: how far they are through, 0 to 1. */
+  burnt?: number;
+}
+
 /** A place or a civil vessel. */
 export interface Tag {
   mark: HudMark;
@@ -53,6 +68,8 @@ export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
   drones: { mark: HudMark; distance: number; armour: number; marked?: boolean; picked?: boolean; more?: string[]; passing?: Passing }[];
   ships?: ShipMark[];
+  /** Pods and suits on their way or at a hull. */
+  boats?: BoatMark[];
   /** Civil vessels and stations. */
   tags?: Tag[];
   /** Where to go: the port to dock at. */
@@ -190,6 +207,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.stroke();
   }
   for (const s of d.ships ?? []) shipMark(c, w, s, d.disc);
+  for (const b of d.boats ?? []) boatMark(c, w, b, d.disc);
   for (const m of d.missiles) {
     if (!m.onUs) continue;
     const color = hudColor(m.timeS);
@@ -214,6 +232,49 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     if (m.timeS !== undefined) write(c, seconds(m.timeS), x, y - 17);
   }
   c.shadowBlur = 0;
+}
+
+/** A ring around the sign of a pod, broken while the guns do not aim at it, with its name: nothing else looks like it. */
+function boatMark(c: CanvasRenderingContext2D, w: number, b: BoatMark, disc: HudData["disc"]): void {
+  const color = b.friend ? GREEN : b.picked ? RED : BOARDERS;
+  const { x, y, inside } = b.mark;
+  const loud = b.onUs && !b.friend;
+  c.save();
+  c.strokeStyle = c.fillStyle = color;
+  c.font = `700 ${loud ? 13 : 11}px ${typeface}`;
+  const when = b.burnt !== undefined ? `${Math.round(100 * b.burnt)} %` : b.timeS !== undefined ? `${seconds(b.timeS)} s` : range(b.distance);
+  if (!inside) {
+    // Who it is the warning says.
+    if (loud) outside(c, w, b.mark, 14, when, undefined, disc);
+    c.restore();
+    return;
+  }
+  const r = loud ? 20 : 13;
+  drawSign(c, "pod", x, y, color);
+  c.lineWidth = b.picked ? PICKED : 2.2;
+  if (b.burnt !== undefined) {
+    c.globalAlpha = 0.35;
+    c.beginPath();
+    c.arc(x, y, r, 0, 2 * Math.PI);
+    c.stroke();
+    c.globalAlpha = 1;
+    c.beginPath();
+    c.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * b.burnt);
+    c.stroke();
+  } else {
+    if (!b.picked) c.setLineDash([(r * Math.PI) / 4, (r * Math.PI) / 4]);
+    c.beginPath();
+    c.arc(x, y, r, Math.PI / 8, 2 * Math.PI + Math.PI / 8);
+    c.stroke();
+    c.setLineDash([]);
+  }
+  if (loud || b.friend) write(c, b.name, x, y - r - 7);
+  write(c, when, x, y + r + 16);
+  if (loud && b.burnt === undefined) {
+    c.font = `600 11px ${typeface}`;
+    write(c, b.picked ? "alle PDC feuern" : "antippen", x, y + r + 31);
+  }
+  c.restore();
 }
 
 /** Corners, name, distance and hull; pale while it is sheltered. */

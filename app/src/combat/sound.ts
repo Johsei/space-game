@@ -16,6 +16,9 @@ export class CombatSound {
   private warnAt = 0;
   private creakAt = 0;
   private tubes = 0;
+  /** The next tone for boarders, and whether they hold on to the hull. */
+  private boardAt = 0;
+  private held = false;
   on = true;
 
   /** Browsers only allow sound that starts from a tap: create this in its handler. */
@@ -267,11 +270,25 @@ export class CombatSound {
       this.creakAt = t + 3.2;
     }
     // The nearer the missile, the faster the warning.
-    const first = Math.min(...v.missiles.filter((m) => m.flag).map((m) => m.timeToGoS ?? 99));
+    const first = Math.min(...v.missiles.filter((m) => m.flag && !m.pod && !m.suit).map((m) => m.timeToGoS ?? 99));
     if (running && first < 9 && t > this.warnAt) {
       this.beep(first < 3 ? 1150 : 880, 0.07, 0.16);
       this.warnAt = t + Math.max(0.1, first * 0.11);
     }
+  }
+
+  /** Two tones for boarders, unlike those for missiles: slow on their way, fast at the hull. A blow when they hold on. */
+  boarders(b: { burnt?: number } | undefined): void {
+    const t = this.ctx.currentTime;
+    if (b?.burnt !== undefined && !this.held) {
+      this.thud(1.4, 62, 0.5);
+      this.groan(0.3, 0.1);
+    }
+    this.held = b?.burnt !== undefined;
+    if (!b || t < this.boardAt) return;
+    this.beep(392, 0.16, 0.12);
+    this.beep(294, 0.2, 0.12, 0.18);
+    this.boardAt = t + (this.held ? 1.1 : 2.2);
   }
 
   /** Handguns near by, by how far away, and the cutter that eats itself through a hull. */

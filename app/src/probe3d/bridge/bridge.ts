@@ -308,7 +308,8 @@ export class Bridge implements Inner {
     const rough = 0.00035 * w.thrust.length() / 10 + 0.02 * w.shake * w.shake;
     const t = this.time;
     const eye = new THREE.Vector3(...view.eye);
-    if (onFoot) eye.copy(this.eyes(walk, dt));
+    if (walk) this.interior.settle(walk);
+    if (onFoot) eye.copy(this.through(walk, this.eyes(walk, dt)));
     else this.standing = 0;
     if (walk) this.handle(walk, dt);
     this.camera.position.copy(eye).add(this.pushed)
@@ -375,6 +376,15 @@ export class Bridge implements Inner {
     this.fallen = THREE.MathUtils.clamp(this.fallen + (foot.outS > 0 ? dt : -dt) / 0.6, 0, 1);
     const height = THREE.MathUtils.lerp(rise - SINK * foot.low, 0.3, THREE.MathUtils.smoothstep(this.fallen, 0, 1));
     return new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x).add(this.interior.offset);
+  }
+
+  /** Whoever has just burnt their way in comes along the hole to where they stand. */
+  private through({ enters }: Walk, eye: THREE.Vector3): THREE.Vector3 {
+    const way = enters && this.interior.way(enters.ship, enters.boat);
+    if (!way) return eye;
+    const t = THREE.MathUtils.smootherstep(enters.t, 0, 1);
+    const bend = way.through.clone().addScaledVector(way.through.clone().sub(way.from).normalize(), 0.3);
+    return way.from.clone().lerp(bend, t).lerp(bend.lerp(eye, t), t);
   }
 
   /** The gun in the player's hand: comes up, kicks and sinks. */

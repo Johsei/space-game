@@ -2,13 +2,15 @@
 // flat shape for its kind, a bar for whether it comes or goes, and a colour when it is dangerous.
 import { Danger, type Passing } from "@/core/combat";
 
-export type SignShape = "ship" | "station" | "vessel" | "drone" | "missile" | "decoy";
+export type SignShape = "ship" | "station" | "vessel" | "drone" | "missile" | "decoy" | "pod";
 
 /** It comes closer, it goes away, brake now, too late for that. */
 export const CLOSER = "#6db3ff";
 export const AWAY = "#7dffb0";
 export const BRAKE = "#ffb35c";
 export const LATE = "#ff5a4d";
+/** Boarders on their way, in no other colour that means something else. */
+export const BOARDERS = "#ff7ad9";
 
 /** Half as long as the bar can get, px. */
 export const REACH = 27;
@@ -81,6 +83,19 @@ export function drawSign(c: CanvasRenderingContext2D, kind: SignShape, x: number
     c.lineTo(-5.5, 0);
     c.closePath();
     c.fill();
+  } else if (kind === "pod") {
+    // A capsule with a collar in front
+    c.rotate(angle);
+    c.moveTo(4, -4.5);
+    c.lineTo(-3, -4.5);
+    c.arc(-3, 0, 4.5, -Math.PI / 2, Math.PI / 2, true);
+    c.lineTo(4, 4.5);
+    c.closePath();
+    c.fill();
+    c.moveTo(7.5, -6.5);
+    c.lineTo(7.5, 6.5);
+    c.lineWidth = 2.4;
+    c.stroke();
   } else if (kind === "missile") {
     c.arc(0, 0, 2.6, 0, 2 * Math.PI);
     c.fill();
