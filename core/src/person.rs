@@ -44,7 +44,7 @@ pub const AIMED: f64 = 2.3;
 /// How quickly the feet follow the wish, 1/s; in the air a tenth of that.
 const GRIP: f64 = 9.0;
 /// Speed of the lifts, m/s.
-pub const LIFT: f64 = 3.0;
+pub const LIFT: f64 = 5.0;
 /// People farther away than this are not in sight, m.
 const SIGHT: f64 = 60.0;
 /// From this far one can take the seat at the helm, m: from where one stands after getting up, and
@@ -653,10 +653,7 @@ impl Person {
             -up * sight.y.signum()
         };
         self.v = turn.apply(self.v);
-        self.look(
-            libm::atan2(-ahead.z, ahead.x),
-            libm::atan2(sight.y, flat),
-        );
+        self.look(libm::atan2(-ahead.z, ahead.x), libm::atan2(sight.y, flat));
         (self.place, self.r) = (place, r);
     }
 
@@ -674,7 +671,11 @@ fn stride(weight: f64, sprint: bool) -> f64 {
         return if sprint { STRIDE.1 } else { STRIDE.0 };
     }
     let g = weight / G0;
-    let share = if g > 1.2 { 1.0 / (1.0 + 1.2 * (g - 1.2)) } else { 1.0 };
+    let share = if g > 1.2 {
+        1.0 / (1.0 + 1.2 * (g - 1.2))
+    } else {
+        1.0
+    };
     share * if sprint { SPRINT } else { RUN }
 }
 
@@ -855,13 +856,16 @@ impl State {
         self.boats.retain(|b| b.on != id);
     }
 
-    /// The lift under player `i` starts, if there is one with a stop that way.
+    /// The lift under player `i` starts, if there is one with a stop that way. While it is on its
+    /// way there it goes on to the stop after that.
     pub fn ride(&mut self, i: usize, up: bool) {
         let me = self.flights[i].person;
-        if me.seated || me.adrift || me.lift.is_some() || me.out > 0.0 || me.up > 0.0 {
+        if me.seated || me.adrift || me.out > 0.0 || me.up > 0.0 {
             return;
         }
-        self.flights[i].person.lift = self.next_stop(&me, up);
+        if let Some(next) = self.next_stop(&me, up) {
+            self.flights[i].person.lift = Some(next);
+        }
     }
 
     /// Where the lift under somebody goes, if there is one with a stop that way. On a docked ship it
@@ -869,7 +873,18 @@ impl State {
     #[must_use]
     pub fn next_stop(&self, me: &Person, up: bool) -> Option<f64> {
         let plan = self.plan(me.place)?;
-        let out = up && plan.tower && plan.on_lift(me.r) && self.passable(me.place, 0);
+        let mut me = *me;
+        if let Some(y) = me.lift {
+            if (y > me.r.y) != up {
+                return None;
+            }
+            me.r.y = y;
+        }
+        let out = up
+            && me.r.y < plan.port
+            && plan.tower
+            && plan.on_lift(me.r)
+            && self.passable(me.place, 0);
         plan.stop(me.r, up).or(out.then_some(plan.port))
     }
 

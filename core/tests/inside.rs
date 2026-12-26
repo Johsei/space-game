@@ -183,10 +183,12 @@ fn from_the_own_helm_to_the_bridge_of_another_ship() {
     assert_eq!(s.flights[0].person.place, Place::Ship(other));
     // The lift takes them in to the highest deck, and then down to the one of the bridge.
     wait(&mut s, 240);
-    for _ in 0..3 {
-        obey(&mut s, 0, Order::Ride(false));
-        wait(&mut s, 600);
+    // Asked again on the way it goes on to the stop after that, and does not turn round.
+    for down in [false, false, false, true] {
+        obey(&mut s, 0, Order::Ride(down));
+        wait(&mut s, 5);
     }
+    wait(&mut s, 600);
     let helm = ship(Class::Heron).helm.unwrap();
     run_to(&mut s, 0, helm.beside, 2_000);
     // The seat there belongs to somebody else.

@@ -504,10 +504,7 @@ fn wanted_rate(s: &State, c: &Controls) -> Vec3 {
         return Vec3::ZERO;
     }
     // As fast as the thrusters can still stop in time, with a margin.
-    let rate = (2.0 * 0.6 * most * angle)
-        .sqrt()
-        .min(pace)
-        .min(1.5 * angle);
+    let rate = (2.0 * 0.6 * most * angle).sqrt().min(pace).min(1.5 * angle);
     error * (rate / angle)
 }
 

@@ -110,7 +110,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
-        <Text style={styles.place} testID="walk-where">{ride ? "" : where}</Text>
+        <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, " · Aufzug") : where}</Text>
         <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose)}</Text>
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
