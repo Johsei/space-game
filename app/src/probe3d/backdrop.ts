@@ -6,7 +6,7 @@
 // flights it is a stage set: place and lighting are chosen for the look, not taken from the core.
 // In the universe Sun, stars and ground stand as they do at that moment (`Place.sky`).
 import {
-  cameraPosition, dFdx, dFdy, dot, exp, Fn, float,
+  cameraPosition, dFdx, dFdy, dot, exp, Fn, float, If,
   length, max, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, uniform, uv, vec3,
   vec4,
 } from "three/tsl";
@@ -201,28 +201,34 @@ export class Backdrop {
       const c = this.down;
       // Looking up from inside the air, its thickest part is where the eye is.
       const nearest = ray.mul(max(dot(c, ray), 0)).sub(c).toVar();
-      const h = max(length(nearest).sub(EARTH_R), 0).toVar();
-      const s = dot(normalize(nearest), this.sun).toVar();
-      // The ray grazes the air: how much of it lies in the way falls off with height, blue last.
-      const thin = exp(h.div(-AIR_H)).toVar();
-      const c0 = dot(ray, this.sun).toVar();
-      // What every stretch of the way adds. With the Sun behind the rim the far end still lies in its light, which came
-      // through a lot of air itself and is red below and blue above: dusk.
-      const lit = vec3(0).toVar();
-      for (const { t, share, before } of WAY) {
-        const up = s.add(c0.mul(t / EARTH_R)).toVar();
-        const rise = float(1).div(up.abs().add(0.026)).toVar();
-        // Below the horizontal sunlight first comes down through the air and then up again.
-        const dip = exp(up.mul(up).mul(EARTH_R / (2 * AIR_H)).min(12)).mul(2 * 38.5).sub(rise);
-        const there = Math.exp((t * t) / (-2 * EARTH_R * AIR_H));
-        const sunny = air.mul(thin).mul(there).mul(mix(dip, rise, step(0, up))).negate().exp();
-        lit.addAssign(air.mul(thin).mul(share * ALONG).mul(sunny).mul(air.mul(thin).mul(before * ALONG).negate().exp()));
-      }
-      // The Sun just behind the rim lights the dust right in front of it.
-      const forward = max(c0, 0).pow(24).mul(2.5).add(max(c0, 0).pow(4).mul(0.5));
-      const day = lit.mul(molecules(c0).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI));
-      const night = nightRim(h, s).toVar();
-      return vec4(day.add(night.xyz), night.w);
+      const above = length(nearest).sub(EARTH_R).toVar();
+      const h = max(above, 0).toVar();
+      const shown = vec4(0).toVar();
+      // The Earth covers the rest right after; its corners lie up to 700 m too low.
+      If(above.greaterThan(-2), () => {
+        const s = dot(normalize(nearest), this.sun).toVar();
+        // The ray grazes the air: how much of it lies in the way falls off with height, blue last.
+        const thin = exp(h.div(-AIR_H)).toVar();
+        const c0 = dot(ray, this.sun).toVar();
+        // What every stretch of the way adds. With the Sun behind the rim the far end still lies in its light, which came
+        // through a lot of air itself and is red below and blue above: dusk.
+        const lit = vec3(0).toVar();
+        for (const { t, share, before } of WAY) {
+          const up = s.add(c0.mul(t / EARTH_R)).toVar();
+          const rise = float(1).div(up.abs().add(0.026)).toVar();
+          // Below the horizontal sunlight first comes down through the air and then up again.
+          const dip = exp(up.mul(up).mul(EARTH_R / (2 * AIR_H)).min(12)).mul(2 * 38.5).sub(rise);
+          const there = Math.exp((t * t) / (-2 * EARTH_R * AIR_H));
+          const sunny = air.mul(thin).mul(there).mul(mix(dip, rise, step(0, up))).negate().exp();
+          lit.addAssign(air.mul(thin).mul(share * ALONG).mul(sunny).mul(air.mul(thin).mul(before * ALONG).negate().exp()));
+        }
+        // The Sun just behind the rim lights the dust right in front of it.
+        const forward = max(c0, 0).pow(24).mul(2.5).add(max(c0, 0).pow(4).mul(0.5));
+        const day = lit.mul(molecules(c0).add(forward)).mul(vec3(...TWICE)).mul(SUN_LIGHT / (4 * Math.PI));
+        const night = nightRim(h, s).toVar();
+        shown.assign(vec4(day.add(night.xyz), night.w));
+      });
+      return shown;
     })();
     const rim = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
 
