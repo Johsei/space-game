@@ -10,6 +10,7 @@ import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/set
 import { RoomSkill } from "../src/core/room";
 import { factsOf, LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
+import { surroundings } from "../src/flight/flight";
 import { SortieSession } from "../src/flight/sortie";
 import { boardingNews } from "../src/flight/walk";
 import { waveLine, waveNews } from "../src/online/words";
@@ -542,4 +543,26 @@ describe("the docking task of the day", () => {
   it("reads like a stopwatch", () => {
     assert.deepEqual([stopwatch(0), stopwatch(103.27), stopwatch(59.996), stopwatch(61.04, 1)], ["0:00,00", "1:43,27", "1:00,00", "1:01,0"]);
   });
+});
+
+it("a pod flies smoothly between two steps, and is through at once", async () => {
+  await initCore(CORE);
+  const s = SortieSession.prey(7, ShipModel.Kestrel, RoomSkill.Easy);
+  while (!s.prey) s.advance(1 / 60);
+  s.goOver(s.prey, true);
+  const seen = [];
+  while (!s.now.foot.onFoe && s.now.timeS < 200) {
+    const a = s.now;
+    s.advance(1 / 60);
+    seen.push([a, s.now] as const);
+  }
+  const boats = seen.filter(([a, b]) => a !== b && a.boats[0]?.id === b.boats[0]?.id && a.boats.length > 0);
+  assert.ok(boats.length > 60);
+  // Half a step on it is halfway, as seen from the own ship.
+  const rel = (v: typeof s.now, p = v.boats[0].position) => Math.hypot(p.x, p.y, p.z);
+  const [a, b] = boats[30];
+  const half = rel(b, surroundings(a, b, 0.5).boats[0].position);
+  assert.ok(Math.abs(half - (rel(a) + rel(b)) / 2) < 0.05, `${rel(a)} ${half} ${rel(b)}`);
+  const open = boats.find(([v, w]) => v.boats[0].burnt < 1 && w.boats[0].burnt >= 1)!;
+  assert.equal(surroundings(open[0], open[1], 0.1).boats[0].burnt, 1);
 });

@@ -249,8 +249,8 @@ export function FlightDeck({
   const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   /** Beside the buttons at the dial, before the hologram. */
-  const row = session.mayWalk && (camera === "bridge" || berthed || now.intruders) ? 342 : 290;
-  const between = mirrored ? { left: insets.left + 190, right: insets.right + row } : { left: insets.left + row, right: insets.right + 190 };
+  const taken = session.mayWalk && (camera === "bridge" || berthed || now.intruders) ? 342 : 290;
+  const between = mirrored ? { left: insets.left + 190, right: insets.right + taken } : { left: insets.left + taken, right: insets.right + 190 };
   const need = alerts(fight);
   const arcs: Arc[] = [
     { key: "hull", name: "Hülle", value: fight.hull, alert: need.hull ?? (fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined) },

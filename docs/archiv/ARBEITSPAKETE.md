@@ -695,6 +695,17 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Bedienung:** Finger auf dem Bild dreht den Kopf, auch der auf der Feuertaste. Am Rechner Maus, WASD, Umschalt rennen, Leertaste springen, C ducken, R nachladen, Q Waffe, E Aufzug und Steuer
 - **Tests:** Regeln im Kern (`core/tests/`), Entern und Kapern über die Leitung (`net/tests/net.rs`), Haltungen und Texte in der App. `tools/dev/boarding.mjs` entert zu zweit mit echtem Server, `flight.mjs prey` allein
 
-**Grenzen:** Computergegner verteidigen sich, entern aber nicht selbst. Kein Entern im Universum.
+**Grenzen:** Computergegner verteidigen sich, entern aber nicht selbst (seit AP-56 doch). Kein Entern im Universum.
 
 **Abnahme:** 🧑 allein und zu zweit.
+
+## AP-56 Durchbrennen neu, Raketenvorrat, Gegner entern `[x]` (Hinweise von Jojo, 26.12.2026, E-065)
+
+- **Ursachen:** Die Kapsel flog fast 4 m durch die Hülle hindurch und wieder zurück, und das Loch war nur ein Bild auf der Wand. „Keine Raketen“ und „nur eine PDC feuert“ hatten denselben Grund: Das gekaperte Übungsschiff war zerschossen und blieb es
+- **Kern:** Rohre, Vorrat und Lader je Klasse (`arsenal.rs`). Die Kapsel bremst so, dass sie vor der Hülle steht, dann zieht sie sich heran, erst danach brennt sie. Computergegner entern (`State::wants_to_board`). Kapseln sind wählbare Ziele der PDCs. Wer kapert, bekommt ein Schiff, auf dem alles geht
+- **App:** `breach.ts` mit Schnitt, Glut, Funken, Rauch und einem wirklich ausgestanzten Loch (`punch`), dahinter die aufgerissene Wand und der Weg in die Kapsel. Wer entert, fliegt mit der Kamera hindurch, Begleiter und Gegner steigen nacheinander nach. Rohre und Vorrat unter der Anzeige oben links, im Bordbildschirm und auf der Startseite. Kapseln in Rosa im Bild, im Hologramm und auf der Karte, mit Warnung und Zeit bis zum Anlegen
+- **Tests:** Kapsel und Anzug berühren die Hülle nie, bevor sie anliegen, und kommen bei jeder Klasse durch; Laden, Vorrat, Kapern; das gestanzte Loch hat die richtige Fläche. Angesehen als Bildfolge (`film:`) auf allen drei Schiffen, von beiden Seiten
+
+**Grenzen:** Von außen sieht man im Rumpf nach dem Einbruch kein Loch, nur den Schnitt. Gemessen wurde hier ohne echtes Handy.
+
+**Abnahme:** 🧑 im Gefecht und beim Entern.

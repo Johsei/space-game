@@ -41,7 +41,7 @@ B612 für Überschriften, Werte und Tasten, die Schrift des Geräts für Text zu
 
 | Ort | Was |
 |---|---|
-| oben links | Zustand: Tempo, Hülle, Tank, Crew, Waffen; daneben Menü und Blick |
+| oben links | Zustand: Tempo, Hülle, Tank, Crew, Waffen; darunter Raketenrohre als Striche und der Vorrat; daneben Menü und Blick |
 | oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte. Kurz vor dem Dock die Bugkamera |
 | oben Mitte | Warnungen und Meldungen |
 | links unten | Schub: Hebel, darunter „Stopp“, daneben der Stick für die kleinen Düsen |
