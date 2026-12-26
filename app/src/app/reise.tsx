@@ -3,7 +3,7 @@
 // from the core (src/core/game.ts); this screen only arranges and words them.
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { arrivalReminder, calendarFile, callReminder, handOver, type Reminder } from "@/calendar";
 import { BoardCard, DecisionCard, DepartCard, type Give, ReportCard } from "@/components/bridge-cards";
@@ -36,6 +36,7 @@ import {
   rejectionText,
   SHIP_CLASS,
 } from "@/game-text";
+import { usePageSize } from "@/page-size";
 import { loadSettings, randomSeed, saveChange } from "@/save";
 import { text } from "@/text-styles";
 import { colors, maxContentWidth, space } from "@/theme";
@@ -195,7 +196,7 @@ function remind(view: GameView, save: SaveGame): Promise<void> {
 }
 
 function MapCard({ view, save, now }: { view: GameView; save: SaveGame; now: Date }) {
-  const { width } = useWindowDimensions();
+  const { width } = usePageSize();
   const size = Math.min(width, maxContentWidth) - 4 * space.l - 2;
   const departEt = view.voyage?.departEt;
   // The path only changes with a new voyage.

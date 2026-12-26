@@ -115,16 +115,28 @@ const WORTH = 0.15;
 /** Up to this a steady picture can be flown with: some phones draw only 30 a second to save power, whatever there is to do. */
 const STEADY_MS = 36;
 
-/** Lowers the resolution when frames take too long and raises it again carefully. A phone
+/** Contact shadows that were left out get another try after so many smooth seconds, and after each failed one the wait is four times as long. */
+const TRY_CONTACT_S = 60;
+
+/** Lowers the resolution when frames take too long and raises it again carefully. Before that the contact shadows go: they
+ *  cost a phone 2 to 3 ms on board and are hardly missed (iPhone 14, 26.12.2026). A phone
  *  never draws faster than its screen, so spare power does not show: going up is a trial, and
  *  each failed trial doubles the wait for the next one. Where a coarser picture does not come any
  *  faster, the screen sets the pace, and the picture goes back to all its pixels (24.12.2026: phones
  *  that save power ended at the lowest level, one flight after the other). */
 export class AdaptiveScale {
   scale = 1;
+  /** Without contact shadows. */
+  plain = false;
 
   /** `least`: with 1 the picture keeps all of its pixels, and the level is what gives way. */
   constructor(private readonly least = MIN_SCALE) {}
+
+  /** All of the picture, to measure what it costs. */
+  whole(): void {
+    this.scale = 1;
+    this.plain = false;
+  }
 
   /** What counts as keeping up, ms. */
   private pace = SMOOTH_MS;
@@ -133,6 +145,8 @@ export class AdaptiveScale {
   private calm = 0;
   private patience = PATIENCE_S;
   private raised = false;
+  private smooth = 0;
+  private untilContact = TRY_CONTACT_S;
   /** Frame time at full resolution, before it went down. */
   private full = 0;
   private tried = 0;
@@ -166,7 +180,12 @@ export class AdaptiveScale {
     const slow = mean > this.pace;
     this.tried = slow && this.scale === this.least ? this.tried + seconds : 0;
     this.crawled = (this.scale < 0.62 || this.scale === this.least) && mean > CRAWL_MS ? this.crawled + seconds : 0;
+    this.smooth = slow ? 0 : this.smooth + seconds;
     if (slow) {
+      if (!this.plain) {
+        this.plain = true;
+        return false;
+      }
       if (this.scale === 1) this.full = mean;
       if (this.raised) this.patience = Math.min(this.patience * 2, 64);
       this.raised = false;
@@ -176,6 +195,7 @@ export class AdaptiveScale {
         this.pace = Math.max(this.pace, mean * 1.12);
         this.tried = 0;
         this.scale = 1;
+        this.plain = false;
         return true;
       }
       this.scale = Math.max(this.least, this.scale * (mean > 1.5 * this.pace ? 0.8 : 0.9));
@@ -185,7 +205,14 @@ export class AdaptiveScale {
     if (this.calm < this.patience) return false;
     // What was raised has held: stutter from now on is no failed trial.
     this.raised = false;
-    if (this.scale === 1) return false;
+    if (this.scale === 1) {
+      if (this.plain && this.smooth >= this.untilContact) {
+        this.plain = false;
+        this.smooth = 0;
+        this.untilContact *= 4;
+      }
+      return false;
+    }
     this.calm = 0;
     this.raised = true;
     this.scale = Math.min(1, this.scale * 1.1);

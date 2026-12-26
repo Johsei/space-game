@@ -709,3 +709,12 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Von außen sieht man im Rumpf nach dem Einbruch kein Loch, nur den Schnitt. Gemessen wurde hier ohne echtes Handy.
 
 **Abnahme:** 🧑 im Gefecht und beim Entern.
+
+## AP-57 Gashebel ohne Höhe, iPhone 14 flüssiger `[x]` (Hinweise von Jojo, 26.12.2026)
+
+- **Gashebel:** Safari nannte eine Fensterhöhe nahe 0. Hebel und Hologramm rechnen damit, alles andere hängt an der Seite selbst. Die App misst jetzt, was wirklich gezeichnet wird (`page-size.web.ts`), auf allen Seiten
+- **Quer:** Meldungen wie „Andocken frei“ stehen neben den oberen Tasten statt darüber
+- **iPhone 14:** Messflug in `docs/LEISTUNG.md`. Bei Überlast fallen zuerst die Kontaktschatten weg, dann erst Bildpunkte
+- **Tests:** Der Browser-Test `touch` täuscht die falsche Höhe vor. Die Anpassung läuft mit den Zahlen des iPhone 14
+
+**Abnahme:** 🧑 auf dem iPhone 14 an Bord.

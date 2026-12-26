@@ -2,7 +2,7 @@
 // the best times. The core sets the task, the server flies every flight again.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { FlightDeck } from "@/components/flight-deck";
 import { flightStyles as styles } from "@/components/flight-parts";
@@ -16,13 +16,14 @@ import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, STATION_NAME, stopwatch } from "@/flight/words";
 import { loadPlayer, storePlayer } from "@/online/link";
 import { board, type Board, today } from "@/online/trial";
+import { usePageSize } from "@/page-size";
 import { colors, space } from "@/theme";
 import { useQuality } from "@/use-quality";
 
 const STEPS = 60;
 
 export default function TrialScreen() {
-  const { height } = useWindowDimensions();
+  const { height } = usePageSize();
   const [player, setPlayer] = useState(loadPlayer);
   const [day, setDay] = useState(today);
   const [session, setSession] = useState(() => SortieSession.trial(day));

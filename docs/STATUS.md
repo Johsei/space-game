@@ -32,6 +32,7 @@
 | Frage | Paket |
 |---|---|
 | Entern: Kommst du ohne Erklärung hinüber und bis zur Brücke? Fühlen sich Laufen, Zielen und Schießen auf dem Handy gut an? Sind die Besatzungen zu leicht oder zu schwer? | AP-55, E-064 |
+| iPhone 14: Läuft es auf der Brücke und in der Halle jetzt flüssig? | AP-57 |
 | Durchbrennen und Einbruch, neu: Wirkt es jetzt echt und flüssig, von der Kapsel, im Anzug und wenn du selbst geentert wirst? | AP-56, E-065 |
 | Raketenvorrat: Reichen 18, 32 und 60 Raketen, lädt es schnell genug nach? | AP-56, E-065 |
 | Gegner entern dich: Kommt es oft genug oder zu oft vor? Erkennst du die Kapsel (rosa) rechtzeitig, um die PDCs auf sie zu richten? | AP-56, E-065 |

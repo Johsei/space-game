@@ -163,6 +163,20 @@ Was daraus folgt:
 - **Das Eichmaß stieg im Lauf von 70 auf 177 ms:** Für dieselbe Arbeit brauchte der Chip am Ende zweieinhalbmal so lange wie am Anfang. Ob das Wärme ist oder iOS den Takt senkt, sagt die Zahl nicht. Szenen eines Laufs sind also auch untereinander nicht vergleichbar, die späten sehen zu teuer aus. Verlässlich sind nur Anteile innerhalb einer Szene und die Bilder pro Sekunde.
 - **Mehrfaches Tippen auf „Messen“** hat nichts verfälscht: Es kam ein Bericht mit fünf Szenen an, ältere Läufe brechen ab, sobald ein neuer beginnt. Seitdem wechselt die Seite beim ersten Tippen sofort, ein zweiter Lauf kann nicht mehr starten. Dass Szenen neu beginnen (jede Messung soll dasselbe zeichnen) und das Bild dabei flackert (Effekte werden reihum weggelassen), gehört zur Methode und steht jetzt dabei.
 
+**Zehnter Messflug, iPhone 14** (390 × 844, PR #74, 26.12.2026 abends, Stufe Hoch, 1899 × 877, 59 Hz, WebGPU, kein Verlust, kein ausgelassenes Bild). „Es hängt etwas“:
+
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| ms je Bild | 10,9 | 9,1 | 7,3 | 17,3 | 20,0 |
+| Bilder pro Sekunde | 56 | 60 | 60 | 42 | 46 |
+| langsamste 1 %, Bilder pro Sekunde | 41 | 53 | 56 | 21 | 27 |
+| davon Kontaktschatten, ms | 1,0 | 0,3 | 0,3 | 2,0 | 3,2 |
+| davon Bildpunkte, ms (halbe Zahl spart) | 2,0 | 1,8 | 1,7 | 5,3 | 5,5 |
+| Eichmaß Grafikchip / Rechnen, ms | 108 / 27 | 123 / 26 | 123 / 30 | 232 / 42 | 209 / 35 |
+
+- **Draußen reicht es, an Bord nicht.** Das Eichmaß verdoppelt sich im Lauf wieder, auf der Brücke war das Handy schon gedrosselt.
+- **Folge:** Kommt ein Handy nicht mit, fallen jetzt zuerst die Kontaktschatten weg, ohne Neuaufbau des Bildes, und erst danach Bildpunkte (`AdaptiveScale.plain`). Nach einer flüssigen Minute gibt es einen neuen Versuch, danach immer seltener. Der Messflug selbst misst weiter das volle Bild, sieht die Anpassung also nicht.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:

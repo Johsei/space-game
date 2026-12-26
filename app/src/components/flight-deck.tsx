@@ -2,7 +2,7 @@
 // The practice flight and the rooms share it; what differs comes in through the props. The core
 // decides everything; this shows it and passes on thumbs, keys and gamepad.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { alerts } from "@/combat/damage";
@@ -31,6 +31,7 @@ import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
 import { alarm, clearance, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
+import { usePageSize } from "@/page-size";
 import type { SortieRenderer } from "@/probe3d/sortie";
 import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
@@ -88,7 +89,7 @@ export function FlightDeck({
 }: FlightDeckProps) {
   const { quality, picture } = graphics;
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = usePageSize();
   const wide = width > height;
   const [ready, setReady] = useState(false);
   const [, redraw] = useState(0);
@@ -249,7 +250,8 @@ export function FlightDeck({
   const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   /** Beside the buttons at the dial, before the hologram. */
-  const taken = session.mayWalk && (camera === "bridge" || berthed || now.intruders) ? 342 : 290;
+  const canStand = (camera === "bridge" || berthed || now.intruders) && !onFoot && session.mayWalk;
+  const taken = 132 + 52 * [true, canStand, true, session.armed && flying, looked].filter(Boolean).length;
   const between = mirrored ? { left: insets.left + 190, right: insets.right + taken } : { left: insets.left + taken, right: insets.right + 190 };
   const need = alerts(fight);
   const arcs: Arc[] = [
@@ -433,7 +435,7 @@ export function FlightDeck({
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
-                {!map && (camera === "bridge" || berthed || now.intruders) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
+                {!map && canStand && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
                 {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
                 {session.armed && flying && !map && (
@@ -452,7 +454,7 @@ export function FlightDeck({
       </View>
 
       {begun && !menu && (free || banner || warning) && (
-        <View style={[styles.alarm, { top: alarmTop }, wide && hunt && between]} pointerEvents="box-none">
+        <View style={[styles.alarm, { top: alarmTop }, wide && !map && !onFoot && !guide && between]} pointerEvents="box-none">
           {guide && (
             <View style={styles.coach} testID="coach">
               <View style={styles.between}>

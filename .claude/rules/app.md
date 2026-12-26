@@ -79,3 +79,4 @@ paths:
 - **Was nahe an der Kamera fliegt** (Kapseln, Schiffe daneben), kommt aus `session.around`, nicht aus `session.now`: Dort liegt es zwischen zwei Schritten, sonst ruckelt es.
 - **Orte vor den Augen:** Wechselt man das Schiff, wechseln die Achsen der Szene. `Interior.settle` stellt sie um, bevor jemand fragt, wo die Kamera ist, sonst ist ein Bild schwarz.
 - **Farbe je Instanz** (`instanceColor`) multipliziert three.js von selbst auf `colorNode`. Wer Zahlen darin versteckt (Rauch in `breach.ts`), nimmt Grau.
+- **Größe der Seite** nur mit `usePageSize` (`page-size.ts`), nie mit `useWindowDimensions`: Das fragt `visualViewport`, und Safari auf dem iPhone nannte dort einmal eine Höhe nahe 0. Hebel und Hologramm waren weg, der Rest stand richtig. Der Browser-Test `touch` stellt das nach.

@@ -185,6 +185,8 @@ export abstract class View implements Bench {
   private share = 1;
   /** Off only to measure what it costs. */
   private readonly sharp = uniform(true, "bool");
+  /** 0 while the contact shadows are left out to keep up. */
+  private readonly contactShare = uniform(1);
   /** Of the picture before it is enlarged. */
   private readonly drawnSize = new THREE.Vector2();
   private told = 0;
@@ -304,9 +306,9 @@ export abstract class View implements Bench {
     contact.resolutionScale = fine ? 1 : 0.5;
     contact.radius.value = radius;
     const draw = contact.updateBefore.bind(contact);
-    contact.updateBefore = (frame) => (needed() ? draw(frame) : undefined);
+    contact.updateBefore = (frame) => (needed() && !this.adaptive.plain ? draw(frame) : undefined);
     this.own("contact", contact);
-    return mix(0.25, 1, contact.getTextureNode().r);
+    return mix(1, mix(0.25, 1, contact.getTextureNode().r), this.contactShare);
   }
 
   /** Shows the small picture there, or puts it away. */
@@ -525,7 +527,7 @@ export abstract class View implements Bench {
   measure(seconds: number): Promise<FrameStats | undefined> {
     return new Promise((done) => {
       this.measuring?.done(undefined);
-      this.adaptive.scale = 1;
+      this.adaptive.whole();
       this.fit();
       // The first second is left out: new pipelines are compiled there.
       const from = performance.now() + 1000;
@@ -577,7 +579,7 @@ export abstract class View implements Bench {
     if (this.disposed || this.halted === on) return;
     this.halted = on;
     cancelAnimationFrame(this.raf);
-    this.adaptive.scale = 1;
+    this.adaptive.whole();
     this.fit();
     if (on) return;
     this.last = performance.now();
@@ -699,6 +701,7 @@ export abstract class View implements Bench {
     if (this.halted) (this.gl as unknown as { _nodes: { nodeFrame: { update(dt: number): void } } })._nodes.nodeFrame.update(dt);
     this.time += dt;
     this.pictures++;
+    this.contactShare.value = this.adaptive.plain ? 0 : 1;
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
