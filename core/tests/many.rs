@@ -28,6 +28,7 @@ const IDLE: Input = Input {
         target: 0,
     },
     rules: sim::helm::Rules {
+        gentle: false,
         steering: sim::helm::Steering::Direct,
         jets: sim::helm::Jets::Agile,
         stop_turning: true,
@@ -44,6 +45,7 @@ const IDLE: Input = Input {
         pointing: sim::sortie::Pointing::Free,
     },
     walk: sim::person::Walk {
+        loose: false,
         ahead: 0.0,
         aside: 0.0,
         facing: 0.0,

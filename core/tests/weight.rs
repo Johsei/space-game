@@ -1,0 +1,155 @@
+//! Which way is down on board (AP-59), and how people stand, float and hold on there (AP-60).
+
+use sim::arena::{Order, obey};
+use sim::class::Class;
+use sim::constants::G0;
+use sim::inside::ship;
+use sim::person::{MIDDLE, Person, Walk};
+use sim::pilot::Attitude;
+use sim::sortie::{Input, Start, State};
+use sim::vec3::Vec3;
+use sim::weight::Motion;
+
+/// A Kestrel in free flight whose player has just got up.
+fn aboard() -> State {
+    let mut s = State::empty(5);
+    s.enter(1, Class::Kestrel, Start::Raid);
+    obey(&mut s, 0, Order::GetUp);
+    // It lies still before anything is measured.
+    for _ in 0..600 {
+        s.step(&[]);
+    }
+    s
+}
+
+fn step(s: &mut State, walk: Walk) -> Person {
+    s.step(&[Input {
+        walk,
+        ..Input::default()
+    }]);
+    s.flights[0].person
+}
+
+#[test]
+fn a_thrown_ball_flies_as_seen_from_outside() {
+    // Somebody lets go in a ship that turns faster and faster and pushes: from outside they fly
+    // straight on. The way they take as seen from inside is integrated and compared with that.
+    let push = Vec3::new(0.7, 3.0, -0.4);
+    let axis = Vec3::new(0.0, 0.6, 0.8);
+    let (rate, spin) = (0.3, 0.1);
+    let (r0, v0) = (Vec3::new(2.0, 20.0, -1.0), Vec3::new(0.3, -0.2, 0.5));
+    let (mut r, mut v) = (r0, v0);
+    // The ship from outside: its middle, speed and attitude.
+    let (mut at, mut speed) = (Vec3::ZERO, Vec3::ZERO);
+    let turned = |t: f64| Attitude::about(axis, rate * t + spin * t * t / 2.0);
+    let dt = 1e-4;
+    let n = 20_000;
+    for k in 0..n {
+        let t = f64::from(k) * dt;
+        let w = axis * (rate + spin * (t + dt / 2.0));
+        let motion = Motion {
+            push,
+            rate: w,
+            spin: axis * spin,
+            arm: Vec3::ZERO,
+        };
+        let half = v + motion.felt(r, v) * (dt / 2.0);
+        let mid = r + v * (dt / 2.0);
+        v = v + motion.felt(mid, half) * dt;
+        r = r + half * dt;
+        let a = turned(t + dt / 2.0).apply(push);
+        at = at + speed * dt + a * (dt * dt / 2.0);
+        speed = speed + a * dt;
+    }
+    let t = f64::from(n) * dt;
+    let outside = r0 + (v0 + (axis * rate).cross(r0)) * t;
+    let seen = turned(t).inverse().apply(outside - at);
+    assert!((seen - r).norm() < 2e-3, "{seen:?} {r:?}");
+}
+
+#[test]
+fn main_engine_turn_and_spin_give_the_weight_one_expects() {
+    // One g of thrust: the floor carries one g.
+    let still = Motion {
+        push: Vec3::new(0.0, G0, 0.0),
+        ..Motion::STILL
+    };
+    let down = still.felt(Vec3::new(1.0, 20.0, 1.0), Vec3::ZERO);
+    assert!((down - Vec3::new(0.0, -G0, 0.0)).norm() < 1e-12);
+    // 400 m from the axis at one and a half turns a minute: 0.157 rad/s, 9.87 m/s² outwards; whoever
+    // flies against the turn with 62.8 m/s stands still for somebody outside, …
+    let rate = 1.5 * 2.0 * std::f64::consts::PI / 60.0;
+    let wheel = Motion {
+        rate: Vec3::new(rate, 0.0, 0.0),
+        ..Motion::STILL
+    };
+    let r = Vec3::new(0.0, 400.0, 0.0);
+    assert!((wheel.felt(r, Vec3::ZERO).y - 9.87).abs() < 0.01);
+    let against = Vec3::new(0.0, 0.0, -rate * 400.0);
+    // … which from inside is a circle around the axis: it takes the same 9.87 m/s² inwards.
+    let seen = wheel.felt(r, against);
+    assert!((seen + Vec3::new(0.0, 9.87, 0.0)).norm() < 0.01, "{seen:?}");
+}
+
+#[test]
+fn boots_hold_without_weight_and_let_go_when_switched_off() {
+    let mut s = aboard();
+    let start = s.flights[0].person;
+    assert!(!start.adrift, "{start:?}");
+    for _ in 0..120 {
+        assert!(!step(&mut s, Walk::default()).adrift);
+    }
+    let loose = Walk {
+        loose: true,
+        ..Walk::default()
+    };
+    for _ in 0..60 {
+        step(&mut s, loose);
+    }
+    let me = s.flights[0].person;
+    assert!(me.adrift && me.r.y > start.r.y - 0.7, "{me:?}");
+    // On again: after a while they stand.
+    for _ in 0..600 {
+        step(&mut s, Walk::default());
+    }
+    let me = s.flights[0].person;
+    assert!(!me.adrift && (me.r.y - start.r.y).abs() < 1e-6, "{me:?}");
+}
+
+#[test]
+fn whoever_floats_gets_through_the_shaft_to_every_deck() {
+    let mut s = aboard();
+    let plan = ship(Class::Kestrel);
+    let to = |s: &mut State, goal: Vec3, most: u32| {
+        for _ in 0..most {
+            let me = s.flights[0].person;
+            let way = goal - me.r - MIDDLE;
+            if way.norm() < 0.25 {
+                return;
+            }
+            let flat = (way.x * way.x + way.z * way.z).sqrt();
+            let walk = Walk {
+                ahead: way.norm().min(1.0),
+                facing: libm::atan2(-way.z, way.x) - me.turned,
+                pitch: libm::atan2(way.y, flat),
+                loose: true,
+                ..Walk::default()
+            };
+            let me = step(s, walk);
+            // Never in a wall
+            let at = me.r + MIDDLE;
+            assert!((plan.float(at, |_| false, true) - at).norm() < 1e-6 || !me.adrift);
+        }
+        panic!("not at {goal:?}: {:?}", s.flights[0].person);
+    };
+    let high = Vec3::new(0.0, 1.0, 0.0);
+    to(&mut s, Vec3::new(-3.0, 23.5, 0.0), 900);
+    to(&mut s, Vec3::new(0.0, 23.5, 0.0), 900);
+    for y in [20.3, 17.7, 15.1] {
+        to(&mut s, Vec3::new(0.0, y, 0.0) + high, 900);
+        to(&mut s, Vec3::new(1.2, y, 0.0) + high, 900);
+        to(&mut s, Vec3::new(0.0, y, 0.0) + high, 900);
+    }
+    // Up again, all the way to the port, which is shut.
+    to(&mut s, Vec3::new(0.0, 27.5, 0.0), 1_800);
+}

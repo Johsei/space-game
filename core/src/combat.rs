@@ -228,8 +228,10 @@ pub struct Ship {
     pub v: Vec3,
     /// Attitude.
     pub attitude: Attitude,
-    /// Turning rate about the body axes, rad/s.
+    /// Turning rate about the body axes, rad/s, …
     pub rate: Vec3,
+    /// … and how fast it changes, rad/s².
+    pub spin: Vec3,
     /// What is left of the hull, 1 to 0.
     pub hull: f64,
     /// Heat of the point defence, 0 to 1.
@@ -860,6 +862,7 @@ impl State {
                 v: Vec3::ZERO,
                 attitude: Attitude::facing(Vec3::new(1.0, 0.0, 0.0)),
                 rate: Vec3::ZERO,
+                spin: Vec3::ZERO,
                 hull: 1.0,
                 heat: 0.0,
                 overheated: false,

@@ -52,6 +52,7 @@ pub mod universe;
 pub mod vec3;
 pub mod voyage;
 pub mod waves;
+pub mod weight;
 
 pub use ephemeris::{
     AnalyticEphemeris, Body, Ephemeris, EphemerisError, distance_between, state_ecliptic,

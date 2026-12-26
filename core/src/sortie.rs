@@ -967,6 +967,7 @@ impl State {
             bump: MetersPerSecond::ZERO,
             burning: false,
             push: Vec3::ZERO,
+            soft: self.flies_gently(i),
         }
     }
 
@@ -1233,6 +1234,8 @@ impl State {
     pub fn step(&mut self, inputs: &[Input]) {
         self.fight.happenings.clear();
         self.shots.clear();
+        // Of the others the host says how they move.
+        let known = |s: &Self, i: usize| !s.fight.mirror || s.fight.crafts[i].id == s.own;
         // What the ship's own pilots do they decide before anybody has moved.
         let inputs: Vec<Input> = (0..self.flights.len())
             .map(|i| self.decide(i, inputs.get(i).copied().unwrap_or_default()))
@@ -1245,7 +1248,15 @@ impl State {
         });
         let controls: Vec<Controls> = controls.collect();
         let moved: Vec<Moved> = (0..inputs.len())
-            .map(|i| self.travel(i, &inputs[i]))
+            .map(|i| {
+                let before = self.fight.crafts[i].ship.rate;
+                let moved = self.travel(i, &inputs[i]);
+                if known(self, i) {
+                    let ship = &mut self.fight.crafts[i].ship;
+                    ship.spin = (ship.rate - before) / STEP.0;
+                }
+                moved
+            })
             .collect();
         self.fight.others(&controls, gravity);
         self.time.0 += STEP.0;
@@ -1264,7 +1275,7 @@ impl State {
             self.shelter(i);
         }
         for (i, x) in inputs.iter().enumerate() {
-            let known = !self.fight.mirror || self.fight.crafts[i].id == self.own;
+            let known = known(self, i);
             self.tread(i, known.then_some(&x.walk));
         }
         self.live();
@@ -1279,6 +1290,8 @@ impl State {
                 ..self.unattended(i, x.rules)
             };
         }
+        let gentle = self.flies_gently(i);
+        x.rules.gentle = gentle;
         // The ship's own pilot does not wait for an order when the air goes.
         let ship = &mut self.fight.crafts[i].ship;
         if x.orders.autopilot && ship.damage.holes > 0.0 {
@@ -1291,7 +1304,10 @@ impl State {
         {
             return x;
         }
-        x.rules = x.rules.for_autopilot();
+        x.rules = Rules {
+            gentle,
+            ..x.rules.for_autopilot()
+        };
         x.orders.pointing = Pointing::Free;
         if self.war && self.fight.drones.is_empty() {
             // Against ships it needs more than quick reactions.
@@ -1316,12 +1332,24 @@ impl State {
         x
     }
 
+    /// Whether the ship's computer keeps a floor under the feet of the people on board, see
+    /// [`Rules::gentle`]: while its player walks about there in peace, and while they and the crew
+    /// fight against boarders. Whoever is at the helm themselves may throw everybody about.
+    fn flies_gently(&self, i: usize) -> bool {
+        let me = &self.flights[i].person;
+        let on_foot = !me.seated && me.place == Place::Ship(self.fight.crafts[i].id);
+        let by_itself = self.flights[i].bot || !me.seated;
+        (on_foot && !self.pressed(i)) || (by_itself && self.crafts_boarded(i))
+    }
+
     /// What the ship's computer does with ship `i` while nobody is at the helm.
     #[must_use]
     pub fn unattended(&self, i: usize, rules: Rules) -> Input {
+        let gentle = self.flies_gently(i);
         let rules = Rules {
             steering: Steering::Direct,
             stop_turning: true,
+            gentle,
             ..rules
         };
         let mut x = Input {
@@ -1343,6 +1371,10 @@ impl State {
             let away = me.place != Place::Ship(self.fight.crafts[i].id);
             let abroad = away && !matches!(me.place, Place::Station(_));
             x.orders.autopilot = !self.fight.crafts[i].shelter && (!abroad || self.pressed(i));
+        }
+        if gentle && x.controls.halt {
+            // With the main engine: that gives everybody a floor.
+            (x.controls.halt, x.controls.stop) = (false, true);
         }
         x
     }

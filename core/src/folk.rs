@@ -16,7 +16,7 @@ use crate::bots::Skill;
 use crate::class::Class;
 use crate::constants::PI;
 use crate::inside::{Leg, Plan, Spot, What};
-use crate::person::{APART, EYES, Person, Place, SPRINT, Who, wrapped};
+use crate::person::{APART, EYES, Person, Place, SPRINT, Who, Wish, wrapped};
 use crate::pilot::STEP;
 use crate::rng::Rng;
 use crate::sortie::{Phase, State};
@@ -78,11 +78,13 @@ pub enum Doing {
     Yield,
     /// Lies on the floor.
     Down,
+    /// Holds tight with both hands: the ship throws everybody about.
+    Brace,
 }
 
 impl Doing {
     /// All of them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Stand,
         Self::Talk,
         Self::Work,
@@ -93,6 +95,7 @@ impl Doing {
         Self::Aim,
         Self::Yield,
         Self::Down,
+        Self::Brace,
     ];
 }
 
@@ -317,7 +320,7 @@ impl State {
             for k in 0..self.folk.len() {
                 let mut f = self.folk[k].clone();
                 if let Some(plan) = self.plan(f.me.place) {
-                    f.me.go(plan, None, |_| false);
+                    f.me.go(plan, None, &self.motion_of(f.me.place), |_| false);
                 }
                 self.folk[k] = f;
             }
@@ -407,7 +410,7 @@ impl State {
             Place::Pod(_) => return,
         };
         let spots = plan.spots();
-        let on_bridge = |s: &Spot| plan.helm.is_some_and(|h| (s.at.y - h.at.y).abs() < 1.5);
+        let on_bridge = |s: &Spot| plan.on_bridge(s.at);
         for k in 0..count {
             let deck: Vec<&Spot> = spots
                 .iter()
@@ -460,13 +463,12 @@ impl State {
         }
         crowd.alarm = Some(hole);
         let mut free = posts(plan, hole).into_iter();
-        let helm = plan.helm.map_or(Vec3::ZERO, |h| h.beside);
         let mut kept = 0;
         for f in &mut self.folk {
             if f.me.place != place || f.role != Role::Crew || !f.awake() {
                 continue;
             }
-            let there = (f.me.r.y - helm.y).abs() < 1.5;
+            let there = plan.on_bridge(f.me.r);
             if there && kept < bridge {
                 kept += 1;
                 f.mind.post = f.me.r;
@@ -543,10 +545,10 @@ impl State {
     #[must_use]
     pub fn bridge_held(&self, id: u32, team: u32) -> bool {
         let place = Place::Ship(id);
-        let Some(helm) = self.plan(place).and_then(|p| p.helm) else {
+        let Some(plan) = self.plan(place) else {
             return true;
         };
-        let there = |r: Vec3| (r.y - helm.at.y).abs() < 1.6 && flat(r - helm.at) < 12.0;
+        let there = |r: Vec3| plan.on_bridge(r);
         let folk = (self.folk.iter())
             .any(|f| f.me.place == place && f.team != team && f.awake() && there(f.me.r));
         let players = (0..self.flights.len()).any(|i| {
@@ -593,11 +595,17 @@ impl State {
             Role::Boarder(_) => crowd.is_none_or(|c| !c.beaten),
         };
         // How they want to move, m/s, and the way they look.
+        let motion = self.motion_of(f.me.place);
         let mut wish;
         let (mut shot, mut duck) = (false, false);
         if f.mind.dazed > 0.0 {
             f.mind.dazed -= STEP.0;
-            f.me.go(plan, Some((Vec3::ZERO, true, false)), |_| false);
+            let low = Wish {
+                duck: true,
+                braced: true,
+                ..Wish::default()
+            };
+            f.me.go(plan, Some(&low), &motion, |_| false);
             self.folk[k] = f;
             return;
         }
@@ -618,6 +626,11 @@ impl State {
                 wish = self.routine(&mut f, plan);
             }
         }
+        if f.me.lift.is_none() && !f.me.steady(&motion) {
+            // Nobody walks or aims while the ship throws them about.
+            f.doing = Doing::Brace;
+            (wish, duck, shot) = (Vec3::ZERO, true, false);
+        }
         if wish == Vec3::ZERO && f.me.lift.is_none() {
             f.me.v = f.me.v * 0.8;
         }
@@ -625,11 +638,13 @@ impl State {
             wish = wish + self.let_pass(k, &f, wish);
         }
         let most = wish.norm().max(1e-9);
-        f.me.go(
-            plan,
-            Some((wish * (SPRINT.min(most) / most), duck, false)),
-            |_| false,
-        );
+        let wish = Wish {
+            way: wish * (SPRINT.min(most) / most),
+            duck,
+            jump: false,
+            braced: true,
+        };
+        f.me.go(plan, Some(&wish), &motion, |_| false);
         if shot {
             let led = matches!(f.role, Role::Boarder(id) if id != 0);
             let spread = f.mind.skill.hand() * if led { 0.7 } else { 1.0 };

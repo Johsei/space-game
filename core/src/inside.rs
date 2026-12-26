@@ -1,24 +1,26 @@
 //! Ships and stations from inside (E-055): where one can walk, and how a person moves there.
 //!
-//! **Axes.** On board of a ship those of its hull: x to the nose, y up, z to the right, the origin
-//! in its middle. In a station the *hall axes*: y up like on a docked ship, the origin on the
-//! station's axis at the height of its ports; the port of berth n lies in the direction of
-//! [`spoke`] n · 45° at [`Plan::port`]. A docked ship and the station therefore differ only by a
-//! turn about y, see [`Joint`].
+//! **Axes.** On board of a ship the *axes of its decks*, see [`DECKS`]: y up to the nose, away from
+//! the main engine, so that its thrust makes the floors floors; −x to the top of the hull, z to the
+//! right, the origin in the middle of the ship. In a station the *hall axes*: the origin on the
+//! station's axis at the height of its ports, y along that axis; the port of berth n lies in the
+//! direction of [`spoke`] n · 45° at [`Plan::port`]. How a docked ship lies in them says [`Joint`].
 //!
-//! **Weight.** Nothing here turns, and a ship rarely pushes: everybody is weightless and walks on
-//! soles that hold to the floor. All decks lie the same way, along the ship. The turning levels of
-//! the stations, where people have weight, are not built yet.
+//! **Weight.** What pulls at whom, and where to, says [`crate::weight`]; how people stand, walk or
+//! float there [`crate::person`]. The turning levels of the old stations are not built yet.
 //!
 //! A plan is a list of convex areas. One can stand where the middle of the body is inside at least
 //! one of them, away from its walls; doors are narrow areas that reach into both rooms. That is all
 //! there is to walls: whoever leaves is put back to the nearest place, which slides along them.
+//! Whoever floats is kept in the air above the same areas. Through the decks of a ship leads one
+//! shaft: a lift while there is weight, open from the lowest deck to the port while there is none.
 //!
-//! **Simplifications**: the thrust of the ship does not throw anybody over, one runs faster than
-//! soles that stick would allow, and everything that stands around is a box or a cylinder.
+//! **Simplifications**: everything that stands around is a box or a cylinder, and there is
+//! something to hold on to at every wall, floor and ceiling.
 
 use crate::class::Class;
 use crate::constants::PI;
+use crate::pilot::Attitude;
 use crate::station::{Station, spoke};
 use crate::vec3::Vec3;
 
@@ -28,6 +30,10 @@ pub const LOCK_FLOOR: f64 = -1.0;
 pub const BODY: f64 = 0.25;
 /// Things this much higher than the soles are still stepped on, m.
 const EASY: f64 = 0.03;
+/// Half the room somebody needs who floats, m: they pull their legs in.
+const GIRTH: f64 = 0.3;
+/// How far the hands reach from the middle of the body, m.
+const ARM: f64 = 1.1;
 /// Most a person walks up without stairs, m.
 const STEP_UP: f64 = 0.35;
 /// How far a door reaches into the rooms on both sides, m.
@@ -150,14 +156,17 @@ pub struct Lift {
     pub radius: f64,
     /// Heights of the floors where it stops, from the lowest up.
     pub stops: &'static [f64],
+    /// Height at which its shaft ends, m: at the port of a ship.
+    pub end: f64,
 }
 
-/// The player's place at the helm.
+/// The player's place at the helm. The seat lies on its back like that of a rocket: it looks to the
+/// nose, and the main engine presses whoever sits there into its backrest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Helm {
-    /// Floor under it.
+    /// Foot of the seat, at the wall it is mounted on. The head points along −x from there.
     pub at: Vec3,
-    /// Where one stands after getting up.
+    /// On the floor, where one stands after getting up.
     pub beside: Vec3,
 }
 
@@ -168,7 +177,7 @@ pub struct Breach {
     pub at: Vec3,
     /// 1: on the right side of the ship, -1: on the left.
     pub side: f64,
-    /// The same place on the outside of the hull, m.
+    /// The same place on the outside of the hull, m, in the axes of the hull.
     pub skin: Vec3,
 }
 
@@ -187,9 +196,19 @@ pub struct Plan {
     pub breaches: &'static [Breach],
     /// The plan is the same this many times around the y axis; it shows the part around x.
     pub ways: u8,
-    /// Distance of the port from the origin, m.
+    /// Distance of the port from the origin, m: along x in a station, at the top in a ship.
     pub port: f64,
+    /// Decks one above the other with the main engine below them: a ship. Its plan is in the axes of
+    /// its decks, see [`DECKS`].
+    pub tower: bool,
 }
+
+/// From the axes of a ship's decks to those of its hull. Down is where the main engine is: the y of
+/// the decks is the x of the hull, their −x its y, and z stays.
+pub const DECKS: Attitude = Attitude {
+    w: std::f64::consts::FRAC_1_SQRT_2,
+    v: Vec3::new(0.0, 0.0, -std::f64::consts::FRAC_1_SQRT_2),
+};
 
 const fn v(x: f64, y: f64, z: f64) -> Vec3 {
     Vec3::new(x, y, z)
@@ -232,11 +251,6 @@ const fn door(x: (f64, f64), y: f64, z: f64) -> Area {
     along(Kind::Door, x, y, z, 0.53, 2.06)
 }
 
-/// A door in a wall across z.
-const fn side_door(x: f64, y: f64, z: (f64, f64)) -> Area {
-    across(Kind::Door, x, y, z, 0.53, 2.06)
-}
-
 const fn gap(x: (f64, f64), y: f64, half: f64, high: f64) -> Area {
     along(Kind::Gap, x, y, 0.0, half, high)
 }
@@ -257,199 +271,162 @@ const fn thing(what: What, x: f64, y: f64, z: f64, half: (f64, f64)) -> Thing {
     }
 }
 
-/// One small deck behind the lock and the cockpit in a dome above it.
+/// A hatch in a wall, one crawls through.
+const fn hatch(x: (f64, f64), y: f64) -> Area {
+    along(Kind::Gap, x, y, 0.0, 0.58, 1.2)
+}
+
+/// A room around the lift, from wall to wall along x.
+const fn deck(kind: Kind, y: f64, x: (f64, f64), half: f64, high: f64) -> Area {
+    along(kind, x, y, 0.0, half, high)
+}
+
+/// Five small decks one above the other, the cockpit beside the highest of them.
 const KESTREL: Plan = Plan {
     areas: &[
-        along(Kind::Lock, (25.9, 28.2), -1.0, 0.0, 0.75, 2.05),
-        door((25.7, 25.9), -1.0, 0.0),
-        along(Kind::Airlock, (22.7, 25.7), -1.0, 0.0, 1.3, 2.15),
-        door((22.5, 22.7), -1.0, 0.0),
-        along(Kind::Mess, (18.3, 22.5), -1.0, 0.0, 2.2, 2.35),
-        door((18.1, 18.3), -1.0, 0.0),
-        along(Kind::Quarters, (14.6, 18.1), -1.0, 0.0, 2.5, 2.35),
-        along(Kind::Bridge, (22.95, 24.2), 2.3, 0.0, 0.8, 2.4),
+        deck(Kind::Airlock, 22.9, (-1.7, 1.7), 1.5, 2.1),
+        hatch((-2.4, -1.7), 22.9),
+        along(Kind::Bridge, (-4.5, -2.4), 22.9, 0.0, 0.8, 2.9),
+        deck(Kind::Mess, 20.3, (-2.5, 2.5), 2.2, 2.35),
+        deck(Kind::Quarters, 17.7, (-2.9, 2.9), 2.4, 2.35),
+        deck(Kind::Hold, 15.1, (-3.1, 3.1), 2.6, 2.35),
     ],
     things: &[
-        thing(What::Suits, 24.2, -1.0, 1.1, (0.9, 0.2)),
-        thing(What::Table, 20.4, -1.0, 1.15, (0.45, 0.0)),
-        thing(What::Counter, 20.4, -1.0, -1.9, (1.5, 0.3)),
-        thing(What::Bunk, 15.7, -1.0, 2.05, (1.0, 0.45)),
-        thing(What::Bunk, 15.7, -1.0, -2.05, (1.0, 0.45)),
+        thing(What::Suits, 0.9, 22.9, 1.3, (0.6, 0.2)),
+        thing(What::Table, 1.6, 20.3, 1.15, (0.45, 0.0)),
+        thing(What::Counter, -1.3, 20.3, -1.9, (1.0, 0.3)),
+        thing(What::Bunk, 1.7, 17.7, 1.95, (1.0, 0.45)),
+        thing(What::Bunk, 1.7, 17.7, -1.95, (1.0, 0.45)),
+        thing(What::Bunk, -1.7, 17.7, 1.95, (1.0, 0.45)),
+        thing(What::Crate, 2.1, 15.1, 0.9, (0.6, 0.6)),
+        thing(What::Crate, -2.2, 15.1, -0.9, (0.6, 0.6)),
     ],
     lift: Some(Lift {
-        at: v(23.45, 0.0, 0.0),
-        radius: 0.45,
-        stops: &[-1.0, 2.3],
+        at: v(0.0, 0.0, 0.0),
+        radius: 0.6,
+        stops: &[15.1, 17.7, 20.3, 22.9],
+        end: 28.2,
     }),
     helm: Some(Helm {
-        at: v(24.6, 2.3, 0.0),
-        beside: v(23.5, 2.3, 0.0),
+        at: v(-2.3, 24.6, 0.0),
+        beside: v(-3.9, 22.9, 0.0),
     }),
     breaches: &[
-        breach(17.4, -1.0, -2.5, v(17.4, 0.0, -4.05)),
-        breach(17.4, -1.0, 2.5, v(17.4, 0.0, 4.05)),
+        breach(0.0, 15.1, -2.6, v(16.1, 0.0, -4.15)),
+        breach(0.0, 15.1, 2.6, v(16.1, 0.0, 4.15)),
     ],
     ways: 1,
     port: 28.2,
+    tower: true,
 };
 
-/// A long neck to the lock, one deck in the hull, the bridge in the sail above.
+/// The lock far out in the neck, five decks below it, the bridge in the sail beside the shaft.
 const HERON: Plan = Plan {
     areas: &[
-        along(Kind::Lock, (67.6, 70.0), -1.0, 0.0, 0.8, 2.1),
-        door((67.4, 67.6), -1.0, 0.0),
-        along(Kind::Corridor, (58.4, 67.4), -1.0, 0.0, 0.8, 2.1),
-        gap((58.2, 58.4), -1.0, 0.7, 2.05),
-        along(Kind::Airlock, (53.8, 58.2), -1.0, 0.0, 1.9, 2.3),
-        gap((53.6, 53.8), -1.0, 0.7, 2.05),
-        along(Kind::Corridor, (42.0, 53.6), -1.0, 0.0, 0.8, 2.1),
-        gap((41.9, 42.1), -1.0, 0.75, 2.1),
-        Area {
-            kind: Kind::Corridor,
-            from: v(31.4, 2.9, 0.0),
-            to: v(42.0, -1.0, 0.0),
-            half: 0.8,
-            high: 2.1,
-        },
-        door((31.2, 31.4), 2.9, 0.0),
-        along(Kind::Mess, (22.4, 31.2), 2.9, 0.0, 2.8, 2.35),
-        door((22.2, 22.4), 2.9, 0.0),
-        along(Kind::Lobby, (17.6, 22.2), 2.9, 0.0, 1.7, 2.35),
-        door((17.4, 17.6), 2.9, 0.0),
-        along(Kind::Hold, (5.4, 17.4), 2.9, 0.0, 4.6, 3.0),
-        side_door(20.0, 2.9, (1.7, 1.9)),
-        across(Kind::Quarters, 20.0, 2.9, (1.9, 5.4), 2.1, 2.35),
-        // In the sail
-        along(Kind::Lobby, (17.0, 20.9), 8.88, 0.0, 1.5, 2.35),
-        door((20.9, 21.1), 8.95, 0.0),
-        along(Kind::Bridge, (21.1, 24.1), 8.88, 0.0, 3.5, 2.5),
-        along(Kind::Bridge, (21.1, 24.55), 9.0, 0.0, 1.2, 2.4),
+        deck(Kind::Airlock, 60.4, (-2.8, 2.4), 2.2, 2.3),
+        deck(Kind::Quarters, 44.0, (-4.0, 4.0), 3.2, 2.35),
+        deck(Kind::Mess, 33.0, (-5.0, 5.0), 4.0, 2.6),
+        deck(Kind::Lobby, 21.1, (-2.6, 2.6), 2.4, 2.5),
+        gap((-2.8, -2.6), 21.1, 0.8, 2.1),
+        along(Kind::Corridor, (-8.6, -2.8), 21.1, 0.0, 0.9, 2.2),
+        door((-8.88, -8.6), 21.1, 0.0),
+        along(Kind::Bridge, (-11.4, -8.88), 21.1, 0.0, 3.4, 6.4),
+        deck(Kind::Hold, 8.2, (-5.0, 5.0), 4.6, 3.4),
     ],
     things: &[
-        thing(What::Suits, 56.0, -1.0, 1.7, (1.2, 0.2)),
-        thing(What::Table, 28.8, 2.9, 1.4, (0.55, 0.0)),
-        thing(What::Table, 25.6, 2.9, 1.4, (0.55, 0.0)),
-        thing(What::Counter, 27.2, 2.9, -2.45, (2.2, 0.35)),
-        thing(What::Crate, 15.6, 2.9, 3.3, (1.2, 1.0)),
-        thing(What::Crate, 12.4, 2.9, 3.3, (1.2, 1.0)),
-        thing(What::Crate, 8.0, 2.9, 3.2, (1.6, 1.1)),
-        thing(What::Crate, 14.8, 2.9, -3.3, (1.6, 1.0)),
-        thing(What::Console, 9.4, 2.9, -4.1, (1.6, 0.4)),
-        thing(What::Bunk, 18.4, 2.9, 4.0, (0.45, 1.0)),
-        thing(What::Bunk, 21.6, 2.9, 4.0, (0.45, 1.0)),
-        // Commander's place, stowage behind it
-        thing(What::Fixed, 23.95, 9.0, 0.0, (0.75, 0.98)),
-        thing(What::Fixed, 21.35, 8.88, 2.12, (0.25, 0.75)),
-        thing(What::Fixed, 21.35, 8.88, -2.12, (0.25, 0.75)),
+        thing(What::Suits, 1.3, 60.4, 2.0, (0.9, 0.2)),
+        thing(What::Bunk, 2.9, 44.0, 2.75, (1.0, 0.45)),
+        thing(What::Bunk, 2.9, 44.0, -2.75, (1.0, 0.45)),
+        thing(What::Bunk, -2.9, 44.0, 2.75, (1.0, 0.45)),
+        thing(What::Table, 2.8, 33.0, 1.9, (0.55, 0.0)),
+        thing(What::Table, 2.8, 33.0, -1.9, (0.55, 0.0)),
+        thing(What::Counter, -4.6, 33.0, 0.0, (0.35, 2.2)),
+        thing(What::Console, 2.2, 21.1, 0.0, (0.4, 1.4)),
+        thing(What::Crate, 3.4, 8.2, 3.3, (1.2, 1.0)),
+        thing(What::Crate, 3.4, 8.2, -3.3, (1.2, 1.0)),
+        thing(What::Crate, 0.4, 8.2, 3.4, (1.2, 0.9)),
+        thing(What::Crate, 0.4, 8.2, -3.4, (1.2, 0.9)),
+        thing(What::Console, 4.5, 8.2, 0.0, (0.4, 1.4)),
+        // Stowage of the bridge
+        thing(What::Fixed, -9.1, 21.1, 2.4, (0.25, 0.75)),
+        thing(What::Fixed, -9.1, 21.1, -2.4, (0.25, 0.75)),
     ],
     lift: Some(Lift {
-        at: v(19.0, 0.0, 0.0),
-        radius: 0.8,
-        stops: &[2.9, 8.88],
+        at: v(0.0, 0.0, 0.0),
+        radius: 0.85,
+        stops: &[8.2, 21.1, 33.0, 44.0, 60.4],
+        end: 70.0,
     }),
     helm: Some(Helm {
-        at: v(23.4, 9.0, 0.0),
-        beside: v(22.4, 9.0, 0.0),
+        at: v(-9.0, 23.4, 0.0),
+        beside: v(-10.2, 21.1, 0.0),
     }),
     breaches: &[
-        breach(12.1, 2.9, -4.6, v(9.2, 3.4, -16.9)),
-        breach(10.4, 2.9, 4.6, v(9.2, 3.4, 16.9)),
+        breach(-3.4, 8.2, -4.6, v(9.2, 3.4, -16.9)),
+        breach(-3.4, 8.2, 4.6, v(9.2, 3.4, 16.9)),
     ],
     ways: 1,
     port: 70.0,
+    tower: true,
 };
 
-/// Three decks: lock and cabins in the bow below, the mess in the broad hull, the bridge on its
-/// tower.
+/// Six decks from the lock in the bow down into the broad hull, and a long way across to the bridge
+/// on its tower.
 const ALBATROSS: Plan = Plan {
     areas: &[
-        along(Kind::Lock, (105.2, 108.2), -1.0, 0.0, 0.9, 2.2),
-        door((105.0, 105.2), -1.0, 0.0),
-        along(Kind::Corridor, (80.0, 105.0), -1.0, 0.0, 1.0, 2.2),
-        door((79.8, 80.0), -1.0, 0.0),
-        along(Kind::Airlock, (69.8, 79.8), -1.0, 0.0, 4.5, 3.4),
-        door((69.6, 69.8), -1.0, 0.0),
-        along(Kind::Corridor, (47.4, 69.6), -1.0, 0.0, 1.3, 2.4),
-        side_door(63.0, -1.0, (1.3, 1.5)),
-        across(Kind::Quarters, 63.0, -1.0, (1.5, 6.3), 3.4, 2.4),
-        side_door(63.0, -1.0, (-1.5, -1.3)),
-        across(Kind::Clinic, 63.0, -1.0, (-6.3, -1.5), 3.4, 2.4),
-        gap((47.2, 47.4), -1.0, 1.1, 2.3),
-        along(Kind::Lobby, (41.4, 47.2), -1.0, 0.0, 2.6, 2.6),
-        along(Kind::Mess, (39.0, 57.0), 8.9, 0.0, 5.5, 3.2),
-        // On the tower
-        along(Kind::Lobby, (42.0, 46.4), 26.7, 0.0, 1.7, 2.5),
-        door((46.4, 46.6), 26.7, 0.0),
-        along(Kind::Bridge, (46.65, 51.85), 26.7, 0.0, 7.3, 4.3),
-        along(Kind::Bridge, (51.85, 54.1), 26.7, 0.0, 1.7, 4.3),
-        gap((51.6, 52.1), 26.7, 1.65, 4.3),
-        // Stairs at both sides down into the pit
-        Area {
-            kind: Kind::Bridge,
-            from: v(51.9, 26.7, 4.6),
-            to: v(53.25, 25.73, 4.6),
-            half: 0.6,
-            high: 4.3,
-        },
-        Area {
-            kind: Kind::Bridge,
-            from: v(51.9, 26.7, -4.6),
-            to: v(53.25, 25.73, -4.6),
-            half: 0.6,
-            high: 4.3,
-        },
-        along(Kind::Gap, (51.7, 51.9), 26.6, 4.6, 0.58, 4.3),
-        along(Kind::Gap, (51.7, 51.9), 26.6, -4.6, 0.58, 4.3),
-        along(Kind::Gap, (53.1, 53.5), 25.75, 4.6, 0.58, 4.3),
-        along(Kind::Gap, (53.1, 53.5), 25.75, -4.6, 0.58, 4.3),
-        along(Kind::Bridge, (53.2, 54.9), 25.73, 0.0, 5.6, 4.9),
-        along(Kind::Bridge, (54.3, 56.9), 25.73, 0.0, 3.7, 4.9),
+        deck(Kind::Airlock, 96.0, (-3.2, 3.2), 3.0, 3.0),
+        deck(Kind::Quarters, 84.5, (-5.0, 5.0), 4.4, 2.5),
+        deck(Kind::Hold, 72.6, (-5.4, 5.4), 4.5, 3.2),
+        deck(Kind::Mess, 60.0, (-7.0, 7.0), 5.5, 3.2),
+        deck(Kind::Clinic, 53.3, (-5.0, 5.0), 4.2, 2.6),
+        deck(Kind::Lobby, 46.6, (-3.2, 3.2), 2.8, 3.0),
+        gap((-3.4, -3.2), 46.6, 1.0, 2.3),
+        along(Kind::Corridor, (-26.4, -3.4), 46.6, 0.0, 1.1, 2.4),
+        door((-26.7, -26.4), 46.6, 0.0),
+        along(Kind::Bridge, (-31.0, -26.7), 46.6, 0.0, 7.2, 9.6),
     ],
     things: &[
-        thing(What::Suits, 76.6, -1.0, 4.2, (2.2, 0.25)),
-        thing(What::Suits, 76.6, -1.0, -4.2, (2.2, 0.25)),
-        thing(What::Crate, 71.6, -1.0, 3.4, (1.1, 0.9)),
-        thing(What::Bunk, 60.2, -1.0, 4.6, (0.45, 1.0)),
-        thing(What::Bunk, 65.8, -1.0, 4.6, (0.45, 1.0)),
-        thing(What::Bunk, 60.2, -1.0, -4.6, (0.45, 1.0)),
-        thing(What::Console, 65.4, -1.0, -5.7, (0.9, 0.4)),
-        thing(What::Table, 48.6, 8.9, 3.0, (0.6, 0.0)),
-        thing(What::Table, 48.6, 8.9, -3.0, (0.6, 0.0)),
-        thing(What::Table, 52.4, 8.9, 3.0, (0.6, 0.0)),
-        thing(What::Table, 52.4, 8.9, -3.0, (0.6, 0.0)),
-        thing(What::Planter, 50.5, 8.9, 0.0, (1.3, 0.45)),
-        thing(What::Counter, 40.0, 8.9, 3.6, (0.4, 1.6)),
-        // Captain's stand, benches, screens and posts of the bridge
-        thing(What::Fixed, 51.14, 26.7, 0.0, (0.26, 0.95)),
-        thing(What::Fixed, 47.0, 26.7, 4.0, (0.3, 1.6)),
-        thing(What::Fixed, 47.0, 26.7, -4.0, (0.3, 1.6)),
-        thing(What::Fixed, 49.5, 26.7, 5.6, (0.3, 0.75)),
-        thing(What::Fixed, 49.5, 26.7, -5.6, (0.3, 0.75)),
-        thing(What::Fixed, 50.8, 26.7, 3.35, (0.75, 0.0)),
-        thing(What::Fixed, 50.8, 26.7, -3.35, (0.75, 0.0)),
-        thing(What::Fixed, 53.2, 26.7, 1.0, (0.8, 0.0)),
-        thing(What::Fixed, 53.2, 26.7, -1.0, (0.8, 0.0)),
-        thing(What::Fixed, 55.6, 25.73, 0.0, (0.85, 0.0)),
-        thing(What::Fixed, 56.9, 25.73, 1.45, (0.8, 0.0)),
-        thing(What::Fixed, 56.9, 25.73, -1.45, (0.8, 0.0)),
-        thing(What::Fixed, 55.0, 25.73, 2.9, (0.8, 0.0)),
-        thing(What::Fixed, 55.0, 25.73, -2.9, (0.8, 0.0)),
+        thing(What::Suits, 1.4, 96.0, 2.7, (1.4, 0.25)),
+        thing(What::Suits, 1.4, 96.0, -2.7, (1.4, 0.25)),
+        thing(What::Bunk, 3.6, 84.5, 3.9, (1.0, 0.45)),
+        thing(What::Bunk, 3.6, 84.5, -3.9, (1.0, 0.45)),
+        thing(What::Bunk, -3.6, 84.5, 3.9, (1.0, 0.45)),
+        thing(What::Bunk, -3.6, 84.5, -3.9, (1.0, 0.45)),
+        thing(What::Table, 3.4, 84.5, 0.0, (0.6, 0.0)),
+        thing(What::Crate, 3.6, 72.6, 3.55, (1.1, 0.9)),
+        thing(What::Crate, 3.6, 72.6, -3.55, (1.1, 0.9)),
+        thing(What::Crate, -3.4, 72.6, 1.4, (0.9, 1.1)),
+        thing(What::Console, 5.0, 72.6, 0.0, (0.35, 1.3)),
+        thing(What::Table, 3.8, 60.0, 3.0, (0.6, 0.0)),
+        thing(What::Table, 3.8, 60.0, -3.0, (0.6, 0.0)),
+        thing(What::Table, -3.4, 60.0, 3.0, (0.6, 0.0)),
+        thing(What::Planter, -3.6, 60.0, -3.4, (1.3, 0.45)),
+        thing(What::Counter, 6.4, 60.0, 0.0, (0.4, 1.6)),
+        thing(What::Bunk, 3.8, 53.3, 3.0, (1.0, 0.45)),
+        thing(What::Bunk, 3.8, 53.3, -3.0, (1.0, 0.45)),
+        thing(What::Console, -4.5, 53.3, 0.0, (0.4, 1.2)),
+        thing(What::Console, 2.7, 46.6, 0.0, (0.35, 1.3)),
+        // Benches of the bridge
+        thing(What::Fixed, -27.1, 46.6, 4.0, (0.4, 1.6)),
+        thing(What::Fixed, -27.1, 46.6, -4.0, (0.4, 1.6)),
     ],
     lift: Some(Lift {
-        at: v(44.0, 0.0, 0.0),
+        at: v(0.0, 0.0, 0.0),
         radius: 1.0,
-        stops: &[-1.0, 8.9, 26.7],
+        stops: &[46.6, 53.3, 60.0, 72.6, 84.5, 96.0],
+        end: 108.2,
     }),
     helm: Some(Helm {
-        at: v(50.0, 26.7, 0.0),
-        beside: v(49.4, 26.7, 0.0),
+        at: v(-26.7, 50.0, 0.0),
+        beside: v(-28.3, 46.6, 0.0),
     }),
     breaches: &[
-        breach(73.6, -1.0, -4.5, v(73.6, 0.0, -8.7)),
-        breach(73.6, -1.0, 4.5, v(73.6, 0.0, 8.7)),
+        breach(0.0, 72.6, -4.5, v(73.6, 0.0, -8.7)),
+        breach(0.0, 72.6, 4.5, v(73.6, 0.0, 8.7)),
     ],
     ways: 1,
     port: 108.2,
+    tower: true,
 };
 
 /// Eight arms that meet in one hall.
@@ -484,6 +461,7 @@ const CARILLON: Plan = Plan {
     breaches: &[],
     ways: 8,
     port: 172.0,
+    tower: false,
 };
 
 /// Lock, a gallery above the hangar, and the broad promenade in the disc of the command deck.
@@ -523,6 +501,7 @@ const HIGHWATCH: Plan = Plan {
     breaches: &[],
     ways: 1,
     port: 114.6,
+    tower: false,
 };
 
 /// Two rooms between the lock and the tanks.
@@ -546,6 +525,7 @@ const LONGSHORE: Plan = Plan {
     breaches: &[],
     ways: 1,
     port: 36.6,
+    tower: false,
 };
 
 /// Plan of a class of ships.
@@ -619,6 +599,32 @@ impl Area {
         (self.from + self.to) / 2.0
     }
 
+    /// The nearest place in its air where the middle of somebody can float.
+    fn float(&self, p: Vec3, open: bool) -> Vec3 {
+        let line = self.to - self.from;
+        let long = flat(line);
+        let d = p - self.from;
+        let most = (self.half - GIRTH).max(0.05);
+        let (at, up) = if long == 0.0 {
+            let far = flat(d);
+            let k = if far > most { most / far } else { 1.0 };
+            (v(d.x * k, 0.0, d.z * k), 0.0)
+        } else {
+            let way = v(line.x / long, 0.0, line.z / long);
+            let side = v(-way.z, 0.0, way.x);
+            let (first, last) = match self.kind {
+                Kind::Door | Kind::Gap => (-REACH, long + REACH),
+                Kind::Lock if open => (GIRTH, long + 1.0),
+                _ => (GIRTH, long - GIRTH),
+            };
+            let t = (d.x * way.x + d.z * way.z).clamp(first, last.max(first));
+            let s = (d.x * side.x + d.z * side.z).clamp(-most, most);
+            (way * t + side * s, line.y * (t / long).clamp(0.0, 1.0))
+        };
+        let y = (d.y - up).clamp(GIRTH, (self.high - GIRTH).max(GIRTH));
+        self.from + at + v(0.0, up + y, 0.0)
+    }
+
     /// Whether `p` is in the air of the area, from wall to wall.
     fn holds(&self, p: Vec3) -> bool {
         let line = self.to - self.from;
@@ -658,6 +664,35 @@ impl Thing {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A few hundred
         let steps = n as u32;
         near && (0..=steps).any(|k| self.under(a + way * (f64::from(k) / n), room - 0.01))
+    }
+
+    /// Where the middle of somebody floats at `p` who must not be inside of it.
+    fn fend_off(&self, p: Vec3) -> Vec3 {
+        let d = p - self.at;
+        let top = self.what.tall() + GIRTH;
+        if d.y < -GIRTH || d.y >= top || !self.under(p, GIRTH) {
+            return p;
+        }
+        let (hx, hz) = self.half;
+        // Out by the nearest side, or over it.
+        let up = top - d.y;
+        if hz == 0.0 {
+            let far = flat(d).max(1e-6);
+            let out = hx + GIRTH - far;
+            return if up < out {
+                p + v(0.0, up, 0.0)
+            } else {
+                p + v(d.x, 0.0, d.z) * (out / far)
+            };
+        }
+        let (gx, gz) = (hx + GIRTH - d.x.abs(), hz + GIRTH - d.z.abs());
+        if up < gx.min(gz) {
+            p + v(0.0, up, 0.0)
+        } else if gx < gz {
+            p + v(gx.copysign(d.x), 0.0, 0.0)
+        } else {
+            p + v(0.0, 0.0, gz.copysign(d.z))
+        }
     }
 
     /// Where somebody at `p` stands who must not stand inside of it.
@@ -1124,6 +1159,104 @@ impl Plan {
         best.map_or(p, |b| b.1)
     }
 
+    /// Where the middle of somebody ends up who floats and wants to be at `p`: the nearest place in the
+    /// air of a room, off the walls and off whatever stands there. `open`: one can go through the port of
+    /// way n; `hatches`: those of the shaft between the decks are open.
+    #[must_use]
+    pub fn float(&self, p: Vec3, open: impl Fn(u8) -> bool, hatches: bool) -> Vec3 {
+        let (n, mut q) = self.fold(p);
+        let open = open(n);
+        for _ in 0..2 {
+            q = self.air(q, open, hatches);
+            for t in self.things {
+                q = t.fend_off(q);
+            }
+        }
+        turned(self.air(q, open, hatches), self.angle(n))
+    }
+
+    /// The nearest place in the air of any room.
+    fn air(&self, p: Vec3, open: bool, hatches: bool) -> Vec3 {
+        let mut best = (f64::INFINITY, p);
+        let mut rate = |q: Vec3| {
+            let off = (q - p).norm();
+            if off < best.0 - 1e-9 {
+                best = (off, q);
+            }
+        };
+        for a in self.areas {
+            rate(a.float(p, open));
+        }
+        if let Some(l) = self.lift {
+            let most = (l.radius - GIRTH).max(0.1);
+            let out = v(p.x - l.at.x, 0.0, p.z - l.at.z);
+            let far = flat(out);
+            let out = if far > most { out * (most / far) } else { out };
+            let (low, high) = if hatches {
+                (l.stops[0], f64::INFINITY)
+            } else {
+                // The hatch below and the one above are closed.
+                let below = l.stops.iter().copied().rfind(|y| *y < p.y);
+                let low = below.unwrap_or(l.stops[0]);
+                let above = l.stops.iter().copied().find(|y| *y > low + 0.1);
+                (low, above.unwrap_or(f64::INFINITY))
+            };
+            let end = if open && self.tower {
+                l.end + 1.0
+            } else {
+                l.end - GIRTH
+            };
+            let y = p.y.clamp(low + GIRTH, (high - GIRTH).min(end));
+            rate(v(l.at.x, y, l.at.z) + out);
+        }
+        best.1
+    }
+
+    /// Whether the arms of somebody who floats at `p` reach anything to hold on to.
+    #[must_use]
+    pub fn in_reach(&self, p: Vec3) -> bool {
+        let ways = [
+            v(1.0, 0.0, 0.0),
+            v(-1.0, 0.0, 0.0),
+            v(0.0, 1.0, 0.0),
+            v(0.0, -1.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, -1.0),
+        ];
+        ways.into_iter().any(|way| {
+            let there = p + way * ARM;
+            (self.float(there, |_| false, true) - there).norm() > 0.02
+        })
+    }
+
+    /// The floor under somebody who floats at `p`: how far below their middle, if there is one.
+    #[must_use]
+    pub fn floor_below(&self, p: Vec3) -> Option<f64> {
+        let (_, q) = self.fold(p);
+        let floors = self.areas.iter().filter(|a| a.holds(q));
+        let floors = floors.map(|a| q.y - a.nearest(q, false).y);
+        floors.filter(|d| *d > 0.0).reduce(f64::min)
+    }
+
+    /// Whether somebody at `p` is on the bridge.
+    #[must_use]
+    pub fn on_bridge(&self, p: Vec3) -> bool {
+        let mut bridge = self.areas.iter().filter(|a| a.kind == Kind::Bridge);
+        bridge.any(|a| {
+            let q = a.nearest(p, false);
+            flat(q - p) < 0.6 && (-1.5..a.high).contains(&(p.y - q.y))
+        })
+    }
+
+    /// Whether somebody at `p` is in the shaft of the lift.
+    #[must_use]
+    pub fn in_shaft(&self, p: Vec3) -> bool {
+        self.lift.is_some_and(|l| {
+            let inside = p.y > l.stops[0] - 0.1 && p.y < l.end + 0.1;
+            flat(p - l.at) < l.radius && inside
+        })
+    }
+
     /// Whether somebody at `p` stands on the lift.
     #[must_use]
     pub fn on_lift(&self, p: Vec3) -> bool {
@@ -1164,14 +1297,14 @@ pub struct Spot {
     pub what: What,
 }
 
-/// How a docked ship lies against its station: a turn about y and where the port is.
+/// How a docked ship lies against its station.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Joint {
-    /// Turn about y, rad, as in [`turned`].
-    pub angle: f64,
+    /// From the axes of its decks to those of the hall.
+    pub turn: Attitude,
     /// The port in the hall axes.
     pub at: Vec3,
-    /// Distance of the ship's port from its middle.
+    /// Height of the ship's port above its middle.
     nose: f64,
 }
 
@@ -1182,7 +1315,7 @@ impl Joint {
         let plan = station(place);
         let way = plan.angle(berth);
         Self {
-            angle: way + PI,
+            turn: Attitude::about(v(0.0, 1.0, 0.0), way + PI).times(DECKS),
             at: spoke(way) * plan.port,
             nose: ship(class).port,
         }
@@ -1191,12 +1324,12 @@ impl Joint {
     /// From the ship into the hall.
     #[must_use]
     pub fn out(&self, p: Vec3) -> Vec3 {
-        turned(p - v(self.nose, 0.0, 0.0), self.angle) + self.at
+        self.turn.apply(p - v(0.0, self.nose, 0.0)) + self.at
     }
 
     /// From the hall into the ship.
     #[must_use]
     pub fn back(&self, p: Vec3) -> Vec3 {
-        turned(p - self.at, -self.angle) + v(self.nose, 0.0, 0.0)
+        self.turn.inverse().apply(p - self.at) + v(0.0, self.nose, 0.0)
     }
 }

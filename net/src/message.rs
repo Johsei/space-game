@@ -469,7 +469,7 @@ fn write_walk(w: &mut Writer, x: &Walk) {
         w.short(wrapped(x.facing), TURN);
         w.short(x.pitch, TURN);
         w.byte(bits(&[
-            x.sprint, x.jump, x.duck, x.armed, x.aim, x.fire, x.load,
+            x.sprint, x.jump, x.duck, x.armed, x.aim, x.fire, x.load, x.loose,
         ]));
     }
 }
@@ -493,6 +493,7 @@ fn read_walk(r: &mut Reader) -> Option<Walk> {
         aim: b & 16 != 0,
         fire: b & 32 != 0,
         load: b & 64 != 0,
+        loose: b & 128 != 0,
     })
 }
 
@@ -599,11 +600,13 @@ impl Ask {
     }
 }
 
-/// Steps for lengths, m; speeds, m/s; accelerations, m/s²; turning rates, rad/s.
+/// Steps for lengths, m; speeds, m/s; accelerations, m/s²; turning rates, rad/s,
+/// and how fast those change, rad/s².
 const LENGTH: f64 = 0.01;
 const SPEED: f64 = 0.001;
 const PUSH: f64 = 0.01;
 const TURN: f64 = 0.000_1;
+const SPIN: f64 = 0.001;
 /// Step for times, s.
 const TIME: f64 = 0.002;
 /// Step for what a missile can still do, m/s.
@@ -657,6 +660,7 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
         g.out,
         g.aimed,
         g.loading > 0.0,
+        p.adrift,
     ]));
     if hurt && exact {
         w.exact(p.health);
@@ -674,6 +678,8 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
         for x in [
             p.heading,
             p.turned,
+            p.tipped,
+            p.since,
             p.lift.unwrap_or(0.0),
             p.pitch,
             p.up,
@@ -686,6 +692,7 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
             w.exact(x);
         }
         w.count(g.rounds);
+        w.byte(u8::from(p.loose));
     } else {
         // The longest way from the middle of a place is less than 327 m.
         w.short3(p.r, LENGTH);
@@ -714,7 +721,7 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
     if b & 1 == 0 {
         return Some(p);
     }
-    p.seated = false;
+    (p.seated, p.adrift) = (false, b & 128 != 0);
     p.place = read_place(rd)?;
     (p.gun.out, p.gun.aimed) = (b & 16 != 0, b & 32 != 0);
     let mut lift = 0.0;
@@ -723,6 +730,8 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
         for x in [
             &mut p.heading,
             &mut p.turned,
+            &mut p.tipped,
+            &mut p.since,
             &mut lift,
             &mut p.pitch,
             &mut p.up,
@@ -735,6 +744,7 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
             *x = rd.exact()?;
         }
         p.gun.rounds = rd.count()?;
+        p.loose = rd.byte()? != 0;
     } else {
         (p.r, p.v) = (rd.short3(LENGTH)?, rd.short3(SPEED)?);
         (p.heading, p.pitch) = (rd.short(TURN)?, rd.short(TURN)?);
@@ -859,7 +869,15 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     let s = &c.ship;
     w.count(c.id);
     w.count(c.team);
-    for v in [s.r, s.v, s.rate, s.thrust, c.around.reference, c.around.up] {
+    for v in [
+        s.r,
+        s.v,
+        s.rate,
+        s.spin,
+        s.thrust,
+        c.around.reference,
+        c.around.up,
+    ] {
         w.exact3(v);
     }
     w.exact3(s.attitude.v);
@@ -975,6 +993,7 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
             v,
             attitude,
             rate: Vec3::ZERO,
+            spin: Vec3::ZERO,
             hull: 1.0,
             heat: 0.0,
             overheated: false,
@@ -1046,7 +1065,8 @@ fn read_outside(rd: &mut Reader, c: &mut Craft) -> Option<()> {
 
 fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     let (id, team) = (rd.count()?, rd.count()?);
-    let (r, v, rate, thrust) = (rd.exact3()?, rd.exact3()?, rd.exact3()?, rd.exact3()?);
+    let (r, v, rate) = (rd.exact3()?, rd.exact3()?, rd.exact3()?);
+    let (spin, thrust) = (rd.exact3()?, rd.exact3()?);
     let (reference, up) = (rd.exact3()?, rd.exact3()?);
     let (turned, origin) = (rd.exact3()?, rd.exact3()?);
     let attitude = Attitude {
@@ -1056,7 +1076,7 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     let mut c = craft(id, team, r, v, attitude, Phase::Free);
     let mut f = empty_flight(id, Phase::Free);
     let s = &mut c.ship;
-    (s.rate, s.thrust) = (rate, thrust);
+    (s.rate, s.spin, s.thrust) = (rate, spin, thrust);
     (c.around.reference, c.around.up) = (reference, up);
     f.origin = origin;
     for x in [
@@ -1156,7 +1176,12 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     w.short(s.hull, UNIT);
     w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
     write_outside(w, c);
-    w.byte(bits(&[c.prize, f.bot]));
+    // Only whoever is thrown about on board has to know.
+    let spins = c.boarded > 0 && s.spin != Vec3::ZERO;
+    w.byte(bits(&[c.prize, f.bot, spins]));
+    if spins {
+        w.short3(s.spin, SPIN);
+    }
     write_person(w, &f.person, false);
 }
 
@@ -1176,6 +1201,9 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     read_outside(rd, &mut c)?;
     let b = rd.byte()?;
     c.prize = b & 1 != 0;
+    if b & 4 != 0 {
+        c.ship.spin = rd.short3(SPIN)?;
+    }
     let person = read_person(rd, id, false)?;
     Some((
         c,

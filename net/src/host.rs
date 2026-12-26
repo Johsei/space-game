@@ -457,6 +457,7 @@ impl Host {
                         facing: g.input.walk.facing,
                         pitch: g.input.walk.pitch,
                         armed: g.input.walk.armed,
+                        loose: g.input.walk.loose,
                         ..Walk::default()
                     };
                 }

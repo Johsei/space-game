@@ -260,6 +260,9 @@ pub struct State {
     pub burning: bool,
     /// Thrusters in the last step, as in [`Controls::push`].
     pub push: Vec3,
+    /// Somebody on board is on their feet: the ship turns no harder than boots bear, see
+    /// [`crate::helm::GENTLE`].
+    pub soft: bool,
 }
 
 impl State {
@@ -279,7 +282,17 @@ impl State {
             bump: MetersPerSecond::ZERO,
             burning: false,
             push: Vec3::ZERO,
+            soft: false,
         }
+    }
+
+    /// Turning acceleration of the thrusters, rad/s², and the fastest turn, rad/s.
+    fn turning(&self) -> (f64, f64) {
+        if !self.soft {
+            return (TURN_ACCELERATION, TURN_RATE);
+        }
+        let most = crate::helm::soft_turn(self.class);
+        (TURN_ACCELERATION.min(most.0), TURN_RATE.min(most.1))
     }
 
     /// Opens the latches; springs push the ship off gently. Does nothing in free flight.
@@ -392,7 +405,7 @@ pub fn step(s: &State, c: &Controls) -> State {
 
     // Turning: the assist asks for a rate, the thrusters follow as fast as they can.
     let wanted = wanted_rate(s, c);
-    let most = TURN_ACCELERATION * dt;
+    let most = s.turning().0 * dt;
     out.rate = map2(wanted, s.rate, |w, r| r + (w - r).clamp(-most, most));
     let speed = out.rate.norm();
     if speed > 0.0 {
@@ -470,8 +483,9 @@ pub fn pace(s: &State) -> MetersPerSecond {
 /// Turning rate the assist aims at, in body axes.
 fn wanted_rate(s: &State, c: &Controls) -> Vec3 {
     let stick = map2(c.turn, Vec3::ZERO, |t, _| t.clamp(-1.0, 1.0));
+    let (most, pace) = s.turning();
     if stick != Vec3::ZERO {
-        return stick * TURN_RATE;
+        return stick * pace;
     }
     let nose = match c.pointing {
         Pointing::Free => return Vec3::ZERO,
@@ -490,9 +504,9 @@ fn wanted_rate(s: &State, c: &Controls) -> Vec3 {
         return Vec3::ZERO;
     }
     // As fast as the thrusters can still stop in time, with a margin.
-    let rate = (2.0 * 0.6 * TURN_ACCELERATION * angle)
+    let rate = (2.0 * 0.6 * most * angle)
         .sqrt()
-        .min(TURN_RATE)
+        .min(pace)
         .min(1.5 * angle);
     error * (rate / angle)
 }
