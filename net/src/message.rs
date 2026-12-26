@@ -363,7 +363,15 @@ pub(crate) fn write_input(w: &mut Writer, x: &Input) {
         w.short(a, UNIT);
     }
     w.byte(bits(&[
-        c.halt, c.boost, c.brake, c.drift, c.decoy, c.fire, c.stop,
+        c.halt,
+        c.boost,
+        c.brake,
+        c.drift,
+        c.decoy,
+        c.fire,
+        c.stop,
+        // Which one stands in [`write_deed`].
+        c.target != 0,
     ]));
     let r = &x.rules;
     w.byte(place(&STEERING, &r.steering) << 3 | bits(&[r.stop_turning, r.manual_roll, r.fine]));
@@ -408,6 +416,7 @@ pub(crate) fn read_input(r: &mut Reader) -> Option<Input> {
     {
         *a = f >> i & 1 == 1;
     }
+    c.target = u32::from(f >> 7);
     let f = r.byte()?;
     x.rules = Rules {
         steering: pick(&STEERING, f >> 3)?,
@@ -461,6 +470,9 @@ fn write_deed(w: &mut Writer, x: &Input) {
     if let Pointing::Mark(Mark::Ship(id)) = x.orders.pointing {
         w.count(id);
     }
+    if x.controls.target != 0 {
+        w.count(x.controls.target);
+    }
 }
 
 fn read_deed(r: &mut Reader) -> Option<Input> {
@@ -468,6 +480,9 @@ fn read_deed(r: &mut Reader) -> Option<Input> {
     let walk = read_walk(r)?;
     if let Pointing::Mark(Mark::Ship(id)) = &mut input.orders.pointing {
         *id = r.count()?;
+    }
+    if input.controls.target != 0 {
+        input.controls.target = r.count()?;
     }
     Some(Input { walk, ..input })
 }
@@ -761,6 +776,7 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
         around: Around::default(),
         defence: true,
         by_hand: false,
+        target: 0,
         mounts: [Vec3::ZERO; MOUNTS],
         firing: [0; MOUNTS],
         tubes: 0,

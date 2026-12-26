@@ -303,8 +303,8 @@ export class SortieRenderer extends CombatRenderer {
     return spot !== undefined && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2;
   }
 
-  /** Marks the drone or enemy ship nearest to a tap for the missiles; of anything else it tells more,
-   *  until one taps it again or beside it. CSS pixels in the picture. Whether there was something. */
+  /** Chooses the drone or enemy ship nearest to a tap for the weapons; anything else, until one taps it
+   *  again or beside it, to be told more and to turn there. CSS pixels in the picture. Whether there was something. */
   tap(x: number, y: number): boolean {
     if (this.strolling) return false;
     const { session } = this.opt;
@@ -755,6 +755,10 @@ export class SortieRenderer extends CombatRenderer {
     return this.opt.session.marked.has(id);
   }
 
+  protected override chosen(key: string, p: Passing): { picked?: boolean; more?: string[] } {
+    return { picked: this.opt.session.picked === key, more: this.about(key, p) };
+  }
+
   /** Whether this place, from the ship, can be seen from where the player is: names must not stand on walls. */
   private clear(p: THREE.Vector3): boolean {
     const a = this.opt.session.view.attitude;
@@ -785,11 +789,11 @@ export class SortieRenderer extends CombatRenderer {
       const p = vec(s.position).sub(here);
       const mark = this.mark(p);
       const key = `craft:ship-${s.id}`;
-      if (s.friend) this.contacts.push({ key, mark });
+      this.contacts.push({ key, mark });
       const hunter = session.hunt?.doneS === undefined ? session.hunt?.hunters.find((h) => h.id === s.id) : undefined;
       return {
         mark, name: hunter ? MOOD_NAME[hunter.mood] : session.nameOf(s.id), watch: hunter && { notice: hunter.notice, color: MOOD_COLOR[hunter.mood] }, distance: p.length(), hull: s.hull, friend: s.friend,
-        marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), more: this.about(key, s.passing),
+        marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), ...this.chosen(key, s.passing),
       };
     });
     const names = (taken: HudMark[]) => {

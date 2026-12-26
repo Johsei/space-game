@@ -22,7 +22,7 @@ import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
-import { hailed, markOf, stationOf } from "@/flight/contacts";
+import { hailed, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
@@ -36,6 +36,8 @@ import type { LightKey } from "@/probe3d/stage";
 import { colors, space } from "@/theme";
 import type { Graphics } from "@/use-quality";
 
+/** From this chance to hit on the guns are worth their heat: their button lights up. */
+const WORTH_IT = 0.05;
 const REFERENCE = { auto: SortieReference.Auto, orbit: SortieReference.Orbit, station: SortieReference.Station };
 
 export interface Banner {
@@ -126,7 +128,7 @@ export function FlightDeck({
     if (code === "KeyM") toggleMap();
     else if (code === "KeyC") toggleBridge();
     else if (code === "KeyB") session.order({ berth: !session.orders.berth });
-    else if (code === "KeyN") align();
+    else if (code === "KeyN") session.align();
     else if (code === "KeyH") hail();
     else if (code === "KeyP") session.order({ autopilot: !session.orders.autopilot });
     else return false;
@@ -141,11 +143,6 @@ export function FlightDeck({
   const toggleBridge = () => setCamera(camera === "bridge" ? "chase" : "bridge");
 
   const now = session.now;
-  /** The nose goes to what is marked and stays there; again, and it is free. */
-  const align = () => {
-    const on = session.orders.pointing === SortiePointing.Mark;
-    if (on || markOf(session, session.picked)) session.order({ pointing: on ? SortiePointing.Free : SortiePointing.Mark });
-  };
   const hail = () => {
     const station = session.pilot ? hailed(session) : undefined;
     if (station !== undefined) session.ask(station);
@@ -246,7 +243,7 @@ export function FlightDeck({
   const target = flying && !hunt && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
   /** There is somebody to ask who has not said yes yet. */
   const asking = target !== undefined && (!guide || guide.show === "ask");
-  const mark = flying ? markOf(session, session.picked) : undefined;
+  const heading = flying ? session.heading : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
@@ -294,7 +291,7 @@ export function FlightDeck({
   /** Room for them down to the edge; what is longer scrolls. */
   const below = height - besideTop - insets.bottom - 12;
   /** Above the row of symbols between the sticks. */
-  const row = insets.bottom + (asking || mark ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
+  const row = insets.bottom + (asking || heading !== undefined ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
     auto: session.orders.autopilot || session.orders.berth, show: guide?.show ?? advice?.show,
@@ -373,6 +370,7 @@ export function FlightDeck({
       {visible && ready && map && (
         <FlightChartView chart={chart} room={chartRoom} narrow={flying && helmOnMap} onReady={() => setCovered(true)}
           onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
+          onAlign={flying ? () => session.align() : undefined}
           onAsk={session.pilot && flying ? (key) => session.ask(stationOf(key)!) : undefined}
           side={flying && <TouchButton icon="burn" label="Bahn ändern" testID="map-helm" width={44} height={44} active={helmOnMap} onTap={() => setHelmOnMap(!helmOnMap)} />} />
       )}
@@ -392,8 +390,8 @@ export function FlightDeck({
             <TouchButton icon="hail" label="Andocken anfragen" testID="flight-ask" height={46} lit={guide?.show === "ask"}
               active={target === now.goal && now.clearance === SortieClearance.Asked} onTap={hail} />
           )}
-          {mark && (
-            <TouchButton icon="align" label="Ausrichten" testID="flight-align" height={46} active={session.orders.pointing === SortiePointing.Mark} onTap={align} />
+          {heading !== undefined && (
+            <TouchButton icon="align" label="Ausrichten" testID="flight-align" height={46} active={session.orders.pointing === SortiePointing.Mark} onTap={() => session.align()} />
           )}
         </>}>
           {now.canBerth && !now.threatened && (
@@ -407,7 +405,7 @@ export function FlightDeck({
             <>
               <TouchButton icon="decoy" label="Köder" count={fight.decoysLeft} testID="combat-decoy" height={46} fight disabled={fight.decoysLeft === 0}
                 onHold={(d) => thumbs({ decoy: d })} />
-              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready && !unseen} disabled={!fight.aim || fight.overheated}
+              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready && fight.aim.chance > WORTH_IT && !unseen} disabled={!fight.aim || fight.overheated}
                 onHold={(d) => thumbs({ fire: d })} />
               {!hunt && <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
                 lit={session.marked.size > 0 || guide?.show === "fire"}

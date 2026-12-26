@@ -3,7 +3,7 @@
 // is only for the eye: trails, sparks, blasts, single tracers, camera shake.
 import * as THREE from "three/webgpu";
 
-import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
+import { type CombatBody, type CombatEvent, CombatHappening, type CombatView, type Passing } from "@/core/combat";
 import type { Vector } from "@/core/pilot";
 import { ShipModel } from "@/core/sortie";
 import { drawHud, type HudData, type HudMark, markFor, type Rim } from "@/combat/hud";
@@ -574,6 +574,11 @@ export class CombatRenderer extends Stage {
     return markFor(s.x, s.y, behind, this.host.clientWidth, this.host.clientHeight, this.rim);
   }
 
+  /** What to draw about a drone if the player has chosen it. */
+  protected chosen(_key: string, _p: Passing): { picked?: boolean; more?: string[] } {
+    return {};
+  }
+
   /** Whether the player has marked this drone. */
   protected marked(_id: number): boolean {
     return false;
@@ -619,7 +624,7 @@ export class CombatRenderer extends Stage {
       }) : [],
       drones: on ? view.drones.map((d) => {
         const p = rel(d);
-        return { mark: this.mark(p), distance: p.length(), armour: d.armour, marked: this.marked(d.id), passing: d.passing };
+        return { mark: this.mark(p), distance: p.length(), armour: d.armour, marked: this.marked(d.id), passing: d.passing, ...this.chosen(`craft:drone-${d.id}`, d.passing!) };
       }) : [],
       course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
       sight: on && this.sighted ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,

@@ -475,11 +475,77 @@ fn by_hand_the_guns_fire_at_what_the_nose_points_at() {
     }
     assert!(s.crafts[1].ship.hull < 1.0);
     assert_eq!(s.crafts[0].defending(), Some(aim.id));
-    // Looking the other way, they fire straight ahead.
-    s.crafts[0].ship.attitude = Attitude::facing(Vec3::new(0.0, 0.0, 1.0));
-    assert!(!s.aim(0).expect("still there").ready);
+    // With nobody there they fire straight ahead.
+    s.crafts.truncate(1);
     for _ in 0..(3.0 / STEP.0) as u32 {
-        s.step(&[fire, drift()]);
+        s.step(&[fire]);
     }
     assert_eq!(s.crafts[0].defending(), Some(sim::combat::AHEAD));
+}
+
+#[test]
+fn by_hand_the_guns_reach_the_chosen_target_wherever_it_is() {
+    // One right before the nose, the chosen one far away on every side.
+    for (way, far) in [
+        (Vec3::new(0.0, 1.0, 0.0), 8_000.0),
+        (Vec3::new(0.0, 0.0, -1.0), 20_000.0),
+        (Vec3::new(-1.0, 0.0, 0.0), 60_000.0),
+    ] {
+        let mut s = pair(3, 1_500.0);
+        s.enter(3);
+        s.crafts[2].ship.r = way * far;
+        let id = s.crafts[2].id;
+        let fire = Controls {
+            fire: true,
+            target: id,
+            ..drift()
+        };
+        let mut most = 0;
+        for _ in 0..(9.0 / STEP.0) as u32 {
+            s.step(&[fire, drift(), drift()]);
+            most = most.max(s.rounds.len());
+        }
+        assert_eq!(s.crafts[0].defending(), Some(id), "{far}");
+        assert_eq!(s.crafts[1].ship.hull, 1.0, "the wrong one was hit");
+        // All of them on their way there: the gunner is off by 2 mrad, 6 of that never happen.
+        assert!(!s.rounds.is_empty());
+        for p in &s.rounds {
+            let off = libm::acos((p.v / p.v.norm()).dot(way).min(1.0));
+            assert!(off < 0.02, "{far}: {off}");
+        }
+        // Four turrets, bundles for at most 3 s each time.
+        assert!(most < 4 * 25, "{most} bundles");
+    }
+}
+
+#[test]
+fn from_far_away_as_many_rounds_hit_as_the_sight_says() {
+    let (mut hits, mut shots, mut told) = (0, 0, 0.0);
+    for seed in 0..30 {
+        let mut s = pair(seed, 7_000.0);
+        s.crafts[1].defence = false;
+        s.crafts[1].ship.attitude = Attitude::facing(Vec3::new(0.0, 1.0, 0.0));
+        let whole = s.crafts[1].ship;
+        told = s.aim(0).expect("somebody is there").chance;
+        for n in 0..(14.0 / STEP.0) as u32 {
+            // However many hit it, the next ones find it as it was.
+            s.crafts[1].ship = whole;
+            let fire = Controls {
+                fire: n < 360,
+                ..drift()
+            };
+            // Nothing leaves the list but what has flown its time and what has hit.
+            let still = |p: &&Round| p.left > STEP.0;
+            let before: u32 = s.rounds.iter().filter(still).map(|p| p.many).sum();
+            s.step(&[fire, drift()]);
+            let many = |new: bool| -> u32 {
+                let all = s.rounds.iter().filter(|p| (p.age == 0.0) == new);
+                all.map(|p| p.many).sum()
+            };
+            shots += many(true);
+            hits += before - many(false);
+        }
+    }
+    let share = f64::from(hits) / f64::from(shots);
+    assert!((share / told - 1.0).abs() < 0.2, "{share} {told}");
 }

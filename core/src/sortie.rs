@@ -209,7 +209,7 @@ pub enum Mark {
     Station(Station),
     /// A vessel of the civil traffic, by its [`civil::Vessel::number`].
     Vessel(u8),
-    /// The ship with this number.
+    /// The ship or drone with this number.
     Ship(u32),
 }
 
@@ -1643,8 +1643,8 @@ impl State {
                 self.by_wheel(x.r, x.v).0 - ship.r
             }
             Pointing::Mark(Mark::Ship(id)) => {
-                let other = self.fight.crafts.iter().find(|c| c.id == id)?;
-                other.ship.r - ship.r
+                // A drone has a number like a ship.
+                self.fight.place(id)?.0 - ship.r
             }
         };
         // Below walking pace the direction of motion means nothing.

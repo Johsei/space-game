@@ -4,7 +4,7 @@ import type { Quaternion, Vector } from "@/core/pilot";
 
 /** What one source of input asks for; sticks from -1 to 1. `fire` is the point defence by hand, as long as it is held;
  *  `missile` sends one when it is pressed. */
-export type CombatInput = Omit<CombatControls, "autopilot"> & { missile: boolean };
+export type CombatInput = Omit<CombatControls, "autopilot" | "target"> & { missile: boolean };
 
 export const IDLE: CombatInput = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0,

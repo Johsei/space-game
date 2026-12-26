@@ -6,12 +6,13 @@ import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene,
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  type FootWalk, type Hunt, type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  type FootWalk, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
 import { markOf } from "./contacts";
+import { hunted } from "./stealth";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
 /** What the picture needs besides the fight: where things are at this very moment, from the ship, m. */
@@ -85,7 +86,8 @@ export abstract class Flight implements FightSource {
   figure = 0;
   /** Drones and ships marked for guided missiles. */
   readonly marked = new Set<number>();
-  /** What the player wants to know more about, by its name on the map; the same there and here. */
+  /** What the player has chosen, by its name on the map; the same there and here. The ship tells more about it, can turn
+   *  its nose there, and if it is an enemy the guns fire at it. */
   picked?: string;
   onChange: () => void = () => {};
   private readonly lastWords = new LastWords();
@@ -220,23 +222,58 @@ export abstract class Flight implements FightSource {
     this.onChange();
   }
 
-  /** Marks a drone or ship, or takes the mark away. */
+  /** Chooses an enemy, a drone or a ship: the next missile is for it, too. Once more, and it is neither. */
   mark(id: number): void {
-    if (!this.marked.delete(id)) this.marked.add(id);
+    const key = this.keyOf(id);
+    if (this.picked === key && this.marked.delete(id)) this.picked = undefined;
+    else {
+      this.marked.add(id);
+      this.picked = key;
+    }
     this.onChange();
   }
 
-  /** One missile for every marked target; without a mark for the first one in reach. */
+  private keyOf(id: number): string {
+    return `craft:${this.view.drones.some((d) => d.id === id) ? "drone" : "ship"}-${id}`;
+  }
+
+  /** What the nose can be turned to: what is chosen, else the enemy the guns would take. */
+  get heading(): string | undefined {
+    if (markOf(this, this.picked)) return this.picked;
+    const { aim } = this.view;
+    return this.armed && aim && (!this.hunt || hunted(this.hunt)) ? this.keyOf(aim.id) : undefined;
+  }
+
+  /** The nose goes to it and stays there; again, and it is free. */
+  align(): void {
+    const { heading } = this;
+    if (this.orders.pointing === SortiePointing.Mark) this.order({ pointing: SortiePointing.Free });
+    else if (heading !== undefined) {
+      this.picked = heading;
+      this.order({ pointing: SortiePointing.Mark });
+    }
+  }
+
+  /** The number of the chosen ship or drone, if it is one. */
+  get target(): number | undefined {
+    const mark = markOf(this, this.picked);
+    return mark && SortieMark.Ship.instanceOf(mark) ? mark.inner.id : undefined;
+  }
+
+  /** One missile for every marked target; without a mark for the chosen one, else the first in reach. The guns keep
+   *  theirs. */
   fire(): void {
     const ready = this.now.targets;
+    const { target } = this;
     const chosen = ready.filter((id) => this.marked.has(id));
-    for (const id of chosen.length > 0 ? chosen : ready.slice(0, 1)) this.launch(id);
+    const next = target !== undefined && ready.includes(target) ? [target] : ready.slice(0, 1);
+    for (const id of chosen.length > 0 ? chosen : next) this.launch(id);
     this.marked.clear();
   }
 
   /** All sources of input together. `taken`: a decoy that was asked for is dropped with this. */
   protected controls(taken: boolean): CombatControls {
-    const controls = { ...this.inputs.all, autopilot: false };
+    const controls = { ...this.inputs.all, autopilot: false, target: this.target ?? 0 };
     controls.decoy ||= this.decoyAsked;
     controls.decoy &&= this.armed;
     controls.fire &&= this.armed;

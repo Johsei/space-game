@@ -22,6 +22,7 @@ export function markOf(session: Flight, key: string | undefined): SortieMark | u
   if (station !== undefined) return new SortieMark.Station({ station });
   const [, kind, id] = /^craft:(\w+?)-(.*)$/.exec(key) ?? [];
   if (kind === "ship") return session.now.ships.some((x) => String(x.id) === id) ? new SortieMark.Ship({ id: Number(id) }) : undefined;
+  if (kind === "drone") return session.view.drones.some((x) => String(x.id) === id) ? new SortieMark.Ship({ id: Number(id) }) : undefined;
   const vessel = kind === "vessel" ? session.now.traffic.find((x) => x.name === id) : undefined;
   return vessel && new SortieMark.Vessel({ number: vessel.number });
 }

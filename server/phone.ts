@@ -11,7 +11,7 @@ await uniffiInitAsync(new URL(`file://${fileURLToPath(new URL("./src/generated/s
 export const DUEL: RoomSetup = { mode: RoomMode.Everyone, bots: 0, skill: RoomSkill.Medium };
 export const STILL = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false,
-  drift: false, decoy: false, fire: false, autopilot: false,
+  drift: false, decoy: false, fire: false, target: 0, autopilot: false,
 };
 const RULES = {
   mode: HelmMode.Direct, realisticJets: false, stopTurning: true, manualRoll: false, fine: true, engineBurn: 1, jetBurn: 0.1,

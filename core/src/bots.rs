@@ -8,6 +8,12 @@ use crate::condition::Gear;
 use crate::helm::Rules;
 use crate::sortie::{self, Input};
 use crate::vec3::Vec3;
+use std::f64::consts::PI;
+
+/// They only fire the guns at what is this near, m …
+const GUN_REACH: f64 = 6_000.0;
+/// … and this near to the nose, rad, where most turrets bear.
+const GUN_AIM: f64 = 25.0 * PI / 180.0;
 
 fn unit(v: Vec3) -> Vec3 {
     v / v.norm().max(1e-9)
@@ -90,7 +96,7 @@ pub fn instinct(s: &State, i: usize) -> Controls {
     let craft = &s.crafts[i];
     let mut c = Controls::default();
     let drone = s.drones.iter().find(|d| d.after == craft.id);
-    if let Some(a) = s.aim(i) {
+    if let Some(a) = s.aim_ahead(i, GUN_REACH) {
         turn_to(&mut c, s, i, a.dir);
     } else if let Some(d) = drone {
         turn_to(&mut c, s, i, unit(d.r - craft.ship.r));
@@ -317,7 +323,7 @@ pub fn duel_near(
         let nose = ship.attitude.nose();
         let up = craft.around.up;
         let guns = fight
-            .aim(i)
+            .aim_ahead(i, GUN_REACH)
             .filter(|a| (a.r - ship.r).norm() < skill.guns());
         let way = match prey {
             // Nobody fights in a harbour.
@@ -336,7 +342,8 @@ pub fn duel_near(
         // Close by the guns are faster than a missile.
         c.fire = coming.is_empty()
             && ship.heat < skill.reserve()
-            && guns.is_some_and(|a| a.ready && a.chance > 0.35);
+            && guns.is_some_and(|a| a.dir.dot(nose) > libm::cos(GUN_AIM) && a.chance > 0.35);
+        c.target = guns.map_or(0, |a| a.id);
         if skill == Skill::Hard && guns.is_some() {
             // Never where the rounds go that are under way already.
             let swing = fight.time().0 * 2.0 + f64::from(craft.id);

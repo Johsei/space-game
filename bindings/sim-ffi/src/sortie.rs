@@ -204,9 +204,9 @@ pub enum SortieMark {
         /// See [`SortieVessel::number`].
         number: u32,
     },
-    /// Another ship.
+    /// Another ship or a drone.
     Ship {
-        /// See [`SortieShip::id`].
+        /// See [`SortieShip::id`] and [`CombatBody::id`].
         id: u32,
     },
 }

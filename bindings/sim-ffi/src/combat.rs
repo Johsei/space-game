@@ -37,8 +37,10 @@ pub struct CombatControls {
     pub drift: bool,
     /// Drop a decoy; counts when pressed anew.
     pub decoy: bool,
-    /// Fire even without a target.
+    /// The point defence fires at `target`, else at what is nearest to the nose.
     pub fire: bool,
+    /// The drone or ship chosen for that, 0 for none.
+    pub target: u32,
     /// Let the core's pilot fly instead.
     pub autopilot: bool,
 }
@@ -60,6 +62,7 @@ impl From<CombatControls> for Controls {
             drift: c.drift,
             decoy: c.decoy,
             fire: c.fire,
+            target: c.target,
         }
     }
 }
@@ -530,8 +533,6 @@ pub struct CombatScene {
     pub gun_speed_m_per_s: f64,
     /// See above.
     pub gun_spread_rad: f64,
-    /// By hand it fires at what is this near to the nose, rad.
-    pub gun_aim_rad: f64,
     /// To get into a suit takes this long, s, and works only below this load, g.
     pub suit_time_s: f64,
     /// See above.
@@ -553,7 +554,6 @@ pub fn combat_scene() -> CombatScene {
         blind_angle_rad: sim::arsenal::BLIND_ANGLE,
         gun_speed_m_per_s: sim::arsenal::GUN_SPEED,
         gun_spread_rad: sim::arsenal::GUN_SPREAD,
-        gun_aim_rad: core::GUN_AIM,
         suit_time_s: sim::condition::SUIT_TIME,
         suit_load_g: sim::condition::SUIT_LOAD,
         stim_time_s: sim::condition::STIM_TIME,
