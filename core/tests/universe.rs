@@ -7,7 +7,7 @@ mod common;
 use common::{assert_near, et_utc};
 use sim::arena::{Arena, BACK_AFTER, Order, Pilot, alone};
 use sim::class::Class;
-use sim::combat::{Controls, DECOYS, TUBES};
+use sim::combat::{Controls, DECOYS, magazine, tubes};
 use sim::constants::{GM_EARTH, PI, RAD_TO_DEG};
 use sim::ephemeris::equatorial_to_ecliptic;
 use sim::helm::TANK;
@@ -505,6 +505,8 @@ fn a_port_mends_only_what_it_is_told_to() {
         (c.ship.fuel.0, c.ship.hull, c.tubes, c.ship.decoys)
     };
     let old = (12_345.0, 0.4, 2, 1);
+    // Nothing left that could go into the tubes on the way
+    a.world.fight.crafts[0].stock = 0;
     a.step(&[]);
     assert_eq!(state(&a), old);
     // Out, and in again with the docking computer.
@@ -535,7 +537,9 @@ fn a_port_mends_only_what_it_is_told_to() {
     assert_eq!(a.record(me).unwrap().class, Class::Albatross);
     assert_eq!(a.seats[0].class, Class::Albatross);
     a.obey(me, Order::Refit);
-    assert_eq!(state(&a), (TANK.0, 1.0, TUBES, DECOYS));
+    let big = Class::Albatross;
+    assert_eq!(state(&a), (TANK.0, 1.0, tubes(big), DECOYS));
+    assert_eq!(a.record(me).unwrap().stock, magazine(big));
 }
 
 #[test]

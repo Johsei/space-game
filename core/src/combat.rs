@@ -45,8 +45,7 @@
 
 use crate::arsenal::{
     self, BLIND_ANGLE, Blow, DEBRIS, EJECTION, GUN_BEAT, GUN_FIELD, GUN_LAY, GUN_RATE, GUN_SLEW,
-    GUN_SPEED, GUN_SPREAD, HUNTER, LAUNCHERS, MOUNTS, Make, POD, SEEKER, SPLINTERS, SUIT, Shot,
-    hit_chance,
+    GUN_SPEED, GUN_SPREAD, HUNTER, MOUNTS, Make, POD, SEEKER, SPLINTERS, SUIT, Shot, hit_chance,
 };
 use crate::boarding;
 use crate::class::{Ball, Class};
@@ -78,8 +77,19 @@ pub const CRUISE: f64 = 130.0;
 pub const SPRINT: f64 = 330.0;
 /// See [`CRUISE`].
 pub const CREEP: f64 = 25.0;
-/// Guided missiles on board after a visit to a station: one in every tube.
-pub const TUBES: u32 = LAUNCHERS as u32;
+/// Missile tubes of a class. After a visit to a station there is one in each, and the magazine is
+/// full.
+#[must_use]
+pub fn tubes(class: Class) -> u32 {
+    arsenal::layout(class).launchers.len() as u32
+}
+
+/// Guided missiles that its magazine holds besides.
+#[must_use]
+pub const fn magazine(class: Class) -> u32 {
+    arsenal::layout(class).stock
+}
+
 /// Decoys on board.
 pub const DECOYS: u32 = 5;
 /// The point defence opens fire at missiles this far away, m.
@@ -89,6 +99,8 @@ pub const DEFENCE_RANGE: f64 = 2_200.0;
 const LONG_SHOT: f64 = 3.0;
 /// Share of the hull that the warhead of a missile takes.
 const MISSILE_DAMAGE: f64 = 0.34;
+/// A ship that was taken has at least this much of its hull once its new crew has seen to it.
+const PRIZE_HULL: f64 = 0.5;
 const DRONE_PULL: f64 = 34.0;
 const DRONE_REACH: f64 = 40_000.0;
 /// Rounds of a point defence that finish a drone.
@@ -517,8 +529,10 @@ pub struct Craft {
     pub mounts: [Vec3; MOUNTS],
     /// What each of them fires at now: a number, 0 for nothing, [`AHEAD`] for straight ahead.
     pub firing: [u32; MOUNTS],
-    /// Guided missiles left.
+    /// Tubes with a guided missile in them.
     pub tubes: u32,
+    /// Guided missiles left in the magazine: one after the other goes into an empty tube.
+    pub stock: u32,
     /// Counts so far.
     pub tally: Tally,
     /// Under the protection of a station: does not attack and is not attacked.
@@ -556,7 +570,8 @@ impl Craft {
         *self = Self {
             id: self.id,
             tally: self.tally,
-            tubes: TUBES,
+            tubes: tubes(self.ship.class),
+            stock: magazine(self.ship.class),
             ..fresh.crafts[0]
         };
         self.rest_mounts();
@@ -574,7 +589,7 @@ impl Craft {
     /// Missile tubes that still work.
     #[must_use]
     pub fn tubes_whole(&self) -> u32 {
-        TUBES - self.ship.damage.launchers.count_ones()
+        tubes(self.ship.class).saturating_sub(self.ship.damage.launchers.count_ones())
     }
 
     /// What the first turret that fires fires at, if anything.
@@ -586,8 +601,9 @@ impl Craft {
     /// The tube the next missile leaves from, by its number.
     #[must_use]
     pub fn next_tube(&self) -> usize {
-        let whole = (0..LAUNCHERS).filter(|n| self.ship.damage.launchers >> n & 1 == 0);
-        let spent = TUBES.saturating_sub(self.tubes) as usize;
+        let all = arsenal::layout(self.ship.class).launchers.len();
+        let whole = (0..all).filter(|n| self.ship.damage.launchers >> n & 1 == 0);
+        let spent = all.saturating_sub(self.tubes as usize);
         let count = (self.tubes_whole() as usize).max(1);
         whole.cycle().nth(spent % count).unwrap_or(0)
     }
@@ -608,27 +624,54 @@ impl Craft {
             dressed: ship.crew.dressed,
             ..Crew::default()
         };
-        self.tubes = TUBES;
+        self.tubes = tubes(self.ship.class);
+        self.stock = magazine(self.ship.class);
+    }
+
+    /// How far the next missile is loaded, 0 to 1; `None` if none is.
+    #[must_use]
+    pub fn tube_loading(&self) -> Option<f64> {
+        let on = self.stock > 0 && self.tubes < self.tubes_whole();
+        on.then(|| self.loading.0 / arsenal::layout(self.ship.class).loader.0)
+    }
+
+    /// Whoever has taken a ship brings its turrets, tubes and engines back to work, and shares
+    /// their own missiles with it (E-065).
+    pub(crate) fn revive(&mut self) {
+        let d = &mut self.ship.damage;
+        (d.engines, d.jets, d.mounts, d.launchers) = (0, 0, 0, 0);
+        self.ship.crew = Crew {
+            told: self.ship.crew.told,
+            dressed: self.ship.crew.dressed,
+            ..Crew::default()
+        };
+        self.ship.hull = self.ship.hull.max(PRIZE_HULL);
+        self.ship.fuel.0 = self.ship.fuel.0.max(helm::TANK.0 / 2.0);
+        self.tubes = self.tubes_whole();
+        self.stock = self.stock.max(magazine(self.ship.class) / 2);
     }
 
     /// What the crew can do without a station: a share of the hull, the holes in the cabin, so
-    /// many broken parts, engines first, and everything loaded. Whoever is hurt stays so.
+    /// many broken parts, engines first, a missile in every tube, and half a magazine from the
+    /// supply. Whoever is hurt stays so.
     pub(crate) fn mend(&mut self, hull: f64, parts: u32) {
         let ship = &mut self.ship;
         ship.hull = (ship.hull + hull).min(1.0);
         let d = &mut ship.damage;
         (d.holes, d.air, d.leak) = (0.0, 1.0, 0.0);
         for _ in 0..parts {
-            for bits in [&mut d.engines, &mut d.jets, &mut d.mounts, &mut d.launchers] {
-                if *bits != 0 {
-                    // The lowest bit that is set.
-                    *bits &= *bits - 1;
-                    break;
-                }
+            // The lowest bit that is set.
+            let small = [&mut d.engines, &mut d.jets, &mut d.mounts];
+            if let Some(bits) = small.into_iter().find(|b| **b != 0) {
+                *bits &= *bits - 1;
+            } else {
+                d.launchers &= d.launchers.saturating_sub(1);
             }
         }
         self.ship.decoys = DECOYS;
-        self.tubes = self.tubes_whole().min(TUBES);
+        self.tubes = self.tubes_whole();
+        let most = magazine(self.ship.class);
+        self.stock = (self.stock + most / 2).min(most);
         self.loading = (0.0, 0.0);
     }
 
@@ -636,7 +679,7 @@ impl Craft {
     pub(crate) fn keep(&mut self, o: &Self) {
         let (ship, old) = (&mut self.ship, &o.ship);
         (ship.fuel, ship.hull, ship.decoys) = (old.fuel, old.hull, old.decoys);
-        self.tubes = o.tubes;
+        (self.tubes, self.stock) = (o.tubes, o.stock);
     }
 
     /// The hull as a target: places before and after the step, and the radius of each part.
@@ -679,8 +722,7 @@ pub struct State {
     pub duration: Seconds,
     /// Everything flies on, nothing is decided.
     pub mirror: bool,
-    /// How long the magazine takes to load the next guided missile, and the next decoy.
-    /// Infinite: only a station fills up.
+    /// How long it takes until there is another decoy. Infinite: only a station has more.
     pub reload: Seconds,
     pub(crate) waves: Vec<Wave>,
     pub(crate) next_id: u32,
@@ -840,6 +882,7 @@ impl State {
             mounts: [Vec3::ZERO; MOUNTS],
             firing: [0; MOUNTS],
             tubes: 0,
+            stock: 0,
             tally: Tally::default(),
             shelter: false,
             struck_by: 0,
@@ -1060,24 +1103,20 @@ impl State {
         }
     }
 
-    /// The magazines load what is missing.
+    /// The loaders put missiles from the magazine into empty tubes; decoys come back where there
+    /// is a supply of them.
     fn load(&mut self) {
         let takes = self.reload.0;
         for c in self.crafts.iter_mut().filter(|c| c.alive()) {
             let whole = c.tubes_whole();
-            for (have, most, spent) in [
-                (&mut c.tubes, whole, &mut c.loading.0),
-                (&mut c.ship.decoys, DECOYS, &mut c.loading.1),
-            ] {
-                if *have >= most {
-                    *spent = 0.0;
-                    continue;
-                }
-                *spent += STEP.0;
-                if *spent >= takes {
-                    *spent -= takes;
-                    *have += 1;
-                }
+            let loader = arsenal::layout(c.ship.class).loader.0;
+            let left = if c.tubes < whole { c.stock } else { 0 };
+            if turn_out(left > 0, loader, &mut c.loading.0) {
+                c.tubes += 1;
+                c.stock -= 1;
+            }
+            if turn_out(c.ship.decoys < DECOYS, takes, &mut c.loading.1) {
+                c.ship.decoys += 1;
             }
         }
     }
@@ -1730,6 +1769,12 @@ impl State {
         };
         let bears = |out: Vec3, way: Vec3| bears(&ship, out, way);
         let arsenal::Layout { mounts, rate, .. } = *arsenal::layout(ship.class);
+        // A pod with boarders that was chosen gets everything there is.
+        let pods: Vec<u32> = (self.missiles.iter())
+            .filter(|m| self.boards(i, m))
+            .map(|m| m.id)
+            .collect();
+        let first = pods.iter().copied().find(|&id| id == craft.target);
         let mut taken: Vec<u32> = vec![0; dangers.len()];
         let mut at_work = 0.0;
         let mut whole = 0.0;
@@ -1752,10 +1797,15 @@ impl State {
                     bears(mount.out, way).then_some((n, d.0, way, t))
                 });
                 // Two on each, and what is left over on the soonest.
-                let next = seen.min_by_key(|(n, ..)| {
-                    let round = taken[*n] / 2;
-                    (round, *n)
-                });
+                let next = seen
+                    // By itself a ship spares one turret for a pod: seekers are quicker.
+                    .filter(|(n, id, ..)| {
+                        Some(*id) == first || taken[*n] == 0 || !pods.contains(id)
+                    })
+                    .min_by_key(|(n, id, ..)| {
+                        let round = taken[*n] / 2;
+                        (Some(*id) != first, round, *n)
+                    });
                 next.map(|(n, id, way, t)| {
                     taken[n] += 1;
                     (id, way, t)
@@ -1872,6 +1922,14 @@ impl State {
             .max_by(|a, b| a.dir.dot(nose).total_cmp(&b.dir.dot(nose)))
     }
 
+    /// Whether this is a pod or suit of another team on its way to the team of ship `i` (E-065).
+    #[must_use]
+    pub fn boards(&self, i: usize, m: &Missile) -> bool {
+        let team = self.crafts[i].team;
+        let ours = |id: u32| self.index(id).is_some_and(|k| self.crafts[k].team == team);
+        m.kind.manned() && m.team != team && matches!(m.lock, Lock::Ship(id) if ours(id))
+    }
+
     /// Everything the guns of ship `i` could fire at by hand.
     fn aims(&self, i: usize) -> impl Iterator<Item = Aim> + '_ {
         let c = &self.crafts[i];
@@ -1879,6 +1937,9 @@ impl State {
         let back = s.attitude.inverse();
         let mounts = arsenal::layout(s.class).mounts;
         let drones = self.drones.iter().map(|d| (d.id, d.r, d.v, None));
+        let coming = self.missiles.iter();
+        let pods = coming.filter(move |m| self.boards(i, m));
+        let drones = drones.chain(pods.map(|m| (m.id, m.r, m.v, None)));
         let ships = (0..self.crafts.len())
             .filter(move |&k| self.foe(i, k))
             .map(|k| &self.crafts[k])
@@ -2197,6 +2258,20 @@ fn guide(m: &mut Missile, make: &Make, to: Vec3, rel: Vec3) {
     }
     m.push = m.push.min(m.fuel / dt);
     m.fuel -= m.push * dt;
+}
+
+/// One step of work that `takes` so many seconds for each piece; answers whether one is done.
+fn turn_out(wanted: bool, takes: f64, spent: &mut f64) -> bool {
+    if !wanted {
+        *spent = 0.0;
+        return false;
+    }
+    *spent += STEP.0;
+    let done = *spent >= takes;
+    if done {
+        *spent -= takes;
+    }
+    done
 }
 
 /// `from` turned towards `to` (both of length 1) by at most `most`.

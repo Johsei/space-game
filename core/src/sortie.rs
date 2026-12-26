@@ -23,7 +23,6 @@ use crate::boarding::Boat;
 use crate::bots;
 use crate::civil::{self, Vessel};
 use crate::class::Class;
-pub use crate::combat::TUBES;
 use crate::combat::{self, Controls, LAUNCH_RANGE};
 use crate::condition::{self, Crew, Gear};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
@@ -158,6 +157,8 @@ pub enum Cause {
     Shot,
     /// Whole, but nobody on board can act any more.
     Crew,
+    /// Boarders have taken it.
+    Taken,
 }
 
 /// Where the ship is in its flight.
@@ -313,6 +314,8 @@ pub struct Flight {
     pub hangar: f64,
     /// Seconds they have held the bridge of another ship, see [`crate::boarding::TAKING`].
     pub holding: f64,
+    /// Seconds that boarders have held the bridge of this ship.
+    pub losing: f64,
 }
 
 impl Flight {
@@ -334,6 +337,7 @@ impl Flight {
             bot: false,
             hangar: 0.0,
             holding: 0.0,
+            losing: 0.0,
         }
     }
 }
@@ -796,6 +800,7 @@ impl State {
             fuel: craft.ship.fuel,
             hull: craft.ship.hull,
             tubes: craft.tubes,
+            stock: craft.stock,
             decoys: craft.ship.decoys,
             lost: 0,
             place,
@@ -847,7 +852,7 @@ impl State {
         craft.ship.fuel = record.fuel;
         craft.ship.hull = record.hull;
         craft.ship.decoys = record.decoys;
-        craft.tubes = record.tubes;
+        (craft.tubes, craft.stock) = (record.tubes, record.stock);
     }
 
     /// Brings ship `i` to a free berth of Carillon, as it is. For testing (E-049); outside of the
@@ -1805,7 +1810,7 @@ impl State {
         }
     }
 
-    fn lose(&mut self, i: usize, cause: Cause) {
+    pub(crate) fn lose(&mut self, i: usize, cause: Cause) {
         self.flights[i].phase = Phase::Lost(cause);
         // Without a crew it drifts on in one piece.
         self.fight.fall(i);

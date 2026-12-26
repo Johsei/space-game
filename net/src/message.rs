@@ -299,6 +299,8 @@ fn read_port(n: u8) -> Option<Port> {
 fn write_phase(p: Phase) -> u8 {
     match p {
         Phase::Docked(port) => PHASES.len() as u8 + write_port(port),
+        // Nobody in a room loses the last ship that way: they get a new one.
+        Phase::Lost(Cause::Taken) => write_phase(Phase::Lost(Cause::Crew)),
         _ => place(&PHASES, &p),
     }
 }
@@ -774,11 +776,12 @@ fn write_folk(w: &mut Writer, s: &State, me: usize, shots: &[GunShot]) {
     }
     w.count(s.boats.len() as u32);
     for b in &s.boats {
-        for n in [b.id, b.by, b.on] {
+        for n in [b.id, b.by, b.team, b.on] {
             w.count(n);
         }
         w.byte(b.hole | u8::from(b.pod) << 7);
         w.short(b.left, TIME);
+        w.short3(b.gap, LENGTH);
     }
     let shots = || shots.iter().filter(|x| near.contains(&x.place));
     w.count(shots().count() as u32);
@@ -813,14 +816,17 @@ fn read_folk(rd: &mut Reader, s: &mut State) -> Option<Vec<GunShot>> {
         s.folk.push(Folk::told(id, team, role, doing, me));
     }
     for _ in 0..rd.count()? {
-        let (id, by, on, b) = (rd.count()?, rd.count()?, rd.count()?, rd.byte()?);
+        let (id, by, team) = (rd.count()?, rd.count()?, rd.count()?);
+        let (on, b) = (rd.count()?, rd.byte()?);
         s.boats.push(Boat {
             id,
             by,
+            team,
             on,
             hole: b & 127,
             pod: b & 128 != 0,
             left: rd.short(TIME)?,
+            gap: rd.short3(LENGTH)?,
         });
     }
     let mut shots = Vec::new();
@@ -881,13 +887,10 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     }
     w.count(s.decoys);
     w.count(c.tubes);
+    w.count(c.stock);
+    w.count(s.damage.launchers.into());
     w.count(s.crew.doses);
-    for b in [
-        place(&Gear::ALL, &s.crew.told),
-        s.crew.hurt,
-        s.crew.out,
-        s.damage.launchers,
-    ] {
+    for b in [place(&Gear::ALL, &s.crew.told), s.crew.hurt, s.crew.out] {
         w.byte(b);
     }
     write_outside(w, c);
@@ -925,9 +928,14 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     }
     w.count(t.ships_taken);
     w.count(c.boarded);
-    w.byte(u8::from(c.prize));
+    // Most of the time nobody takes anything.
+    w.byte(bits(&[c.prize, f.holding > 0.0, f.losing > 0.0]));
     w.exact(f.hangar);
-    w.exact(f.holding);
+    for x in [f.holding, f.losing] {
+        if x > 0.0 {
+            w.exact(x);
+        }
+    }
     write_person(w, &f.person, true);
 }
 
@@ -948,6 +956,7 @@ fn empty_flight(id: u32, phase: Phase) -> Flight {
         bot: false,
         hangar: 0.0,
         holding: 0.0,
+        losing: 0.0,
     }
 }
 
@@ -988,6 +997,7 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
         mounts: [Vec3::ZERO; MOUNTS],
         firing: [0; MOUNTS],
         tubes: 0,
+        stock: 0,
         tally: combat::Tally::default(),
         shelter: false,
         struck_by: 0,
@@ -1071,11 +1081,13 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     }
     s.decoys = rd.count()?;
     c.tubes = rd.count()?;
+    c.stock = rd.count()?;
+    c.ship.damage.launchers = rd.count()?.try_into().ok()?;
+    let s = &mut c.ship;
     s.crew.doses = rd.count()?;
     s.crew.told = pick(&Gear::ALL, rd.byte()?)?;
     s.crew.hurt = rd.byte()?;
     s.crew.out = rd.byte()?;
-    s.damage.launchers = rd.byte()?;
     read_outside(rd, &mut c)?;
     let s = &mut c.ship;
     let b = rd.byte()?;
@@ -1120,8 +1132,14 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     }
     c.tally.ships_taken = rd.count()?;
     c.boarded = rd.count()?;
-    c.prize = rd.byte()? != 0;
-    (f.hangar, f.holding) = (rd.exact()?, rd.exact()?);
+    let b = rd.byte()?;
+    c.prize = b & 1 != 0;
+    f.hangar = rd.exact()?;
+    for (bit, x) in [(2, &mut f.holding), (4, &mut f.losing)] {
+        if b & bit != 0 {
+            *x = rd.exact()?;
+        }
+    }
     f.person = read_person(rd, id, true)?;
     Some((c, f))
 }

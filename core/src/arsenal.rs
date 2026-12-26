@@ -17,10 +17,9 @@
 
 use crate::class::{Ball, Class};
 use crate::constants::PI;
+use crate::units::Seconds;
 use crate::vec3::Vec3;
 
-/// Missile tubes on every ship.
-pub const LAUNCHERS: usize = 6;
 /// Most turrets of the point defence on any ship.
 pub const MOUNTS: usize = 8;
 
@@ -108,7 +107,7 @@ pub const POD: Make = Make {
     life: 60.0,
     fuse: 0.0,
     radius: 1.3,
-    frail: 0.000_6,
+    frail: 0.002,
     weave: 0.0,
 };
 /// One person alone: slower, but there is hardly anything to hit.
@@ -121,7 +120,7 @@ pub const SUIT: Make = Make {
     life: 60.0,
     fuse: 0.0,
     radius: 0.3,
-    frail: 0.004,
+    frail: 0.012,
     weave: 0.0,
 };
 
@@ -259,7 +258,11 @@ pub struct Layout {
     /// Turrets of the point defence.
     pub mounts: &'static [Hardpoint],
     /// Missile tubes, in the order in which they fire: sides take turns.
-    pub launchers: &'static [Hardpoint; LAUNCHERS],
+    pub launchers: &'static [Hardpoint],
+    /// Guided missiles in the magazine, besides those in the tubes (E-065).
+    pub stock: u32,
+    /// How long its loader takes for each of them, one after the other.
+    pub loader: Seconds,
     /// Share of each main engine in the thrust.
     pub engines: &'static [f64],
     /// What can be hit.
@@ -303,6 +306,8 @@ const KESTREL: Layout = Layout {
         point((2.65, 0.0, 7.4), RIGHT),
         point((2.65, 0.0, -7.4), LEFT),
     ],
+    stock: 18,
+    loader: Seconds(10.0),
     engines: &[1.0],
     parts: &[
         put(Organ::Jet(0), 15.6, 3.15, 3.15, 1.0),
@@ -350,13 +355,17 @@ const HERON: Layout = Layout {
         point((-13.0, -13.2, 0.0), DOWN),
     ],
     launchers: &[
-        point((-8.77, 8.7, 12.8), UP),
-        point((-8.77, 8.7, -12.8), UP),
-        point((-11.6, 8.7, 12.8), UP),
-        point((-11.6, 8.7, -12.8), UP),
-        point((-14.43, 8.7, 12.8), UP),
-        point((-14.43, 8.7, -12.8), UP),
+        point((-6.75, 8.7, 12.8), UP),
+        point((-6.75, 8.7, -12.8), UP),
+        point((-9.58, 8.7, 12.8), UP),
+        point((-9.58, 8.7, -12.8), UP),
+        point((-12.42, 8.7, 12.8), UP),
+        point((-12.42, 8.7, -12.8), UP),
+        point((-15.25, 8.7, 12.8), UP),
+        point((-15.25, 8.7, -12.8), UP),
     ],
+    stock: 32,
+    loader: Seconds(10.0),
     engines: &[0.4, 0.3, 0.3],
     parts: &[
         put(Organ::Jet(0), 47.0, 3.4, 4.2, 1.6),
@@ -389,12 +398,14 @@ const HERON: Layout = Layout {
         put(Organ::Mount(5), 15.4, -3.7, -7.4, 1.0),
         put(Organ::Mount(6), -11.4, 19.3, 0.0, 1.0),
         put(Organ::Mount(7), -13.0, -14.0, 0.0, 1.0),
-        put(Organ::Launcher(0), -8.77, 5.5, 12.8, 1.1),
-        put(Organ::Launcher(1), -8.77, 5.5, -12.8, 1.1),
-        put(Organ::Launcher(2), -11.6, 5.5, 12.8, 1.1),
-        put(Organ::Launcher(3), -11.6, 5.5, -12.8, 1.1),
-        put(Organ::Launcher(4), -14.43, 5.5, 12.8, 1.1),
-        put(Organ::Launcher(5), -14.43, 5.5, -12.8, 1.1),
+        put(Organ::Launcher(0), -6.75, 5.5, 12.8, 1.1),
+        put(Organ::Launcher(1), -6.75, 5.5, -12.8, 1.1),
+        put(Organ::Launcher(2), -9.58, 5.5, 12.8, 1.1),
+        put(Organ::Launcher(3), -9.58, 5.5, -12.8, 1.1),
+        put(Organ::Launcher(4), -12.42, 5.5, 12.8, 1.1),
+        put(Organ::Launcher(5), -12.42, 5.5, -12.8, 1.1),
+        put(Organ::Launcher(6), -15.25, 5.5, 12.8, 1.1),
+        put(Organ::Launcher(7), -15.25, 5.5, -12.8, 1.1),
     ],
     crew: 4,
     air: 400.0,
@@ -413,13 +424,19 @@ const ALBATROSS: Layout = Layout {
         point((14.0, -20.6, -10.0), (0.0, 0.287_3, -0.957_8)),
     ],
     launchers: &[
-        point((-35.9, 15.1, 11.6), UP),
-        point((-35.9, 15.1, -11.6), UP),
-        point((-39.0, 15.1, 11.6), UP),
-        point((-39.0, 15.1, -11.6), UP),
-        point((-42.1, 15.1, 11.6), UP),
-        point((-42.1, 15.1, -11.6), UP),
+        point((-31.25, 15.1, 11.6), UP),
+        point((-31.25, 15.1, -11.6), UP),
+        point((-34.35, 15.1, 11.6), UP),
+        point((-34.35, 15.1, -11.6), UP),
+        point((-37.45, 15.1, 11.6), UP),
+        point((-37.45, 15.1, -11.6), UP),
+        point((-40.55, 15.1, 11.6), UP),
+        point((-40.55, 15.1, -11.6), UP),
+        point((-43.65, 15.1, 11.6), UP),
+        point((-43.65, 15.1, -11.6), UP),
     ],
+    stock: 60,
+    loader: Seconds(18.0),
     engines: &[0.4, 0.3, 0.3],
     parts: &[
         put(Organ::Jet(0), 84.0, 13.4, 7.4, 2.2),
@@ -455,12 +472,16 @@ const ALBATROSS: Layout = Layout {
         put(Organ::Mount(5), 86.0, 5.8, -5.8, 1.2),
         put(Organ::Mount(6), 14.0, -20.3, 11.0, 1.2),
         put(Organ::Mount(7), 14.0, -20.3, -11.0, 1.2),
-        put(Organ::Launcher(0), -35.9, 11.5, 11.6, 1.2),
-        put(Organ::Launcher(1), -35.9, 11.5, -11.6, 1.2),
-        put(Organ::Launcher(2), -39.0, 11.5, 11.6, 1.2),
-        put(Organ::Launcher(3), -39.0, 11.5, -11.6, 1.2),
-        put(Organ::Launcher(4), -42.1, 11.5, 11.6, 1.2),
-        put(Organ::Launcher(5), -42.1, 11.5, -11.6, 1.2),
+        put(Organ::Launcher(0), -31.25, 11.5, 11.6, 1.2),
+        put(Organ::Launcher(1), -31.25, 11.5, -11.6, 1.2),
+        put(Organ::Launcher(2), -34.35, 11.5, 11.6, 1.2),
+        put(Organ::Launcher(3), -34.35, 11.5, -11.6, 1.2),
+        put(Organ::Launcher(4), -37.45, 11.5, 11.6, 1.2),
+        put(Organ::Launcher(5), -37.45, 11.5, -11.6, 1.2),
+        put(Organ::Launcher(6), -40.55, 11.5, 11.6, 1.2),
+        put(Organ::Launcher(7), -40.55, 11.5, -11.6, 1.2),
+        put(Organ::Launcher(8), -43.65, 11.5, 11.6, 1.2),
+        put(Organ::Launcher(9), -43.65, 11.5, -11.6, 1.2),
     ],
     crew: 8,
     air: 1_100.0,

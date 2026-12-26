@@ -414,6 +414,7 @@ impl Arena {
         let mut inputs = Vec::with_capacity(self.seats.len());
         let middle = self.middle().0;
         let mut shots = Vec::new();
+        let mut pods = Vec::new();
         for (i, s) in self.seats.iter().enumerate() {
             inputs.push(match s.pilot {
                 Pilot::Player => {
@@ -428,12 +429,22 @@ impl Arena {
                         duel(&self.world, i, skill)
                     };
                     shots.extend(shot.map(|target| (i, target)));
+                    // Never on board of somebody whose phone is off.
+                    let there = |id: &u32| {
+                        let mut all = self.seats.iter();
+                        all.any(|s| s.id == *id && s.pilot == Pilot::Player)
+                    };
+                    let to = self.world.wants_to_board(i, skill).filter(there);
+                    pods.extend(to.map(|to| (i, to)));
                     x
                 }
             });
         }
         for (i, target) in shots {
             self.world.launch(i, target);
+        }
+        for (i, target) in pods {
+            self.world.go_over(i, target, true);
         }
         self.world.step(&inputs);
         self.hand_out();

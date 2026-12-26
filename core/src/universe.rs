@@ -15,7 +15,7 @@
 //! nobody looks: it is under way, and later it is there. Fuel for it is not counted.
 
 use crate::class::Class;
-use crate::combat::{DECOYS, TUBES};
+use crate::combat::{DECOYS, magazine, tubes};
 use crate::constants::{OBLIQUITY_J2000, PI, R_EARTH};
 use crate::ephemeris::{EphemerisError, solve_kepler};
 use crate::helm::TANK;
@@ -181,8 +181,10 @@ pub struct Record {
     pub fuel: Kilograms,
     /// Hull left, from 1 down to 0.
     pub hull: f64,
-    /// Guided missiles left.
+    /// Guided missiles left in the tubes …
     pub tubes: u32,
+    /// … and in the magazine.
+    pub stock: u32,
     /// Decoys left.
     pub decoys: u32,
     /// Ships lost so far.
@@ -201,7 +203,8 @@ impl Record {
             class,
             fuel: TANK,
             hull: 1.0,
-            tubes: TUBES,
+            tubes: tubes(class),
+            stock: magazine(class),
             decoys: DECOYS,
             lost: 0,
             place: Whereabouts::Docked(Port::first(Station::Carillon)),

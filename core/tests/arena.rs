@@ -162,7 +162,9 @@ fn opponents_fill_the_room_and_come_back() {
     assert_eq!(a.seats.len(), MOST_BOTS as usize);
     a.enter(Pilot::Player, Class::Kestrel);
     play(&mut a, 150, Skill::Hard);
-    assert_eq!(a.seats.len(), MOST_BOTS as usize + 1);
+    // A ship that was taken stays as one more, its pilot comes back in a new one.
+    let own = a.seats.iter().filter(|s| !s.extra).count();
+    assert_eq!(own, MOST_BOTS as usize + 1);
     let lost: u32 = a.seats.iter().map(|s| s.lost).sum();
     let shot: u32 = a
         .world

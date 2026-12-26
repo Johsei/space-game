@@ -504,8 +504,12 @@ pub struct CombatView {
     pub decoys: Vec<CombatBody>,
     /// Guided missiles of the player's side.
     pub own: Vec<CombatBody>,
-    /// Guided missiles left.
+    /// Guided missiles in the tubes.
     pub tubes_left: u32,
+    /// How far the next one is loaded, 0 to 1; unset while none is.
+    pub tube_loading: Option<f64>,
+    /// Guided missiles left besides those in the tubes.
+    pub stock: u32,
     /// The turrets of the point defence.
     pub guns: Vec<GunView>,
     /// What they would fire at by hand; nothing if there is nobody to fire at.
@@ -539,8 +543,6 @@ pub struct CombatScene {
     pub duration_s: f64,
     /// Decoys at the start.
     pub decoys: u32,
-    /// Guided missiles at the start.
-    pub tubes: u32,
     /// Reach of the point defence, m.
     pub defence_range_m: f64,
     /// Behind a burning engine the point defence is blind: half the angle of that cone, rad.
@@ -565,7 +567,6 @@ pub fn combat_scene() -> CombatScene {
         step_s: sim::pilot::STEP.0,
         duration_s: core::DURATION.0,
         decoys: core::DECOYS,
-        tubes: core::TUBES,
         defence_range_m: core::DEFENCE_RANGE,
         blind_angle_rad: sim::arsenal::BLIND_ANGLE,
         gun_speed_m_per_s: sim::arsenal::GUN_SPEED,
@@ -683,6 +684,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .map(missile)
             .collect(),
         tubes_left: craft.tubes,
+        tube_loading: craft.tube_loading(),
+        stock: craft.stock,
         guns: guns(s, i),
         aim: s.aim(i).filter(|_| !craft.shelter).map(|a| AimView {
             id: a.id,

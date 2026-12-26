@@ -11,13 +11,13 @@ use crate::condition::Crew;
 use crate::constants::PI;
 use crate::pilot::{Attitude, STEP, Station};
 use crate::rng::Rng;
-use crate::sortie::{HARBOUR, Input, Phase, Start, State};
+use crate::sortie::{Cause, HARBOUR, Input, Phase, Start, State};
 use crate::units::{Meters, Seconds};
 use crate::vec3::Vec3;
 
 /// Time between two waves.
 pub const BREAK: Seconds = Seconds(15.0);
-/// Time to load a guided missile or a decoy.
+/// Time until there is another decoy.
 pub const RELOAD: Seconds = Seconds(12.0);
 /// Most ships in a wave.
 pub const MOST_SHIPS: usize = 6;
@@ -43,6 +43,8 @@ const WRECK: f64 = 10.0;
 const LEASH: f64 = 25_000.0;
 /// The team of the attackers in a flight alone; the player is in team 1.
 const ENEMIES: u32 = 2;
+/// See [`ENEMIES`].
+const PLAYER: u32 = 1;
 
 /// What comes with a wave.
 #[derive(Clone, Debug, PartialEq)]
@@ -211,6 +213,7 @@ impl Assault {
         };
         let mut inputs = vec![input];
         let mut shots = Vec::new();
+        let mut pods = Vec::new();
         for i in 1..world.fight.crafts.len() {
             let id = world.fight.crafts[i].id;
             let pilot = self.pilots.iter().find(|p| p.0 == id);
@@ -219,6 +222,7 @@ impl Assault {
                 if adrift {
                     (drift_on(), None)
                 } else {
+                    pods.extend(world.wants_to_board(i, p.1).map(|to| (i, to)));
                     attack(world, i, p.1, middle)
                 }
             });
@@ -228,7 +232,15 @@ impl Assault {
         for (i, target) in shots {
             world.launch(i, target);
         }
+        for (i, target) in pods {
+            world.go_over(i, target, true);
+        }
         world.step(&inputs);
+        if world.fight.crafts[0].prize {
+            // Boarders have the player's ship. There is no other one in a flight alone.
+            (world.fight.crafts[0].prize, world.fight.crafts[0].team) = (false, PLAYER);
+            world.lose(0, Cause::Taken);
+        }
         self.clear_wrecks(world);
         self.go_on(world);
     }
@@ -305,7 +317,7 @@ impl Assault {
     }
 
     /// The next ship of a raid, ahead of the player: its engines and tubes are shot to pieces, and
-    /// of its turrets one or two still fire.
+    /// of its turrets hardly one still fires.
     fn drift_by(&mut self, world: &mut State) {
         let class = Class::ALL[(self.wave as usize - 1) % 3];
         let id = world.enter(ENEMIES, class, Start::Meeting(0));
@@ -321,14 +333,15 @@ impl Assault {
         world.flights[i].bot = true;
         world.appear(i, r + ahead * ADRIFT, v, attitude);
         let left = match self.skill {
-            Skill::Easy => 1,
-            Skill::Medium => 2,
-            Skill::Hard => 3,
+            Skill::Easy => 0,
+            Skill::Medium => 1,
+            Skill::Hard => 2,
         };
         let c = &mut world.fight.crafts[i];
         c.ship.hull = 0.4;
         c.ship.damage.engines = 0b1111;
-        c.ship.damage.launchers = (1 << crate::arsenal::LAUNCHERS) - 1;
+        c.ship.damage.launchers = (1 << crate::combat::tubes(class)) - 1;
+        c.tubes = 0;
         c.ship.damage.mounts = u8::MAX << left;
         c.ship.crew = Crew::ready(self.skill.gear());
         self.pilots.push((id, self.skill, 0.0));

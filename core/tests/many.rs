@@ -3,7 +3,7 @@
 
 use sim::bots::{Skill, duel};
 use sim::class::Class;
-use sim::combat::{Controls, Event, Happening, TUBES};
+use sim::combat::{Controls, Event, Happening, magazine, tubes};
 use sim::condition::Crew;
 use sim::pilot::{Attitude, Port, STEP, Station};
 use sim::sortie::{Cause, HARBOUR, Input, Orders, Phase, Start, State};
@@ -258,7 +258,7 @@ fn nobody_fights_in_the_harbour() {
     assert!(!s.fight.can_launch(0, target));
     s.launch(0, target);
     assert!(s.fight.missiles.is_empty());
-    assert_eq!(s.fight.crafts[0].tubes, TUBES);
+    assert_eq!(s.fight.crafts[0].tubes, tubes(Class::Kestrel));
 
     // Alone near the Earth there are no harbours, attacks reach the ship everywhere.
     s.harbours = false;
@@ -309,23 +309,34 @@ fn a_port_takes_one_ship() {
 }
 
 #[test]
-fn magazines_load_only_where_that_is_allowed() {
-    for (reload, after_3_s, after_6_s) in [
-        (f64::INFINITY, TUBES - 2, TUBES - 2),
-        (3.0, TUBES - 1, TUBES),
-    ] {
+fn missiles_come_from_the_magazine_until_it_is_empty() {
+    // (class, tubes, magazine, seconds for one)
+    let all = [
+        (Class::Kestrel, 6, 18, 10.0),
+        (Class::Heron, 8, 32, 10.0),
+        (Class::Albatross, 10, 60, 18.0),
+    ];
+    for (class, full, stock, loader) in all {
+        assert_eq!((tubes(class), magazine(class)), (full, stock));
         let mut s = pair(5, 6_000.0);
-        s.fight.reload = Seconds(reload);
+        s.fight.crafts[0].ship.class = class;
+        (s.fight.crafts[0].tubes, s.fight.crafts[0].stock) = (full, stock);
         let target = s.fight.crafts[1].id;
         s.launch(0, target);
         s.launch(0, target);
-        for left in [after_3_s, after_6_s] {
+        let mut left = |more: f64| {
             // One step more, for rounding.
-            for _ in 0..181 {
+            for _ in 0..(more * 60.0) as u32 + 1 {
                 s.step(&[IDLE, IDLE]);
             }
-            assert_eq!(s.fight.crafts[0].tubes, left);
-        }
+            let c = &mut s.fight.crafts[0];
+            let now = (c.tubes, c.stock);
+            // Nothing is left for the second one.
+            c.stock = 0;
+            now
+        };
+        assert_eq!(left(loader), (full - 1, stock - 1), "{class:?}");
+        assert_eq!(left(loader), (full - 1, 0), "{class:?}");
     }
 }
 

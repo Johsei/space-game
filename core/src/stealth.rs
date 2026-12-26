@@ -180,7 +180,7 @@ impl Stealth {
         world.aim_for(0, Station::Carillon);
         let own = &mut world.fight.crafts[0];
         // A courier: guns and decoys, nothing to clear the way with.
-        own.tubes = 0;
+        (own.tubes, own.stock) = (0, 0);
         own.ship.crew = Crew::ready(Gear::Suit);
         let (n, skill) = level.hunters();
         let watches = (0..n)
@@ -198,7 +198,7 @@ impl Stealth {
                 let way = round[usize::from(!back)] - r;
                 world.place(i, r, Attitude::facing(unit(way)));
                 let craft = &mut world.fight.crafts[i];
-                craft.tubes = crate::combat::TUBES;
+                craft.tubes = crate::combat::tubes(Class::Kestrel);
                 craft.ship.crew = Crew::ready(skill.gear());
                 Watch {
                     id,
