@@ -73,7 +73,7 @@ await run(async () => {
   await shot(a, "ride");
   await b.has("flight-alarm", "Enterer");
   check(true, "Ben is warned while they burn through his hull");
-  await shot(b, "warned");
+  // At once: the crew needs only seconds for somebody who is alone.
   await b.tap("walk-stand");
   await b.until(() => !S.now.foot.seated);
   const hit = b.until((ada) => S.now.foot.people.some((p) => p.id === ada && p.foe && p.health < 1), ada);
