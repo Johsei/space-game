@@ -68,7 +68,8 @@ await run(async () => {
     await ride(x, true);
     const { x: px, z: pz } = await x.page.evaluate(() => S.now.foot.at);
     const far = Math.hypot(px, pz);
-    await walk(x.page, [...[165, 90, 32, 11].map((r) => [px * r / far, pz * r / far])]);
+    // Around the plants at 19 m
+    await walk(x.page, [[165, 0], [90, 0], [32, 0], [19, 3.5], [11, 0]].map(([r, s]) => [(px * r - pz * s) / far, (pz * r + px * s) / far]));
   };
   await Promise.all([out(a), out(b)]);
   check(true, "both have walked through the locks into the station");
@@ -96,7 +97,7 @@ await run(async () => {
     const [from, to] = [Math.atan2(bz, bx), Math.atan2(lock[1], lock[0])];
     const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from));
     await walk(b.page, [...[0.2, 0.4, 0.6, 0.8, 1].map((t) => [14 * Math.cos(from + turn * t), 14 * Math.sin(from + turn * t)]),
-      ...[32, 90, 165, far + 1].map((r) => [lock[0] * r / far, lock[1] * r / far])]);
+      ...[[19, 3.5], [32, 0], [90, 0], [165, 0], [far + 1, 0]].map(([r, s]) => [(lock[0] * r - lock[1] * s) / far, (lock[1] * r + lock[0] * s) / far])]);
     await b.until(() => S.now.foot.places[0].model === 2);
     check(await b.page.evaluate(() => S.now.foot.places[0].model === 2), "Ben is aboard Ada's ship");
     await a.page.evaluate(() => S.toHelm());
