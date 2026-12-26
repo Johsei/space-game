@@ -13,8 +13,10 @@ import { SortieView } from "@/components/sortie-view";
 import type { SortieSession } from "@/flight/sortie";
 import { num } from "@/format";
 import { type Bench, costs, saving, screenRate } from "@/perf/bench";
-import { device, type Measured, partName, type Report, rounded, send } from "@/perf/report";
+import { device, type Measured, partName, type Report, rounded, send, type Stutter } from "@/perf/report";
 import { SCENES } from "@/perf/scenes";
+import { chip } from "@/probe3d/chip";
+import { hitches } from "@/probe3d/hitches";
 import type { SortieRenderer } from "@/probe3d/sortie";
 import { text } from "@/text-styles";
 import { colors, maxContentWidth, space } from "@/theme";
@@ -41,6 +43,7 @@ export default function BenchScreen() {
   const [slowed, setSlowed] = useState(false);
   /** From the tap on, long before there is a picture. */
   const [running, setRunning] = useState(false);
+  const [sent, setSent] = useState<string>();
   const graphics = useQuality(running);
   const ready = useRef<(r: SortieRenderer) => void>(undefined);
   /** Every run has its own; one that is no longer the last stops. */
@@ -52,6 +55,7 @@ export default function BenchScreen() {
     run.current++;
     busy.current = false;
     setRunning(false);
+    hitches.paused = false;
     setSession(undefined);
     setProblem(why);
   }, []);
@@ -78,6 +82,7 @@ export default function BenchScreen() {
     setReport(undefined);
     setDoing("Schiff und Station werden gebaut …");
     setRunning(true);
+    hitches.paused = true;
     const lamp = await navigator.wakeLock?.request("screen").catch(() => undefined);
     try {
       // Building takes seconds in which nothing else happens: the words have to be on the screen before.
@@ -89,7 +94,8 @@ export default function BenchScreen() {
       const r = await built;
       here();
       const found: Report = {
-        v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(r.backend), level: graphics.quality, width: 0, height: 0, scenes: [],
+        v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(r.backend), level: graphics.quality, width: 0, height: 0, scenes: [], profile: graphics.profile,
+        stutter: stutter(),
       };
       const rate = async () => {
         r.halt(true);
@@ -172,6 +178,20 @@ export default function BenchScreen() {
     }
   };
 
+  const sendStutter = async () => {
+    setSent("Wird geschickt …");
+    try {
+      await send({
+        v: 1, build: (process.env.EXPO_PUBLIC_BUILD ?? "local").slice(0, 8), device: await device(chip.backend ?? "none"), level: graphics.quality, width: 0, height: 0, scenes: [],
+        profile: graphics.profile, stutter: stutter(),
+      });
+      hitches.forget();
+      setSent("Angekommen, danke.");
+    } catch (e) {
+      setSent(String(e instanceof Error ? e.message : e));
+    }
+  };
+
   if (running) return (
     <View style={styles.root}>
       {session && <SortieView key={graphics.picture} session={session} quality={graphics.quality} full={graphics.full} light="day" camera={SCENES[scene].camera} map={false} scope={undefined}
@@ -205,12 +225,23 @@ export default function BenchScreen() {
       </Text>}
       <Button title={report ? "Noch einmal messen" : "Messen (gut zwei Minuten)"} testID="bench-start" kind={report ? "secondary" : "primary"} onPress={() => void measure(false)} />
       <Button title="Dauertest (fünf Minuten)" kind="secondary" testID="bench-long" onPress={() => void measure(true)} />
+      {(hitches.list.length > 0 || sent !== undefined) && <>
+        <Text style={text.body} testID="bench-stutter">
+          {sent ?? `Ruckler: Seit du das Spiel geöffnet hast, kam in ${num(hitches.seconds / 60, 1)} Minuten Flug ${hitches.list.length}-mal ein Bild viel zu spät. Das Spiel hat sich gemerkt, was gerade los war.`}
+        </Text>
+        {hitches.list.length > 0 && <Button title="Ruckler abschicken" kind="secondary" testID="bench-stutter-send" onPress={() => void sendStutter()} />}
+      </>}
       <Text style={text.note}>
         Der Dauertest zeigt, ob das Gerät warm und dadurch langsamer wird. Am besten ohne Ladekabel und ohne Stromsparmodus.
       </Text>
     </Screen>
   );
 }
+
+/** The worst thirty, that is enough to see what is behind them. */
+const stutter = (): Stutter | undefined => (hitches.list.length === 0 ? undefined : {
+  minutes: hitches.seconds / 60, pictures: hitches.pictures, list: [...hitches.list].sort((a, b) => b.ms - a.ms).slice(0, 30),
+});
 
 const ms = (x: number) => `${num(x, 1)} ms`;
 

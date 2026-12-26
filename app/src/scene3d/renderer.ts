@@ -53,6 +53,8 @@ const OTHERS = 16;
 const BLIPS = 20;
 
 export interface RendererOptions {
+  /** Nobody looks yet: it is only built, `prepare` and `setRunning` follow. */
+  asleep?: boolean;
   /** Folder of the planet textures (public/textures). */
   textures: string;
   /** URL of the star catalogue (public/stars-8m.bin). */
@@ -302,6 +304,8 @@ export class SolarRenderer {
     this.gl = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
     // The small picture on a page has few pixels anyway: there it may be as sharp as the screen.
     this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, opt.fps ? 3 : 2));
+    // Asking whether a shader is fine means waiting for it.
+    this.gl.debug.checkShaderErrors = opt.live === undefined;
     this.gl.autoClear = false;
     this.gl.setClearColor(0x000000, 1);
     const canvas = this.gl.domElement;
@@ -507,8 +511,9 @@ export class SolarRenderer {
 
     this.resize = new ResizeObserver(() => this.onResize());
     this.resize.observe(host);
+    this.running = !opt.asleep;
     this.onResize();
-    this.raf = requestAnimationFrame(this.loop);
+    if (this.running) this.raf = requestAnimationFrame(this.loop);
   }
 
   /** Move the camera's focus to another object, with a flight one can follow. */
@@ -571,7 +576,11 @@ export class SolarRenderer {
     if (on === this.running) return;
     this.running = on;
     cancelAnimationFrame(this.raf);
-    if (on) this.raf = requestAnimationFrame(this.loop);
+    if (on) {
+      this.onResize();
+      this.lastFrame = performance.now();
+      this.raf = requestAnimationFrame(this.loop);
+    } else if (this.drawnAt) this.park();
   }
 
   dispose() {
@@ -820,6 +829,11 @@ export class SolarRenderer {
     this.raf = requestAnimationFrame(this.loop);
     const { fps } = this.opt;
     if (fps && performance.now() - this.drawnAt < 1000 / fps - 5) return;
+    this.draw();
+  };
+
+  private draw() {
+    const { fps } = this.opt;
     this.drawnAt = performance.now();
     const et = this.opt.now();
     // Planets take their time, also in the time-lapse of a flight.
@@ -1018,7 +1032,7 @@ export class SolarRenderer {
 
     this.drawLines(f, et, rel, earthRel, pxPerRad);
     this.updateLabels(f, rel, pxPerRad, nearEarth);
-  };
+  }
 
   /** Plane, orbits, signs and arrows. */
   private drawLines(f: Frame, et: number, rel: (v: Vec) => THREE.Vector3, earthRel: THREE.Vector3, pxPerRad: number) {
@@ -1120,12 +1134,7 @@ export class SolarRenderer {
     const { own } = near;
     const reach = Math.min(...[...Object.values(near.stations), ...(own ? [own] : [])].map((c) => rel(c.position).distanceTo(this.camera.position)));
     if (reach < CRAFT_RANGE_KM && !this.craftsAsked) {
-      this.craftsAsked = true;
-      void import("./crafts").then((m) => {
-        if (this.disposed) return;
-        this.crafts = m.buildCrafts();
-        this.scene.add(...STATION_KEYS.map((k) => this.crafts![k].group));
-      });
+      void this.buildCrafts(() => Promise.resolve());
     }
     if (!this.crafts) return;
     this.crafts.light(sunRel, earthRel, f.bodies.get("earth")!.eqR / 1000);
@@ -1154,6 +1163,71 @@ export class SolarRenderer {
     for (const [key, hull] of this.hulls) if (!all.has(key)) hull.group.visible = false;
   }
 
+  private async buildCrafts(pause: () => Promise<unknown>): Promise<void> {
+    if (this.craftsAsked) return;
+    this.craftsAsked = true;
+    const { buildCrafts } = await import("./crafts");
+    await pause();
+    const crafts = await buildCrafts(pause);
+    if (this.disposed) {
+      crafts.dispose();
+      return;
+    }
+    this.crafts = crafts;
+    this.scene.add(...STATION_KEYS.map((k) => crafts[k].group));
+  }
+
+  /** Makes everything ready that the first picture needs, in small pieces, while something else is being looked at: without
+   *  this the first look at the map stood still for a second or two (AP-58). `pause` waits for a good moment. */
+  async prepare(pause: () => Promise<unknown>): Promise<void> {
+    this.setRunning(false);
+    const there = () => !this.disposed;
+    await this.buildCrafts(pause);
+    if (!there()) return;
+    for (const [scene, camera] of [[this.starScene, this.starCamera], [this.scene, this.camera]] as const) {
+      await pause();
+      if (!there()) return;
+      // Compiled beside the page where the browser can do that.
+      await this.gl.compileAsync(scene, camera);
+    }
+    for (const t of this.textures) {
+      for (let i = 0; i < 100 && there() && !t.image; i++) await pause();
+      if (!there()) return;
+      if (t.image) this.gl.initTexture(t);
+      await pause();
+    }
+    // The first pictures fetch and paint what the Earth shows below the ship, a piece at a time; the size does not matter for it.
+    this.park();
+    for (let i = 0; i < 150 && there() && !this.running && !(i > 2 && this.earth.settled); i++) {
+      this.draw();
+      await pause();
+    }
+  }
+
+  /** Keeps what took long to make and gives back the memory of the picture. */
+  private park() {
+    if (!this.opt.live) return;
+    this.gl.setSize(2, 2, false);
+    this.lines.width = this.lines.height = 1;
+  }
+
+  /** Looks at the own ship from this far, as when the map was opened for the first time. */
+  reset(km: number) {
+    this.flight = undefined;
+    this.focus = "own";
+    this.tilt.identity();
+    this.placeCamera("own", this.frame(this.opt.now()));
+    this.eye.position.setLength(km);
+  }
+
+  /** What things are called may change with the ship. */
+  setNames(names: Record<FixedKey, string>) {
+    for (const i of this.items) {
+      const name = names[i.key as FixedKey];
+      if (name !== undefined) i.text.textContent = name;
+    }
+  }
+
   private minDistance(key: FocusKey, f: Frame): number {
     if (key === "own" && f.near?.own) return (1.1 * f.near.own.lengthM) / 1000;
     if (isCraft(key)) {
@@ -1170,7 +1244,7 @@ export class SolarRenderer {
   private onResize() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
-    if (w === 0 || h === 0) return;
+    if (w === 0 || h === 0 || (this.opt.live && !this.running)) return;
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

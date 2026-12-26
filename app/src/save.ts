@@ -10,6 +10,7 @@ import { type Repaired, repairSave, type SaveGame } from "./core/game";
 import type { RoomSkill } from "./core/room";
 import type { ShipModel } from "./core/sortie";
 import type { HelmSetup } from "./flight/setup";
+import type { Profile } from "./probe3d/profile";
 import type { Held, QualityKey } from "./probe3d/quality";
 
 const KEY = "spacegame.save.v3";
@@ -119,6 +120,8 @@ export interface Settings {
   /** What it has come down to by itself on this device, and when. (`graphicsHeld` came from a wrong reading of phones that
    *  save power and is no longer looked at.) */
   graphicsLimit?: Held;
+  /** What the test of this device has found, see `probe3d/profile.ts`. */
+  graphicsProfile?: Profile;
   /** The level that made the browser close the page, until the player chooses again. */
   graphicsFell?: QualityKey;
   /** Every pixel of the screen is drawn; the same with it. */

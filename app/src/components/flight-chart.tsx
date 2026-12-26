@@ -37,6 +37,10 @@ const PLACES: readonly { key: FixedKey | "overview"; label: string }[] = [
 
 export interface FlightChartViewProps {
   chart: FlightChart;
+  /** On the screen. Before, it is only made ready, in small pieces, and afterwards it stays for the next time. */
+  open: boolean;
+  /** Resolves when the flight has a moment for the next piece. */
+  pause: () => Promise<unknown>;
   /** From the edges of the screen, px; the lower one is the top of the flight's own bar. */
   room: { top: number; right: number; bottom: number; left: number };
   /** Below the buttons for the plane. */
@@ -49,10 +53,11 @@ export interface FlightChartViewProps {
   onAsk?: (key: FocusKey) => void;
   /** Turns the nose to what is picked, or lets it go again. */
   onAlign?: () => void;
-  onReady?: (r: SolarRenderer) => void;
+  /** It has its picture. */
+  onShown: () => void;
 }
 
-export function FlightChartView({ chart, room, side, narrow = false, onGoal, onAsk, onAlign, onReady }: FlightChartViewProps) {
+export function FlightChartView({ chart, open, pause, room, side, narrow = false, onGoal, onAsk, onAlign, onShown }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
   // What was picked in the flight's picture is so here, and the other way round.
@@ -67,8 +72,22 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
 
   const contact = picked && contactOf(session, picked);
   useEffect(() => {
-    session.picked = picked;
-  }, [session, picked]);
+    if (open) session.picked = picked;
+  }, [session, picked, open]);
+  // Every time it opens on the own ship, as before the fingers have moved it.
+  useEffect(() => {
+    const r = renderer.current;
+    if (!open || !r) return;
+    setPicked(session.picked as FocusKey | undefined);
+    setFocus("own");
+    setPlane("orbit");
+    r.setPlane("orbit");
+    r.reset(chart.reach / 1000);
+    let gone = false;
+    // The second picture is the first that has surely been seen.
+    requestAnimationFrame(() => requestAnimationFrame(() => !gone && onShown()));
+    return () => void (gone = true);
+  }, [open]);
   // Whoever is gone is not looked at any more.
   useEffect(() => {
     if (picked && !contact) setPicked(undefined);
@@ -84,16 +103,16 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
   };
 
   return (
-    <View style={StyleSheet.absoluteFill} testID="flight-chart">
-      <SolarSystem3D initialFocus="own" names={names} flight={chart} onFocus={setFocus} onPick={setPicked}
+    <View style={[StyleSheet.absoluteFill, !open && styles.hidden]} pointerEvents={open ? "auto" : "none"} testID={open ? "flight-chart" : "flight-chart-ahead"}>
+      <SolarSystem3D initialFocus="own" asleep={!open} names={names} flight={chart} onFocus={setFocus} onPick={setPicked}
         onScale={(rings, arrows) => setScale({ rings, arrows })}
         onReady={(r) => {
           renderer.current = r;
           r.setPlane("orbit");
           r.setDistance(chart.reach / 1000);
-          onReady?.(r);
+          if (!open) void r.prepare(pause);
         }} />
-      <View style={[styles.side, { top: room.top, right: room.right }]} pointerEvents="box-none">
+      {open && <View style={[styles.side, { top: room.top, right: room.right }]} pointerEvents="box-none">
         {PLANES.map((p) => (
           <TouchButton key={p.key} icon={p.icon} label={`Ebene: ${p.name}`} testID={`plane-${p.key}`} width={44} height={44} active={plane === p.key}
             onTap={() => {
@@ -103,8 +122,8 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
             }} />
         ))}
         {side}
-      </View>
-      <View style={[styles.low, { bottom: room.bottom, paddingLeft: room.left, paddingRight: room.right }]} pointerEvents="box-none">
+      </View>}
+      {open && <View style={[styles.low, { bottom: room.bottom, paddingLeft: room.left, paddingRight: room.right }]} pointerEvents="box-none">
         {contact && picked && (
           <View style={styles.card} testID="chart-contact">
             <View style={styles.words}>
@@ -132,7 +151,7 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
             <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
           ))}
         </Scroll>}
-      </View>
+      </View>}
     </View>
   );
 }
@@ -140,6 +159,7 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
 const tone = (p: Passing) => (isStill(p) ? colors.text : toneOf(p));
 
 const styles = StyleSheet.create({
+  hidden: { opacity: 0 },
   side: { position: "absolute", gap: 6 },
   low: { position: "absolute", left: 0, right: 0, gap: 6 },
   row: { flexGrow: 0 },

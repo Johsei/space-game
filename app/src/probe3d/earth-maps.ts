@@ -35,6 +35,8 @@ const STRIPS = 4;
 const STRIP_PX = TILE_PX / STRIPS;
 const LIT_STRIPS = 12;
 const PATIENCE_S = 20;
+/** So many pictures without time to spare at most lie between two pieces of a map. */
+const WAIT_AT_MOST = 12;
 
 type V3 = THREE.Node<"vec3">;
 type V2 = THREE.Node<"vec2">;
@@ -255,7 +257,7 @@ export class EarthMaps {
   }
 
   /** Keeps the maps up to date for a ship above `up` (length 1, axes of the globe) at `height` km. */
-  update(gl: THREE.WebGPURenderer, up: THREE.Vector3, height: number, sun: THREE.Vector3, time: number): void {
+  update(gl: THREE.WebGPURenderer, up: THREE.Vector3, height: number, sun: THREE.Vector3, time: number, spare = true): void {
     if (!this.globe) return;
     const { paintedAt: old } = this;
     const step = this.way.subVectors(up, this.was).lengthSq();
@@ -268,13 +270,20 @@ export class EarthMaps {
       return;
     }
     if (this.job) {
+      // The next piece can wait for a picture with time to spare, but not forever.
+      if (!spare && ++this.waited < WAIT_AT_MOST) return;
+      this.waited = 0;
       this.go(gl, time);
       return;
     }
+    if (!spare && ++this.waited < WAIT_AT_MOST) return;
+    this.waited = 0;
     const far = old.up.distanceTo(up) * EARTH_R > DRIFT * height;
     if (far || Math.abs(Math.log(height / old.height)) > 0.25 || old.sun.distanceTo(sun) > 0.04) this.begin(gl, up, height, sun, time, true);
   }
 
+  /** Pictures that had no time for the next piece. */
+  private waited = 0;
   private readonly heading = new THREE.Vector3();
 
   private begin(gl: THREE.WebGPURenderer, up: THREE.Vector3, height: number, sun: THREE.Vector3, time: number, sharp: boolean): void {

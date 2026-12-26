@@ -18,6 +18,8 @@ export interface SolarSystem3DProps {
   onPick?: (key: FocusKey | undefined) => void;
   /** Metres between two rings and seconds an arrow stands for, once a plane is chosen. */
   onScale?: (rings: number | undefined, arrows: number | undefined) => void;
+  /** Nobody looks: it is kept ready for the moment somebody does. */
+  asleep?: boolean;
   onReady?: (r: SolarRenderer) => void;
   onFocus?: (key: FocusKey) => void;
 }

@@ -247,6 +247,7 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   setCamera(key: CameraKey): void {
+    if (this.started && key !== this.cam) this.turnTo(`view-${key}`);
     this.cam = key;
     this.resetLook();
   }
@@ -305,6 +306,16 @@ export class SortieRenderer extends CombatRenderer {
     return super.settled && (this.prepared || this.aboard);
   }
 
+  /** Tries out what this device can do, on the bridge: rooms ask for the most. */
+  async tryOnBridge(camera: CameraKey): Promise<Awaited<ReturnType<View["tryOut"]>>> {
+    this.setCamera("bridge");
+    try {
+      return await this.tryOut();
+    } finally {
+      this.setCamera(camera);
+    }
+  }
+
   resetLook(): void {
     this.gaze = { ...STRAIGHT };
     this.opt.onLook(false);
@@ -314,6 +325,7 @@ export class SortieRenderer extends CombatRenderer {
   setMap(on: boolean): void {
     if (on === this.covering) return;
     this.covering = on;
+    if (!on) this.turnTo("map-closed");
     // Where the ship was before is long past.
     this.placed = false;
     this.clearSparks();

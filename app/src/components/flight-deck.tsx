@@ -84,6 +84,9 @@ export interface FlightDeckProps {
 /** Rather keys than thumbs. */
 const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine)").matches;
 
+/** So long after the first picture the map is made ready, and so long are the pauses between its pieces, ms. */
+const [MAP_AHEAD_MS, PAUSE_MS] = [2500, 120];
+
 export function FlightDeck({
   session, begun, visible, graphics, light, sound, card, berth, leave, items: more, panels, notes, status, tell, onFrame, onReady,
 }: FlightDeckProps) {
@@ -92,12 +95,16 @@ export function FlightDeck({
   const { width, height } = usePageSize();
   const wide = width > height;
   const [ready, setReady] = useState(false);
+  /** The test of the device runs, and nobody needs to see it. */
+  const [trying, setTrying] = useState(false);
   const [, redraw] = useState(0);
   /** Hunters are farther away than what one fights. */
   const [zoom, setZoom] = useState(session.hunt ? 1 : 0);
   const [map, setMap] = useState(false);
   /** The map has its picture: that of the flight can rest. */
   const [covered, setCovered] = useState(false);
+  /** The map is built before anybody asks for it. */
+  const [ahead, setAhead] = useState(false);
   /** Lever, nose and time over the map. */
   const [helmOnMap, setHelmOnMap] = useState(false);
   const [mapBar, setMapBar] = useState(0);
@@ -116,6 +123,7 @@ export function FlightDeck({
   // A new picture has to be built after hiding the screen, changing the quality or losing the old one.
   useEffect(() => () => {
     setReady(false);
+    setTrying(false);
     renderer.current = undefined;
   }, [visible, picture]);
 
@@ -123,6 +131,21 @@ export function FlightDeck({
     setBanner(undefined);
     setOrbit(undefined);
   }, [session]);
+  // The flight has the first word: once it runs calmly the map is made ready, piece by piece (AP-58).
+  useEffect(() => {
+    if (!ready || !visible) return;
+    const t = setTimeout(() => setAhead(quality !== "low"), MAP_AHEAD_MS);
+    return () => {
+      clearTimeout(t);
+      setAhead(false);
+    };
+  }, [ready, visible, quality]);
+  const threat = useRef(false);
+  threat.current = session.now.threatened;
+  const moment = async () => {
+    do await new Promise((r) => setTimeout(r, PAUSE_MS));
+    while (threat.current);
+  };
   const chart = useMemo(() => new FlightChart(session, light), [session, light]);
 
   const helm = useHelm(session, visible && !session.onFoot, (code) => {
@@ -363,26 +386,39 @@ export function FlightDeck({
     <Named value={named}>
     <View style={styles.root}>
       {visible && (
-        <SortieView key={picture} session={session} quality={quality} full={graphics.full} light={light} camera={camera} map={covered}
+        <SortieView key={picture} session={session} quality={quality} full={graphics.full} profile={graphics.profile} light={light} camera={camera} map={covered}
           scope={spot} bow={bow} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
           onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {
             renderer.current = r;
-            setReady(true);
-            onReady?.();
+            const go = () => {
+              setReady(true);
+              onReady?.();
+            };
+            if (!graphics.untested) go();
+            else {
+              setTrying(true);
+              void r.tryOnBridge(camera).catch(() => undefined).then((found) => {
+                // Gone meanwhile, or a plainer picture is being built and will be tested in turn.
+                if (renderer.current !== r) return;
+                setTrying(false);
+                if (found) graphics.tested(found);
+                if (found?.fits !== false) go();
+              });
+            }
           }} />
       )}
-      {visible && ready && map && (
-        <FlightChartView chart={chart} room={chartRoom} narrow={flying && helmOnMap} onReady={() => setCovered(true)}
+      {visible && ready && (map || ahead) && (
+        <FlightChartView chart={chart} open={map} pause={moment} room={chartRoom} narrow={flying && helmOnMap} onShown={() => setCovered(true)}
           onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
           onAlign={flying ? () => session.align() : undefined}
           onAsk={session.pilot && flying ? (key) => session.ask(stationOf(key)!) : undefined}
           side={flying && <TouchButton icon="burn" label="Bahn ändern" testID="map-helm" width={44} height={44} active={helmOnMap} onTap={() => setHelmOnMap(!helmOnMap)} />} />
       )}
       {!ready && !problem?.fatal && (
-        <View style={styles.loading} pointerEvents="none">
+        <View style={[styles.loading, trying && { backgroundColor: colors.background }]} pointerEvents="none">
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.body}>Baut die Szene …</Text>
+          <Text style={styles.body} testID={trying ? "graphics-trying" : undefined}>{trying ? "Probiert einmal aus, was dein Gerät schafft …" : "Baut die Szene …"}</Text>
         </View>
       )}
 

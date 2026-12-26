@@ -22,8 +22,8 @@
 //         gas                          jets of the side engines must not darken what is behind them (needs --graphics high)
 //         bridge                       everybody is aboard, and through the windows, and only there, one sees the
 //                                      outside (start with --setup '{"view":"bridge"}')
-//         slow                         without a graphics chip the best picture crawls: the app has to notice and go
-//                                      down to a level one can fly with, in the middle of the flight (--graphics auto)
+//         slow                         without a graphics chip the best picture crawls: the app has to find out before the
+//                                      first flight and choose a level one can fly with, once and for all (--graphics auto)
 //         map                          a long press on the hologram opens the map: contacts, planes, zoom from the ship
 //                                      out to the planets, and the flight goes on under it
 //         marks                        what is written beside a contact, tapped with a real finger, the same one on the
@@ -196,29 +196,17 @@ async function touch() {
 }
 /** On a phone in a room with others a picture took seconds, and nothing was done about it (24.12.2026). */
 async function slow() {
+  // Before the first flight the app has tried out what this device can do (AP-58): without a graphics chip not much.
   const look = () => page.evaluate(() => ({
-    level: R.opt.quality, scale: R.adaptive.scale, ms: R.recent.reduce((a, b) => a + b, 0) / Math.max(1, R.recent.length), time: S.now.timeS, running: S.running,
+    level: R.opt.quality, time: S.now.timeS, running: S.running, kept: Object.keys(localStorage).map((k) => localStorage.getItem(k)).find((v) => v?.includes("graphicsLimit")),
   }));
   const first = await look();
-  if (first.level !== "high") throw new Error(`begins at ${first.level}`);
-  const seen = ["high"];
-  const end = performance.now() + 100_000;
-  for (;;) {
-    await page.waitForTimeout(500);
-    // While a new picture is built the controls are gone.
-    if (!await reach(page)) {
-      if (performance.now() > end) throw new Error("the controls have not come back");
-      continue;
-    }
-    const x = await look();
-    if (x.level !== seen.at(-1)) seen.push(x.level);
-    if (x.level === "low" || (x.level !== "high" && x.ms < 100)) {
-      if (!x.running || x.time <= first.time) throw new Error("the flight does not go on");
-      break;
-    }
-    if (performance.now() > end) throw new Error(`still ${x.level} at ${x.ms.toFixed(0)} ms, resolution ${x.scale}`);
-  }
-  console.log(`too slow: ${seen.join(" > ")}, ${((performance.now() - end) / 1000 + 100).toFixed(0)} s`);
+  if (first.level !== "low") throw new Error(`begins at ${first.level}, found ${first.kept}`);
+  await page.waitForTimeout(12_000);
+  const then = await look();
+  if (then.level !== first.level) throw new Error(`the level has changed in flight, to ${then.level}`);
+  if (!then.running || then.time <= first.time) throw new Error("the flight does not go on");
+  console.log(`too slow: starts at ${first.level} and stays there`);
 }
 /** How long a touch lasts must not hang on how long a picture takes. */
 const quick = () => page.evaluate(async () => {
