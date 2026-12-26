@@ -58,6 +58,10 @@ const ROUND: f64 = 6_500.0;
 const AMBLE: f64 = 0.4;
 /// See [`AMBLE`].
 const HURRY: f64 = 0.7;
+/// Braking this softly hardly shows, m/s²: a twentieth of the lever.
+const SOFT: f64 = 2.5;
+/// Seconds to turn the engine against the way before that.
+const TURN: f64 = 8.0;
 
 /// How many hunters there are and how good they are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -216,6 +220,16 @@ impl Stealth {
             done: None,
         };
         (world, s)
+    }
+
+    /// Time to brake: softly from now on the ship just gets slow enough before the harbour.
+    #[must_use]
+    pub fn brakes(&self, world: &State) -> bool {
+        let me = world.local(0);
+        let to = harbour() - me.r;
+        let closing = me.v.dot(unit(to));
+        let needs = (closing * closing - HARBOUR_SPEED.0 * HARBOUR_SPEED.0) / (2.0 * SOFT);
+        closing > HARBOUR_SPEED.0 && to.norm() - HARBOUR.0 < needs + closing * TURN
     }
 
     /// One step of everything; `input` is the player's.

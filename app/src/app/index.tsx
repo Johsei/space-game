@@ -187,7 +187,7 @@ function Simulator() {
     { icon: "dock", title: "Andocken", hint: "Kurz vor dem Liegeplatz, mit oder ohne Hilfe", testID: "open-docking", go: () => router.navigate({ pathname: "/flug", params: { start: "andocken" } }) },
     { icon: "fight", title: "Gefecht", hint: "Drohnen und Lenkwaffen in Wellen", testID: "open-fight", go: () => router.navigate({ pathname: "/flug", params: { start: "gefecht" } }) },
     { icon: "trophy", title: "Aufgabe des Tages", hint: "Andocken auf Zeit, mit Bestenliste", testID: "open-trial", go: () => router.navigate("/aufgabe") },
-    { icon: "radar", title: "Schleichfahrt", hint: "Über 50.000 km verstecken, täuschen, durchkommen", testID: "open-tactics", go: () => router.navigate("/lagebild") },
+    { icon: "radar", title: "Schleichfahrt", hint: "Ungesehen an Jägern vorbei in den Hafen", testID: "open-stealth", go: () => router.navigate("/schleichfahrt") },
     { icon: "route", title: "Reiseplaner", hint: "Reisen zwischen den Planeten durchrechnen", testID: "open-planner", go: () => router.navigate("/planer") },
   ], [side, schooled]);
   return (

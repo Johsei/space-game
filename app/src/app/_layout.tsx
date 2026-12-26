@@ -83,7 +83,7 @@ function AppTabs() {
         <TabTrigger name="aufgabe" href="/aufgabe" style={styles.hidden} />
         <TabTrigger name="raum" href="/raum" style={styles.hidden} />
         <TabTrigger name="universum" href="/universum" style={styles.hidden} />
-        <TabTrigger name="lagebild" href="/lagebild" style={styles.hidden} />
+        <TabTrigger name="schleichfahrt" href="/schleichfahrt" style={styles.hidden} />
         <TabTrigger name="messen" href="/messen" style={styles.hidden} />
       </TabList>
     </Tabs>

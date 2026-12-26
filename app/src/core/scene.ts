@@ -133,6 +133,18 @@ export interface OwnSnapshot extends CraftSnapshot {
   /** Its player is flying it. */
   there: boolean;
   docked: boolean;
+  /** Instead of the usual one. */
+  color?: string;
+}
+
+/** A sphere on the map, drawn as a circle. */
+export interface Reach {
+  position: Vec;
+  radiusM: number;
+  color: string;
+  /** Broken: nobody knows for sure. */
+  vague?: boolean;
+  text?: string;
 }
 
 /** Something the map shows with a sign only. */
@@ -151,6 +163,7 @@ export interface NearSnapshot {
   own?: OwnSnapshot;
   others: OwnSnapshot[];
   blips: Blip[];
+  reaches?: Reach[];
   stations: Record<StationKey, CraftSnapshot>;
   /** How far Highwatch's ring and Carillon's levels have turned, rad. */
   ringRad: number;

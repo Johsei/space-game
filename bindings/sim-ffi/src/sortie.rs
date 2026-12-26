@@ -93,6 +93,8 @@ pub struct Hunt {
     pub harbour_m: f64,
     /// It has to be slower than this there, m/s.
     pub limit_m_per_s: f64,
+    /// Time to brake softly.
+    pub brake: bool,
 }
 
 /// What a pupil is to do now, in this order.
@@ -1049,6 +1051,7 @@ fn hunt_view(s: &State, h: &Stealth) -> Hunt {
         way_m: (s.station(Station::Carillon).0 - own).norm() - core::HARBOUR.0,
         harbour_m: core::HARBOUR.0,
         limit_m_per_s: stealth::HARBOUR_SPEED.0,
+        brake: h.brakes(s),
     }
 }
 

@@ -28,6 +28,8 @@ export interface ShipMark {
   passing: Passing;
   /** More about it, for whom the player has picked. */
   more?: string[];
+  /** It looks for the player (AP-50): how sure it is that somebody is there, 0 to 1, and its colour. */
+  watch?: { notice: number; color: string };
 }
 
 /** A place or a civil vessel. */
@@ -53,6 +55,8 @@ export interface HudData {
   tags?: Tag[];
   /** Where to go: the port to dock at. */
   goal?: Tag;
+  /** Where hunters think the player is. */
+  guesses?: HudMark[];
   sight?: HudMark;
   /** Direction of the motion and its opposite. */
   course?: { ahead: HudMark; back: HudMark };
@@ -133,6 +137,19 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       words(c, w, mark, 28, [lines.join(" ")], passing, more, d.disc);
     }
   }
+  for (const { x, y, inside } of d.guesses ?? []) {
+    if (!inside) continue;
+    c.save();
+    c.strokeStyle = c.fillStyle = AMBER;
+    c.lineWidth = 1.6;
+    c.setLineDash([4, 4]);
+    c.beginPath();
+    c.arc(x, y, 13, 0, 2 * Math.PI);
+    c.stroke();
+    c.setLineDash([]);
+    write(c, "sucht dich hier", x, y + 27);
+    c.restore();
+  }
   for (const t of d.drones) {
     c.strokeStyle = c.fillStyle = t.marked ? RED : AMBER;
     if (!t.mark.inside) {
@@ -198,7 +215,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
 /** Corners, name, distance and hull; pale while it is sheltered. */
 function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: HudData["disc"]): void {
   const { x, y, inside } = s.mark;
-  c.strokeStyle = c.fillStyle = s.friend ? GREEN : s.marked ? RED : AMBER;
+  c.strokeStyle = c.fillStyle = s.watch?.color ?? (s.friend ? GREEN : s.marked ? RED : AMBER);
   c.globalAlpha = s.sheltered && !s.friend ? 0.75 : 1;
   if (!inside) {
     // Friends are looked for by name; who attacks has to be seen at once.
@@ -220,7 +237,14 @@ function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: Hud
     c.arc(x, y, 27, 0, 2 * Math.PI);
     c.stroke();
   }
-  write(c, s.name, x, y - r - 7);
+  if (s.watch && s.watch.notice > 0.01) {
+    // Full circle: it is sure.
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.arc(x, y, 31, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * s.watch.notice);
+    c.stroke();
+  }
+  write(c, s.name, x, y - (s.watch ? 37 : r + 7));
   if (s.hull < 0.995) c.fillRect(x - r, y + r + 4, 2 * r * s.hull, 3);
   words(c, w, s.mark, r + 20, [range(s.distance)], s.passing, s.more, disc);
   c.globalAlpha = 1;

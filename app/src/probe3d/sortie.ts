@@ -6,10 +6,11 @@ import * as THREE from "three/webgpu";
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { HunterMood, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import type { SignShape } from "@/flight/signs";
+import { MOOD_COLOR, MOOD_NAME } from "@/flight/stealth";
 import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
@@ -45,6 +46,11 @@ export interface SortieOptions extends CombatOptions {
   onScope: (long: boolean) => void;
 }
 
+/** Hunters on the hologram, by what they are up to. */
+const MOOD_LIGHT: Record<HunterMood, THREE.Color> = {
+  [HunterMood.Calm]: new THREE.Color(MOOD_COLOR[HunterMood.Calm]), [HunterMood.Curious]: new THREE.Color(MOOD_COLOR[HunterMood.Curious]),
+  [HunterMood.Hunting]: new THREE.Color(MOOD_COLOR[HunterMood.Hunting]),
+};
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -323,7 +329,7 @@ export class SortieRenderer extends CombatRenderer {
 
   /** Also while the ship lies docked. */
   protected override get flowing(): boolean {
-    return !this.opt.session.paused;
+    return !this.opt.session.paused && !this.opt.session.waiting;
   }
 
   protected override frame(dt: number): void {
@@ -769,8 +775,9 @@ export class SortieRenderer extends CombatRenderer {
       const mark = this.mark(p);
       const key = `craft:ship-${s.id}`;
       if (s.friend) this.contacts.push({ key, mark });
+      const hunter = session.hunt?.doneS === undefined ? session.hunt?.hunters.find((h) => h.id === s.id) : undefined;
       return {
-        mark, name: session.nameOf(s.id), distance: p.length(), hull: s.hull, friend: s.friend,
+        mark, name: hunter ? MOOD_NAME[hunter.mood] : session.nameOf(s.id), watch: hunter && { notice: hunter.notice, color: MOOD_COLOR[hunter.mood] }, distance: p.length(), hull: s.hull, friend: s.friend,
         marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), more: this.about(key, s.passing),
       };
     });
@@ -782,6 +789,14 @@ export class SortieRenderer extends CombatRenderer {
     const aim = session.lesson?.aim;
     if (aim) {
       data.goal = { mark: this.mark(vec(aim).multiplyScalar(2500)), lines: ["Hierhin"], below: 28 };
+      return;
+    }
+    const { hunt } = session;
+    if (hunt && hunt.doneS === undefined) {
+      const far = vec(this.opt.session.around.stations[MAIN]);
+      data.goal = { mark: this.mark(far.length() > 9000 ? far.setLength(9000) : far), lines: ["Hafen", metres(Math.max(0, hunt.wayM))], below: 28 };
+      // Close by it is where the ship is.
+      data.guesses = hunt.hunters.flatMap((h) => (h.guess && !h.sees && vec(h.guess).length() > 400 ? [this.mark(vec(h.guess))] : []));
       return;
     }
     const { at } = this.goal();
@@ -887,11 +902,13 @@ export class SortieRenderer extends CombatRenderer {
     });
     if (now.approach.distanceM > 12 && now.approach.distanceM < range) s.dot(map(this.goal().at), 0.03, GOAL, 1.8);
     const here = vec(this.opt.session.view.position);
+    const hunted = this.opt.session.hunt?.hunters ?? [];
     for (const x of now.ships) {
       if (x.phase !== SortiePhase.Free) continue;
       const nose = turn(X.clone().applyQuaternion(new THREE.Quaternion(x.attitude.x, x.attitude.y, x.attitude.z, x.attitude.w)));
       const at = map(vec(x.position).sub(here));
-      const color = x.friend ? FRIEND : FOE;
+      const mood = hunted.find((h) => h.id === x.id)?.mood;
+      const color = x.friend ? FRIEND : mood === undefined ? FOE : MOOD_LIGHT[mood];
       s.stalk(at, color);
       s.arrow(at, nose, 0.17, color, 1.8);
     }

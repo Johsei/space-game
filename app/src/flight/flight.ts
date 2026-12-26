@@ -6,7 +6,7 @@ import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene,
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  type FootWalk, type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  type FootWalk, type Hunt, type Lesson, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
@@ -54,6 +54,8 @@ export abstract class Flight implements FightSource {
   around!: Surroundings;
   /** The guided first flight, in that one only. */
   lesson?: Lesson;
+  /** Who looks for the ship and what they see; in the stealth practice only (AP-50). */
+  hunt?: Hunt;
   /** How often the ship was suddenly somewhere else: the picture jumps there instead of gliding. */
   jumps = 0;
   /** Nobody else is in this world: time may stand still or run faster. */
@@ -64,6 +66,8 @@ export abstract class Flight implements FightSource {
   readonly lasting: boolean = false;
   /** The menu is open. */
   paused = false;
+  /** A card asks what to do next: the clock stands. */
+  waiting = false;
   rules: HelmRules = rulesOf(DEFAULT_SETUP);
   readonly orders: SortieOrders = {
     berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free, mark: undefined,

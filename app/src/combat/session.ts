@@ -1,10 +1,6 @@
-// One fight: hands the player's input to the core in whole steps and gives the picture a moment
-// between the last two. No physics here.
-import {
-  Combat, type CombatControls, type CombatEvent, CombatOutcome, type CombatScene, combatScene, type CombatView, HelmMode, type HelmRules,
-} from "@/core/combat";
+// What a hand asks for, and what the picture of a fight needs. No physics here.
+import type { CombatControls, CombatEvent, CombatScene, CombatView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { blend, turn } from "@/flight/blend";
 
 /** What one source of input asks for; sticks from -1 to 1. `fire` is the point defence by hand, as long as it is held;
  *  `missile` sends one when it is pressed. */
@@ -95,106 +91,4 @@ export interface FightSource {
   readonly view: CombatView;
   readonly running: boolean;
   advance(dt: number): Moment;
-}
-
-export type Handle = ReturnType<typeof Combat.start>;
-
-export class CombatSession implements FightSource {
-  readonly scene: CombatScene = combatScene();
-  view: CombatView;
-  autopilot = false;
-  /** The clock stands until the player starts. */
-  running = false;
-  /** The menu is open: the clock waits. */
-  paused = false;
-  rules: HelmRules = {
-    mode: HelmMode.Assist, realisticJets: false, stopTurning: true, manualRoll: false, fine: true, engineBurn: 0, jetBurn: 0,
-  };
-  /** Called when the screen has to show something else. */
-  onChange: () => void = () => {};
-  private fight: Handle;
-  private before: CombatView;
-  private rest = 0;
-  /** A tap may begin and end between two pictures; it still counts. */
-  private decoyAsked = false;
-  private readonly inputs = new Inputs();
-
-  /** A seed for the trial, or a fight that is under way already. `moving`: at the assistant's
-   *  cruising speed from the start, otherwise at rest against the orbit. */
-  constructor(from: number | Handle, moving = true) {
-    this.fight = typeof from === "number" ? Combat.start(from, moving) : from;
-    this.view = this.before = this.fight.view();
-  }
-
-  setInput(source: string, input: CombatInput): void {
-    const stopped = this.stopping;
-    this.inputs.set(source, input);
-    this.decoyAsked ||= input.decoy;
-    const pilot = this.autopilot && !isIdle(input);
-    if (pilot) this.autopilot = false;
-    if (pilot || this.stopping !== stopped) this.onChange();
-  }
-
-  /** The ship is coming to rest by itself. */
-  get stopping(): boolean {
-    return this.inputs.stopping;
-  }
-
-  /** A hand is on the lever, wherever it stands: the ship does nothing by itself any more. */
-  takeOver(): void {
-    if (!this.inputs.release() && !this.autopilot) return;
-    this.autopilot = false;
-    this.onChange();
-  }
-
-  start(autopilot: boolean): void {
-    this.autopilot = autopilot;
-    this.running = true;
-    this.onChange();
-  }
-
-  setAutopilot(on: boolean): void {
-    if (on) this.inputs.release();
-    this.autopilot = on;
-    this.onChange();
-  }
-
-  /** Lets `dt` seconds pass; answers what to draw. */
-  advance(dt: number): Moment {
-    const step = this.scene.stepS;
-    const events: CombatEvent[] = [];
-    if (this.running && !this.paused) {
-      this.rest += dt;
-      const steps = Math.floor(this.rest / step);
-      this.rest -= steps * step;
-      const controls = { ...this.inputs.all, autopilot: this.autopilot };
-      controls.decoy ||= this.decoyAsked;
-      if (steps > 0) this.decoyAsked = false;
-      // The last step separately: the picture lies between it and the one before.
-      if (steps > 1) this.move(controls, steps - 1, events);
-      if (steps > 0) this.move(controls, 1, events);
-      if (this.view.outcome !== CombatOutcome.Fighting) {
-        this.running = false;
-        this.autopilot = false;
-        this.onChange();
-      }
-    }
-    const t = this.running ? this.rest / step : 1;
-    return {
-      view: this.view,
-      position: blend(this.before.position, this.view.position, t),
-      attitude: turn(this.before.attitude, this.view.attitude, t),
-      ahead: (1 - t) * step,
-      events,
-    };
-  }
-
-  private move(controls: CombatControls, steps: number, events: CombatEvent[]): void {
-    const next = this.fight.advance(controls, this.rules, steps);
-    (this.fight as { uniffiDestroy?: () => void }).uniffiDestroy?.();
-    this.fight = next;
-    this.before = this.view;
-    this.view = next.view();
-    events.push(...this.view.events);
-  }
 }

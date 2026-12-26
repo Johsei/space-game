@@ -16,6 +16,7 @@ import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-co
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
+import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
 import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
@@ -24,6 +25,7 @@ import { hailed, markOf, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
+import { advise } from "@/flight/stealth";
 import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
@@ -213,7 +215,7 @@ export function FlightDeck({
   const bow = docking && setup.bowCamera ? {
     ...bowSize, x: Math.round(setup.holoPlace === "left" ? insets.left + 8 : width - insets.right - 8 - bowSize.width), y: insets.top + 8,
   } : undefined;
-  const spot = map || (bow && camera !== "bridge") ? undefined : scopeSpot(setup, width, height, insets, zoom);
+  const spot = map || !begun || (bow && camera !== "bridge") ? undefined : scopeSpot(setup, width, height, insets, zoom);
   // On the bridge the hologram stands in the room, not in a corner of the screen.
   const corner = camera === "bridge" || session.onFoot ? undefined : spot;
   const station = session.orders.reference === SortieReference.Station
@@ -231,6 +233,9 @@ export function FlightDeck({
   const flying = manned && free && !onFoot;
   const warning = !begun ? undefined : free ? status ?? alarm(now, orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
+  /** Until the ship is safe. */
+  const hunt = flying && session.hunt?.doneS === undefined ? session.hunt : undefined;
+  const advice = hunt && advise(session, hunt, setup);
   const hint = docking && (!guide || now.berthing) ? dockHint(now, bow !== undefined) : undefined;
   const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
   const target = flying && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
@@ -283,7 +288,7 @@ export function FlightDeck({
   const row = insets.bottom + (asking || mark ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
-    auto: session.orders.autopilot || session.orders.berth, show: guide?.show,
+    auto: session.orders.autopilot || session.orders.berth, show: guide?.show ?? advice?.show,
   };
   const dialNotes = map ? [] : [
     ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
@@ -445,6 +450,7 @@ export function FlightDeck({
               )}
             </View>
           )}
+          {hunt && <StealthGauge hunt={hunt} advice={advice!} brief={map} />}
           {warning && <Text style={[styles.banner, warning.bad ? styles.bad : "calm" in warning && warning.calm ? styles.calm : styles.warn]} testID="flight-alarm">{warning.text}</Text>}
           {heard && (
             <View style={styles.clearance} testID="flight-clearance" pointerEvents="none">

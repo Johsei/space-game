@@ -100,18 +100,33 @@ fn fly(seed: u32, level: Level, quiet: bool) -> (Option<f64>, u32, f64) {
 
 #[test]
 fn quiet_pays() {
-    let unseen = |level, quiet| {
-        let all = (0..16).map(|seed| fly(seed, level, quiet));
-        all.filter(|x| x.0.is_some() && x.1 == 0).count()
-    };
     for level in [Level::Calm, Level::Alarm] {
-        let (quiet, loud) = (unseen(level, true), unseen(level, false));
+        let all = |quiet| (0..16).map(move |seed| fly(seed, level, quiet));
+        let unseen = |x: &(Option<f64>, u32, f64)| x.0.is_some() && x.1 == 0;
+        let quiet = all(true).filter(unseen).count();
         assert!(quiet >= 5, "{level:?}: {quiet} of 16 unseen");
-        assert_eq!(loud, 0, "{level:?}");
+        let loud: Vec<_> = all(false).collect();
+        assert_eq!(loud.iter().filter(|x| unseen(x)).count(), 0, "{level:?}");
+        // Under full thrust one gets through at most where the hunters are bad shots.
+        let home = loud.iter().filter(|x| x.0.is_some()).count();
+        assert!(level == Level::Calm || home <= 4, "{home} of 16 home");
     }
-    // Under full thrust one gets through at most where the hunters are bad shots.
-    let home = (0..16).filter(|&seed| fly(seed, Level::Alarm, false).0.is_some());
-    assert!(home.count() <= 4);
+}
+
+/// From 200 to 100 m/s with 2.5 m/s²: 6 km, and 1.6 km while the ship turns.
+#[test]
+fn says_when_to_brake() {
+    let (mut world, s) = Stealth::begin(1, Class::Kestrel, Level::Calm);
+    assert!(!s.brakes(&world), "at rest");
+    let mut at = |km: f64, speed: f64| {
+        let r = Station::Carillon.centre() + Vec3::new(HARBOUR.0 + km * 1e3, 0.0, 0.0);
+        let (r, v) = world.by_wheel(r, Vec3::new(-speed, 0.0, 0.0));
+        (world.fight.crafts[0].ship.r, world.fight.crafts[0].ship.v) = (r, v);
+        s.brakes(&world)
+    };
+    assert!(!at(7.7, 200.0));
+    assert!(at(7.5, 200.0));
+    assert!(!at(0.1, 99.0), "slow enough");
 }
 
 /// Places calculated by hand: sights add up like the sides of a right-angled triangle.
