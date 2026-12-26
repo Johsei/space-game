@@ -3,6 +3,7 @@
 //! player could press.
 
 use crate::combat::{self, Controls, Lock, State, level, time_to_go};
+use crate::condition::Gear;
 use crate::helm::Rules;
 use crate::sortie::{self, Input};
 use crate::vec3::Vec3;
@@ -38,24 +39,22 @@ fn threats(s: &State, i: usize) -> Vec<(f64, Vec3)> {
     all
 }
 
-/// Turns across the path of the nearest missile and burns; drops decoys against several.
-/// Nothing if none is near.
+/// Against missiles: the nose towards the soonest, so that every turret sees it, and cold engines
+/// with a decoy, so that the decoy is the brightest thing there is. Running helps only from far
+/// away; near, it blinds the guns and the seeker likes it. Nothing if none is near.
 fn evade(s: &State, i: usize) -> Option<Controls> {
     let threats = threats(s, i);
-    let &(t, to) = threats.first().filter(|x| x.0 < 6.0)?;
+    let &(_, to) = threats.first().filter(|x| x.0 < 10.0)?;
     let craft = &s.crafts[i];
-    let nose = craft.ship.attitude.nose();
-    let up = level(craft.ship.attitude, craft.around.up).0;
-    let mut c = Controls::default();
-    let dir = to / to.norm();
-    // The way across that is nearest to where the nose points already.
-    let across = unit(nose - dir * nose.dot(dir) + up * 0.05);
-    turn_to(&mut c, s, i, across);
-    c.boost = t < 3.5;
-    if t < 2.0 {
-        c.up = 1.0;
-    }
-    c.decoy = t < 3.2 && (threats.len() > 2 || craft.ship.overheated) && s.steps.is_multiple_of(90);
+    let mut c = Controls {
+        drift: true,
+        ..Controls::default()
+    };
+    turn_to(&mut c, s, i, unit(to));
+    let burning = |d: &combat::Decoy| d.by == craft.id && d.left > 1.5;
+    c.decoy = (700.0..4_500.0).contains(&to.norm())
+        && !s.decoys.iter().any(burning)
+        && s.steps.is_multiple_of(30);
     Some(c)
 }
 
@@ -69,8 +68,8 @@ pub fn instinct(s: &State, i: usize) -> Controls {
     let craft = &s.crafts[i];
     let mut c = Controls::default();
     let drone = s.drones.iter().find(|d| d.after == craft.id);
-    if let Some((dir, _)) = s.aim(i) {
-        turn_to(&mut c, s, i, dir);
+    if let Some(a) = s.aim(i) {
+        turn_to(&mut c, s, i, a.dir);
     } else if let Some(d) = drone {
         turn_to(&mut c, s, i, unit(d.r - craft.ship.r));
     } else {
@@ -84,11 +83,13 @@ pub fn instinct(s: &State, i: usize) -> Controls {
 pub enum Skill {
     /// Flies straight at you, shoots now and then, dodges late and never drops a decoy.
     Easy,
-    /// Sends two at once, dodges in time and uses decoys against many.
+    /// Sends three at once, uses the guns by hand, dodges in time and uses decoys against many.
+    /// Its crew wears suits.
     #[default]
     Medium,
-    /// Sends two from farther away, dodges early and drops a decoy whenever one could get
-    /// through.
+    /// Sends five from farther away, more than a point defence can take on at once, answers every
+    /// missile with a decoy, and never flies straight where guns reach. Its crew is ready for a
+    /// ship without air.
     Hard,
 }
 
@@ -98,7 +99,40 @@ impl Skill {
         match self {
             Self::Easy => 2.0,
             Self::Medium => 4.0,
-            Self::Hard => 6.0,
+            Self::Hard => 4.0,
+        }
+    }
+
+    /// From how far away it uses the guns by hand, m; by itself a ship does so close by.
+    fn guns(self) -> f64 {
+        match self {
+            Self::Easy => 0.0,
+            Self::Medium => 2_000.0,
+            Self::Hard => 2_600.0,
+        }
+    }
+
+    /// Here it turns away, m: before the guns of the others are worth much, or just so that they
+    /// do not run into each other.
+    fn room(self) -> f64 {
+        match self {
+            Self::Easy => 700.0,
+            Self::Medium => 1_100.0,
+            Self::Hard => 700.0,
+        }
+    }
+
+    /// Hotter than this it does not fire the guns at ships: missiles may come.
+    fn reserve(self) -> f64 {
+        if self == Self::Hard { 0.35 } else { 0.5 }
+    }
+
+    /// What its crew wears.
+    #[must_use]
+    pub fn gear(self) -> Gear {
+        match self {
+            Self::Easy | Self::Medium => Gear::Suit,
+            Self::Hard => Gear::Sealed,
         }
     }
 
@@ -106,18 +140,14 @@ impl Skill {
     fn salvo(self) -> (u32, f64) {
         match self {
             Self::Easy => (1, 4_000.0),
-            Self::Medium => (2, 5_000.0),
-            Self::Hard => (2, 6_000.0),
+            Self::Medium => (3, 5_000.0),
+            Self::Hard => (5, 7_000.0),
         }
     }
 }
 
 /// This far from the meeting place a computer opponent turns back, m.
 const LEASH: f64 = 9_000.0;
-/// Closer than this it does not press the attack, m: beyond the reach of a point defence.
-const STANDOFF: f64 = 1_300.0;
-/// Even a bold one turns away here, m, so that they do not run into each other.
-const PASSING: f64 = 700.0;
 
 /// Flies ship `i` against other ships, and against drones if there are any: what to press, and
 /// what to send a missile after.
@@ -143,18 +173,15 @@ pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
     let home = s.meeting() - ship.r;
     let coming = threats(fight, i);
     let within = |t: f64| coming.iter().filter(|x| x.0 < t).count();
-    // One missile alone is the business of the point defence, if that can see it.
-    let covered = within(skill.alert()) == 1
-        && !ship.overheated
-        && coming[0].1.dot(ship.attitude.nose()) > 0.0;
-    let alert = within(skill.alert()) > 0 && (skill == Skill::Easy || !covered);
+    // One missile alone is the business of the point defence, as long as that is not too hot.
+    let covered = within(skill.alert()) <= 1 && skill != Skill::Easy && ship.heat < 0.7;
+    let alert = within(skill.alert()) > 0 && !covered;
     x.controls = if let Some(c) = evade(fight, i).filter(|_| alert) {
         Controls {
             decoy: match skill {
                 Skill::Easy => false,
-                Skill::Medium => c.decoy,
-                // One of a pair always gets through the point defence.
-                Skill::Hard => within(3.0) > 1 && fight.steps.is_multiple_of(60),
+                Skill::Medium => c.decoy && coming.len() > 1,
+                Skill::Hard => c.decoy,
             },
             ..c
         }
@@ -162,37 +189,48 @@ pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
         let mut c = Controls::default();
         let nose = ship.attitude.nose();
         let up = craft.around.up;
-        let room = if skill == Skill::Easy {
-            PASSING
-        } else {
-            STANDOFF
-        };
+        let guns = fight
+            .aim(i)
+            .filter(|a| (a.r - ship.r).norm() < skill.guns());
         let way = match prey {
             // Nobody fights in a harbour.
             _ if home.norm() > LEASH || craft.shelter => home,
             // Past it on one side rather than into it.
-            Some((_, to)) if to.norm() < room => {
+            Some((_, to)) if to.norm() < skill.room() => {
                 nose - to * (nose.dot(to) / to.dot(to)) + up * 0.05
             }
-            Some((_, to)) => to,
+            Some((_, to)) => guns.map_or(to, |a| a.dir),
             // Nobody to fight: round the meeting place.
             None => home.cross(up) + home * 0.3,
         };
         turn_to(&mut c, fight, i, unit(way));
+        // Close by the guns are faster than a missile.
+        c.fire = coming.is_empty()
+            && ship.heat < skill.reserve()
+            && guns.is_some_and(|a| a.ready && a.chance > 0.35);
+        if skill == Skill::Hard && guns.is_some() {
+            // Never where the rounds go that are under way already.
+            let swing = fight.time().0 * 2.0 + f64::from(craft.id);
+            c.up = libm::sin(swing).signum();
+            c.right = libm::cos(swing).signum();
+            // Near enough: the nose stays on the other one while the ship coasts past.
+            c.drift = prey.is_some_and(|(_, to)| to.norm() < 1_800.0);
+        }
         c.boost = skill != Skill::Easy
             && prey.is_some_and(|(_, to)| to.norm() > 5_000.0 && to.dot(nose) > 0.0);
         c
     };
 
     let (most, reach) = skill.salvo();
+    let pause = if skill == Skill::Easy { 900 } else { 120 };
     // A salvo starts once its missiles are loaded and the last one is over; its missiles follow
-    // each other every half second, so that they reach the point defence together.
+    // each other every third of a second, so that they reach the point defence together.
     let ready = |id: u32| {
         let sent = |m: &&combat::Missile| m.by == craft.id && m.after == id;
         let mine: Vec<f64> = fight.missiles.iter().filter(sent).map(|m| m.age).collect();
         match mine.len() {
-            0 => craft.tubes >= most && (fight.steps + craft.id * 97).is_multiple_of(120),
-            n => mine.iter().all(|&age| (0.5..3.0).contains(&age)) && n < most as usize,
+            0 => craft.tubes >= most && (fight.steps + craft.id * 97).is_multiple_of(pause),
+            n => mine.iter().all(|&age| (0.3..3.0).contains(&age)) && n < most as usize,
         }
     };
     let shot = prey

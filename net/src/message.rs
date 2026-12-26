@@ -1,11 +1,13 @@
 //! What host and clients tell each other.
 
 use sim::arena::{Arena, MOST_BOTS, Mode, Order, Pilot, Setup};
+use sim::arsenal::{MOUNTS, Shot};
 use sim::bots::Skill;
 use sim::class::Class;
 use sim::combat::{
     self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
 };
+use sim::condition::{Crew, Damage, Gear};
 use sim::helm::{Around, Rules, Steering};
 use sim::person::{Person, Place as Whereto, Walk, wrapped};
 use sim::pilot::{Attitude, Port, Station};
@@ -231,14 +233,15 @@ const PILOTS: [Pilot; 5] = [
     Pilot::Bot(Skill::Medium),
     Pilot::Bot(Skill::Hard),
 ];
-const PHASES: [Phase; 5] = [
+const PHASES: [Phase; 6] = [
     Phase::Free,
     Phase::Lost(Cause::BurntUp),
     Phase::Lost(Cause::Ground),
     Phase::Lost(Cause::Crash),
     Phase::Lost(Cause::Shot),
+    Phase::Lost(Cause::Crew),
 ];
-const HAPPENINGS: [Happening; 11] = [
+const HAPPENINGS: [Happening; 22] = [
     Happening::MissilesLaunched,
     Happening::DronesComing,
     Happening::MissileHit,
@@ -250,6 +253,17 @@ const HAPPENINGS: [Happening; 11] = [
     Happening::Struck,
     Happening::ShipDown,
     Happening::Rammed,
+    Happening::Fooled,
+    Happening::Found,
+    Happening::JetOut,
+    Happening::EngineOut,
+    Happening::GunOut,
+    Happening::TubeOut,
+    Happening::TankHit,
+    Happening::Breach,
+    Happening::CrewHit,
+    Happening::ReactorHit,
+    Happening::CrewOut,
 ];
 
 /// Place of `x` in its list, as a byte.
@@ -320,6 +334,8 @@ fn write_order(w: &mut Writer, o: Order) {
         Order::ToHelm => w.byte(12),
         Order::Ride(up) => w.byte(13 + u8::from(up)),
         Order::Ask(s) => w.byte(15 + place(&Station::ALL, &s)),
+        Order::Dress(g) => w.byte(18 + place(&Gear::ALL, &g)),
+        Order::Dose => w.byte(21),
     }
 }
 
@@ -335,6 +351,8 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         12 => Order::ToHelm,
         n @ 13..=14 => Order::Ride(n == 14),
         n @ 15..=17 => Order::Ask(pick(&Station::ALL, n - 15)?),
+        n @ 18..=20 => Order::Dress(pick(&Gear::ALL, n - 18)?),
+        21 => Order::Dose,
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
@@ -540,6 +558,9 @@ const PUSH: f64 = 0.01;
 const TURN: f64 = 0.000_1;
 /// Step for times, s.
 const TIME: f64 = 0.002;
+/// Step for what a missile can still do, m/s.
+const FUEL: f64 = 0.1;
+const KINDS: [Kind; 3] = [Kind::Seeker, Kind::Hunter, Kind::Heavy];
 
 /// Place and velocity against the player's ship.
 fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
@@ -634,12 +655,27 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
         c.loading.1,
         f.heat,
         f.bump.0,
+        s.crew.dressed,
+        s.crew.stim,
+        s.crew.faint,
+        s.damage.holes,
+        s.damage.air,
+        s.damage.leak,
     ] {
         w.exact(x);
     }
     w.count(s.decoys);
     w.count(c.tubes);
-    w.count(c.defending.unwrap_or(0));
+    w.count(s.crew.doses);
+    for b in [
+        place(&Gear::ALL, &s.crew.told),
+        s.crew.hurt,
+        s.crew.out,
+        s.damage.launchers,
+    ] {
+        w.byte(b);
+    }
+    write_outside(w, c);
     w.byte(bits(&[
         s.overheated,
         s.exhausted,
@@ -717,26 +753,59 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
             thrust: Vec3::ZERO,
             spent: MetersPerSecond::ZERO,
             fuel: Kilograms(0.0),
+            crew: Crew::default(),
+            damage: Damage::default(),
         },
         outcome,
         rules: Rules::default(),
         around: Around::default(),
         defence: true,
-        defending: None,
-        bow_gun: false,
+        by_hand: false,
+        mounts: [Vec3::ZERO; MOUNTS],
+        firing: [0; MOUNTS],
         tubes: 0,
         tally: combat::Tally::default(),
         shelter: false,
         struck_by: 0,
         was: (r, v),
-        gun: 0.0,
         decoy_held: false,
         loading: (0.0, 0.0),
     }
 }
 
-fn number(id: u32) -> Option<u32> {
-    (id != 0).then_some(id)
+/// What everybody sees of a ship's state: what is broken on the outside, what its turrets fire at,
+/// and whether it loses air.
+fn write_outside(w: &mut Writer, c: &Craft) {
+    let d = &c.ship.damage;
+    w.byte(d.jets);
+    w.byte(d.engines | u8::from(d.holes > 0.0 && d.air > 0.02) << 3 | u8::from(d.leak > 0.0) << 4);
+    w.byte(d.mounts);
+    w.byte(bits(&c.firing.map(|t| t != 0)));
+    for t in c.firing.iter().filter(|t| **t != 0) {
+        // One more, so that AHEAD becomes the shortest there is.
+        w.count(t.wrapping_add(1));
+    }
+}
+
+fn read_outside(rd: &mut Reader, c: &mut Craft) -> Option<()> {
+    let d = &mut c.ship.damage;
+    d.jets = rd.byte()?;
+    let b = rd.byte()?;
+    d.engines = b & 7;
+    if b & 8 != 0 && d.holes == 0.0 {
+        d.holes = 1e-3;
+    }
+    if b & 16 != 0 && d.leak == 0.0 {
+        d.leak = 1.0;
+    }
+    d.mounts = rd.byte()?;
+    let firing = rd.byte()?;
+    for (n, t) in c.firing.iter_mut().enumerate() {
+        if firing >> n & 1 == 1 {
+            *t = rd.count()?.wrapping_sub(1);
+        }
+    }
+    Some(())
 }
 
 fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
@@ -765,12 +834,24 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
         &mut c.loading.1,
         &mut f.heat,
         &mut f.bump.0,
+        &mut s.crew.dressed,
+        &mut s.crew.stim,
+        &mut s.crew.faint,
+        &mut s.damage.holes,
+        &mut s.damage.air,
+        &mut s.damage.leak,
     ] {
         *x = rd.exact()?;
     }
     s.decoys = rd.count()?;
     c.tubes = rd.count()?;
-    c.defending = number(rd.count()?);
+    s.crew.doses = rd.count()?;
+    s.crew.told = pick(&Gear::ALL, rd.byte()?)?;
+    s.crew.hurt = rd.byte()?;
+    s.crew.out = rd.byte()?;
+    s.damage.launchers = rd.byte()?;
+    read_outside(rd, &mut c)?;
+    let s = &mut c.ship;
     let b = rd.byte()?;
     s.overheated = b & 1 != 0;
     s.exhausted = b & 2 != 0;
@@ -826,7 +907,7 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     w.short(s.engine, PUSH);
     w.short(s.hull, UNIT);
     w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
-    w.count(c.defending.unwrap_or(0));
+    write_outside(w, c);
     write_person(w, &f.person, false);
 }
 
@@ -843,7 +924,7 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
     s.class = pick(&Class::ALL, b >> 5)?;
     c.shelter = b & 16 != 0;
-    c.defending = number(rd.count()?);
+    read_outside(rd, &mut c)?;
     let person = read_person(rd, id, false)?;
     Some((
         c,
@@ -861,17 +942,17 @@ fn write_things(w: &mut Writer, from: (Vec3, Vec3), f: &combat::State) {
             w.count(n);
         }
         write_motion(w, from, m.r, m.v);
-        w.short3(m.pull, PUSH);
+        w.short3(m.nose, UNIT);
         w.short(m.age, TIME);
-        w.short(m.armour, UNIT);
-        w.short(m.agile, PUSH);
+        w.short(m.push, PUSH);
+        w.short(m.fuel, FUEL);
         let (lock, id) = match m.lock {
             Lock::Ship(id) => (0, id),
             Lock::Drone(id) => (1, id),
             Lock::Decoy(id) => (2, id),
             Lock::Lost => (3, 0),
         };
-        w.byte(lock | u8::from(m.kind == Kind::Hunter) << 4);
+        w.byte(lock | place(&KINDS, &m.kind) << 4);
         w.count(id);
     }
     w.count(f.drones.len() as u32);
@@ -882,8 +963,10 @@ fn write_things(w: &mut Writer, from: (Vec3, Vec3), f: &combat::State) {
         w.short3(d.nose, UNIT);
         w.short(d.armour, UNIT);
     }
-    w.count(f.rounds.len() as u32);
-    for p in &f.rounds {
+    // The phones draw the stream of a point defence themselves; what single shells do counts.
+    let shells = || f.rounds.iter().filter(|p| p.shot == Shot::Shell);
+    w.count(shells().count() as u32);
+    for p in shells() {
         w.count(p.by);
         w.count(p.team);
         write_motion(w, from, p.r, p.v);
@@ -902,24 +985,20 @@ fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Op
     for _ in 0..rd.count()? {
         let (id, by, team, after) = (rd.count()?, rd.count()?, rd.count()?, rd.count()?);
         let (r, v) = read_motion(rd, from)?;
-        let pull = rd.short3(PUSH)?;
-        let (age, armour, agile) = (rd.short(TIME)?, rd.short(UNIT)?, rd.short(PUSH)?);
+        let nose = rd.short3(UNIT)?;
+        let (age, push, fuel) = (rd.short(TIME)?, rd.short(PUSH)?, rd.short(FUEL)?);
         let (b, target) = (rd.byte()?, rd.count()?);
         f.missiles.push(Missile {
             id,
             by,
             team,
-            kind: if b & 16 == 0 {
-                Kind::Seeker
-            } else {
-                Kind::Hunter
-            },
+            kind: pick(&KINDS, b >> 4)?,
             r,
             v,
+            nose,
+            push,
+            fuel,
             age,
-            armour,
-            agile,
-            tough: 1.0,
             after,
             lock: match b & 15 {
                 0 => Lock::Ship(target),
@@ -927,7 +1006,6 @@ fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Op
                 2 => Lock::Decoy(target),
                 _ => Lock::Lost,
             },
-            pull,
         });
     }
     for _ in 0..rd.count()? {
@@ -952,6 +1030,10 @@ fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Op
         f.rounds.push(Round {
             by,
             team,
+            shot: Shot::Shell,
+            many: 1,
+            grow: 0.0,
+            age: 0.0,
             r,
             v,
             left: rd.short(TIME)?,

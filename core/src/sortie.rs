@@ -24,6 +24,7 @@ use crate::civil::{self, Vessel};
 use crate::class::Class;
 pub use crate::combat::TUBES;
 use crate::combat::{self, Controls};
+use crate::condition::{self, Gear};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Beam, Near, Rules, Steering};
 use crate::person::{Person, Walk};
@@ -152,6 +153,8 @@ pub enum Cause {
     Crash,
     /// Shot down.
     Shot,
+    /// Whole, but nobody on board can act any more.
+    Crew,
 }
 
 /// Where the ship is in its flight.
@@ -1129,6 +1132,23 @@ impl State {
     }
 
     /// Whether the player has a hand on anything that moves or turns the ship.
+    /// Tells the crew of ship `i` what to wear.
+    pub fn dress(&mut self, i: usize, gear: Gear) {
+        self.fight.crafts[i].ship.crew.told = gear;
+    }
+
+    /// Gives the crew of ship `i` something to bear more, see [`crate::condition::Crew::dose`]. Not in
+    /// the universe, where nobody fights.
+    pub fn dose(&mut self, i: usize) {
+        if self.universe.is_none() && self.phase_is_free(i) {
+            self.fight.crafts[i].ship.crew.dose();
+        }
+    }
+
+    fn phase_is_free(&self, i: usize) -> bool {
+        self.flights[i].phase == Phase::Free
+    }
+
     fn touched(c: &Controls) -> bool {
         c.halt || c.stop || helm::steered(c)
     }
@@ -1180,6 +1200,11 @@ impl State {
                 walk: x.walk,
                 ..self.unattended(i, x.rules)
             };
+        }
+        // The ship's own pilot does not wait for an order when the air goes.
+        let ship = &mut self.fight.crafts[i].ship;
+        if x.orders.autopilot && ship.damage.holes > 0.0 {
+            ship.crew.told = Gear::Sealed;
         }
         if self.flights[i].phase != Phase::Free
             || !x.orders.autopilot
@@ -1695,6 +1720,7 @@ impl State {
 
     fn lose(&mut self, i: usize, cause: Cause) {
         self.flights[i].phase = Phase::Lost(cause);
+        // Without a crew it drifts on in one piece.
         self.fight.fall(i);
     }
 
@@ -1713,6 +1739,8 @@ impl State {
                     Cause::Shot
                 },
             );
+        } else if !self.fight.crafts[i].alive() {
+            self.lose(i, Cause::Crew);
         }
     }
 
@@ -1744,6 +1772,9 @@ impl State {
             ship.thrust = Vec3::ZERO;
             ship.engine = 0.0;
             ship.strain = (ship.strain - 0.09 * dt).max(0.0);
+            for _ in 0..(dt / STEP.0) as u32 {
+                condition::pass(&mut self.fight.crafts[0].ship);
+            }
             self.time.0 += dt;
             done += dt;
         }

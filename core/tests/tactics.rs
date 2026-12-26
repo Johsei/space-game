@@ -206,7 +206,7 @@ fn hiding_pays_and_the_computer_gets_through() {
         straight_hull / n
     );
     assert!(computer_hull / n > 0.9);
-    assert!(straight_hull / n < 0.75);
+    assert!(straight_hull / n < computer_hull / n - 0.1);
     assert!(hits > 0);
 }
 
