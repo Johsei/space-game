@@ -20,7 +20,7 @@ const ORDERS = {
   berth: false, autopilot: false, defence: true, reference: SortieReference.Auto, pointing: SortiePointing.Free,
 };
 /** Nobody walks about. */
-const STAY = { ahead: 0, aside: 0, facingRad: 0 };
+const STAY = { ahead: 0, aside: 0, facingRad: 0, pitchRad: 0, sprint: false, jump: false, duck: false, armed: false, aim: false, fire: false, load: false };
 
 export class Phone {
   readonly client: ReturnType<typeof RoomClient.join>;
