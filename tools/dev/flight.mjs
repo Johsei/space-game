@@ -240,8 +240,8 @@ async function chart() {
   const look = () => page.evaluate(() => ({
     km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]").textContent,
   }));
-  /** Until the camera has arrived. */
-  const calm = () => page.waitForFunction(() => !M.focusAnim, null, { timeout: 30_000 });
+  /** Until the camera has arrived (`flight` in scene3d/renderer.ts). */
+  const calm = () => page.waitForFunction(() => !M.flight, null, { timeout: 30_000 });
   await calm();
   const first = await look();
   await shoot("map");

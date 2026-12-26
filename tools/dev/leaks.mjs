@@ -89,14 +89,18 @@ const WAYS = {
     await until(page, () => !S.onFoot);
     await frames(page);
   } },
-  // Shots, missiles, explosions, wrecks. Whoever is lost begins anew.
-  fight: { start: "flight-start-fight", round: async (page) => {
+  // Shots, missiles, explosions, wrecks. Whoever is lost begins anew. No waves: there each round has other ships in it.
+  fight: { start: "flight-start", round: async (page) => {
     if (!await reach(page) || !await page.evaluate(() => S.running)) {
-      await page.getByTestId("flight-start-fight").click();
+      await page.getByTestId("flight-start").click();
       await page.getByTestId("flight-menu").waitFor();
       await reach(page);
     }
-    await page.evaluate(() => S.call(2));
+    // More at once than ever after: models are taken from a store, and that only grows until it has enough.
+    await page.evaluate(() => {
+      for (let i = window.stocked ? 1 : 5; i > 0; i--) (S.call(0), S.call(1));
+      window.stocked = true;
+    });
     await fly(page, 25);
   } },
   ships: { start: undefined, round: async (page) => {
