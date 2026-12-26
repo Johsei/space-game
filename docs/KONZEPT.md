@@ -702,6 +702,7 @@ Der Wunsch nach toller Grafik wird nicht über Masse erfüllt, sondern über Ech
 - **Echte Daten als Kulisse:** Texturen und Höhendaten von NASA-Missionen für Erde, Mond, Mars und die großen Monde. Echter Sternhimmel (8.4).
 - **Ein Hero-Cockpit** als einziges großes handgemachtes Asset (gekauftes Kit als Basis, bei Bedarf beauftragter 3D-Artist). Displays als Flächenlichter.
 - **Stationen** aus wenigen modularen Bauteilen, prozedural zusammengesetzt.
+- **Licht an Bord** wird vorher ausgerechnet, aus den Leuchten, die man sieht, und liegt als Datei bei (E-062).
 - **Kleinteile** aus KI-3D-Generatoren (Stand 2026 brauchbar für Requisiten, mit Nacharbeit in Blender), siehe §9.
 - **Antriebsflamme, Atmosphärenrand, Belichtung** als Shader, per Screenshot-Schleife entwickelt.
 - **Ton:** im Vakuum nur Körperschall. Das Schiff klingt von innen.

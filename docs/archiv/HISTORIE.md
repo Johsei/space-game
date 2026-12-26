@@ -67,3 +67,4 @@
 | 26.12.2026 | Gefecht nach echter Physik | PR #64. Raketen aus echten Rohren, PDC-Türme mit Streuung statt Trefferquote, Köder nach Hitze und Winkel, Schäden nach Trefferort, Druckverlust, Anzüge, Helme und Stim (AP-48, E-060). Godot vorerst nicht, von Jojo bestätigt |
 | 26.12.2026 | Erde auf Karte und Startseite, Kamerafahrt | PR #65. Dieselbe Erde wie im Flug, scharf bis 1,7 km je Bildpunkt, und Fahrten, bei denen das Ziel nie aus dem Blick gerät (AP-49) |
 | 26.12.2026 | Schleichfahrt zum Selberfliegen | PR #66. Statt Befehlen auf einer Karte fliegt man das eigene Schiff ungesehen an Jägern vorbei in den Hafen, das eigene Licht verrät einen (AP-50, E-061). Das Lagebild über 50.000 km entfällt |
+| 26.12.2026 | Vorab berechnetes Licht | PR #67. Das Licht der Räume und Brücken entsteht einmal am Rechner aus den sichtbaren Leuchten und liegt als Datei bei, statt auf dem Handy aus fünf Lampen je Fläche gerechnet zu werden (AP-51, E-062) |

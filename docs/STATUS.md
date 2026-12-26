@@ -29,6 +29,7 @@
 
 | Frage | Paket |
 |---|---|
+| Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? Dazu ein Messflug auf Hoch, um zu sehen, was es bringt | AP-51, E-062 |
 | Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? Passt es, dass das alte Lagebild über 50.000 km weg ist? | AP-50, E-061 |
 | Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
 | Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |

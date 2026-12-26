@@ -26,7 +26,8 @@ const out = path.join(here, "target/perf");
 const SCENES = {
   free: ["undock", "run:20", "drawn", "until:100"],
   port: ["dock", "run:1", "drawn", "until:100"],
-  fight: ["fight", "run:6", "drawn"],
+  // Without anybody at the helm the ship does not live through the counting.
+  fight: ["fight", "order:{\"autopilot\":true}", "run:6", "drawn"],
   bridge: ["--setup", '{"view":"bridge"}', "tap:ship-Heron", "undock", "run:4", "drawn", "until:100"],
   hall: ["stay", "ride:down", "stroll:28.5,0;-160,0;-30,0", "eyes:0", "drawn"],
 };
