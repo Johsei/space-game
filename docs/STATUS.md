@@ -21,7 +21,8 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
+- **Gerade im Bau:** Schwerelosigkeit, Schiffe als Turm und die Mondstation (AP-58 bis AP-65, E-066).
+- **Danach:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -32,6 +33,7 @@
 | Frage | Paket |
 |---|---|
 | Entern: Kommst du ohne Erklärung hinüber und bis zur Brücke? Fühlen sich Laufen, Zielen und Schießen auf dem Handy gut an? Sind die Besatzungen zu leicht oder zu schwer? | AP-55, E-064 |
+| Wechsel zwischen außen, Brücke und Karte: Geht es jetzt ohne Hängen, auch beim ersten Mal? Falls noch etwas ruckelt: Einstellungen → Messflug → „Ruckler abschicken“, ohne die Seite vorher neu zu laden | AP-58, E-066 |
 | iPhone 14: Läuft es auf der Brücke und in der Halle jetzt flüssig? | AP-57 |
 | Durchbrennen und Einbruch, neu: Wirkt es jetzt echt und flüssig, von der Kapsel, im Anzug und wenn du selbst geentert wirst? | AP-56, E-065 |
 | Raketenvorrat: Reichen 18, 32 und 60 Raketen, lädt es schnell genug nach? | AP-56, E-065 |

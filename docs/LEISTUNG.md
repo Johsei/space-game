@@ -177,6 +177,21 @@ Was daraus folgt:
 - **Draußen reicht es, an Bord nicht.** Das Eichmaß verdoppelt sich im Lauf wieder, auf der Brücke war das Handy schon gedrosselt.
 - **Folge:** Kommt ein Handy nicht mit, fallen jetzt zuerst die Kontaktschatten weg, ohne Neuaufbau des Bildes, und erst danach Bildpunkte (`AdaptiveScale.plain`). Nach einer flüssigen Minute gibt es einen neuen Versuch, danach immer seltener. Der Messflug selbst misst weiter das volle Bild, sieht die Anpassung also nicht.
 
+### Ruckler im echten Flug (AP-58, 26.12.2026)
+
+Der Messflug zeigt, was ein ruhiges Bild kostet. Ruckler entstehen, wenn etwas Neues dazukommt. Gezählt wurde deshalb, was ein Wechsel an den Grafikchip schickt:
+
+| Wechsel | Vorher | Jetzt |
+|---|---|---|
+| Brücke ↔ außen | Schattenkarte jedes Mal neu (17 oder 67 MB), dazu alle Bilder des Raums | nichts Neues. Die Bilder des Raums bleiben 30 s |
+| Auflösung eine Stufe hoch oder runter | 18 bis 24 Bilder und rund 115 Verknüpfungen neu, nach vier ruhigen Sekunden wieder als Versuch nach oben | runter in einem Schritt, hoch nur, wo das Bild ohnehin wechselt, oder nach einer Minute |
+| Karte öffnen | ganzer zweiter Renderer: Modelle, Bilder, 10 Programme, hier 3,2 s am Stück | vorab in kleinen Stücken gebaut, bleibt bestehen, 0 Programme |
+| Stufe wechseln | alles neu, mitten im Flug | nur vor dem ersten Flug |
+
+- **Profil je Gerät (`profile.ts`, E-066):** Ohne eigene Wahl misst das Spiel vor dem ersten Flug die Brücke und stellt sie auf 12 ms ein: erst weniger Bildpunkte, dann keine Kontaktschatten in Räumen, dann die nächste Stufe. Für das iPhone 14 heißt das rechnerisch „Hoch“ mit etwa 84 % Auflösung und ohne Kontaktschatten an Bord, für das iPhone 15 Pro 92 %.
+- **Aufzeichnung (`hitches.ts`):** Jedes Bild, das mehr als doppelt so lang wie üblich steht, wird mit dem gemerkt, was gerade los war (`shader`, `texture-67MB`, `resize`, `inside`, `chip` für „Grafikchip kommt nicht nach“). Auf der Seite „Messflug“ lässt es sich abschicken, `node tools/dev/lab.mjs` zeigt es.
+- **Kleinkram wartet:** Die Karte der Erde malt ihr nächstes Stück nur, wenn das letzte Bild pünktlich war, spätestens nach zwölf Bildern.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
@@ -197,7 +212,7 @@ Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB T
 
 1. An Bord: Bildpunkte in der Halle (6 ms), das Hochrechnen (2 bis 3 ms), Kontaktschatten in der Halle (3 ms).
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
-3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
+3. Kontaktschatten vorab ausrechnen, Leuchten sparsamer, weniger Dreiecke (AP-65).
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).
 5. Weniger Müll je Bild auf der Brücke (rund 0,9 MB, vor allem die Bewegung der Menschen).
 6. Messen, was Knöpfe, Markierungen und Hologramm über dem Bild kosten. Andere berichten von starken Einbrüchen auf Handys; unser Messflug zeichnet ohne sie und sieht das nicht.

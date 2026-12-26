@@ -96,7 +96,9 @@ export function frameStats(times: readonly number[]): FrameStats | undefined {
 }
 
 const MIN_SCALE = 0.5;
+/** So many smooth seconds until the resolution goes up again when the view changes anyway, and until it does so while one looks. */
 const PATIENCE_S = 4;
+const LONG_S = 60;
 /** Slower than this is not smooth, ms: 60 pictures a second with some room. */
 const SMOOTH_MS = 19;
 /** For so many seconds at the coarsest resolution a device has not kept up: then it is taken for too slow. */
@@ -119,23 +121,41 @@ const STEADY_MS = 36;
 const TRY_CONTACT_S = 60;
 
 /** Lowers the resolution when frames take too long and raises it again carefully. Before that the contact shadows go: they
- *  cost a phone 2 to 3 ms on board and are hardly missed (iPhone 14, 26.12.2026). A phone
- *  never draws faster than its screen, so spare power does not show: going up is a trial, and
+ *  cost a phone 2 to 3 ms on board and are hardly missed (iPhone 14, 26.12.2026). Every step means new pictures in between,
+ *  so there are few of them: down in one go to what should do, up only where the picture changes anyway (`cut`) or after a
+ *  long time. A phone never draws faster than its screen, so spare power does not show: going up is a trial, and
  *  each failed trial doubles the wait for the next one. Where a coarser picture does not come any
  *  faster, the screen sets the pace, and the picture goes back to all its pixels (24.12.2026: phones
  *  that save power ended at the lowest level, one flight after the other). */
 export class AdaptiveScale {
-  scale = 1;
+  scale: number;
   /** Without contact shadows. */
   plain = false;
 
-  /** `least`: with 1 the picture keeps all of its pixels, and the level is what gives way. */
-  constructor(private readonly least = MIN_SCALE) {}
+  /** `least`: with 1 the picture keeps all of its pixels, and the level is what gives way. `most`: what the test of this
+   *  device has found right. */
+  constructor(private readonly least = MIN_SCALE, public most = 1) {
+    this.scale = most;
+  }
 
   /** All of the picture, to measure what it costs. */
   whole(): void {
     this.scale = 1;
     this.plain = false;
+  }
+
+  /** As the test has found it, after measuring. */
+  back(): void {
+    this.scale = this.most;
+  }
+
+  /** The picture changes altogether now: nobody sees a new resolution. True when `scale` has changed. */
+  cut(): boolean {
+    if (this.scale >= this.most || this.calm < this.patience) return false;
+    this.calm = 0;
+    this.raised = true;
+    this.scale = this.most;
+    return true;
   }
 
   /** What counts as keeping up, ms. */
@@ -186,7 +206,7 @@ export class AdaptiveScale {
         this.plain = true;
         return false;
       }
-      if (this.scale === 1) this.full = mean;
+      if (this.scale === this.most) this.full = mean;
       if (this.raised) this.patience = Math.min(this.patience * 2, 64);
       this.raised = false;
       this.calm = 0;
@@ -194,18 +214,17 @@ export class AdaptiveScale {
         if (mean > STEADY_MS || mean < this.full * (1 - WORTH) || this.tried < 2) return false;
         this.pace = Math.max(this.pace, mean * 1.12);
         this.tried = 0;
-        this.scale = 1;
+        this.scale = this.most;
         this.plain = false;
         return true;
       }
-      this.scale = Math.max(this.least, this.scale * (mean > 1.5 * this.pace ? 0.8 : 0.9));
+      this.scale = Math.max(this.least, this.scale * (mean > 1.5 * this.pace ? 0.75 : 0.88));
       return true;
     }
-    this.calm++;
-    if (this.calm < this.patience) return false;
+    this.calm += seconds;
     // What was raised has held: stutter from now on is no failed trial.
-    this.raised = false;
-    if (this.scale === 1) {
+    if (this.calm > this.patience) this.raised = false;
+    if (this.scale >= this.most) {
       if (this.plain && this.smooth >= this.untilContact) {
         this.plain = false;
         this.smooth = 0;
@@ -213,9 +232,10 @@ export class AdaptiveScale {
       }
       return false;
     }
+    if (this.calm < LONG_S * (this.patience / PATIENCE_S)) return false;
     this.calm = 0;
     this.raised = true;
-    this.scale = Math.min(1, this.scale * 1.1);
+    this.scale = Math.min(this.most, this.scale * 1.2);
     return true;
   }
 }

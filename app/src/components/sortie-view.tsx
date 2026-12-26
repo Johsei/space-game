@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import type { CombatEvent } from "@/core/combat";
 import type { Flight } from "@/flight/flight";
+import type { Profile } from "@/probe3d/profile";
 import type { QualityKey } from "@/probe3d/quality";
 import type { ScopeSpot } from "@/probe3d/scope";
 import type { CameraKey, Cover, SortieRenderer } from "@/probe3d/sortie";
@@ -14,6 +15,8 @@ export interface SortieViewProps {
   quality: QualityKey;
   /** Every pixel of the screen is drawn. */
   full?: boolean;
+  /** How this device draws best, once that is known. */
+  profile?: Profile;
   light: LightKey;
   camera: CameraKey;
   /** The map covers the picture: the flight goes on, but nothing of it is drawn. */

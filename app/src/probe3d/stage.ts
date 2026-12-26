@@ -19,6 +19,8 @@ import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
 import type { Bench } from "@/perf/bench";
+import { hitches, watchChip } from "./hitches";
+import { type Profile, tryOut } from "./profile";
 import { AdaptiveScale, type FrameStats, frameStats, longest, qualityOf, type QualityKey, type Wait } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, Shipyard } from "./ships";
 import { sceneOutputs } from "./normals";
@@ -49,6 +51,8 @@ export interface ViewOptions {
   quality: QualityKey;
   /** Every pixel of the screen is drawn, however long it takes. */
   full?: boolean;
+  /** What a test of this device has found, see `tryOut`. */
+  profile?: Pick<Profile, "scale" | "bare">;
   /** Draw with WebGL 2 even where WebGPU works, to compare. */
   forceWebGL: boolean;
   onInfo: (info: StageInfo) => void;
@@ -130,6 +134,17 @@ const BRIGHTEST = 60;
 /** So long a new picture waits for the memory of the one before it, ms. */
 const FREEING_MS = 500;
 
+/** So long the pictures of a room stay after it was left, s: whoever goes back and forth does not wait for new ones. */
+const KEPT_S = 30;
+/** Right after the start much is still being made ready: that says nothing about the pace, s. */
+const SETTLES_S = 3;
+/** Contact shadows come and go in this time, s. */
+const FADE_S = 0.8;
+/** A room takes so many times as long as the view from outside, on phones that were measured. */
+const ROOM = 1.6;
+/** The test of the device draws for so long at a time, ms. */
+const TRY_MS = 110;
+
 /** Parts of a room that are prepared in one picture. */
 const PARTS_AT_ONCE = 3;
 
@@ -187,6 +202,8 @@ export abstract class View implements Bench {
   private readonly sharp = uniform(true, "bool");
   /** 0 while the contact shadows are left out to keep up. */
   private readonly contactShare = uniform(1);
+  /** When the room was left, s of `time`. */
+  private leftAt?: number;
   /** Of the picture before it is enlarged. */
   private readonly drawnSize = new THREE.Vector2();
   private told = 0;
@@ -203,10 +220,11 @@ export abstract class View implements Bench {
   /** The graphics chip has given up. */
   private gone = false;
   private readonly queue = new Queue();
+  private skippedAt = 0;
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
-    this.adaptive = new AdaptiveScale(opt.full ? 1 : undefined);
+    this.adaptive = new AdaptiveScale(opt.full ? 1 : undefined, opt.full ? 1 : opt.profile?.scale);
     this.gl = new THREE.WebGPURenderer({
       // The scene is drawn into a texture that has its own anti-aliasing.
       antialias: false,
@@ -259,7 +277,10 @@ export abstract class View implements Bench {
     const { device } = this.gl.backend as { device?: { lost: Promise<{ message: string }> } };
     void device?.lost.then((info) => this.lose(info.message));
     chip.backend = this.backend;
-    if (device) chip.had = true;
+    if (device) {
+      chip.had = true;
+      watchChip(device as unknown as GPUDevice);
+    }
     this.setUp();
     this.compose();
     this.resize.observe(this.host);
@@ -306,7 +327,7 @@ export abstract class View implements Bench {
     contact.resolutionScale = fine ? 1 : 0.5;
     contact.radius.value = radius;
     const draw = contact.updateBefore.bind(contact);
-    contact.updateBefore = (frame) => (needed() && !this.adaptive.plain ? draw(frame) : undefined);
+    contact.updateBefore = (frame) => (needed() && this.contactShare.value > 0 ? draw(frame) : undefined);
     this.own("contact", contact);
     return mix(1, mix(0.25, 1, contact.getTextureNode().r), this.contactShare);
   }
@@ -429,11 +450,24 @@ export abstract class View implements Bench {
   /** Puts a room around the camera; what is outside shows where the room has no walls. */
   protected setInner(inner: Inner | undefined): void {
     if (inner) this.furnish(inner);
-    // Its pictures take 40 MB on a phone, as long as somebody is in there.
-    else if (this.inner) this.room!.pass.setSize(8, 8);
+    // Its pictures take 40 MB on a phone.
+    else if (this.inner) this.leftAt = this.time;
+    if (inner) this.leftAt = undefined;
     this.inner = inner;
     this.within.value = inner ? 1 : 0;
+    this.contactShare.value = this.contactGoal;
+    this.turnTo(inner ? "inside" : "outside");
     this.empty = false;
+  }
+
+  private get contactGoal(): number {
+    return this.adaptive.plain || (this.inner !== undefined && this.opt.profile?.bare === true && !this.halted) ? 0 : 1;
+  }
+
+  /** The picture is another one from now on. */
+  protected turnTo(what: string): void {
+    hitches.note(what);
+    if (this.adaptive.cut()) this.fit();
   }
 
   /** Compiles what a room needs while nobody waits for it: a few of its parts at a time are drawn, very small and unseen.
@@ -509,7 +543,7 @@ export abstract class View implements Bench {
       // The scene outside asks for it first, then the effects.
       if (drawn === this.pictures) return undefined;
       drawn = this.pictures;
-      room.setResolutionScale(this.inner ? 1 : 0.02);
+      room.setResolutionScale(this.inner || this.leftAt !== undefined ? 1 : 0.02);
       const alpha = gl.getClearAlpha();
       gl.getClearColor(was);
       gl.setClearColor(0x000000, 0);
@@ -547,6 +581,12 @@ export abstract class View implements Bench {
     return { draws: drawCalls, corners: 3 * triangles };
   }
 
+  /** The last pictures came in time: there is some left for what can wait. */
+  protected get leisure(): boolean {
+    const [a = 0, b = 0] = this.recent.slice(-2);
+    return this.halted || Math.max(a, b) < 1.4 * hitches.usual;
+  }
+
   /** Resolves with the first picture on the screen. */
   async ready(): Promise<void> {
     while (!this.disposed && this.recent.length < 3) await new Promise((r) => setTimeout(r, 50));
@@ -558,6 +598,7 @@ export abstract class View implements Bench {
   }
 
   protected fit(): void {
+    if (this.started) hitches.note("resize");
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0 || this.disposed) return;
@@ -579,7 +620,8 @@ export abstract class View implements Bench {
     if (this.disposed || this.halted === on) return;
     this.halted = on;
     cancelAnimationFrame(this.raf);
-    this.adaptive.whole();
+    if (on) this.adaptive.whole();
+    else this.adaptive.back();
     this.fit();
     if (on) return;
     this.last = performance.now();
@@ -617,6 +659,41 @@ export abstract class View implements Bench {
     }
     await this.through();
     return { all: performance.now() - from, scripts };
+  }
+
+  /** Finds out how this device can draw this level, in a second or two. Shows it, so something should cover the picture. */
+  async tryOut(): Promise<{ profile: Profile; fits: boolean }> {
+    this.halt(true);
+    const { adaptive } = this;
+    // What is only made once is made here, and the chip wakes up.
+    let ms = 0;
+    for (let i = 0; i < 4 && ms < 100; i++) ms = (await this.burst(2)).all / 2;
+    try {
+      return await tryOut({
+        time: async (scale, bare) => {
+          adaptive.scale = scale;
+          adaptive.plain = bare;
+          this.fit();
+          await this.burst(2);
+          const n = Math.max(1, Math.min(24, Math.round(TRY_MS / Math.max(ms, 1))));
+          // To begin with and to end takes a moment, whatever is in between: twice as many pictures show how long.
+          const [few, many] = [(await this.burst(n)).all, (await this.burst(2 * n)).all];
+          return Math.max((many - few) / n, many / (3 * n)) * (this.inner ? 1 : ROOM);
+        },
+      }, this.opt.quality);
+    } finally {
+      this.halt(false);
+    }
+  }
+
+  /** Draws like this from now on. */
+  adopt(profile: ViewOptions["profile"]): void {
+    if (this.opt.full) return;
+    this.opt.profile = profile;
+    this.adaptive.most = profile?.scale ?? 1;
+    if (this.halted) return;
+    this.adaptive.back();
+    this.fit();
   }
 
   /** How fast the device itself is right now. */
@@ -679,6 +756,9 @@ export abstract class View implements Bench {
     }
     const ms = now - this.last;
     this.last = now;
+    if (this.queue.skipped > this.skippedAt) hitches.note("chip", this.queue.skipped - this.skippedAt);
+    this.skippedAt = this.queue.skipped;
+    hitches.frame(ms, this.took, now);
     // Five pictures a second still keep pace with a room, which waits for nobody.
     const dt = Math.min(ms / 1000, 0.2);
     if (this.resting) {
@@ -701,7 +781,13 @@ export abstract class View implements Bench {
     if (this.halted) (this.gl as unknown as { _nodes: { nodeFrame: { update(dt: number): void } } })._nodes.nodeFrame.update(dt);
     this.time += dt;
     this.pictures++;
-    this.contactShare.value = this.adaptive.plain ? 0 : 1;
+    const { contactShare, contactGoal } = this;
+    contactShare.value += THREE.MathUtils.clamp(contactGoal - contactShare.value, -dt / FADE_S, dt / FADE_S);
+    if (this.halted) contactShare.value = contactGoal;
+    if (this.leftAt !== undefined && this.time - this.leftAt > KEPT_S) {
+      this.leftAt = undefined;
+      this.room!.pass.setSize(8, 8);
+    }
     this.step(dt);
     this.gl.info.reset();
     if (this.inner) this.innerPower.value = this.inner.exposure / this.gl.toneMappingExposure;
@@ -725,7 +811,7 @@ export abstract class View implements Bench {
         m.times.push(ms);
         m.waits.push({ s: (now - m.from) / 1000, ms, scripts: this.took });
       }
-    } else if (this.adaptive.frame(ms)) this.fit();
+    } else if (this.time > SETTLES_S && this.adaptive.frame(ms)) this.fit();
     const strain = this.adaptive.hopeless ? 2 : this.adaptive.strained ? 1 : 0;
     if (strain > this.told) {
       this.told = strain;
@@ -873,7 +959,7 @@ export abstract class Stage extends View {
     this.engineLight.intensity = this.ship.visible ? 900 * this.look.flame ** 2 * this.thrust : 0;
     this.engineLight.position.copy(this.engineAt).applyQuaternion(this.ship.quaternion).add(this.ship.position);
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);
-    this.backdrop.update(this.gl, this.time, this.camera);
+    this.backdrop.update(this.gl, this.time, this.camera, this.leisure);
     this.shine();
     this.aimSun();
     this.soon.begin(this.scene);
@@ -950,7 +1036,7 @@ export abstract class Stage extends View {
     const { level, dark } = { level: qualityOf(this.opt.quality), dark: this.dimmed || this.sun.intensity === 0 };
     const sun = this.backdrop.sun.value;
     // Through a window nobody sees the edge of a shadow as sharply.
-    this.shadeClose.aim(this.scene, sun, this.shadowArea(), level.shadowMap / (this.indoors ? 2 : 1), dark);
+    this.shadeClose.aim(this.scene, sun, this.shadowArea(), level.shadowMap, dark, this.indoors ? 2 : 1);
     this.shadeWide.rest = this.indoors ? 7 : 1;
     this.shadeWide.aim(this.scene, sun, this.wideArea(), level.wideShadow, dark);
   }
@@ -981,7 +1067,7 @@ class ShadowMap {
     this.shade.forget();
   }
 
-  aim(scene: THREE.Scene, sun: THREE.Vector3, { at, half }: { at: THREE.Vector3; half: number }, texels: number, dark: boolean): void {
+  aim(scene: THREE.Scene, sun: THREE.Vector3, { at, half }: { at: THREE.Vector3; half: number }, texels: number, dark: boolean, coarse = 1): void {
     const { shadow, target, position } = this.light;
     // Drawn with the last picture
     if (this.fresh) this.into.copy(shadow.matrix);
@@ -994,7 +1080,7 @@ class ShadowMap {
     target.position.copy(at);
     position.copy(at).addScaledVector(sun, SUN_M);
     this.age++;
-    if (!dark && (this.age > this.rest || half !== this.half) && this.shade.stale(scene, sun, at, half, texels)) {
+    if (!dark && (this.age > this.rest || half !== this.half) && this.shade.stale(scene, sun, at, half, texels / coarse)) {
       shadow.needsUpdate = this.fresh = true;
       this.age = 0;
       this.at.copy(at);

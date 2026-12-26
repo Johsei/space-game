@@ -71,8 +71,8 @@ export interface Crafts {
   dispose(): void;
 }
 
-/** Everything here is in km like the map around it. */
-export function buildCrafts(): Crafts {
+/** Everything here is in km like the map around it. `pause` lets the flight draw a picture between two models. */
+export async function buildCrafts(pause: () => Promise<unknown>): Promise<Crafts> {
   const shared = { uSunPos: { value: new THREE.Vector3() }, uEarthPos: { value: new THREE.Vector3() }, uEarthR: { value: 6371 } };
   const surfaces = Object.fromEntries(Object.entries(SURFACES).map(([name, [color, metal = 0, glow = "#000"]]) => [name, new THREE.ShaderMaterial({
     vertexShader: SPHERE_VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide,
@@ -104,18 +104,29 @@ export function buildCrafts(): Crafts {
     return group;
   };
   const carillon = buildCarillon(surfaces);
+  await pause();
   const highwatch = buildStation(surfaces);
   highwatch.group.rotation.z = Math.PI / 2; // port along -x, as in the flight
+  await pause();
   const longshore = buildLongshore(surfaces);
   longshore.rotation.z = -Math.PI / 2;
   const build = { [ShipModel.Kestrel]: buildShip, [ShipModel.Heron]: buildHeron, [ShipModel.Albatross]: buildAlbatross };
+  const ships = new Map<ShipModel, THREE.Group>();
+  const first = (model: ShipModel): THREE.Group => {
+    const inner = build[model](surfaces, "");
+    // Models have the nose along y, the core along x.
+    inner.rotation.z = -Math.PI / 2;
+    const ship = finish(inner);
+    ships.set(model, ship);
+    return ship;
+  };
+  for (const model of [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross]) {
+    await pause();
+    first(model);
+  }
   return {
-    ship: (model) => {
-      const inner = build[model](surfaces, "");
-      // Models have the nose along y, the core along x.
-      inner.rotation.z = -Math.PI / 2;
-      return finish(inner);
-    },
+    // Every one of a class is the same thing somewhere else.
+    ship: (model) => (ships.get(model) ?? first(model)).clone(),
     carillon: { group: finish(carillon.group), levels: carillon.levels },
     highwatch: { group: finish(highwatch.group), spin: highwatch.spin },
     longshore: { group: finish(longshore) },

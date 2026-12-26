@@ -718,3 +718,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** Der Browser-Test `touch` täuscht die falsche Höhe vor. Die Anpassung läuft mit den Zahlen des iPhone 14
 
 **Abnahme:** 🧑 auf dem iPhone 14 an Bord.
+
+## AP-58 Ruckeln beseitigen `[x]` (Hinweise von Jojo, 26.12.2026, E-066)
+
+- **Ursachen:** Beim Wechsel zwischen Brücke und außen entstand die größte Schattenkarte jedes Mal neu. Die Karte war ein zweiter Renderer, der bei jedem Öffnen von vorn gebaut wurde. Die Auflösung ging alle paar Sekunden versuchsweise hoch und wieder runter, und jeder Schritt legt alle Zwischenbilder neu an
+- **Test je Gerät:** Ohne eigene Wahl probiert das Spiel vor dem ersten Flug ein paar Sekunden aus, was das Gerät schafft, und bleibt dann dabei. „Neu ausprobieren“ in den Einstellungen. Wer eine Stufe wählt, behält sie
+- **Karte:** wird nach dem Start in kleinen Stücken vorbereitet und bleibt bestehen, solange man fliegt
+- **Ruckler** werden mit ihrer Ursache gemerkt und lassen sich auf der Seite „Messflug“ abschicken
+- **Tests:** Profile mit den Messwerten von iPhone 14 und 15 Pro, Regeln der Auflösung, `hitch.mjs` zählt jetzt auch die Programme der Karte, `flight.mjs … slow` prüft den Gerätetest
+
+**Grenzen:** Gezählt und nachgestellt wurde ohne echtes Handy. Ob es sich flüssig anfühlt, zeigt nur das Gerät. Fällt ein Bild unter zehn Bilder pro Sekunde, wechselt die Stufe doch mitten im Flug. Die offene Karte belegt nun die ganze Zeit etwa 30 MB, auf „Niedrig“ wird sie deshalb wie früher erst beim Öffnen gebaut.
+
+**Abnahme:** 🧑 Wechsel zwischen außen, Brücke und Karte ohne Hängen.

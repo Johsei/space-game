@@ -109,6 +109,11 @@ export class Earth {
     }
   }
 
+  /** What it shows below the camera is painted. */
+  get settled(): boolean {
+    return this.seen && !this.job;
+  }
+
   /** For every picture. `globe`: unit ball to scene, y to the North Pole, x to longitude 0; `density`: pixels per radian of the view. */
   update(gl: THREE.WebGLRenderer, globe: THREE.Matrix4, camera: THREE.Vector3, sun: THREE.Vector3, density: number): void {
     for (const m of [this.globe, this.air]) {

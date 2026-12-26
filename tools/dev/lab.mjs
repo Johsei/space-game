@@ -24,6 +24,8 @@ else for (const { at, report: r } of reports) {
   const works = new Set(scenes.flatMap((s) => Object.entries(s.work ?? {}).filter(([, ms]) => ms >= 0.2).map(([k]) => k)));
   for (const part of works) row(`scripts ${part}`, (s) => s.work?.[part]);
   for (const s of scenes) if (s.worst?.length) console.log(`longest waits, ${s.scene}: ${s.worst.map((w) => `${w.ms} ms after ${w.s} s (scripts ${w.scripts})`).join(", ")}`);
+  if (r.profile) console.log(`profile: ${JSON.stringify(r.profile)}`);
+  if (r.stutter) console.log(`stutters in play: ${JSON.stringify(r.stutter)}`);
   for (const h of r.heat ?? []) console.log(`${String(Math.round(h.s)).padStart(5)} s  ${h.ms} ms  ${h.fps} fps`);
 }
 if (!reports.length) console.log("nothing yet");

@@ -75,3 +75,4 @@
 | 26.12.2026 | Entern und Kampf zu Fuß | PR #73. Mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, zu Fuß kämpfen, Schiffe kapern, allein und in Räumen. Besatzungen gehen ihrem Tag nach und weichen aus (AP-55, E-064) |
 | 26.12.2026 | Durchbrennen neu, Raketenvorrat, Gegner entern | PR #74. Die Kapsel legt an, statt durch die Hülle zu fliegen, und brennt ein echtes Loch hinein. Rohre laden aus einem Vorrat nach, gekaperte Schiffe sind wieder heil. Computergegner entern hin und wieder, ihre Kapseln sind markiert (AP-56, E-065) |
 | 26.12.2026 | Gashebel ohne Höhe, iPhone 14 flüssiger | PR #75. Die App verlässt sich nicht mehr auf Safaris Angabe zur Fensterhöhe. Kommt ein Handy nicht mit, fallen zuerst die Kontaktschatten weg (AP-57) |
+| 26.12.2026 | Ruckeln beseitigt | PR #76. Festes Grafikprofil je Handy nach einem kurzen Test, Karte und Ansichten bleiben bereit, Ruckler werden aufgezeichnet (AP-58, E-066) |

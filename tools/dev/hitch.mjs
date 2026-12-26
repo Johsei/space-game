@@ -75,7 +75,12 @@ const WAYS = {
   traffic: { ship: "Kestrel", start: "flight-start-dock", act: (page) => page.evaluate(() => S.setInput("tool", {
     yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: true, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false,
   })), s: 30, dt: 0.2 },
+  // The map is made ready while one flies: when it opens nothing may be missing (AP-58).
   map: { ship: "Kestrel", start: "flight-start", act: async (page) => {
+    await page.getByTestId("flight-chart-ahead").waitFor({ state: "attached" });
+    await reach(page, "flight-chart-ahead");
+    await until(page, () => M.crafts && M.earth.settled);
+    await page.evaluate(() => void (window.linked.length = 0, window.maps = true));
     await tap(page, "flight-map");
     await page.getByTestId("flight-chart").waitFor();
     await tap(page, "flight-map-close");
@@ -110,6 +115,7 @@ for (const name of names) {
       const { linkProgram } = WebGL2RenderingContext.prototype;
       WebGL2RenderingContext.prototype.linkProgram = function (p) {
         if (window.R?.gl?.backend?.gl === this) window.linked.push("program");
+        else if (window.maps) window.linked.push("program of the map");
         linkProgram.call(this, p);
       };
     });

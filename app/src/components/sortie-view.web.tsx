@@ -22,7 +22,7 @@ export function SortieView(props: SortieViewProps) {
       if (gone || !host.current || !overlay.current) return;
       const p = latest.current;
       const r = new m.SortieRenderer(host.current, {
-        textures: "/textures", quality: p.quality, full: p.full, light: p.light,
+        textures: "/textures", quality: p.quality, full: p.full, profile: p.profile, light: p.light,
         session: p.session, overlay: overlay.current, forceWebGL: false,
         onInfo: () => {},
         onProblem: (t, fatal) => latest.current.onProblem(t, fatal),
@@ -48,7 +48,8 @@ export function SortieView(props: SortieViewProps) {
       renderer.current = undefined;
     };
   }, []);
-  const { session, light, camera, map, scope, cover, bow } = props;
+  const { session, light, camera, map, scope, cover, bow, profile } = props;
+  useEffect(() => renderer.current?.adopt(profile), [profile?.scale, profile?.bare]);
   useEffect(() => renderer.current?.setSession(session, light), [session, light]);
   useEffect(() => renderer.current?.setCamera(camera), [camera]);
   useEffect(() => renderer.current?.setMap(map), [map]);

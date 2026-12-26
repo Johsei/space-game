@@ -276,7 +276,7 @@ export class Backdrop {
     this.starLight.value = x;
   }
 
-  update(gl: THREE.WebGPURenderer, t: number, camera: THREE.Camera): void {
+  update(gl: THREE.WebGPURenderer, t: number, camera: THREE.Camera, spare = true): void {
     const { place } = this;
     if (place) {
       this.turn.identity();
@@ -298,7 +298,7 @@ export class Backdrop {
     this.eye.value.copy(this.down.value).negate().applyQuaternion(back);
     this.globeSun.value.copy(this.sun.value).applyQuaternion(back);
     const far = this.eye.value.length();
-    this.maps.update(gl, this.over.copy(this.eye.value).divideScalar(far), far - EARTH_R, this.globeSun.value, t);
+    this.maps.update(gl, this.over.copy(this.eye.value).divideScalar(far), far - EARTH_R, this.globeSun.value, t, spare);
     this.group.position.copy(camera.position);
     for (const ball of [this.earth, this.group.children[1]]) {
       ball.position.copy(this.down.value).multiplyScalar(this.scale);

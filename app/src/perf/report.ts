@@ -3,6 +3,8 @@
 import { chip } from "@/probe3d/chip";
 import { SERVER } from "@/online/link";
 import type { Gauge } from "@/probe3d/gauge";
+import type { Hitch } from "@/probe3d/hitches";
+import type { Profile } from "@/probe3d/profile";
 import type { FrameStats, QualityKey } from "@/probe3d/quality";
 
 import type { Costs } from "./bench";
@@ -21,6 +23,9 @@ export interface Measured extends Costs {
   skipped?: number;
 }
 
+/** Pictures that came much too late in real flights since the page was opened. */
+export interface Stutter { minutes: number; pictures: number; list: readonly Hitch[] }
+
 export interface Report {
   v: 1;
   build: string;
@@ -31,6 +36,9 @@ export interface Report {
   /** Pictures a second the browser allows, with nothing to draw. */
   hz?: number;
   scenes: Measured[];
+  /** What the test of this device has chosen, if the player has not. */
+  profile?: Profile;
+  stutter?: Stutter;
   /** Minutes on end: seconds since the beginning, ms for a picture then, pictures a second just before. */
   heat?: { s: number; ms: number; fps: number }[];
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { Hitches } from "../src/probe3d/hitches";
+import { tryOut } from "../src/probe3d/profile";
 import { AdaptiveScale, afterCrash, below, bestQuality, frameStats, levelFor, LEVELS, Losses, QUALITY, qualityOf, stillHeld } from "../src/probe3d/quality";
 
 /** Feeds about `seconds` of frames that take `ms` each. */
@@ -35,14 +37,32 @@ describe("graphics probe", () => {
     play(a, 25, 1.1);
     const reduced = a.scale;
     assert.ok(reduced < 1);
-    play(a, 16.7, 5);
-    assert.ok(a.scale > reduced);
+    play(a, 16.7, 40);
+    assert.equal(a.scale, reduced, "not while one looks at it");
+    assert.ok(a.cut() && a.scale === 1, "but when the view changes");
     play(a, 25, 1.1); // the trial fails
     const again = a.scale;
+    assert.ok(again < 1);
     play(a, 16.7, 5);
-    assert.equal(a.scale, again);
+    assert.ok(!a.cut() && a.scale === again);
     play(a, 16.7, 5);
-    assert.ok(a.scale > again);
+    assert.ok(a.cut());
+    const long = new AdaptiveScale();
+    play(long, 25, 2.2);
+    const low = long.scale;
+    play(long, 16.7, 70);
+    assert.ok(long.scale > low, "after a long time all the same");
+  });
+
+  it("never draws finer than the test of the device has found right", () => {
+    const a = new AdaptiveScale(undefined, 0.8);
+    play(a, 16.7, 300);
+    a.cut();
+    assert.equal(a.scale, 0.8);
+    a.whole();
+    assert.equal(a.scale, 1, "but measuring measures all of it");
+    a.back();
+    assert.equal(a.scale, 0.8);
   });
 
   it("an iPhone 14 on the bridge gets by without contact shadows and with few pixels less", () => {
@@ -61,6 +81,51 @@ describe("graphics probe", () => {
     }
     assert.ok(a.plain && low >= 0.9, `${low}`);
     assert.ok(back >= 1 && back <= 2, "seldom tries them again");
+  });
+
+  it("the test of a device finds what fits, for phones that were measured", async () => {
+    // Bridge at "high": all of it, for contact shadows, for all pixels (docs/LEISTUNG.md, 24. to 26.12.2026).
+    const phone = (all: number, contact: number, pixels: number) => {
+      let tries = 0;
+      return { time: async (scale: number, bare: boolean) => {
+        tries++;
+        return all - (bare ? contact : 0) - (pixels - (bare ? contact : 0)) * (1 - scale ** 2);
+      }, get tries() { return tries; } };
+    };
+    for (const [name, all, contact, pixels] of [["iPhone 14", 17.2, 2, 10.4], ["iPhone 15 Pro", 14.7, 1.5, 8.4], ["saves power", 29.4, 3.1, 28]] as const) {
+      const p = phone(all, contact, pixels);
+      const { profile, fits } = await tryOut(p, "high");
+      if (name === "saves power") {
+        assert.ok(!fits, name);
+        continue;
+      }
+      assert.ok(fits && profile.scale >= 0.72, `${name}: ${profile.scale}`);
+      assert.ok(await p.time(profile.scale, profile.bare) <= 12.3, name);
+      assert.ok(p.tries <= 4);
+    }
+    const quick = await tryOut(phone(8, 1, 4), "high");
+    assert.deepEqual([quick.profile.scale, quick.profile.bare, quick.fits], [1, false, true]);
+    const none = phone(1500, 100, 900);
+    assert.ok(!(await tryOut(none, "high")).fits && none.tries === 1, "does not try for long what is far off");
+  });
+
+  it("remembers what was going on when a picture came late", () => {
+    const h = new Hitches();
+    let now = 0;
+    const next = (ms: number) => h.frame(ms, 5, now += ms);
+    for (let i = 0; i < 100; i++) next(16.7);
+    h.note("shader", 2);
+    h.add("texture", 67e6);
+    h.add("upload", 20_000);
+    next(180);
+    next(16.7);
+    // A phone that always takes this long does not stutter, it is slow; and an hour in the background is no picture at all.
+    const slow = new Hitches();
+    for (let i = 0; i < 100; i++) slow.frame(45, 40, i);
+    slow.frame(3_600_000, 1, 0);
+    assert.ok(slow.list.length <= 6, `${slow.list.length}`);
+    assert.equal(h.list.length, 1);
+    assert.deepEqual([h.list[0].why, Math.round(h.list[0].ms)], [["shader-2", "texture-67MB"], 180]);
   });
 
   it("a pause in the background changes nothing", () => {
@@ -147,7 +212,7 @@ describe("graphics probe", () => {
     const start = new AdaptiveScale();
     play(start, 600, 3);
     assert.ok(!start.strained);
-    play(start, 16.7, 40);
+    play(start, 16.7, 130);
     assert.ok(!start.strained);
     assert.equal(start.scale, 1);
   });

@@ -54,6 +54,18 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
+## AP-58 bis AP-65 Schwere, Turm-Schiffe und Mondstation (E-066)
+
+Der Reihe nach, jedes als eigener PR. AP-58 ist fertig. AP-59 bis AP-62 zuerst, AP-63 und AP-64 in einer ersten begehbaren Fassung, AP-65 zuletzt.
+
+- **AP-59 Physik der Schwere** `[ ]`: örtliche Beschleunigung für jeden Ort an Bord aus Schub, Drehung und Rotation, im Kern und im Netz. *Abnahme:* Tests gegen unabhängig nachgerechnete Werte.
+- **AP-60 Menschen in Schwerelosigkeit** `[ ]`: schweben, abstoßen, hangeln, Magnetschuhe, Haltungen, Steuerung, Crew und Kampf. *Abnahme:* 🧑 Man kommt ohne Anleitung schwerelos durch ein Schiff.
+- **AP-61 Schiffe als Turm** `[ ]`: Decks quer zum Schub, Leiter und Aufzug, Griffe, Gurte. Alte Stationen bekommen Griffe, Carillon Kapseln für den weiten Weg.
+- **AP-62 Mond als Ort** `[ ]`: Flug unter Mondschwerkraft, Mond aus der Nähe, Schnellreise in der Karte.
+- **AP-63 Mondstation außen** `[ ]`: Werft mit halbfertigen Schiffen und Schweißlicht, Docks, Zylinder, Solarfelder, Verkehr.
+- **AP-64 Mondstation innen** `[ ]`: Docks, Kapselbahn, Nabe, Aufzüge, Grünfläche, Wohnebenen. Von der Werft zuerst nur Zugänge und Gänge.
+- **AP-65 Weniger Arbeit pro Bild** `[ ]`: Kontaktschatten vorab ausgerechnet, sparsameres Leuchten, weniger Dreiecke.
+
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
 - Die Reise zum Mond beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz, mit demselben Schiff, Tank und derselben Brücke

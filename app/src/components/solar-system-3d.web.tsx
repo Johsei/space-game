@@ -20,7 +20,7 @@ const PICTURE_FPS = 30;
 
 const glanceAt = (et: number, points = 0) => around(loadPlayer().key, etToDate(et).getTime() / 1000, points);
 
-export function SolarSystem3D({ initialFocus, names, picture, flight, onReady, onFocus, onPick, onScale }: SolarSystem3DProps) {
+export function SolarSystem3D({ initialFocus, names, picture, flight, asleep, onReady, onFocus, onPick, onScale }: SolarSystem3DProps) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<SolarRenderer>(undefined);
   const onFocusRef = useRef(onFocus);
@@ -58,6 +58,7 @@ export function SolarSystem3D({ initialFocus, names, picture, flight, onReady, o
           onPick: onPick && ((k) => more.current.onPick?.(k)),
           onScale: (rings, arrows) => more.current.onScale?.(rings, arrows),
           fps: picture && PICTURE_FPS,
+          asleep,
         },
         initialFocus,
       );
@@ -81,7 +82,9 @@ export function SolarSystem3D({ initialFocus, names, picture, flight, onReady, o
     shown.current = picture.focus;
     renderer.current?.setFocus(picture.focus);
   }, [picture?.focus]);
-  useEffect(() => renderer.current?.setRunning(picture?.running ?? true), [picture?.running]);
+  const running = !asleep && (picture?.running ?? true);
+  useEffect(() => renderer.current?.setRunning(running), [running]);
+  useEffect(() => renderer.current?.setNames(names), [names]);
 
   // A plain DOM element: this file is only bundled for the web.
   return (
