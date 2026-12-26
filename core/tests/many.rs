@@ -25,6 +25,7 @@ const IDLE: Input = Input {
         drift: false,
         decoy: false,
         fire: false,
+        target: 0,
     },
     rules: sim::helm::Rules {
         steering: sim::helm::Steering::Direct,

@@ -6,9 +6,9 @@ import { StyleSheet, Text, View } from "react-native";
 import { SCENE_NAMES } from "@/bodies";
 import { Scroll } from "@/components/scroll";
 import type { Passing } from "@/core/combat";
-import { SortieClearance } from "@/core/sortie";
+import { SortieClearance, SortiePointing } from "@/core/sortie";
 import type { FlightChart } from "@/flight/chart";
-import { contactOf, hailed, stationOf } from "@/flight/contacts";
+import { contactOf, hailed, markOf, stationOf } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -47,10 +47,12 @@ export interface FlightChartViewProps {
   onGoal?: (key: FocusKey) => void;
   /** Ask this station for a port. */
   onAsk?: (key: FocusKey) => void;
+  /** Turns the nose to what is picked, or lets it go again. */
+  onAlign?: () => void;
   onReady?: (r: SolarRenderer) => void;
 }
 
-export function FlightChartView({ chart, room, side, narrow = false, onGoal, onAsk, onReady }: FlightChartViewProps) {
+export function FlightChartView({ chart, room, side, narrow = false, onGoal, onAsk, onAlign, onReady }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
   // What was picked in the flight's picture is so here, and the other way round.
@@ -110,6 +112,10 @@ export function FlightChartView({ chart, room, side, narrow = false, onGoal, onA
               <Text style={styles.text}>{metres(contact.passing.distanceM)} · <Text style={{ color: tone(contact.passing) }}>{bearing(contact.passing)}{FEAR[contact.passing.danger] && ` · ${FEAR[contact.passing.danger]}`}</Text></Text>
             </View>
             <TouchButton icon="centre" label="In die Mitte" testID="chart-centre" width={42} height={40} active={focus === picked} onTap={() => go(picked)} />
+            {onAlign && markOf(session, picked) && (
+              <TouchButton icon="align" label="Ausrichten" testID="chart-align" width={42} height={40}
+                active={session.orders.pointing === SortiePointing.Mark} onTap={onAlign} />
+            )}
             {onGoal && stationOf(picked) !== undefined && (
               <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(picked)} onTap={() => onGoal(picked)} />
             )}

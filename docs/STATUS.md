@@ -32,6 +32,7 @@
 |---|---|
 | Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? | AP-51, E-062 |
 | Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? | AP-50, E-061 |
+| PDCs auf den gewählten Feind, Ausrichten auf Feinde und andere Schiffe: Geht die Auswahl gut von der Hand, auch über die Pfeile am Bildrand? Trifft man aus der Ferne zu oft oder zu selten? | AP-54, E-060 |
 | Wellen mit echten Schiffen: Welche Stufe passt, wie weit kommst du? Merkt man, dass die Gegner zusammenarbeiten? Ist die Pause von 15 s lang genug? | AP-53, E-063 |
 | Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
 | Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |

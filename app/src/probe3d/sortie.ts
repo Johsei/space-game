@@ -46,6 +46,9 @@ export interface SortieOptions extends CombatOptions {
   onScope: (long: boolean) => void;
 }
 
+/** How near to an arrow a tap has to be, px. */
+const ARROW = 32;
+
 /** Hunters on the hologram, by what they are up to. */
 const MOOD_LIGHT: Record<HunterMood, THREE.Color> = {
   [HunterMood.Calm]: new THREE.Color(MOOD_COLOR[HunterMood.Calm]), [HunterMood.Curious]: new THREE.Color(MOOD_COLOR[HunterMood.Curious]),
@@ -303,14 +306,15 @@ export class SortieRenderer extends CombatRenderer {
     return spot !== undefined && Math.hypot(spot.x - x, spot.y - y) < spot.size / 2;
   }
 
-  /** Marks the drone or enemy ship nearest to a tap for the missiles; of anything else it tells more,
-   *  until one taps it again or beside it. CSS pixels in the picture. Whether there was something. */
+  /** Chooses the drone or enemy ship nearest to a tap for the weapons; anything else, until one taps it
+   *  again or beside it, to be told more and to turn there. CSS pixels in the picture. Whether there was something. */
   tap(x: number, y: number): boolean {
     if (this.strolling) return false;
     const { session } = this.opt;
     const nearest = <T extends { mark: HudMark }>(all: T[], within: number): T | undefined =>
-      all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) })).filter(({ t, far }) => t.mark.inside && far < within)
-        .sort((a, b) => a.far - b.far)[0]?.t;
+      all.map((t) => ({ t, far: Math.hypot(t.mark.x - x, t.mark.y - y) }))
+        // What is outside the picture has an arrow at its rim to tap.
+        .filter(({ t, far }) => far < (t.mark.inside ? within : ARROW)).sort((a, b) => a.far - b.far)[0]?.t;
     const ships = session.now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free);
     const foe = nearest((session.armed ? [...session.view.drones, ...ships] : [])
       .map((d) => ({ id: d.id, mark: this.mark(vec(d.position).sub(vec(session.view.position))) })), 48);
@@ -755,6 +759,10 @@ export class SortieRenderer extends CombatRenderer {
     return this.opt.session.marked.has(id);
   }
 
+  protected override chosen(key: string, p: Passing): { picked?: boolean; more?: string[] } {
+    return { picked: this.opt.session.picked === key, more: this.about(key, p) };
+  }
+
   /** Whether this place, from the ship, can be seen from where the player is: names must not stand on walls. */
   private clear(p: THREE.Vector3): boolean {
     const a = this.opt.session.view.attitude;
@@ -785,11 +793,11 @@ export class SortieRenderer extends CombatRenderer {
       const p = vec(s.position).sub(here);
       const mark = this.mark(p);
       const key = `craft:ship-${s.id}`;
-      if (s.friend) this.contacts.push({ key, mark });
+      this.contacts.push({ key, mark });
       const hunter = session.hunt?.doneS === undefined ? session.hunt?.hunters.find((h) => h.id === s.id) : undefined;
       return {
         mark, name: hunter ? MOOD_NAME[hunter.mood] : session.nameOf(s.id), watch: hunter && { notice: hunter.notice, color: MOOD_COLOR[hunter.mood] }, distance: p.length(), hull: s.hull, friend: s.friend,
-        marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), more: this.about(key, s.passing),
+        marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), ...this.chosen(key, s.passing),
       };
     });
     const names = (taken: HudMark[]) => {

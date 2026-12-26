@@ -741,5 +741,11 @@ fn a_mark_survives_the_wire() {
             ..Input::default()
         };
         assert_eq!(rounded(&x).orders.pointing, x.orders.pointing);
+        // And what the guns are to fire at, with a mark or without.
+        for target in [0, 9, 70_000] {
+            let mut x = x;
+            x.controls.target = target;
+            assert_eq!(rounded(&x), x);
+        }
     }
 }

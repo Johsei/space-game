@@ -23,6 +23,8 @@ export interface ShipMark {
   hull: number;
   friend: boolean;
   marked: boolean;
+  /** Chosen by the player: the guns and the nose go there. */
+  picked?: boolean;
   /** Under the protection of a station: nobody can hit it. */
   sheltered: boolean;
   passing: Passing;
@@ -49,7 +51,7 @@ export interface Tag {
 
 export interface HudData {
   missiles: { mark: HudMark; timeS?: number; onUs: boolean; distance: number }[];
-  drones: { mark: HudMark; distance: number; armour: number; marked?: boolean; passing?: Passing }[];
+  drones: { mark: HudMark; distance: number; armour: number; marked?: boolean; picked?: boolean; more?: string[]; passing?: Passing }[];
   ships?: ShipMark[];
   /** Civil vessels and stations. */
   tags?: Tag[];
@@ -115,7 +117,8 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.arc(x, y, d.aim.ready ? 7 : 9, 0, 2 * Math.PI);
     if (d.aim.ready) c.fill();
     c.stroke();
-    if (d.aim.chance !== undefined) write(c, `${d.aim.chance < 0.0995 ? (100 * d.aim.chance).toFixed(1).replace(".", ",") : Math.round(100 * d.aim.chance)} %`, x, y - 13);
+    // Beside the ring around the target, whose name and distance stand above and below.
+    if (d.aim.chance !== undefined) write(c, hitChance(d.aim.chance), x + 52, y + 4);
     if (d.sight?.inside && !d.aim.ready) {
       c.globalAlpha = 0.35;
       c.beginPath();
@@ -158,7 +161,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     }
     const { x, y } = t.mark;
     const s = 15;
-    c.lineWidth = 2;
+    c.lineWidth = t.picked ? PICKED : 2;
     c.beginPath();
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       c.moveTo(x + a * s, y + b * (s - 7));
@@ -166,13 +169,14 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
       c.lineTo(x + a * (s - 7), y + b * s);
     }
     c.stroke();
+    c.lineWidth = 2;
     if (t.marked) {
       c.beginPath();
       c.arc(x, y, 22, 0, 2 * Math.PI);
       c.stroke();
     }
     c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
-    words(c, w, t.mark, s + 20, [range(t.distance)], t.passing, undefined, d.disc);
+    words(c, w, t.mark, s + 20, [range(t.distance)], t.passing, t.more, d.disc);
   }
   for (const { mark: { x, y, inside }, distance } of d.own ?? []) {
     if (!inside || distance < 60) continue;
@@ -224,7 +228,7 @@ function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: Hud
     return;
   }
   const r = 19;
-  c.lineWidth = 2;
+  c.lineWidth = s.picked ? PICKED : 2;
   c.beginPath();
   for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     c.moveTo(x + a * r, y + b * (r - 8));
@@ -232,6 +236,7 @@ function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: Hud
     c.lineTo(x + a * (r - 8), y + b * r);
   }
   c.stroke();
+  c.lineWidth = 2;
   if (s.marked) {
     c.beginPath();
     c.arc(x, y, 27, 0, 2 * Math.PI);
@@ -250,6 +255,8 @@ function shipMark(c: CanvasRenderingContext2D, w: number, s: ShipMark, disc: Hud
   c.globalAlpha = 1;
 }
 
+/** How strong the corners are around what the player has chosen, px. */
+const PICKED = 4;
 const PALE = "#dbe6fb";
 const GOLD = "#ffd76a";
 
@@ -366,6 +373,7 @@ function courseMark(c: CanvasRenderingContext2D, { x, y }: HudMark, back: boolea
 }
 
 const seconds = (s: number) => (s < 10 ? s.toFixed(1).replace(".", ",") : Math.round(s).toString());
+const hitChance = (p: number) => (p < 0.001 ? "unter 0,1 %" : `${p < 0.0995 ? (100 * p).toFixed(1).replace(".", ",") : Math.round(100 * p)} %`);
 const range = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
 
 function arrow(c: CanvasRenderingContext2D, m: HudMark, size: number): void {

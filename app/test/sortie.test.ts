@@ -197,6 +197,30 @@ describe("one flight", () => {
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
   });
+
+  it("guns and nose go to the chosen enemy, wherever it is", () => {
+    const s = new SortieSession(5, SortieStart.Raid);
+    s.call(SortieAttack.Drones);
+    wait(s, 60, () => s.view.drones.length > 1);
+    // Not the one the guns would take by themselves
+    const other = s.view.drones.find((d) => d.id !== s.view.aim!.id)!;
+    s.mark(other.id);
+    s.advance(0.05);
+    assert.equal(s.view.aim!.id, other.id);
+    s.align();
+    wait(s, 6, () => !s.running);
+    const [now, here] = [s.view.drones.find((d) => d.id === other.id), s.view.position];
+    if (!s.running || !now) return;
+    const [x, y, z] = [now.position.x - here.x, now.position.y - here.y, now.position.z - here.z];
+    const { x: a, y: b, z: c, w } = s.view.attitude;
+    // The ship's nose in the world: the first column of its turn
+    const along = x * (1 - 2 * (b * b + c * c)) + y * 2 * (a * b + w * c) + z * 2 * (a * c - w * b);
+    assert.ok(along / Math.hypot(x, y, z) > 0.97, String(along / Math.hypot(x, y, z)));
+    // The missile goes there, too, and the guns keep their target.
+    s.fire();
+    s.advance(0.05);
+    assert.equal(s.view.aim!.id, other.id);
+  });
 });
 
 describe("waves of attackers", () => {

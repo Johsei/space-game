@@ -677,3 +677,12 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Angreifer erscheinen plötzlich in 9 km. Die Messszene „Gefecht“ hat jetzt drei Lenkwaffen im Anflug statt zwei, Zahlen von früher sind nur ungefähr vergleichbar.
 
 **Abnahme:** 🧑 Stufen, Länge und Gefühl.
+
+## AP-54 PDCs auf das gewählte Ziel, Ausrichten auf Schiffe `[x]` (Hinweise von Jojo, 26.12.2026)
+
+- **Ursache:** Von Hand schossen die PDCs nur auf das, was der Nase am nächsten war, höchstens 25° daneben und 6 km weit. Sonst feuerten sie geradeaus. Den angetippten Feind kannten nur die Raketen
+- **Kern:** `Controls::target` ist das gewählte Ziel, es geht im Mehrspieler mit über die Leitung. Keine Grenze mehr für Winkel und Entfernung, nur jeder Turm für sich kann nicht durch den eigenen Rumpf oder die eigene Flamme schießen. Fliegen die Schüsse länger als 3 s, kommen sie in weniger, größeren Bündeln, damit nie mehr davon unterwegs sind. Computergegner schießen wie bisher
+- **App:** Ein Feind wird angetippt, auch über seinen Pfeil am Bildrand, und bleibt gewählt, wenn die Rakete weg ist. „Ausrichten“ (Taste N) dreht die Nase zu Feinden, Drohnen, Freunden und zivilen Schiffen, auch von der Karte aus. Die PDC-Taste leuchtet ab 5 % Trefferchance
+- **Tests:** Ziele hinter, neben und über dem Schiff in 8 bis 60 km, während ein anderer Feind vor der Nase steht; Trefferquote aus 7 km gegen die angezeigte Chance
+
+**Abnahme:** 🧑 im Gefecht.

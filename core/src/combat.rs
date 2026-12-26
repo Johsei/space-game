@@ -82,10 +82,9 @@ pub const TUBES: u32 = LAUNCHERS as u32;
 pub const DECOYS: u32 = 5;
 /// The point defence opens fire at missiles this far away, m.
 pub const DEFENCE_RANGE: f64 = 2_200.0;
-/// By hand it can be aimed at things up to this far away, m …
-pub const GUN_REACH: f64 = 6_000.0;
-/// … and this far off the nose, rad.
-pub const GUN_AIM: f64 = 25.0 * PI / 180.0;
+/// Rounds that fly longer than this, s, leave the turrets in fewer and bigger bundles: however far
+/// away the target is, no more of them are under way.
+const LONG_SHOT: f64 = 3.0;
 /// Share of the hull that the warhead of a missile takes.
 const MISSILE_DAMAGE: f64 = 0.34;
 const DRONE_PULL: f64 = 34.0;
@@ -197,9 +196,11 @@ pub struct Controls {
     pub drift: bool,
     /// Drop a decoy; counts when pressed anew.
     pub decoy: bool,
-    /// The point defence fires where the player wants: at what is nearest to the nose, see
-    /// [`State::aim`], else straight ahead.
+    /// The point defence fires where the player wants, however far away that is: at `target`, else
+    /// at what is nearest to the nose, see [`State::aim`]. With nobody there, straight ahead.
     pub fire: bool,
+    /// The drone or ship chosen for that, 0 for none.
+    pub target: u32,
 }
 
 /// The hull of a ship and everything in it.
@@ -484,6 +485,8 @@ pub struct Craft {
     pub defence: bool,
     /// The player aims the point defence, see [`Controls::fire`].
     pub by_hand: bool,
+    /// What the player has chosen for it, see [`Controls::target`].
+    pub target: u32,
     /// Where the turrets point, in body axes, in the order of [`arsenal::Layout::mounts`].
     pub mounts: [Vec3; MOUNTS],
     /// What each of them fires at now: a number, 0 for nothing, [`AHEAD`] for straight ahead.
@@ -802,6 +805,7 @@ impl State {
             around: Around::default(),
             defence: true,
             by_hand: false,
+            target: 0,
             mounts: [Vec3::ZERO; MOUNTS],
             firing: [0; MOUNTS],
             tubes: 0,
@@ -886,6 +890,9 @@ impl State {
     /// know where they were.
     pub(crate) fn others(&mut self, inputs: &[Controls], field: Field) {
         self.steps += 1;
+        for (i, craft) in self.crafts.iter_mut().enumerate() {
+            craft.target = inputs.get(i).map_or(0, |c| c.target);
+        }
         for craft in self.crafts.iter_mut().filter(|c| c.alive()) {
             condition::pass(&mut craft.ship);
         }
@@ -1671,16 +1678,13 @@ impl State {
             Vec::new()
         };
         let by_hand = craft.by_hand && !ship.overheated && !craft.shelter;
-        let hand = self.aim(i).filter(|a| by_hand && a.ready);
+        let hand = self.aim(i).filter(|_| by_hand);
         // Way to where a round meets it, in body axes, and how long it flies.
         let meet = |at: Vec3, r: Vec3, v: Vec3| {
             let from = ship.r + ship.attitude.apply(at);
             lead(r - from, v - ship.v, GUN_SPEED).map(|(p, t)| (back.apply(unit(p)), t))
         };
-        let bears = |out: Vec3, way: Vec3| {
-            way.dot(out) > libm::cos(GUN_FIELD)
-                && (ship.engine < 1.0 || -way.x < libm::cos(BLIND_ANGLE))
-        };
+        let bears = |out: Vec3, way: Vec3| bears(&ship, out, way);
         let arsenal::Layout { mounts, rate, .. } = *arsenal::layout(ship.class);
         let mut taken: Vec<u32> = vec![0; dangers.len()];
         let mut at_work = 0.0;
@@ -1723,7 +1727,8 @@ impl State {
             }
             self.crafts[i].firing[k] = id;
             at_work += 1.0;
-            if !(self.steps + 5 * k as u32).is_multiple_of(GUN_BEAT) {
+            let beat = GUN_BEAT * (1 + (t / LONG_SHOT) as u32);
+            if !(self.steps + 5 * k as u32).is_multiple_of(beat) {
                 continue;
             }
             let mut off = || self.rng.gauss() * lay;
@@ -1733,12 +1738,12 @@ impl State {
                 by: craft.id,
                 team: craft.team,
                 shot: Shot::Slug,
-                many: (GUN_RATE * rate * f64::from(GUN_BEAT) * dt + 0.5) as u32,
+                many: (GUN_RATE * rate * f64::from(beat) * dt + 0.5) as u32,
                 r: ship.r + ship.attitude.apply(mount.at),
                 v: ship.v + aim * GUN_SPEED,
                 grow: GUN_SPREAD * GUN_SPEED,
                 age: 0.0,
-                left: t + 0.6,
+                left: t + (0.2 * t).max(0.6),
             });
         }
         let c = &mut self.crafts[i];
@@ -1802,36 +1807,53 @@ impl State {
         }
     }
 
-    /// What the point defence of ship `i` would fire at by hand: the drone or ship of another team
-    /// within reach that is nearest to the nose, or the one it points at next.
+    /// What the point defence of ship `i` fires at by hand: what has been chosen
+    /// ([`Controls::target`]), else what is nearest to the nose.
     #[must_use]
     pub fn aim(&self, i: usize) -> Option<Aim> {
+        let chosen = self.crafts[i].target;
+        self.aims(i)
+            .find(|a| a.id == chosen)
+            .or_else(|| self.aim_ahead(i, f64::INFINITY))
+    }
+
+    /// The drone or ship of another team nearest to the nose of ship `i`, of those that rounds
+    /// meet within `reach`, m.
+    #[must_use]
+    pub fn aim_ahead(&self, i: usize, reach: f64) -> Option<Aim> {
+        let ship = &self.crafts[i].ship;
+        let nose = ship.attitude.nose();
+        self.aims(i)
+            .filter(|a| (a.r - ship.r + (a.v - ship.v) * a.after).norm() < reach)
+            .max_by(|a, b| a.dir.dot(nose).total_cmp(&b.dir.dot(nose)))
+    }
+
+    /// Everything the guns of ship `i` could fire at by hand.
+    fn aims(&self, i: usize) -> impl Iterator<Item = Aim> + '_ {
         let c = &self.crafts[i];
         let s = &c.ship;
-        let nose = s.attitude.nose();
+        let back = s.attitude.inverse();
+        let mounts = arsenal::layout(s.class).mounts;
         let drones = self.drones.iter().map(|d| (d.id, d.r, d.v, None));
         let ships = (0..self.crafts.len())
-            .filter(|&k| self.foe(i, k))
+            .filter(move |&k| self.foe(i, k))
             .map(|k| &self.crafts[k])
             .map(|c| (c.id, c.ship.r, c.ship.v, Some(&c.ship)));
-        drones
-            .chain(ships)
-            .filter_map(|(id, r, v, ship)| {
-                let (p, t) = lead(r - s.r, v - s.v, GUN_SPEED)?;
-                (p.norm() < GUN_REACH).then_some((id, r, v, ship, unit(p), t))
+        drones.chain(ships).filter_map(move |(id, r, v, ship)| {
+            let (p, after) = lead(r - s.r, v - s.v, GUN_SPEED)?;
+            let dir = unit(p);
+            let way = back.apply(dir);
+            Some(Aim {
+                id,
+                r,
+                v,
+                dir,
+                after,
+                ready: (mounts.iter().enumerate())
+                    .any(|(k, m)| s.damage.mounts >> k & 1 == 0 && bears(s, m.out, way)),
+                chance: chance(ship, dir, after),
             })
-            .max_by(|a, b| a.4.dot(nose).total_cmp(&b.4.dot(nose)))
-            .map(|(id, r, v, ship, dir, t)| {
-                let way = p_way(r, v, s, t);
-                Aim {
-                    id,
-                    r,
-                    v,
-                    dir,
-                    ready: dir.dot(nose) > libm::cos(GUN_AIM),
-                    chance: chance(ship, way, t),
-                }
-            })
+        })
     }
 
     fn fly_rounds(&mut self, field: Field) {
@@ -2028,15 +2050,18 @@ pub struct Aim {
     pub v: Vec3,
     /// Where to shoot so that rounds and target meet, length 1.
     pub dir: Vec3,
-    /// It is near enough to the nose: the guns would fire at it.
+    /// How long a round flies until then, s.
+    pub after: f64,
+    /// At least one turret can turn there.
     pub ready: bool,
     /// Share of the rounds that would hit, if it goes on as it does now.
     pub chance: f64,
 }
 
-/// The way a round flies through a target that it reaches after `t`, length 1.
-fn p_way(r: Vec3, v: Vec3, from: &Ship, t: f64) -> Vec3 {
-    unit(r - from.r + (v - from.v) * t)
+/// Whether a turret that looks along `out` can fire along `way` (both in body axes, length 1): not
+/// through the hull, and not into the flame of the own engine.
+fn bears(ship: &Ship, out: Vec3, way: Vec3) -> bool {
+    way.dot(out) > libm::cos(GUN_FIELD) && (ship.engine < 1.0 || -way.x < libm::cos(BLIND_ANGLE))
 }
 
 /// Share of rounds that hit after flying for `t`: a drone if there is no ship. The target goes
