@@ -119,6 +119,8 @@ export function Fight({ session, graphics, light, shipName, visible, ready, onRe
           onThrottle={helm.grab} onStop={helm.stop} stopping={session.stopping} auto={session.autopilot} onInput={thumbs}>
           <TouchButton icon="decoy" label="Köder" count={view.decoysLeft} testID="combat-decoy" height={46} fight disabled={view.decoysLeft === 0}
             onHold={(d) => thumbs({ decoy: d })} />
+          <TouchButton icon="gun" label="PDC feuern" testID="combat-guns" height={46} fight lit={view.aim?.ready} disabled={view.overheated}
+            onHold={(d) => thumbs({ fire: d })} />
         </HelmControls>
       )}
       {fold && ready && session.running && !menu && (

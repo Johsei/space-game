@@ -14,7 +14,7 @@ import { Puffs } from "./puffs";
 import type { Quality } from "./quality";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, type Shipyard } from "./ships";
 import { MODEL_TURN } from "./stage";
-import { leakPlumes, Wounds } from "./wounds";
+import { leakPlumes, lossAt, Wounds } from "./wounds";
 
 /** Ships with real gas at once, and how near they have to be, m. */
 const WITH_GAS = 3;
@@ -151,7 +151,7 @@ export class Fleet {
       }
       const push = s.engineMPerS2 / look.enginePush;
       if (push > 0.02) {
-        for (const e of look.engines) {
+        for (const e of look.engines.filter((_, i) => !((s.damage.engines >> i) & 1))) {
           const tail = p.clone().add(e.at.clone().setY(e.at.y - 3).applyQuaternion(g.quaternion));
           glows.dot(tail, Math.max(16 * look.flame, d * 0.013) * (0.6 + 0.6 * push), ENGINE, 6 / look.engines.length ** 0.5, camera);
           glows.dot(tail, Math.max(6 * look.flame, d * 0.005), ENGINE, 14 / look.engines.length ** 0.5, camera);
@@ -177,11 +177,11 @@ export class Fleet {
       const { group: g, wounds } = this.ships.get(s.id)!;
       f.group.position.copy(g.position);
       f.group.quaternion.copy(g.quaternion);
-      f.leaks.update((i) => wounds.leak(i), dt);
+      f.leaks.update((i) => Math.max(wounds.leak(i), lossAt(i, s.damage)), dt);
       const push = s.engineMPerS2 / look.enginePush;
-      f.main.update(() => (push > 0.01 ? push : 0), dt);
+      f.main.update((i) => (push > 0.01 && !((s.damage.engines >> i) & 1) ? push : 0), dt);
       const side = vec(s.thrust);
-      f.puffs.update(new THREE.Vector3(side.x - s.engineMPerS2, side.y, side.z), vec(s.rate), true, dt);
+      f.puffs.update(new THREE.Vector3(side.x - s.engineMPerS2, side.y, side.z), vec(s.rate), true, dt, s.damage.jets);
     }
   }
 }

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use net::trial::Tape;
+use sim::arsenal;
 use sim::civil::{self, Kind};
 use sim::class::Class;
 use sim::pilot::{self, Port, STEP, Station};
@@ -12,7 +13,10 @@ use sim::sortie::{self as core, State};
 use sim::trial;
 use sim::units::Seconds;
 
-use crate::combat::{self, CombatControls, CombatEvent, CombatView, HelmRules, Passing};
+use crate::combat::{
+    self, CombatControls, CombatEvent, CombatView, CrewGear, DamageView, GunView, HelmRules,
+    Passing,
+};
 use crate::foot::{self, FootView, FootWalk};
 use crate::pilot::{Quaternion, Vector};
 
@@ -76,6 +80,8 @@ pub enum SortiePhase {
     Crash,
     /// Shot down.
     Shot,
+    /// Whole, but nobody on board can act any more.
+    CrewLost,
 }
 
 /// Collision avoidance.
@@ -222,7 +228,7 @@ impl From<Class> for ShipModel {
 }
 
 /// What a class of ships can do.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ShipFacts {
     /// Which one.
     pub model: ShipModel,
@@ -238,13 +244,48 @@ pub struct ShipFacts {
     pub turn_rad_per_s: f64,
     /// Guided missiles it stands at least; the next one is the end.
     pub stands: u32,
+    /// Turrets of the point defence, in body axes.
+    pub guns: Vec<Hardpoint>,
+    /// Missile tubes, in the order in which they fire.
+    pub tubes: Vec<Hardpoint>,
+    /// Blocks of thrusters.
+    pub jets: Vec<Vector>,
+    /// Main engines.
+    pub engines: Vec<Vector>,
+    /// Crew on duty.
+    pub crew: u32,
+}
+
+/// Something on the hull, in body axes.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Hardpoint {
+    /// Where it sits, m.
+    pub at: Vector,
+    /// Away from the hull, length 1.
+    pub out: Vector,
 }
 
 /// What the classes can do, in the order of [`ShipModel`].
 #[uniffi::export]
 #[must_use]
 pub fn ship_facts() -> Vec<ShipFacts> {
+    let points = |all: &[arsenal::Hardpoint]| {
+        let all = all.iter().map(|p| Hardpoint {
+            at: p.at.into(),
+            out: p.out.into(),
+        });
+        all.collect()
+    };
+    let parts = |c: Class, of: fn(&arsenal::Organ) -> bool| -> Vec<Vector> {
+        let all = arsenal::layout(c).parts.iter().filter(|p| of(&p.0));
+        all.map(|p| p.1.0.into()).collect()
+    };
     let facts = |c: Class| ShipFacts {
+        guns: points(arsenal::layout(c).mounts),
+        tubes: points(arsenal::layout(c).launchers),
+        jets: parts(c, |o| matches!(o, arsenal::Organ::Jet(_))),
+        engines: parts(c, |o| matches!(o, arsenal::Organ::Engine(_))),
+        crew: arsenal::layout(c).crew,
         model: c.into(),
         length_m: c.length(),
         port_m: c.port(),
@@ -346,6 +387,7 @@ impl From<core::Phase> for SortiePhase {
             core::Phase::Lost(core::Cause::Ground) => Self::Ground,
             core::Phase::Lost(core::Cause::Crash) => Self::Crash,
             core::Phase::Lost(core::Cause::Shot) => Self::Shot,
+            core::Phase::Lost(core::Cause::Crew) => Self::CrewLost,
         }
     }
 }
@@ -432,7 +474,7 @@ pub struct SortieApproach {
 }
 
 /// Another ship.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SortieShip {
     /// Its number.
     pub id: u32,
@@ -462,8 +504,10 @@ pub struct SortieShip {
     pub phase: SortiePhase,
     /// Under the protection of a station.
     pub sheltered: bool,
-    /// What its point defence fires at.
-    pub defending: Option<Vector>,
+    /// Its turrets.
+    pub guns: Vec<GunView>,
+    /// What is broken; of the air only whether some is left.
+    pub damage: DamageView,
 }
 
 /// The flight at one moment. All axes are fixed against the stars.
@@ -808,6 +852,18 @@ impl Sortie {
         self.after(|s| s.launch(0, target))
     }
 
+    /// Tells the crew what to wear.
+    #[must_use]
+    pub fn dress(&self, gear: CrewGear) -> Arc<Self> {
+        self.after(|s| s.dress(0, gear.into()))
+    }
+
+    /// Gives the crew something to bear more g.
+    #[must_use]
+    pub fn dose(&self) -> Arc<Self> {
+        self.after(|s| s.dose(0))
+    }
+
     /// Gets up from the helm.
     #[must_use]
     pub fn get_up(&self) -> Arc<Self> {
@@ -927,7 +983,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             hull: c.ship.hull,
             phase: s.flights[k].phase.into(),
             sheltered: c.shelter,
-            defending: seen.defended(k).map(Into::into),
+            guns: combat::guns(&seen, k),
+            damage: combat::damage(&c.ship),
         }
     });
     let station = s.station(Station::Highwatch).0 - ship.r;

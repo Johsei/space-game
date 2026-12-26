@@ -6,16 +6,17 @@ import {
 import type { Quaternion, Vector } from "@/core/pilot";
 import { blend, turn } from "@/flight/blend";
 
-/** What one source of input asks for; sticks from -1 to 1. */
-export type CombatInput = Omit<CombatControls, "autopilot">;
+/** What one source of input asks for; sticks from -1 to 1. `fire` is the point defence by hand, as long as it is held;
+ *  `missile` sends one when it is pressed. */
+export type CombatInput = Omit<CombatControls, "autopilot"> & { missile: boolean };
 
 export const IDLE: CombatInput = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0,
-  halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
+  halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false,
 };
 
 const STICKS = ["yaw", "pitch", "roll", "right", "up", "forward", "throttle"] as const;
-const SWITCHES = ["halt", "stop", "boost", "brake", "drift", "decoy", "fire"] as const;
+const SWITCHES = ["halt", "stop", "boost", "brake", "drift", "decoy", "fire", "missile"] as const;
 
 /** Adds up several sources, each stick at most 1. */
 export function combineInputs(all: readonly CombatInput[]): CombatInput {
@@ -67,7 +68,7 @@ export class Inputs {
   /** All sources together. */
   get all(): CombatInput {
     const all = combineInputs([...this.sources.values()]);
-    return this.on ? { ...IDLE, stop: true, decoy: all.decoy, fire: all.fire } : { ...all, stop: false };
+    return this.on ? { ...IDLE, stop: true, decoy: all.decoy, fire: all.fire, missile: all.missile } : { ...all, stop: false };
   }
 }
 

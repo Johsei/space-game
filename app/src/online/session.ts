@@ -2,6 +2,7 @@
 // here (net::client) shows it without delay; this hands on input and messages and keeps up the
 // connection.
 import type { Moment } from "@/combat/session";
+import type { CrewGear } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
 import type { ShipModel, SortieOrbit, SortieStation, SortieView } from "@/core/sortie";
 import { Flight, surroundings } from "@/flight/flight";
@@ -194,6 +195,14 @@ export abstract class OnlineSession extends Flight {
     this.onChange();
   }
 
+  dressCrew(gear: CrewGear): void {
+    this.client.dress(gear);
+  }
+
+  dose(): void {
+    this.client.dose();
+  }
+
   getUp(): void {
     this.client.getUp();
     this.onChange();
@@ -270,6 +279,8 @@ export class UniverseSession extends OnlineSession {
   }
 
   /** It is the player's ship, also while it lies docked: bridge and hologram stay on. */
+  override readonly lasting = true;
+
   override get manned(): boolean {
     return this.running || this.docked;
   }

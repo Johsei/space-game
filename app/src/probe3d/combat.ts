@@ -1,6 +1,6 @@
 // The picture of the trial fight (AP-15). The ship stays at the origin and everything else is
 // drawn relative to it. Positions, hits and guidance come from the core; what is made up here
-// is only for the eye: trails, sparks, blasts, the point defence's tracers, camera shake.
+// is only for the eye: trails, sparks, blasts, single tracers, camera shake.
 import * as THREE from "three/webgpu";
 
 import { type CombatBody, type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
@@ -9,9 +9,11 @@ import { ShipModel } from "@/core/sortie";
 import { drawHud, type HudData, type HudMark, markFor, type Rim } from "@/combat/hud";
 import type { FightSource } from "@/combat/session";
 
+import { Batteries, type Gunner } from "./batteries";
 import { Blasts } from "./blasts";
 import { Glows, Streaks } from "./effects";
 import { HOLO } from "./holo";
+import { type Flying, MissileLight } from "./missiles";
 import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
 import { Scope, type ScopeSpot } from "./scope";
@@ -19,7 +21,7 @@ import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
 import { lookOf, type ShipLook } from "./ships";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
-import { leakPlumes, Wounds } from "./wounds";
+import { leakPlumes, lossAt, Wounds } from "./wounds";
 import { Wrecks } from "./wreck";
 
 export interface CombatOptions extends StageOptions {
@@ -50,8 +52,7 @@ const HOT = new THREE.Color(1, 0.85, 0.6);
 const ICE = new THREE.Color(0.62, 0.8, 1);
 const RED = new THREE.Color(1, 0.25, 0.12);
 const OWN = new THREE.Color(0.45, 1, 0.75);
-const GOLD = new THREE.Color(1, 0.78, 0.3);
-const TRAIL = 46;
+const GAS = new THREE.Color(0.82, 0.9, 1);
 const SCOPE_RED = new THREE.Color(HOLO.warn);
 const SCOPE_BLUE = new THREE.Color(HOLO.line);
 /** The turn from (ahead, up, right) to the map's (right, up, towards the viewer). */
@@ -73,7 +74,7 @@ interface Spark {
 export class CombatRenderer extends Stage {
   protected puffs?: Puffs;
   protected readonly glows = new Glows(1500);
-  protected readonly streaks = new Streaks(1100);
+  protected readonly streaks = new Streaks(2200);
   private readonly blasts = new Blasts();
   private wrecks!: Wrecks;
   private wounds?: Wounds;
@@ -81,15 +82,16 @@ export class CombatRenderer extends Stage {
   /** Hull of the ship in the last picture. */
   private hull?: number;
   private readonly sparks: Spark[] = [];
-  private readonly trails = new Map<number, THREE.Vector3[]>();
+  private batteries!: Batteries;
+  private readonly missiles = new MissileLight();
+  /** Missiles that were there in the last picture. */
+  private known = new Set<number>();
   /** Missiles and drones by their number, and the copies nobody needs right now, by what they are copies of. */
   private readonly models = new Map<number, { g: THREE.Group; of: THREE.Group }>();
   private readonly spare = new Map<THREE.Group, THREE.Group[]>();
   private missileModel!: THREE.Group;
   private droneModel!: THREE.Group;
   private readonly rnd = random(4711);
-  private trailClock = 0;
-  private gunClock = 0;
   protected shake = 0;
   private pain = 0;
   private blast = 0;
@@ -122,11 +124,13 @@ export class CombatRenderer extends Stage {
     this.wounds = new Wounds(this.look, this.yard.wounds(this.look));
     this.leaks = leakPlumes(this.look);
     this.ship.add(this.wounds.group, this.leaks.mesh);
-    this.gases.push(this.puffs.plumes, this.leaks, this.blasts);
-    this.scene.add(this.blasts.mesh, this.wrecks.group);
+    const { gunSpeedMPerS, gunSpreadRad } = this.opt.session.scene;
+    this.batteries = new Batteries(this.materials, this.rnd, gunSpeedMPerS, gunSpreadRad);
+    this.gases.push(this.puffs.plumes, this.leaks, this.blasts, this.missiles.plumes);
+    this.scene.add(this.blasts.mesh, this.wrecks.group, this.missiles.plumes.mesh, ...this.batteries.groups);
     this.scene.add(this.glows.mesh, this.streaks.mesh, this.flash);
     this.light(LIGHTS[this.opt.light]);
-    this.soon.add(this.blasts.mesh, this.wrecks.metal);
+    this.soon.add(this.blasts.mesh, this.wrecks.metal, this.missiles.plumes.mesh, ...this.batteries.groups);
     this.expect(this.look);
     this.readyGas();
   }
@@ -237,8 +241,9 @@ export class CombatRenderer extends Stage {
     this.ship.quaternion.copy(q).multiply(MODEL_TURN);
     const thrust = vec(view.thrust);
     this.thrustGoal = view.engineMPerS2 / this.look.enginePush;
+    this.dead = view.damage.engines;
     this.puffs?.update(new THREE.Vector3(thrust.x - view.engineMPerS2, thrust.y, thrust.z), vec(view.rate),
-      this.opt.session.running, dt);
+      this.opt.session.running, dt, view.damage.jets);
 
     for (const e of now.events) this.happen(e, view);
     if (lost && this.hull !== undefined && this.hull > 0) this.fallApart(view, this.look);
@@ -246,7 +251,7 @@ export class CombatRenderer extends Stage {
     if (!lost && this.hull === 0) this.clearSparks();
     const wounds = this.wounds!;
     wounds.fit(view.hull, live, this.hull !== undefined);
-    this.leaks!.update((i) => (lost ? 0 : wounds.leak(i)), dt);
+    this.leaks!.update((i) => (lost ? 0 : Math.max(wounds.leak(i), lossAt(i, view.damage))), dt);
     this.hull = Math.max(0, view.hull);
     this.moveCamera(view, nose, thrust, dt);
 
@@ -254,9 +259,12 @@ export class CombatRenderer extends Stage {
     this.streaks.begin();
     /** Relative to the ship, at the moment of the picture. */
     const rel = (b: CombatBody) => vec(b.position).addScaledVector(vec(b.velocity), -now.ahead).sub(here);
+    this.batteries.begin();
     this.drawMissiles(view, rel, here, live);
     this.drawDrones(view, rel);
     for (const r of view.rounds) {
+      // The rounds of the point defence are drawn as streams, splinters not at all.
+      if (!r.shell) continue;
       // As seen from the moving ship: a streak along its way of the last 1/40 s.
       const p = rel(r);
       const way = vec(r.velocity).sub(v).multiplyScalar(1 / 40);
@@ -268,7 +276,6 @@ export class CombatRenderer extends Stage {
       this.glows.dot(p, 26 * beat, HOT, 7, this.camera);
       if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
     }
-    this.drawOwn(view, rel);
     if (!lost) wounds.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
     // What burns goes on burning when the clock stands after the end.
     const after = live || Math.min(dt, 0.05);
@@ -276,8 +283,8 @@ export class CombatRenderer extends Stage {
       (at, w) => this.explode(at, w, 1.3));
     this.blasts.update(here, this.camera, after);
     this.more(live, q);
-    this.gunClock = (this.gunClock + live * 2000) % 44;
-    if (view.defending) this.defend(new THREE.Vector3(), q, vec(view.defending).sub(here), live);
+    if (!lost) this.arm({ id: view.id, look: this.look, at: new THREE.Vector3(), place: here, velocity: v, q, guns: view.guns, own: true }, live);
+    this.batteries.end(here, v, live, this.streaks, this.camera);
     this.drawSparks(here, v, live);
     this.glows.end();
     this.streaks.end();
@@ -312,60 +319,46 @@ export class CombatRenderer extends Stage {
     g.scale.setScalar(k);
   }
 
+  /** All guided missiles, whoever sent them. */
   private drawMissiles(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, here: THREE.Vector3, live: number): void {
-    this.trailClock += live;
-    const mark = this.trailClock > 0.05;
-    if (mark) this.trailClock %= 0.05;
-    for (const m of view.missiles) {
-      const p = rel(m);
-      const g = this.model(m.id, this.missileModel);
-      this.place(g, p);
-      const course = vec(m.velocity).normalize();
-      g.quaternion.setFromUnitVectors(X, course);
-      const d = p.length();
-      const tail = p.clone().addScaledVector(course, -6);
-      // Never smaller than a bright star.
-      if (m.burning) {
-        this.glows.dot(tail, Math.max(13, d * 0.02), FLAME, 5, this.camera);
-        this.glows.dot(tail, Math.max(4.5, d * 0.007), HOT, 12, this.camera);
-      } else if (m.flag) this.glows.dot(p, Math.max(3, d * 0.007), RED, 3, this.camera);
-      let trail = this.trails.get(m.id);
-      if (!trail) this.trails.set(m.id, trail = []);
-      if (mark && m.burning) {
-        trail.push(tail.clone().add(here));
-        if (trail.length > TRAIL) trail.shift();
-      } else if (mark) trail.shift();
+    const all: Flying[] = [...view.missiles, ...view.own].map((body) => ({ body, at: rel(body), nose: vec(body.nose) }));
+    for (const { body, at, nose } of all) {
+      const g = this.model(body.id, this.missileModel);
+      this.place(g, at);
+      g.quaternion.setFromUnitVectors(X, nose);
+      if (!this.known.has(body.id) && body.ageS < 1) this.launched(body, view);
     }
-    const alive = new Set(view.missiles.map((m) => m.id));
-    for (const [id, trail] of this.trails) {
-      if (!alive.has(id) && mark) trail.splice(0, 2);
-      if (!alive.has(id) && trail.length === 0) this.trails.delete(id);
-      for (let i = 1; i < trail.length; i++) {
-        const a = trail[i - 1].clone().sub(here);
-        const age = i / TRAIL;
-        this.streaks.line(a, trail[i].clone().sub(here).sub(a), 0.5 + 1.6 * (1 - age) + a.length() * 0.0012, FLAME, 0.75 * age * age);
-      }
-    }
+    this.known = new Set(all.map((m) => m.body.id));
+    this.missiles.draw(all, here, live, this.glows, this.streaks, this.camera);
     this.sweep(view);
+  }
+
+  /** A missile has left a ship: the lid of its tube flies open and the gas that threw it out follows. */
+  private launched(m: CombatBody, view: CombatView): void {
+    const ship = m.by === view.id ? view : this.other(m.by);
+    if (!ship) return;
+    const look = m.by === view.id ? this.look : lookOf("model" in ship && ship.model !== undefined ? ship.model : ShipModel.Kestrel);
+    const a = ship.attitude;
+    const q = new THREE.Quaternion(a.x, a.y, a.z, a.w);
+    const v = vec(ship.velocity);
+    const middle = vec(ship.position);
+    const from = vec(m.position).addScaledVector(vec(m.velocity).sub(v), -m.ageS).sub(middle).applyQuaternion(q.clone().invert());
+    const tube = this.batteries.fire({ id: m.by, look }, from);
+    if (!tube) return;
+    const out = tube.out.clone().applyQuaternion(q);
+    const at = tube.at.clone().applyQuaternion(q).add(middle);
+    for (let i = 0; i < 16; i++) {
+      this.spark(at, v.clone().addScaledVector(out, 10 + 22 * this.rnd()), 9, 0.9, 1.1, GAS, 0.32, 7);
+    }
+  }
+
+  /** The turrets and tubes of a ship. */
+  protected arm(ship: Gunner, live: number): void {
+    this.batteries.draw(ship, live, this.glows, this.camera);
   }
 
   /** Further light for this picture: `glows` and `streaks` are being filled. */
   protected more(_live: number, _q: THREE.Quaternion): void {}
-
-  /** The ship's own guided missiles. */
-  private drawOwn(view: CombatView, rel: (b: CombatBody) => THREE.Vector3): void {
-    for (const m of view.own) {
-      const p = rel(m);
-      this.place(this.model(m.id, this.missileModel), p);
-      const way = vec(m.velocity).sub(vec(view.velocity));
-      const course = way.clone().normalize();
-      this.models.get(m.id)!.g.quaternion.setFromUnitVectors(X, course);
-      const tail = p.clone().addScaledVector(course, -6);
-      this.glows.dot(tail, Math.max(12, p.length() * 0.018), OWN, m.burning ? 7 : 2, this.camera);
-      if (m.burning) this.streaks.line(tail, course.multiplyScalar(-70 - p.length() * 0.03), 1.2 + p.length() * 0.002, OWN, 2.5);
-    }
-    this.sweep(view);
-  }
 
   private drawDrones(view: CombatView, rel: (b: CombatBody) => THREE.Vector3): void {
     for (const d of view.drones) {
@@ -390,21 +383,6 @@ export class CombatRenderer extends Stage {
       if (spare) spare.push(g);
       else this.spare.set(of, [g]);
     }
-  }
-
-  /** The tracers of the point defence of a ship at `at`: a stream from the turret to the target. */
-  protected defend(at: THREE.Vector3, q: THREE.Quaternion, target: THREE.Vector3, live: number, look = this.look): void {
-    if (!live) return;
-    const above = target.clone().sub(at).applyQuaternion(q.clone().invert()).y > 0;
-    const turret = look.guns[above ? 0 : 1].clone().applyQuaternion(q).add(at);
-    const way = target.clone().sub(turret);
-    const d = way.length();
-    way.divideScalar(d);
-    for (let s = this.gunClock; s < d; s += 44) {
-      const off = new THREE.Vector3(this.rnd() - 0.5, this.rnd() - 0.5, this.rnd() - 0.5).multiplyScalar(s * 0.008);
-      this.streaks.line(turret.clone().addScaledVector(way, s).add(off), way.clone().multiplyScalar(16), 0.3 + s * 0.0006, GOLD, 6);
-    }
-    this.glows.dot(turret.addScaledVector(way, 2), 5 + 4 * this.rnd(), GOLD, 6, this.camera);
   }
 
   // --- blasts ----------------------------------------------------------------------------
@@ -499,6 +477,23 @@ export class CombatRenderer extends Stage {
       case CombatHappening.DroneDown:
         this.explode(at, v, 1.8);
         break;
+      case CombatHappening.ReactorHit:
+        // It ends with this; the ship falls apart in the next picture.
+        if (ours) this.shake = this.pain = 1;
+        break;
+      case CombatHappening.JetOut:
+      case CombatHappening.EngineOut:
+      case CombatHappening.GunOut:
+      case CombatHappening.TubeOut:
+      case CombatHappening.TankHit:
+      case CombatHappening.Breach:
+        for (let i = 0; i < 16; i++) this.spark(at, v, 26, 0.8, 1.5, i % 3 ? FLAME : HOT, 6);
+        this.wrecks.shed(at, v, 3, 9, 0.35);
+        if (ours) {
+          this.shake = Math.max(this.shake, 0.45);
+          this.pain = Math.max(this.pain, 0.35);
+        }
+        break;
       case CombatHappening.Struck:
         for (let i = 0; i < 7; i++) this.spark(at, v, 40, 0.5, 2.2, HOT, 6);
         break;
@@ -508,7 +503,8 @@ export class CombatRenderer extends Stage {
 
   protected clearSparks(): void {
     this.sparks.length = 0;
-    this.trails.clear();
+    this.missiles.clear();
+    this.batteries?.clear();
     this.blasts.clear();
     this.wrecks?.clear();
   }
@@ -624,7 +620,8 @@ export class CombatRenderer extends Stage {
       }) : [],
       course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
       sight: on && this.sighted ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
-      aim: on && view.aim ? { mark: this.mark(vec(view.aim).multiplyScalar(2500)), ready: view.aimReady } : undefined,
+      aim: on && view.aim ? { mark: this.mark(vec(view.aim.way).multiplyScalar(2500)), ready: view.aim.ready, chance: view.aim.chance } : undefined,
+      own: on ? view.own.map((m) => ({ mark: this.mark(rel(m)), distance: rel(m).length() })) : undefined,
       disc: this.disc(),
       pain: this.pain,
     };
@@ -642,7 +639,7 @@ export class CombatRenderer extends Stage {
   }
 
   override dispose(): void {
-    for (const p of [this.glows, this.streaks, this.wrecks]) p?.dispose();
+    for (const p of [this.glows, this.streaks, this.wrecks, this.batteries]) p?.dispose();
     super.dispose();
   }
 }

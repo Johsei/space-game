@@ -7,10 +7,14 @@
 // swept wings (Jojo, 24.12.2026: much broader, more of a warship).
 import * as THREE from "three";
 
-import { pointDefence, silos, turret } from "./arms";
+import { gunRing, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";
 import { Kit, type V3 } from "./kit";
 import { clutter, FINE, type Mat, type Materials, sign } from "./models";
+
+/** Size of the turrets and lids (arms.ts); the turning parts are drawn by batteries.ts. */
+export const HERON_GUN = 1.15;
+export const HERON_TUBE = 1.05;
 
 /** Bridge and cabins. */
 export const SAIL: Section[] = [
@@ -135,15 +139,15 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "lamp", BODY, s, 3.6, 12, -40, 3, 0.5, 0.3, 0.9);
     for (const [y, z, w, d] of [[-20, 12.4, 6, 3], [-27, 11, 5, 4.4], [-36, 11.4, 9, 4.6]]) k.box("gun", 0.5, w, d, [top(BODY, y) + 0.05, y, s * z], [0, 0, 0], 0.15);
     turret(k, [8.2, -1.5, s * 13], 1.12);
-    silos(k, [8.4, -11.6, s * 12.8], [1, 0, 0], 3, 1.05);
-    pointDefence(k, [6.9, 15.5, s * 9.6], [1, 0, s * 0.3], 1.15);
-    pointDefence(k, [7.1, -43, s * 13.6], [1, 0, s * 0.3], 1.15);
-    pointDefence(k, [-3.4, 15.4, s * 6.6], [-0.4, 0, s], 1.05);
+    silos(k, [8.4, -11.6, s * 12.8], [1, 0, 0], 3, HERON_TUBE);
+    gunRing(k, [6.9, 15.5, s * 9.6], [1, 0, s * 0.3], HERON_GUN);
+    gunRing(k, [7.1, -43, s * 13.6], [1, 0, s * 0.3], HERON_GUN);
+    gunRing(k, [-3.4, 15.4, s * 6.6], [-0.4, 0, s], HERON_GUN);
   });
   // Decks on top: sensors, the fork is an antenna
   k.loft("dark", ([[12.8, 18.2, 18.9, 1.5, 1.2, 0.3], [9.5, 18.2, 20, 2.2, 1.9, 0.3], [-9, 18.2, 20, 2.2, 1.9, 0.3], [-10.5, 18.2, 19.2, 2, 1.7, 0.3]] as Section[]).map(outline));
   k.loft("armor", ([[10.4, 20, 20.6, 1, 0.8, 0.2], [8, 20, 21.6, 1.4, 1.1, 0.3], [-4.6, 20, 21.6, 1.4, 1.1, 0.3], [-5.6, 20, 20.8, 1.3, 1, 0.2]] as Section[]).map(outline));
-  pointDefence(k, [18.5, -11.4, 0], [1, 0, 0], 1);
+  gunRing(k, [18.5, -11.4, 0], [1, 0, 0], HERON_GUN);
   k.rod("steel", [20.9, 8, 0], [20.9, 12.2, 0], 0.16, 8);
   k.pipe("steel", [[22.1, 13.6, 0], [21.3, 12.7, 0], [20.9, 12.2, 0], [20.5, 12.7, 0], [19.7, 13.6, 0]], 0.13, 8);
   k.rod("steel", [19.3, -2, 2.5], [19.3, 21.5, 2.5], 0.14, 8);
@@ -186,7 +190,7 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "lamp", KEEL, s, -6.6, 11, -25, 2, 0.4, 0.3, 0.1);
   });
   turret(k, [-9.6, 7, 0], 0.95, -1);
-  pointDefence(k, [-13.2, -13, 0], [-1, 0, 0], 1.2);
+  gunRing(k, [-13.2, -13, 0], [-1, 0, 0], HERON_GUN);
 
   // Radiators like swept wings, hanging a little, behind an armoured edge
   both((s) => {

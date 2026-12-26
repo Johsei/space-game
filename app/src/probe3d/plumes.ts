@@ -39,6 +39,11 @@ export interface PlumeLook {
   glowReach: number;
 }
 
+const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const SIDE = new THREE.Vector3();
+const TURN = new THREE.Quaternion();
+
 const NOISE = 128;
 let shared: THREE.DataTexture | undefined;
 
@@ -118,6 +123,22 @@ export class Plumes {
     this.state.needsUpdate = true;
     this.mesh.scale.setScalar(size);
     this.mesh.visible = false;
+  }
+
+  /** Nozzle `i` is somewhere else now; what it does goes on. For things that fly about on their own. */
+  move(i: number, at: THREE.Vector3, blow: THREE.Vector3): void {
+    const g = this.mesh.geometry;
+    const [a, way, side] = ["nozzleAt", "nozzleWay", "nozzleSide"].map((name) => g.getAttribute(name));
+    a.setXYZ(i, at.x, at.y, at.z);
+    way.setXYZ(i, blow.x, blow.y, blow.z);
+    const s = SIDE.copy(X).applyQuaternion(TURN.setFromUnitVectors(Y, blow));
+    side.setXYZ(i, s.x, s.y, s.z);
+    a.needsUpdate = way.needsUpdate = side.needsUpdate = true;
+  }
+
+  /** Nothing comes out of nozzle `i`, nor is anything left of it. */
+  shut(i: number): void {
+    this.state.setXYZ(i, 0, 0, 0);
   }
 
   private material(): THREE.Material {

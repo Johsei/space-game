@@ -25,25 +25,67 @@ export function turret(k: Kit<Mat>, at: V3, f: number, up: 1 | -1 = 1): void {
   });
 }
 
-/** Point defence: a ball with a short bundle of barrels on a ring, `out` away from the hull. */
-export function pointDefence(k: Kit<Mat>, at: V3, out: V3, f = 1): void {
+/** How high the ball of a turret of size 1 sits on its ring, and how far its muzzles are from there, m. */
+export const GUN_HEIGHT = 0.95;
+export const GUN_REACH = 2.75;
+
+/** The ring a turret of the point defence turns on. */
+export function gunRing(k: Kit<Mat>, at: V3, out: V3, f = 1): void {
   k.frame(at, [0, 1, 0], out, () => {
-    k.tube("dark", 0.95 * f, 0.8 * f, 0.5 * f, [0, 0, 0.2 * f], [Math.PI / 2, 0, 0], 20);
-    k.lathe("armor", Array.from({ length: 9 }, (_, i) => [0.72 * f * Math.sin((i / 8) * Math.PI) + 0.001, 0.72 * f * Math.cos((i / 8) * Math.PI)] as const), [0, 0, 0.85 * f], [0, 0, 0], 18);
-    for (const [y, z] of [[0.13, 0], [-0.13, 0], [0, 0.15]]) k.rod("gun", [0.4 * f, y * f, (0.95 + z) * f], [2.1 * f, y * f, (1.15 + z) * f], 0.075 * f, 8);
-    k.box("red", 0.14 * f, 0.14 * f, 0.1 * f, [-0.2 * f, 0, 1.56 * f]);
+    k.tube("dark", 1.2 * f, 1.05 * f, 0.36 * f, [0, 0, 0.1 * f], [Math.PI / 2, 0, 0], 24);
+    k.tube("steel", 0.86 * f, 0.94 * f, 0.34 * f, [0, 0, 0.42 * f], [Math.PI / 2, 0, 0], 24);
   });
 }
 
-/** Missile tubes with their lids flush in the deck: `n` in a row along y, `out` away from it. */
+/** The turning part: six barrels in a drum, magazine and radar. The barrels point along x, the hull is towards -z. */
+export function gunHead(k: Kit<Mat>, f = 1): void {
+  const ball = Array.from({ length: 11 }, (_, i) => [0.6 * f * Math.sin((i / 10) * Math.PI) + 0.001, 0.6 * f * Math.cos((i / 10) * Math.PI)] as const);
+  k.lathe("armor", ball, [0, 0, 0], [Math.PI / 2, 0, 0], 20);
+  k.box("armor", 1.15 * f, 0.62 * f, 0.66 * f, [0.28 * f, 0, 0], [0, 0, 0], 0.1 * f);
+  // Magazines on both sides, the radar on top
+  for (const s of [1, -1]) k.box("gun", 0.95 * f, 0.34 * f, 0.72 * f, [-0.12 * f, s * 0.62 * f, 0], [0, 0, 0], 0.1 * f);
+  k.box("gun", 0.42 * f, 0.4 * f, 0.36 * f, [-0.14 * f, 0, 0.68 * f], [0, 0, 0], 0.06 * f);
+  k.tube("glass", 0.15 * f, 0.15 * f, 0.08 * f, [0.09 * f, 0, 0.7 * f], [0, 0, Math.PI / 2], 14);
+  // The barrels: six around a shaft, held by two discs, the last one right behind the muzzles
+  k.tube("gun", 0.27 * f, 0.31 * f, 0.7 * f, [1.05 * f, 0, 0], [0, 0, Math.PI / 2], 18);
+  for (let i = 0; i < 6; i++) {
+    const [y, z] = [Math.cos((i * Math.PI) / 3) * 0.14 * f, Math.sin((i * Math.PI) / 3) * 0.14 * f];
+    k.rod("steel", [1.3 * f, y, z], [GUN_REACH * f, y, z], 0.045 * f, 8);
+  }
+  for (const x of [1.95, 2.62]) k.tube("gun", 0.215 * f, 0.215 * f, 0.09 * f, [x * f, 0, 0], [0, 0, Math.PI / 2], 16);
+  k.box("red", 0.1 * f, 0.1 * f, 0.08 * f, [-0.45 * f, 0, 0.6 * f]);
+}
+
+/** Point defence that does not move: ring and turret, `out` away from the hull. */
+export function pointDefence(k: Kit<Mat>, at: V3, out: V3, f = 1): void {
+  gunRing(k, at, out, f);
+  k.frame(at, [0, 1, 0], out, () => k.within([0, 0, GUN_HEIGHT * f], [0, -0.12, 0], () => gunHead(k, f)));
+}
+
+/** Between the middles of neighbouring tubes of size 1, m. */
+const TUBE_STEP = 2.7;
+
+/** Missile tubes in the deck: `n` in a row along y, `out` away from it. The lids move and are not part of it. */
 export function silos(k: Kit<Mat>, at: V3, out: V3, n: number, f = 1): void {
   k.frame(at, [0, 1, 0], out, () => {
-    k.box("gun", (n * 2.7 + 0.6) * f, 3.1 * f, 0.4 * f, [0, 0, 0], [0, 0, 0], 0.1 * f);
+    k.box("gun", (n * TUBE_STEP + 0.6) * f, 3.1 * f, 0.4 * f, [0, 0, 0], [0, 0, 0], 0.1 * f);
     for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * 2.7 * f;
-      k.tube("armor", 1.05 * f, 1.05 * f, 0.3 * f, [x, 0, 0.18 * f], [Math.PI / 2, 0, 0], 8);
-      k.torus("orange", 1.12 * f, 0.07 * f, [x, 0, 0.24 * f], [0, 0, 0], 6, 8);
-      k.box("dark", 0.3 * f, 1.7 * f, 0.16 * f, [x, 0, 0.36 * f]);
+      const x = (i - (n - 1) / 2) * TUBE_STEP * f;
+      // What one sees with the lid open: a dark hole with a rim
+      k.tube("dark", 0.86 * f, 0.86 * f, 0.04 * f, [x, 0, 0.215 * f], [Math.PI / 2, 0, 0], 20);
+      k.torus("steel", 0.93 * f, 0.09 * f, [x, 0, 0.24 * f], [0, 0, 0], 8, 24);
+      k.torus("orange", 1.16 * f, 0.05 * f, [x, 0, 0.215 * f], [0, 0, 0], 6, 8);
+      k.box("dark", 0.5 * f, 0.34 * f, 0.26 * f, [x, 1.18 * f, 0.24 * f], [0, 0, 0], 0.05 * f);
     }
   });
+}
+
+/** The hinge of a lid from the middle of its tube, across the hull and out of it. */
+export const HINGE = [1.12, 0.36] as const;
+
+/** The lid of a tube of size 1; its hinge is at the origin, closed it lies towards -y, out of the hull is z. */
+export function lid(k: Kit<Mat>, f = 1): void {
+  k.tube("armor", 1.03 * f, 1.03 * f, 0.2 * f, [0, -HINGE[0] * f, 0], [Math.PI / 2, 0, 0], 8);
+  k.box("dark", 0.26 * f, 1.5 * f, 0.1 * f, [0, -HINGE[0] * f, 0.12 * f]);
+  k.box("steel", 0.36 * f, 0.4 * f, 0.16 * f, [0, -0.1 * f, 0], [0, 0, 0], 0.04 * f);
 }

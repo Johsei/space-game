@@ -24,7 +24,7 @@ use crate::civil::{self, Vessel};
 use crate::class::Class;
 pub use crate::combat::TUBES;
 use crate::combat::{self, Controls};
-use crate::condition::{self, Gear};
+use crate::condition::{self, Crew, Gear};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Beam, Near, Rules, Steering};
 use crate::person::{Person, Walk};
@@ -507,6 +507,10 @@ impl State {
         self.flights[i] = Flight::new(id, Phase::Free);
         let craft = &mut self.fight.crafts[i];
         craft.renew();
+        if start == Start::Raid {
+            // Nobody goes looking for a fight in overalls.
+            craft.ship.crew = Crew::ready(Gear::Suit);
+        }
         let class = craft.ship.class;
         let mut p = pilot::State::docked(class, Port::HIGHWATCH);
         p.status = pilot::Status::Free;

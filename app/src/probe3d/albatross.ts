@@ -7,10 +7,14 @@
 // passes between them.
 import * as THREE from "three";
 
-import { pointDefence, silos, turret } from "./arms";
+import { gunRing, silos, turret } from "./arms";
 import { armour, both, onHull, outline, type Section, side, top } from "./hulls";
 import { Kit, type V3 } from "./kit";
 import { clutter, FINE, type Mat, type Materials, sign } from "./models";
+
+/** Size of the turrets and lids (arms.ts); the turning parts are drawn by batteries.ts. */
+export const ALBATROSS_GUN = 1.4;
+export const ALBATROSS_TUBE = 1.15;
 
 export const BLADE: Section[] = [
   [105, 3.2, 3.7, 0.7, 0.5, 0.2], [98, 3.7, 7.2, 4.6, 2.6, 0.6], [90, 4.8, 11.6, 8.6, 5.6, 1], [80, 6, 12.6, 12, 9.4, 1.4], [50, 7.2, 13.8, 16, 13, 1.6],
@@ -65,10 +69,10 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "orange", BLADE, s, 9.6, 84, 84, 1, 1.4, 2.6, 0.03);
     turret(k, [13.6, 82, 0], 1.25);
     turret(k, [14.1, 12, s * 13.4], 1.35);
-    silos(k, [14.7, -39, s * 11.6], [1, 0, 0], 3, 1.15);
-    pointDefence(k, [12.9, 60, s * 13], [1, 0, s * 0.35], 1.4);
-    pointDefence(k, [14.3, -13, s * 13.2], [1, 0, s * 0.35], 1.4);
-    pointDefence(k, [6.4, 86, s * 5], [-0.8, 0, s], 1.2);
+    silos(k, [14.7, -39, s * 11.6], [1, 0, 0], 3, ALBATROSS_TUBE);
+    gunRing(k, [12.9, 60, s * 13], [1, 0, s * 0.35], ALBATROSS_GUN);
+    gunRing(k, [14.3, -13, s * 13.2], [1, 0, s * 0.35], ALBATROSS_GUN);
+    gunRing(k, [6.4, 86, s * 5], [-0.8, 0, s], ALBATROSS_GUN);
     for (let i = 0; i < 9; i++) {
       const y = 74 - i * 15;
       if (i > 0 && i !== 4 && i < 7) k.box(i % 3 === 1 ? "gun" : "armor", 0.7, 9, 4.4, [top(BLADE, y) + 0.02, y, s * (i < 2 ? 8 : 11.2)], [0, 0, 0], 0.1);
@@ -174,7 +178,7 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "window", FREIGHT, s, -19.2, 12, -24, 14, 1.2, 0.34, 0.03);
     armour(k, FREIGHT, s, -32.4, 27, -22, 6, 1.8, "gun", 0.8);
     armour(k, FREIGHT, s, -30.6, 56, 34, 4, 2.6, "armor", 0.7);
-    pointDefence(k, [-20.6, 14, s * 10], [0.3, 0, s], 1.3);
+    gunRing(k, [-20.6, 14, s * 10], [0.3, 0, s], ALBATROSS_GUN);
     onHull(k, "orange", FREIGHT, s, -28.4, 8.6, 8.6, 1, 1, 5, 0.1);
     k.pipe("dark", [[-13.4, 16, s * 6.6], [-13.4, 20, s * 7], [-15, 21, s * 7.2], [-20.6, 21, s * 8.4]], 0.5, 10);
     onHull(k, "lamp", FREIGHT, s, -25.4, 6.6, -22.6, 2, 0.5, 0.3, 0.3);

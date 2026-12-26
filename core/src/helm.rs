@@ -447,7 +447,8 @@ fn bears(s: &Ship) -> f64 {
 }
 
 /// What the computer asks of the crew on its own, m/s².
-fn bearable(s: &Ship) -> f64 {
+#[must_use]
+pub fn bearable(s: &Ship) -> f64 {
     BEARABLE + bears(s) * G0
 }
 

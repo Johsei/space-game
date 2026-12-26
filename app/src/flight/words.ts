@@ -124,6 +124,7 @@ export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> =
   [SortiePhase.BurntUp]: ["Verglüht", "Zu tief in die Atmosphäre. Unter 100 Kilometern Höhe heizt die Luft das Schiff bei diesem Tempo auf über 1000 Grad."],
   [SortiePhase.Ground]: ["Aufgeschlagen", "Das Schiff ist auf die Erde gestürzt."],
   [SortiePhase.Crash]: ["Zerschellt", "Zu schnell in die Station geflogen. Der Kollisionsschutz hält nur, was er noch bremsen kann."],
+  [SortiePhase.CrewLost]: ["Crew verloren", "Das Schiff fliegt noch, aber an Bord kann niemand mehr handeln. Mit Anzug und geschlossenem Helm übersteht die Crew auch ein Leck."],
   [SortiePhase.Shot]: ["Schiff verloren", "Die Hülle hat zu viele Treffer abbekommen."],
 };
 

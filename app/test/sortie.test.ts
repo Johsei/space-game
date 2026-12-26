@@ -182,7 +182,7 @@ describe("one flight", () => {
     assert.ok(s.armed);
     wait(s, 60, () => s.now.targets.length > 0 || !s.running);
     s.armed = false;
-    s.setInput("keys", { ...IDLE, fire: true });
+    s.setInput("keys", { ...IDLE, missile: true });
     s.setInput("keys", IDLE);
     assert.equal(s.view.tubesLeft, s.place.tubes);
     if (!s.running) return;

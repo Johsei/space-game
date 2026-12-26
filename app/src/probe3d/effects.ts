@@ -42,10 +42,16 @@ class Pool {
   }
 
   end(): void {
+    const most = Math.max(this.n, this.shown);
     for (let i = this.n; i < this.shown; i++) this.mesh.setMatrixAt(i, ZERO);
     this.shown = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    // Only what is in use goes to the graphics chip.
+    for (const [a, wide] of [[this.mesh.instanceMatrix, 16], [this.mesh.instanceColor, 3]] as const) {
+      if (!a) continue;
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, Math.max(1, most) * wide);
+      a.needsUpdate = true;
+    }
   }
 
   dispose(): void {

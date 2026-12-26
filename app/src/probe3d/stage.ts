@@ -786,6 +786,8 @@ export abstract class Stage extends View {
   private thrust = 0;
   /** 0..1, where the flame of the main engine is going. */
   protected thrustGoal = 0;
+  /** Main engines that are out, by bits. */
+  protected dead = 0;
   /** In the scene and not in the ship: whenever the number of lights changes, three.js compiles every shader anew, and the
    *  picture stands still. So lights never come, go or hide, they only get dark. */
   private readonly engineLight = new THREE.PointLight("#9cc4ff", 0, 70, 1.6);
@@ -859,7 +861,8 @@ export abstract class Stage extends View {
     this.afar.begin(this.camera);
     this.frame(dt);
     this.thrust += (this.thrustGoal - this.thrust) * Math.min(1, dt * 6);
-    this.plume.update(() => (this.thrustGoal > 0.01 ? this.thrustGoal : 0), dt);
+    const burning = this.look.engines.length / Math.max(1, this.look.engines.filter((_, i) => !((this.dead >> i) & 1)).length);
+    this.plume.update((i) => (this.thrustGoal > 0.01 && !((this.dead >> i) & 1) ? Math.min(1.2, this.thrustGoal * burning) : 0), dt);
     this.engineLight.intensity = this.ship.visible ? 900 * this.look.flame ** 2 * this.thrust : 0;
     this.engineLight.position.copy(this.engineAt).applyQuaternion(this.ship.quaternion).add(this.ship.position);
     this.materials.red.emissiveIntensity = 26 * (this.time % 1.4 < 0.12 ? 1 : 0.06);

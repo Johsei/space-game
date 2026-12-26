@@ -20,7 +20,7 @@ const KEYS: Record<string, Partial<CombatInput>> = {
   KeyA: { right: -1 }, KeyD: { right: 1 }, KeyR: { up: 1 }, KeyF: { up: -1 }, KeyT: { forward: 1 }, KeyG: { forward: -1 },
   KeyQ: { roll: -1 }, KeyE: { roll: 1 }, KeyX: { stop: true },
   ArrowLeft: { yaw: -1 }, ArrowRight: { yaw: 1 }, ArrowUp: { pitch: 1 }, ArrowDown: { pitch: -1 },
-  Space: { decoy: true }, KeyV: { fire: true },
+  Space: { decoy: true }, KeyV: { missile: true }, KeyZ: { fire: true },
 };
 const ASSIST: Record<string, Partial<CombatInput>> = {
   KeyW: { boost: true }, KeyS: { brake: true }, ShiftLeft: { drift: true }, ShiftRight: { drift: true },
@@ -46,7 +46,7 @@ export function combatKeys(held: ReadonlySet<string>, lever = false): CombatInpu
 /** Which way the keyboard moves the lever: 1, 0 or -1. */
 export const leverKeys = (held: ReadonlySet<string>) => Number(held.has("KeyW")) - Number(held.has("KeyS"));
 
-/** Standard mapping: left stick thrusters, right stick turns, A decoy, right shoulder fire. With
+/** Standard mapping: left stick thrusters, right stick turns, A decoy, right shoulder guns, X a missile. With
  *  the assistant the triggers are full thrust and brake and B or the left shoulder drifts; with
  *  the lever the right trigger is the main engine, the left one stops the ship and the D-pad
  *  rolls and pushes ahead and back. */
@@ -54,7 +54,7 @@ export function combatPad(p: PadState, lever = false): CombatInput {
   const v = (i: number) => p.buttons[i]?.value ?? 0;
   const b = (i: number) => v(i) > 0.4;
   const a = (i: number) => soften(p.axes[i] ?? 0);
-  const sticks = { ...IDLE, right: a(0), up: -a(1) || 0, yaw: a(2), pitch: -a(3) || 0, decoy: b(0), fire: b(5) };
+  const sticks = { ...IDLE, right: a(0), up: -a(1) || 0, yaw: a(2), pitch: -a(3) || 0, decoy: b(0), fire: b(5), missile: b(2) };
   if (!lever) return { ...sticks, boost: b(7), brake: b(6), drift: b(1) || b(4) };
   return {
     ...sticks, throttle: v(7) > 0.05 ? v(7) : 0, stop: b(6),

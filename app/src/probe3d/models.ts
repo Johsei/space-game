@@ -4,6 +4,7 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 
+import { gunRing, silos } from "./arms";
 import type { WoundPlace } from "./damage";
 import { Kit, type V3 } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
@@ -131,6 +132,10 @@ export function sign(text: string, color: string, size: number, texels?: number)
 
 export const SHIP_NOZZLE_Y = -33;
 
+/** Size of the turrets and lids (arms.ts); the turning parts are drawn by batteries.ts. */
+export const KESTREL_GUN = 0.8;
+export const KESTREL_TUBE = 0.537;
+
 type Part = "bow" | "front" | "tanks" | "left" | "right" | "drive" | `box${number}`;
 
 /** The freighter: bridge and habitat at the nose, containers and tanks along a lattice spine,
@@ -206,6 +211,25 @@ function shipParts(of: (part: Part) => Kit<Mat>): void {
     const a = ((i % 4) * Math.PI) / 2;
     const y = i < 4 ? 9.1 : 4.1;
     k = of(`box${i}`);
+    // Two of them hold missiles: three tubes each, one ahead of the other
+    if (i === 4 || i === 6) {
+      k.within([0, y, 0], [0, a, 0], () => {
+        k.box("armor", 3.5, 4.7, 5.1, [0, 0, 4.4], [0, 0, 0], 0.3);
+        for (const s of [1, -1]) {
+          k.box("gun", 0.5, 4.3, 3.6, [s * 1.85, 0, 4.7], [0, 0, 0], 0.12);
+          k.box("orange", 0.06, 0.5, 2.6, [s * 2.12, 1.4, 4.7]);
+          k.rod("steel", [s, -1.6, 1.15], [s, -1.6, 2], 0.12);
+        }
+      });
+      silos(k, [0, y, i === 4 ? 7.22 : -7.22], [0, 0, i === 4 ? 1 : -1], 3, KESTREL_TUBE);
+      continue;
+    }
+    // The other ring carries the turrets
+    if (i < 4) {
+      const out: V3 = ([[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]] as V3[])[i];
+      k.within([0, y, 0], [0, a, 0], () => k.box("steel", 2.3, 2.3, 0.34, [0, 0, 6.42], [0, 0, 0], 0.08));
+      gunRing(k, [6.6 * out[0], y, 6.6 * out[2]], out, KESTREL_GUN);
+    }
     k.within([0, y, 0], [0, a, 0], () => {
       k.box(paint[i], 4.4, 4.6, 4.4, [0, 0, 4.1], [0, 0, 0], 0.12);
       for (const sx of [-1, 1]) {
@@ -651,14 +675,34 @@ export function buildDrone(m: Materials): THREE.Group {
   return group;
 }
 
-/** Guided missile, 5 m long but drawn twice as big so that it can be seen; nose along x. */
+/** From the middle of a guided missile to its nozzle, m. */
+export const MISSILE_TAIL = 2.6;
+
+/** Guided missile, 5.2 m long and 0.6 m thick, nose along x. Seeker, warhead, two tanks, engine; it steers
+ *  by its swivelling nozzle and by small jets behind the nose, since there is no air for fins. */
 export function buildMissile(m: Materials): THREE.Group {
   const k = new Kit<Mat>(true);
-  k.lathe("hull", [[0.42, -4.6], [0.5, -4.4], [0.5, 3.4], [0.34, 4.6], [0, 5.1]], [0, 0, 0], [0, 0, 0], 16);
-  k.torus("orange", 0.5, 0.06, [0, 2.8, 0], [Math.PI / 2, 0, 0], 6, 20);
+  // Seeker behind glass, warhead with its warning band
+  k.lathe("glass", [[0.17, 2.38], [0.15, 2.5], [0.09, 2.58], [0, 2.6]], [0, 0, 0], [0, 0, 0], 20);
+  k.lathe("gun", [[0.3, 1.72], [0.285, 1.95], [0.23, 2.2], [0.17, 2.39]], [0, 0, 0], [0, 0, 0], 24);
+  k.tube("armor", 0.3, 0.3, 0.72, [0, 1.36, 0], [0, 0, 0], 24);
+  k.tube("orange", 0.304, 0.304, 0.1, [0, 1.16, 0], [0, 0, 0], 24);
+  // Ring of jets that turn it, and two cable ducts along the tanks
+  k.tube("dark", 0.31, 0.31, 0.2, [0, 0.9, 0], [0, 0, 0], 24);
+  k.lathe("hull", [[0.29, 0.8], [0.3, 0.74], [0.3, -0.56], [0.285, -0.62]], [0, 0, 0], [0, 0, 0], 24);
+  k.lathe("hull", [[0.285, -0.66], [0.3, -0.72], [0.3, -1.78], [0.27, -1.9]], [0, 0, 0], [0, 0, 0], 24);
+  k.tube("steel", 0.28, 0.28, 0.06, [0, -0.64, 0], [0, 0, 0], 24);
+  k.tube("orange", 0.303, 0.303, 0.05, [0, 0.4, 0], [0, 0, 0], 24);
   for (let i = 0; i < 4; i++) {
-    k.within([0, 0, 0], [0, (i * Math.PI) / 2, 0], () => k.box("dark", 0.08, 1.5, 1, [0, -3.6, 0.9]));
+    k.within([0, 0, 0], [0, (i * Math.PI) / 2, 0], () => {
+      k.tube("nozzle", 0.05, 0.03, 0.05, [0, 0.9, 0.325], [Math.PI / 2, 0, 0], 10);
+      if (i % 2 === 0) k.box("dark", 0.07, 2.4, 0.05, [0, -0.5, 0.31], [0, 0, 0], 0.015);
+      // Struts from the last tank to the engine
+      k.rod("steel", [0.17, -1.85, 0.17], [0.08, -2.12, 0.08], 0.016, 6);
+    });
   }
+  k.tube("gold", 0.12, 0.15, 0.24, [0, -2.02, 0], [0, 0, 0], 18);
+  k.lathe("nozzle", [[0.26, -MISSILE_TAIL], [0.235, -2.46], [0.19, -2.32], [0.12, -2.19], [0.075, -2.12]], [0, 0, 0], [0, 0, 0], 24);
   const inner = k.build(m, false);
   inner.rotation.z = -Math.PI / 2;
   const group = new THREE.Group();

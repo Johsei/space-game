@@ -1739,6 +1739,27 @@ impl State {
         missile.map(|m| (m.r, m.v)).or_else(drone).or_else(ship)
     }
 
+    /// The turrets of ship `i`: where each points (body axes), and whether it fires. A
+    /// [`State::mirror`] knows only what they fire at.
+    pub fn turrets(&self, i: usize) -> impl Iterator<Item = (Vec3, bool)> + '_ {
+        let c = &self.crafts[i];
+        let back = c.ship.attitude.inverse();
+        let mounts = arsenal::layout(c.ship.class).mounts.iter().enumerate();
+        mounts.map(move |(k, mount)| {
+            let from = c.ship.r + c.ship.attitude.apply(mount.at);
+            let way = match c.firing[k] {
+                _ if !self.mirror => c.mounts[k],
+                0 => mount.out,
+                AHEAD => Vec3::new(1.0, 0.0, 0.0),
+                id => self
+                    .place(id)
+                    .and_then(|(r, v)| lead(r - from, v - c.ship.v, GUN_SPEED))
+                    .map_or(mount.out, |(p, _)| back.apply(unit(p))),
+            };
+            (way, c.firing[k] != 0)
+        })
+    }
+
     /// Where the target of a ship's point defence is.
     #[must_use]
     pub fn defended(&self, i: usize) -> Option<Vec3> {

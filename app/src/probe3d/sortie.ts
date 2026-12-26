@@ -69,7 +69,7 @@ const BEACON = new THREE.Color(1, 0.92, 0.75);
 const GOAL = new THREE.Color("#ffd76a");
 const LINE = new THREE.Color("#7fc8ff");
 const CIVIL = new THREE.Color("#b9c6d8");
-const LOST = [SortiePhase.BurntUp, SortiePhase.Ground, SortiePhase.Crash, SortiePhase.Shot];
+const LOST = [SortiePhase.BurntUp, SortiePhase.Ground, SortiePhase.Crash, SortiePhase.Shot, SortiePhase.CrewLost];
 
 /** Sunlight by the height of the Sun over the rim, degrees: what to mix of night, dawn and day. */
 export function mixLight(height: number): Light {
@@ -363,8 +363,11 @@ export class SortieRenderer extends CombatRenderer {
     this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
     for (const s of now.ships) {
       this.expect(lookOf(s.model));
-      if (s.phase !== SortiePhase.Free || !s.defending) continue;
-      this.defend(rel(s.position), new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), rel(s.defending), live, lookOf(s.model));
+      if (s.phase !== SortiePhase.Free && s.phase !== SortiePhase.Docked) continue;
+      this.arm({
+        id: s.id, look: lookOf(s.model), at: rel(s.position), place: vec(s.position), velocity: vec(s.velocity),
+        q: new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), guns: s.guns, own: s.friend,
+      }, live);
     }
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
   }
