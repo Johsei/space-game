@@ -101,7 +101,7 @@ pub struct Damage {
     /// Turrets of the point defence.
     pub mounts: u8,
     /// Missile tubes.
-    pub launchers: u8,
+    pub launchers: u16,
     /// Holes in the cabin, m².
     pub holes: f64,
     /// Air in it, share of the usual pressure.
@@ -299,7 +299,12 @@ pub(crate) fn pierce(s: &mut Ship, at: Vec3, way: Vec3, blow: Blow, dice: &mut R
             Organ::Jet(n) => out(&mut d.jets, n, 0.5, Harm::Jet),
             Organ::Engine(n) => out(&mut d.engines, n, 0.2, Harm::Engine),
             Organ::Mount(n) => out(&mut d.mounts, n, 0.5, Harm::Mount),
-            Organ::Launcher(n) => out(&mut d.launchers, n, 0.4, Harm::Launcher),
+            Organ::Launcher(n) => {
+                if luck < 0.4 && d.launchers >> n & 1 == 0 {
+                    d.launchers |= 1 << n;
+                    harms.push(Harm::Launcher);
+                }
+            }
             Organ::Reactor => {
                 if luck < 0.12 {
                     harms.push(Harm::Reactor);

@@ -2,7 +2,7 @@
 //! The core decides what counts as done; the app finds the words for it. The practice drone
 //! keeps its place beside the ship and does not shoot.
 
-use crate::combat::{CREEP, TUBES};
+use crate::combat::{self, CREEP};
 use crate::helm::Steering;
 use crate::pilot::{Port, STEP};
 use crate::sortie::{Clearance, Phase, Reference, State};
@@ -116,7 +116,7 @@ impl School {
             }
             Step::Shoot => {
                 if craft.tubes == 0 {
-                    craft.tubes = TUBES;
+                    craft.tubes = combat::tubes(craft.ship.class);
                 }
                 let (id, place, v) = (craft.id, craft.ship.r + self.drone, craft.ship.v);
                 if craft.tally.drones_down > self.down {

@@ -150,7 +150,7 @@ export interface Reach {
 /** Something the map shows with a sign only. */
 export interface Blip {
   id: string;
-  kind: "vessel" | "drone" | "missile" | "decoy";
+  kind: "vessel" | "drone" | "missile" | "decoy" | "pod";
   /** After the own ship. */
   foe: boolean;
   name: string;

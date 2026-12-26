@@ -52,8 +52,10 @@ pub struct ShipGlance {
     pub fuel: f64,
     /// Change of velocity it is good for in the main engine, m/s.
     pub reserve_m_per_s: f64,
-    /// Guided missiles left.
+    /// Guided missiles left in the tubes, and besides them.
     pub tubes_left: u32,
+    /// See above.
+    pub stock: u32,
     /// Decoys left.
     pub decoys_left: u32,
     /// Ships lost so far.
@@ -133,6 +135,7 @@ pub fn glance(
             fuel: ship.fuel.0 / TANK.0,
             reserve_m_per_s: helm::reserve(ship.fuel).0,
             tubes_left: ship.tubes,
+            stock: ship.stock,
             decoys_left: ship.decoys,
             lost: ship.lost,
             docked_at: port.map(|p| p.station.into()),

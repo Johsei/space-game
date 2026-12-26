@@ -56,7 +56,7 @@ window.start = async (o) => {
   if (o.station === "longshore") base.people = [];
   bridge.board({ model });
   bridge.setData(${/* the same as in bridge.mjs */ ""}{ model, ship: cap(o.ship), speed: "0 m/s", against: "gegen Carillon", height: "402 km", push: 0, engine: 0, goal: "Carillon", distance: "0 m", closing: "0", state: "Angedockt",
-    hull: 1, tank: 0.7, crew: 1, tubes: 6, decoys: 4, most: { tubes: 6, decoys: 5 }, threatened: false, range: "5 km", blips: [], near: [] });
+    hull: 1, tank: 0.7, crew: 1, tubes: 5, stock: 18, loading: 0.4, decoys: 4, most: { tubes: 6, decoys: 5 }, threatened: false, range: "5 km", blips: [], near: [] });
   const sun = new THREE.DirectionalLight("#fff4e6", 3);
   const weather = { attitude: new THREE.Quaternion(), sun, sunAt: new THREE.Vector3(0.4, 0.5, 0.5), up: new THREE.Vector3(0, 1, 0), earth: new THREE.Color("#7fb0ff"),
     earthPower: 0.6, thrust: new THREE.Vector3(), shake: 0, hurried: false };

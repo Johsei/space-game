@@ -9,7 +9,7 @@ import { alerts } from "@/combat/damage";
 import { headline } from "@/combat/words";
 import { BattlePanel } from "@/components/battle-panel";
 import { FlightChartView } from "@/components/flight-chart";
-import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
+import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, MissileRack, StatusDial } from "@/components/flight-hud";
 import { BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
 import { FrameRate } from "@/components/frame-rate";
 import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-controls";
@@ -20,7 +20,7 @@ import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
 import { hailed, stationOf } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
@@ -249,7 +249,8 @@ export function FlightDeck({
   const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   /** Beside the buttons at the dial, before the hologram. */
-  const between = mirrored ? { left: insets.left + 190, right: insets.right + 290 } : { left: insets.left + 290, right: insets.right + 190 };
+  const taken = session.mayWalk && (camera === "bridge" || berthed || now.intruders) ? 342 : 290;
+  const between = mirrored ? { left: insets.left + 190, right: insets.right + taken } : { left: insets.left + taken, right: insets.right + 190 };
   const need = alerts(fight);
   const arcs: Arc[] = [
     { key: "hull", name: "Hülle", value: fight.hull, alert: need.hull ?? (fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined) },
@@ -259,6 +260,7 @@ export function FlightDeck({
       key: "guns" as const, name: session.guns ? "PDC" : "PDC aus", value: session.guns ? 1 - fight.heat : 0, alert: fight.overheated ? "PDC heiß" : undefined,
     }] : []),
   ];
+  const rack = session.armed ? <MissileRack tubes={factsOf(now.model).tubes.length} loaded={fight.tubesLeft} loading={fight.tubeLoading} stock={fight.stock} /> : undefined;
   const openPanel = (p: string | undefined) => {
     setFold(false);
     setPanel(p);
@@ -427,7 +429,7 @@ export function FlightDeck({
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {manned ? (
           <HudCorner mirrored={mirrored}>
-            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} notes={wide ? undefined : dialNotes} />}
+            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} rack={rack} notes={wide ? undefined : dialNotes} />}
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />

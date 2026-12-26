@@ -194,6 +194,7 @@ export class CombatRenderer extends Stage {
     const way = map(vec(view.velocity).multiplyScalar(5));
     if (view.speedMPerS > 2) s.rod(new THREE.Vector3(), way, 0.012, SCOPE_BLUE, 1.6);
     for (const m of view.missiles) {
+      if (m.pod || m.suit) continue;
       const p = rel(m);
       const at = map(p);
       // Those that have us beat faster the closer they are.
@@ -210,6 +211,7 @@ export class CombatRenderer extends Stage {
     }
     for (const d of view.decoys) s.dot(map(rel(d)), 0.03 + 0.012 * Math.sin(this.time * 40 + d.id), HOT, 1.6);
     for (const m of view.own) {
+      if (m.pod || m.suit) continue;
       const at = map(rel(m));
       s.arrow(at, toMap(vec(m.velocity).sub(vec(view.velocity)).applyQuaternion(back)), 0.08, OWN, 1.6);
     }
@@ -331,16 +333,15 @@ export class CombatRenderer extends Stage {
 
   /** All guided missiles, whoever sent them. */
   private drawMissiles(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, here: THREE.Vector3, live: number): void {
-    const all: Flying[] = [...view.missiles, ...view.own].map((body) => ({ body, at: rel(body), nose: vec(body.nose) }));
+    const all: Flying[] = [...view.missiles, ...view.own].filter((m) => !m.pod && !m.suit).map((body) => ({ body, at: rel(body), nose: vec(body.nose) }));
     for (const { body, at, nose } of all) {
-      const g = this.model(body.id, body.pod ? this.podModel : body.suit ? this.suitModel : this.missileModel);
+      const g = this.model(body.id, this.missileModel);
       this.place(g, at);
-      if (body.id === this.riding) g.scale.setScalar(1e-5);
       g.quaternion.setFromUnitVectors(X, nose);
-      if (!this.known.has(body.id) && body.ageS < 1 && !body.pod && !body.suit) this.launched(body, view);
+      if (!this.known.has(body.id) && body.ageS < 1) this.launched(body, view);
     }
     this.known = new Set(all.map((m) => m.body.id));
-    this.missiles.draw(all.filter((m) => m.body.id !== this.riding), here, live, this.glows, this.streaks, this.camera);
+    this.missiles.draw([...all, ...this.afloat(view)], here, live, this.glows, this.streaks, this.camera);
     this.sweep(view);
   }
 
@@ -385,6 +386,11 @@ export class CombatRenderer extends Stage {
 
   /** Pods and suits that hold on to a hull: they stay although they fly no more. */
   protected get held(): readonly number[] {
+    return [];
+  }
+
+  /** Pods and suits on their way whose engines are to be seen. */
+  protected afloat(_view: CombatView): Flying[] {
     return [];
   }
 
@@ -631,7 +637,7 @@ export class CombatRenderer extends Stage {
     }
     const on = this.opt.session.running;
     const data: HudData = {
-      missiles: on ? view.missiles.map((m) => {
+      missiles: on ? view.missiles.filter((m) => !m.pod && !m.suit).map((m) => {
         const p = rel(m);
         return { mark: this.mark(p), timeS: m.timeToGoS, onUs: m.flag, distance: p.length() };
       }) : [],
@@ -642,7 +648,7 @@ export class CombatRenderer extends Stage {
       course: on && view.speedMPerS > 5 ? this.course(vec(view.velocity).normalize()) : undefined,
       sight: on && this.sighted ? this.mark(nose.clone().multiplyScalar(2500)) : undefined,
       aim: on && view.aim ? { mark: this.mark(vec(view.aim.way).multiplyScalar(2500)), ready: view.aim.ready, chance: view.aim.chance } : undefined,
-      own: on ? view.own.map((m) => ({ mark: this.mark(rel(m)), distance: rel(m).length() })) : undefined,
+      own: on ? view.own.filter((m) => !m.pod && !m.suit).map((m) => ({ mark: this.mark(rel(m)), distance: rel(m).length() })) : undefined,
       disc: this.disc(),
       pain: this.pain,
     };

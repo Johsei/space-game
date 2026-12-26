@@ -103,7 +103,8 @@ pub enum Role {
     Local,
     /// Belongs to the ship.
     Crew,
-    /// Has come along with the player of the ship with this number.
+    /// Has come along with the player of the ship with this number; 0: nobody leads them, they go
+    /// for the bridge by themselves (E-065).
     Boarder(u32),
 }
 
@@ -169,6 +170,8 @@ pub struct Crowd {
     pub alarm: Option<Vec3>,
     /// The ship has been taken: nobody fights any more.
     pub beaten: bool,
+    /// Seconds since the last boarder was beaten.
+    pub calm: f64,
 }
 
 impl Folk {
@@ -364,7 +367,7 @@ impl State {
             .map(|(c, f)| (c.id, f.person.place))
             .collect();
         self.folk.retain(|f| match f.role {
-            Role::Boarder(id) => leaders.contains(&(id, f.me.place)),
+            Role::Boarder(id) => id == 0 || leaders.contains(&(id, f.me.place)),
             _ => true,
         });
     }
@@ -387,6 +390,7 @@ impl State {
             idle: 0.0,
             alarm: None,
             beaten: false,
+            calm: 0.0,
         });
         let (count, bridge, team, role) = match place {
             Place::Station(Station::Carillon) => (14, 0, 0, Role::Local),
@@ -496,6 +500,22 @@ impl State {
                 f.me.v = Vec3::ZERO;
                 f.me.low = 0.0;
                 f.me.gun.out = false;
+            }
+        }
+    }
+
+    /// The fight for ship `id` of `team` is over: whoever has come to take it is led away, and its
+    /// own people are on their feet again.
+    pub(crate) fn recover(&mut self, id: u32, team: u32) {
+        let here = Place::Ship(id);
+        self.folk.retain(|f| f.me.place != here || f.team == team);
+        for f in self.folk.iter_mut().filter(|f| f.me.place == here) {
+            if f.role == Role::Crew {
+                (f.me.health, f.me.gun.out) = (1.0, false);
+                f.mind.task = Doing::Stand;
+                f.doing = Doing::Stand;
+                (f.mind.stay, f.mind.think) = (0.0, 0.0);
+                (f.mind.foe, f.mind.seen) = (None, 0.0);
             }
         }
     }
@@ -611,7 +631,8 @@ impl State {
             |_| false,
         );
         if shot {
-            let spread = f.mind.skill.hand() * if f.role == Role::Crew { 1.0 } else { 0.7 };
+            let led = matches!(f.role, Role::Boarder(id) if id != 0);
+            let spread = f.mind.skill.hand() * if led { 0.7 } else { 1.0 };
             self.shoot(Who::Folk(f.id), f.team, &f.me, spread);
         }
         self.folk[k] = f;
@@ -758,6 +779,11 @@ impl State {
                 f.mind.pace = HURRY * 1.4;
             }
         } else {
+            if f.role == Role::Boarder(0)
+                && let Some(helm) = self.plan(f.me.place).and_then(|p| p.helm)
+            {
+                f.mind.post = helm.beside;
+            }
             if (f.mind.goal - f.mind.post).norm() > 1.0 {
                 f.mind.goal = f.mind.post;
                 f.mind.think = 0.0;

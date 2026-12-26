@@ -1,12 +1,13 @@
 // What the displays on a bridge say (AP-33). Everything comes from the core's view of the flight;
 // this only picks, sorts and words it. The same state feeds the gauges outside, so both agree.
-import { type ShipModel, type SortieOrbit, SortiePhase, SortieReference, SortieStation } from "@/core/sortie";
 import type { Quaternion, Vector } from "@/core/pilot";
+import { factsOf, type ShipModel, type SortieOrbit, SortiePhase, SortieReference, SortieStation } from "@/core/sortie";
 
+import { boardersOf } from "./contacts";
 import type { Flight } from "./flight";
 import { alarm, metres, pace, SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
 
-export type BlipKind = "station" | "goal" | "vessel" | "friend" | "foe" | "missile" | "drone";
+export type BlipKind = "station" | "goal" | "vessel" | "friend" | "foe" | "missile" | "drone" | "pod";
 
 /** Something on the scope: across and ahead, both -1..1, and whether it is above the ship. */
 export interface BridgeBlip {
@@ -38,9 +39,12 @@ export interface BridgeData {
   tank: number;
   crew: number;
   guns?: { heat: number; on: boolean };
+  /** Missiles in the tubes and in the magazine, and how far the next one is loaded, 0 to 1. */
   tubes: number;
+  stock: number;
+  loading?: number;
   decoys: number;
-  /** Of both with the magazine full. */
+  /** Tubes, and decoys with the magazine full. */
   most: { tubes: number; decoys: number };
   /** Missiles on their way to this ship, and when the first one is here. */
   threat?: { count: number; inS?: number };
@@ -98,7 +102,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
   const { fight, approach: a } = now;
   const turn = back(view.attitude);
   const rel = (p: Vector): Vector => ({ x: p.x - view.position.x, y: p.y - view.position.y, z: p.z - view.position.z });
-  const missiles = view.missiles.filter((m) => m.flag);
+  const missiles = view.missiles.filter((m) => m.flag && !m.pod && !m.suit);
   const ships = now.ships.filter((s) => s.phase === SortiePhase.Free);
   const things: { kind: BlipKind; at: Vector }[] = [
     ...[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => ({
@@ -108,8 +112,9 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     ...ships.map((s) => ({ kind: s.friend ? "friend" as const : "foe" as const, at: rel(s.position) })),
     ...view.drones.map((d) => ({ kind: "drone" as const, at: rel(d.position) })),
     ...missiles.map((m) => ({ kind: "missile" as const, at: rel(m.position) })),
+    ...boardersOf(session).map((b) => ({ kind: "pod" as const, at: b.position })),
   ];
-  const need = Math.max(...things.filter(({ kind }) => kind === "goal" || kind === "foe" || kind === "missile" || kind === "drone").map(({ at }) => size(at)));
+  const need = Math.max(...things.filter(({ kind }) => kind === "goal" || kind === "foe" || kind === "missile" || kind === "drone" || kind === "pod").map(({ at }) => size(at)));
   const range = now.threatened ? RANGES.find((r) => r > Math.min(need, 19_000))! : RANGES.find((r) => r > need) ?? RANGES.at(-1)!;
   const blips = things.flatMap(({ kind, at }): BridgeBlip[] => {
     const p = apply(turn, at);
@@ -141,7 +146,8 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     alarm: alarm(now, path),
     hull: Math.max(0, fight.hull), tank: fight.fuel, crew: 1 - fight.strain,
     guns: session.armed ? { heat: fight.heat, on: session.guns } : undefined,
-    tubes: fight.tubesLeft, decoys: fight.decoysLeft, most: session.scene,
+    tubes: fight.tubesLeft, stock: fight.stock, loading: fight.tubeLoading, decoys: fight.decoysLeft,
+    most: { tubes: factsOf(now.model).tubes.length, decoys: session.scene.decoys },
     threat: missiles.length === 0 ? undefined
       : { count: missiles.length, inS: missiles.reduce<number | undefined>((t, m) => (m.timeToGoS === undefined ? t : Math.min(t ?? Infinity, m.timeToGoS)), undefined) },
     threatened: now.threatened, dressed: fight.crew.dressed, out: fight.crew.out, blips, range: `${(range / 1000).toLocaleString("de-DE")} km`, near, orbit,

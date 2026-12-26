@@ -1,4 +1,4 @@
-// Weapons to mount on a hull: what the core gives every ship (bow gun, six missile tubes, point
+// Weapons to mount on a hull: what the core gives every ship (bow gun, missile tubes, point
 // defence, decoys; sim::combat) made visible. Only for the eye. Built with y ahead, x away from
 // the hull.
 import { outline, type Section } from "./hulls";

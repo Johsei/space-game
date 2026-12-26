@@ -65,6 +65,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-062](entscheidungen/E-062.md) Licht in den Räumen wird vorher ausgerechnet und liegt als Datei bei
 - [E-063](entscheidungen/E-063.md) Wellen mit echten Schiffen, die zusammenarbeiten; Drohnen haben PDCs (Zahlen vorgeschlagen 🧑)
 - [E-064](entscheidungen/E-064.md) Entern mit Kapsel oder Anzug durch die Hülle, Kampf zu Fuß, Schiffe kapern; Menschen an Bord mit Tagesablauf (Einzelheiten und Zahlen vorgeschlagen 🧑)
+- [E-065](entscheidungen/E-065.md) Raketenvorrat je Schiff, Computergegner entern, Kapseln als Ziel, echtes Loch in der Hülle
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 

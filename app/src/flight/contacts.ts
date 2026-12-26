@@ -1,7 +1,7 @@
 // What the ship knows of the things in sight, by the names the map has for them.
 import type { Passing } from "@/core/combat";
 import type { StationKey } from "@/core/scene";
-import { SortieClearance, SortieMark, SortieStation } from "@/core/sortie";
+import { type BoatView, SortieClearance, SortieMark, SortieStation } from "@/core/sortie";
 
 import type { Flight } from "./flight";
 import { SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
@@ -15,6 +15,12 @@ export const stationKey = (s: SortieStation): StationKey => STATIONS[s];
 export const stationOf = (key: string): SortieStation | undefined => PASSING_ORDER.find((s) => STATIONS[s] === key);
 export const passingStation = (session: Flight, s: SortieStation): Passing => session.now.passingStations[PASSING_ORDER.indexOf(s)];
 
+/** Boarders of an enemy that fly to this ship or burn through its hull, the nearest first. */
+export const boardersOf = ({ view, around }: Pick<Flight, "view" | "around">): BoatView[] =>
+  around.boats.filter((b) => !b.friend && b.on === view.id && b.burnt < 1).sort((a, b) => away(a) - away(b));
+const away = ({ position: p }: BoatView) => Math.hypot(p.x, p.y, p.z);
+export const boatName = (b: Pick<BoatView, "pod">): string => (b.pod ? "Enterkapsel" : "Enteranzug");
+
 /** What the nose can be turned to, for the core; missiles and what is gone it cannot. */
 export function markOf(session: Flight, key: string | undefined): SortieMark | undefined {
   if (key === undefined) return undefined;
@@ -23,6 +29,7 @@ export function markOf(session: Flight, key: string | undefined): SortieMark | u
   const [, kind, id] = /^craft:(\w+?)-(.*)$/.exec(key) ?? [];
   if (kind === "ship") return session.now.ships.some((x) => String(x.id) === id) ? new SortieMark.Ship({ id: Number(id) }) : undefined;
   if (kind === "drone") return session.view.drones.some((x) => String(x.id) === id) ? new SortieMark.Ship({ id: Number(id) }) : undefined;
+  if (kind === "pod") return session.view.missiles.some((x) => String(x.id) === id) ? new SortieMark.Ship({ id: Number(id) }) : undefined;
   const vessel = kind === "vessel" ? session.now.traffic.find((x) => x.name === id) : undefined;
   return vessel && new SortieMark.Vessel({ number: vessel.number });
 }
@@ -54,6 +61,10 @@ export function contactOf(session: Flight, key: string): Contact | undefined {
   if (kind === "vessel") {
     const v = now.traffic.find((x) => x.name === id);
     return v && { name: `${v.name} · ${VESSEL_KIND[v.kind]}`, passing: v.passing };
+  }
+  if (kind === "pod") {
+    const m = [...view.missiles, ...view.own].find((x) => String(x.id) === id);
+    return m?.passing && { name: boatName(m), passing: m.passing };
   }
   const [name, all] = kind === "drone" ? ["Drohne", view.drones] : ["Lenkwaffe", view.missiles];
   const passing = all.find((x) => String(x.id) === id)?.passing;

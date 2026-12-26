@@ -17,6 +17,7 @@ import {
   type Vec,
 } from "@/core/scene";
 import type { ShipModel, SortieOrbit } from "@/core/sortie";
+import { BOARDERS } from "@/flight/signs";
 
 import { drawChart, type Path, type Sheet, type Sign } from "./chart-lines";
 import { arrowTime, ringsFor } from "./scale";
@@ -1088,7 +1089,7 @@ export class SolarRenderer {
       };
       const nose = ({ attitude: a }: CraftSnapshot) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(a.x, a.y, a.z, a.w));
       for (const b of near.blips) {
-        const color = b.kind === "vessel" ? VESSEL_COLOR : b.foe ? FOE_COLOR : SHIP_COLOR;
+        const color = b.kind === "vessel" ? VESSEL_COLOR : b.kind === "pod" && b.foe ? BOARDERS : b.foe ? FOE_COLOR : SHIP_COLOR;
         signs.push(sign(`craft:${b.id}`, b.kind, b, color, 0, {}));
       }
       for (const k of STATION_KEYS) signs.push(sign(k, "station", near.stations[k], PLACE_COLOR, STATION_KM[k], {}));
@@ -1294,7 +1295,7 @@ export class SolarRenderer {
           craft = b;
           key = `craft:${b.id}`;
           say(item.text, b.name);
-          item.el.style.color = b.foe ? FOE_COLOR : VESSEL_COLOR;
+          item.el.style.color = b.kind === "pod" && b.foe ? BOARDERS : b.foe ? FOE_COLOR : VESSEL_COLOR;
           item.el.style.opacity = "0.85";
         }
       } else if (f.bodies.has(item.key as SceneKey)) {

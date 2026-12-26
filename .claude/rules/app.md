@@ -75,3 +75,7 @@ paths:
 - **Entern ansehen (E-064):** `flight.mjs … prey 'when:S.prey' tap:board-pod 'when:S.now.foot.onFoe' 'storm:17.4,0;20,0;23.5,0' shot:x`: `storm` läuft im Grundriss des Ziels zu diesen Punkten und schießt unterwegs. Zu zweit mit Server `boarding.mjs`, Haltungen allein `people.mjs f1,m1 body --pose Aim`. In den Achsen der App ist (z, y, −x) der Grundriss des Kerns.
 - **Additives Leuchten sieht man auf einem weißen Rumpf nicht.** Was dort glühen soll, braucht ein festes Netz (`cut` in `sortie.ts`).
 - **Räume fremder Schiffe** baut `Interior.expect` schon, solange man hinüberfliegen könnte. Was dort neu dazukommt, muss von da aus zu sehen sein, sonst steht das Bild beim Einbruch: `hitch.mjs --ways boarding`.
+- **Bewegung als Bildfolge beurteilen, nie nach einem Bild:** `flight.mjs … film:name,sekunden,bilder` hält das Spiel an und rechnet genaue Schritte. Von innen auf dem eigenen Schiff: `fight tap:flight-bridge tap:walk-stand stroll:… stormed:held`.
+- **Was nahe an der Kamera fliegt** (Kapseln, Schiffe daneben), kommt aus `session.around`, nicht aus `session.now`: Dort liegt es zwischen zwei Schritten, sonst ruckelt es.
+- **Orte vor den Augen:** Wechselt man das Schiff, wechseln die Achsen der Szene. `Interior.settle` stellt sie um, bevor jemand fragt, wo die Kamera ist, sonst ist ein Bild schwarz.
+- **Farbe je Instanz** (`instanceColor`) multipliziert three.js von selbst auf `colorNode`. Wer Zahlen darin versteckt (Rauch in `breach.ts`), nimmt Grau.

@@ -436,15 +436,27 @@ pub struct GunShot {
     pub down: bool,
 }
 
-/// The way through a hull.
+/// A pod or suit on its way to a hull, at it, or the hole it has made there.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct BoatView {
     /// Its number, the same as in flight.
     pub id: u32,
     /// The ship it came from.
     pub by: u32,
-    /// The ship it holds on to.
+    /// It belongs to the player's side.
+    pub friend: bool,
+    /// The ship it holds on to or is after.
     pub on: u32,
+    /// On its way; else it holds on.
+    pub flying: bool,
+    /// Its middle from the player's ship, in the axes of the flight, m.
+    pub position: Vector,
+    /// How it moves, like [`super::sortie::SortieShip::velocity`], m/s.
+    pub velocity: Vector,
+    /// How it lies: x to its bow, y up, z right.
+    pub attitude: Quaternion,
+    /// What its engines give towards the bow, share of the most; negative: backwards.
+    pub push: f64,
     /// Which of [`FloorPlan::breaches`].
     pub hole: u32,
     /// A pod; else a suit.
@@ -533,32 +545,65 @@ pub struct FootView {
     pub shots: Vec<GunShot>,
 }
 
-/// All pods and suits at a hull, and the holes they have made.
-pub(crate) fn boats(s: &State) -> Vec<BoatView> {
+/// All pods and suits on their way or at a hull, and the holes they have made, for ship `i`. `seen`
+/// is the fight as it sees it. From far away to the hull they are always in this one list, so that
+/// nothing jumps in the picture.
+pub(crate) fn boats(s: &State, i: usize, seen: &sim::combat::State) -> Vec<BoatView> {
     let burn = |pod: bool| if pod { BURN.0.0 } else { BURN.1.0 };
-    let boat = |b: &sim::boarding::Boat| BoatView {
-        id: b.id,
-        by: b.by,
-        on: b.on,
-        hole: b.hole.into(),
-        pod: b.pod,
-        burnt: (1.0 - b.left / burn(b.pod)).clamp(0.0, 1.0),
-    };
-    s.boats.iter().map(boat).collect()
+    let own = &s.fight.crafts[i];
+    let home = (own.ship.r, own.ship.attitude);
+    let flying = s.fight.missiles.iter().zip(&seen.missiles);
+    let flying = flying.filter(|(m, _)| m.kind.manned()).map(|(m, there)| {
+        let (r, attitude) = s.pod_axes(m.id).unwrap_or((m.r, home.1));
+        let hole = |k: usize| sim::boarding::nearest_hole(&s.fight.crafts[k], m.r);
+        BoatView {
+            id: m.id,
+            by: m.by,
+            friend: m.team == own.team,
+            on: m.after,
+            flying: true,
+            position: (r - home.0).into(),
+            velocity: there.v.into(),
+            attitude: attitude.into(),
+            push: m.push / m.kind.make().burn * m.nose.dot(attitude.nose()),
+            hole: s.fight.index(m.after).map_or(0, hole).into(),
+            pod: m.kind == sim::combat::Kind::Pod,
+            burnt: 0.0,
+        }
+    });
+    let holding = s.boats.iter().filter_map(|b| {
+        let (r, attitude) = s.pod_axes(b.id)?;
+        Some(BoatView {
+            id: b.id,
+            by: b.by,
+            friend: b.team == own.team,
+            on: b.on,
+            flying: false,
+            position: (r - home.0).into(),
+            velocity: seen.crafts[s.fight.index(b.on)?].ship.v.into(),
+            attitude: attitude.into(),
+            push: 0.0,
+            hole: b.hole.into(),
+            pod: b.pod,
+            burnt: (1.0 - b.left / burn(b.pod)).clamp(0.0, 1.0),
+        })
+    });
+    flying.chain(holding).collect()
 }
 
 fn ride(s: &State, i: usize) -> Option<RideView> {
     let Place::Pod(id) = s.flights[i].person.place else {
         return None;
     };
-    if let Some(b) = boats(s).into_iter().find(|b| b.id == id) {
+    if let Some(b) = s.boats.iter().find(|b| b.id == id) {
+        let burn = if b.pod { BURN.0.0 } else { BURN.1.0 };
         return Some(RideView {
             id,
             pod: b.pod,
             on: b.on,
             distance_m: 0.0,
             closing_m_per_s: 0.0,
-            burnt: Some(b.burnt),
+            burnt: Some((1.0 - b.left / burn).clamp(0.0, 1.0)),
         });
     }
     let m = s.fight.missiles.iter().find(|m| m.id == id)?;

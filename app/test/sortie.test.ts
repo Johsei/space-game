@@ -8,8 +8,9 @@ import { gearLine, sketch, stimLine } from "../src/combat/damage";
 import { CrewGear, HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
 import { RoomSkill } from "../src/core/room";
-import { LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
+import { factsOf, LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
+import { surroundings } from "../src/flight/flight";
 import { SortieSession } from "../src/flight/sortie";
 import { boardingNews } from "../src/flight/walk";
 import { waveLine, waveNews } from "../src/online/words";
@@ -189,12 +190,12 @@ describe("one flight", () => {
     s.armed = false;
     s.setInput("keys", { ...IDLE, missile: true });
     s.setInput("keys", IDLE);
-    assert.equal(s.view.tubesLeft, s.place.tubes);
+    assert.equal(s.view.tubesLeft, factsOf(s.now.model).tubes.length);
     if (!s.running) return;
     s.armed = true;
     s.mark(s.now.targets[0]);
     s.fire();
-    assert.equal(s.view.tubesLeft, s.place.tubes - 1);
+    assert.equal(s.view.tubesLeft, factsOf(s.now.model).tubes.length - 1);
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
   });
@@ -250,6 +251,7 @@ describe("boarding", () => {
     wait(s, 40, () => s.now.foot.ride?.burnt !== undefined);
     assert.match(boardingNews(s)!.text, /Brennt sich/);
     wait(s, 6, () => s.now.foot.ride === undefined);
+    s.advance(0.05);
     const { foot } = s.now;
     assert.deepEqual([foot.places[0].ship, foot.onFoe, foot.armed], [other, true, true]);
     // The pod burns for five seconds, and three of the crew of a Heron came along.
@@ -541,4 +543,26 @@ describe("the docking task of the day", () => {
   it("reads like a stopwatch", () => {
     assert.deepEqual([stopwatch(0), stopwatch(103.27), stopwatch(59.996), stopwatch(61.04, 1)], ["0:00,00", "1:43,27", "1:00,00", "1:01,0"]);
   });
+});
+
+it("a pod flies smoothly between two steps, and is through at once", async () => {
+  await initCore(CORE);
+  const s = SortieSession.prey(7, ShipModel.Kestrel, RoomSkill.Easy);
+  while (!s.prey) s.advance(1 / 60);
+  s.goOver(s.prey, true);
+  const seen = [];
+  while (!s.now.foot.onFoe && s.now.timeS < 200) {
+    const a = s.now;
+    s.advance(1 / 60);
+    seen.push([a, s.now] as const);
+  }
+  const boats = seen.filter(([a, b]) => a !== b && a.boats[0]?.id === b.boats[0]?.id && a.boats.length > 0);
+  assert.ok(boats.length > 60);
+  // Half a step on it is halfway, as seen from the own ship.
+  const rel = (v: typeof s.now, p = v.boats[0].position) => Math.hypot(p.x, p.y, p.z);
+  const [a, b] = boats[30];
+  const half = rel(b, surroundings(a, b, 0.5).boats[0].position);
+  assert.ok(Math.abs(half - (rel(a) + rel(b)) / 2) < 0.05, `${rel(a)} ${half} ${rel(b)}`);
+  const open = boats.find(([v, w]) => v.boats[0].burnt < 1 && w.boats[0].burnt >= 1)!;
+  assert.equal(surroundings(open[0], open[1], 0.1).boats[0].burnt, 1);
 });

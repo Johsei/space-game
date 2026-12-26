@@ -1,4 +1,5 @@
-//! Boarding (E-064): over to another ship, through its hull, and to its helm. Nobody is lost.
+//! Boarding (E-064, E-065): over to another ship, through its hull, and to its helm; and what
+//! computer opponents do of it. Nobody is lost.
 
 use sim::arena::{Arena, Mode, Order, Pilot, Setup, obey};
 use sim::boarding::{BURN, TAKING, outside, squad};
@@ -8,7 +9,7 @@ use sim::combat::Happening;
 use sim::folk::{Doing, Role};
 use sim::inside::ship;
 use sim::person::{GUN_LOAD, MAGAZINE, Person, Place, Walk};
-use sim::sortie::{Input, Phase, Start, State};
+use sim::sortie::{Cause, Input, Phase, Start, State};
 use sim::units::Seconds;
 use sim::waves::Assault;
 use sim::{Et, Vec3};
@@ -66,7 +67,8 @@ fn a_pod_and_a_suit_get_through_every_hull() {
                 s.flights[0].person.place == Place::Ship(id)
             });
             let burn = if pod { BURN.0.0 } else { BURN.1.0 };
-            assert!((hole - burn).abs() < 0.1, "{hole} s");
+            // Before it burns it draws the last metres in: 2.5 m take less than a second.
+            assert!(hole > burn && hole < burn + 1.0, "{hole} s");
             // Inside, beside the wall, on the floor
             let me = s.flights[0].person;
             let plan = ship(class);
@@ -167,6 +169,173 @@ fn whoever_holds_the_bridge_has_the_ship_and_can_fly_it() {
     assert_eq!((c[1].id, c[1].ship.class), (id, Class::Kestrel));
     assert!((c[0].ship.r - there).norm() < 1.0);
     assert!(!c[0].prize && c[1].prize && c[1].team == 1);
+    // It was a wreck without guns and missiles; now everything on it works.
+    assert_eq!(c[0].ship.damage.mounts, 0);
+    assert_eq!((c[0].tubes, c[0].tubes_whole()), (10, 10));
+    assert!(c[0].stock >= 30 && c[0].ship.hull >= 0.5);
+}
+
+#[test]
+fn a_pod_never_jumps() {
+    for class in Class::ALL {
+        for pod in [true, false] {
+            let (mut s, id) = raid(class);
+            obey(&mut s, 0, Order::GoOver(id, pod));
+            let Place::Pod(own) = s.flights[0].person.place else {
+                panic!("still on board");
+            };
+            // As seen from the ship it is after.
+            let there = |s: &State| {
+                let ship = &s.fight.crafts[1].ship;
+                let back = ship.attitude.inverse();
+                let (r, turn) = s.pod_axes(own).expect("on its way or at the hull");
+                (back.apply(r - ship.r), back.apply(turn.nose()))
+            };
+            let mut last = there(&s);
+            let mut open = false;
+            for _ in 0..60 * 60 {
+                steps(&mut s, Walk::default(), 1);
+                let now = there(&s);
+                let moved = (now.0 - last.0).norm();
+                // Its top speed is 280 m/s, and at the end it comes to rest.
+                assert!(moved < 285.0 / 60.0, "{class:?} {pod}: {moved} m");
+                if s.boats.iter().any(|b| b.id == own) {
+                    assert!(
+                        moved < 14.0 / 60.0,
+                        "{class:?} {pod}: {moved} m at the hull"
+                    );
+                    // Half a turn takes longer than half a second.
+                    let turned = libm::acos(now.1.dot(last.1).min(1.0));
+                    assert!(turned < 0.1, "{class:?} {pod}: {turned} rad");
+                }
+                // It stops before the hull and never gets into it: its bow is 2.1 m before a pod's
+                // middle and 1.2 m before that of a suit.
+                let hole =
+                    sim::boarding::nearest_hole(&s.fight.crafts[1], s.pod_axes(own).unwrap().0);
+                let (at, out) = outside(class, hole);
+                let before = (now.0 - at).dot(out);
+                assert!(
+                    before > if pod { 1.9 } else { 1.05 },
+                    "{class:?} {pod}: {before} m from the hull"
+                );
+                last = now;
+                open = s.boats.iter().any(|b| b.left <= 0.0);
+                if open {
+                    break;
+                }
+            }
+            assert!(open);
+            // The bow against the hull
+            let (at, out) = outside(class, s.boats[0].hole);
+            assert!((last.0 - at).dot(out) < 2.1 && last.1.dot(out) < -0.999);
+        }
+    }
+}
+
+/// A computer opponent sends a pod to the player's ship.
+fn stormed(class: Class) -> (State, Assault) {
+    let mut s = State::alone(7, class, Some(Start::Raid));
+    let mut a = Assault::begin_raid(&mut s, Skill::Medium, Seconds(0.1));
+    for _ in 0..30 {
+        a.step(&mut s, Input::default());
+    }
+    s.fight.crafts[1].ship.damage.mounts = u8::MAX;
+    let me = s.fight.crafts[0].id;
+    s.go_over(1, me, true);
+    assert!(s.fight.missiles.iter().any(|m| s.fight.boards(0, m)));
+    (s, a)
+}
+
+#[test]
+fn a_ship_whose_crew_loses_is_lost_and_one_whose_crew_wins_is_not() {
+    for strong in [false, true] {
+        let (mut s, mut a) = stormed(Class::Heron);
+        let foes = |s: &State| {
+            let on = s.folk.iter().filter(|f| f.role == Role::Boarder(0));
+            on.filter(|f| f.awake()).count()
+        };
+        let mut most = 0;
+        for _ in 0..60 * 120 {
+            a.step(&mut s, Input::default());
+            if s.fight.crafts.len() > 1 {
+                // Else it drifts into the player, who does nothing.
+                s.fight.crafts[1].ship.v = s.fight.crafts[0].ship.v;
+            }
+            most = most.max(foes(&s));
+            for f in &mut s.folk {
+                let mate = f.role == Role::Crew && f.me.place == Place::Ship(s.fight.crafts[0].id);
+                if most > 0 && (mate != strong) && (mate || f.role == Role::Boarder(0)) {
+                    f.doing = Doing::Down;
+                }
+            }
+            if s.flights[0].phase != Phase::Free || (most > 0 && s.boats.is_empty()) {
+                break;
+            }
+        }
+        // Half of a crew of six
+        assert_eq!(most, 3);
+        if strong {
+            // The hole is welded up again and everybody is well.
+            assert_eq!(s.flights[0].phase, Phase::Free);
+            assert!(s.boats.is_empty() && s.flights[0].person.seated);
+            let id = s.fight.crafts[0].id;
+            let here = s.folk.iter().filter(|f| f.me.place == Place::Ship(id));
+            assert!(here.clone().count() >= 3 && here.clone().all(|f| f.awake()));
+        } else {
+            assert_eq!(s.flights[0].phase, Phase::Lost(Cause::Taken));
+        }
+    }
+}
+
+#[test]
+fn a_chosen_pod_gets_every_turret_that_sees_it() {
+    let fire = |chosen: bool| {
+        let (mut s, mut a) = stormed(Class::Kestrel);
+        let id = s
+            .fight
+            .missiles
+            .iter()
+            .find(|m| m.kind.manned())
+            .unwrap()
+            .id;
+        let mut most = 0;
+        for _ in 0..60 * 20 {
+            let mut x = Input::default();
+            x.orders.defence = true;
+            x.controls.target = if chosen { id } else { 0 };
+            a.step(&mut s, x);
+            let c = &s.fight.crafts[0];
+            most = most.max(c.firing.iter().filter(|&&t| t == id).count());
+        }
+        most
+    };
+    assert_eq!(fire(false), 1);
+    assert!(fire(true) >= 3);
+}
+
+#[test]
+fn computer_opponents_come_now_and_then_but_only_to_somebody_at_home() {
+    let mut s = State::alone(3, Class::Kestrel, Some(Start::Raid));
+    let mut a = Assault::begin_raid(&mut s, Skill::Medium, Seconds(0.1));
+    for _ in 0..30 {
+        a.step(&mut s, Input::default());
+    }
+    // In ten minutes they think of it 120 times.
+    let times = |s: &mut State| {
+        let all = (0..36_000).filter(|n| {
+            s.fight.steps = *n;
+            s.wants_to_board(1, Skill::Medium).is_some()
+        });
+        all.count()
+    };
+    let n = times(&mut s);
+    assert!((8..=30).contains(&n), "{n} of 120");
+    let me = s.flights[0].person;
+    s.flights[0].person = Person::standing(Place::Ship(99), me.r, 0.0);
+    assert_eq!(times(&mut s), 0);
+    s.flights[0].person = me;
+    s.universe = Some(Et(0.0));
+    assert_eq!(times(&mut s), 0);
 }
 
 #[test]

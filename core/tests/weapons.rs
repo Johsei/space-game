@@ -1,9 +1,9 @@
 //! Weapons and what they do to ships (E-060). Expected values come from geometry, from the bell
 //! curve and from the flow of gas through a hole.
 
-use sim::arsenal::{self, DEBRIS, GUN_SPREAD, LAUNCHERS, Organ, SEEKER, Shot, hit_chance, layout};
+use sim::arsenal::{self, DEBRIS, GUN_SPREAD, Organ, SEEKER, Shot, hit_chance, layout};
 use sim::class::Class;
-use sim::combat::{Controls, DECOY_LIFE, Decoy, Happening, Lock, Round, State, TUBES};
+use sim::combat::{Controls, DECOY_LIFE, Decoy, Happening, Lock, Round, State, tubes};
 use sim::condition::{Crew, DOSES, Gear, SUIT_TIME};
 use sim::pilot::{Attitude, STEP};
 use sim::rng::Rng;
@@ -24,7 +24,7 @@ fn pair(seed: u32, far: f64) -> State {
     s.enter(2);
     s.crafts[1].ship.r = Vec3::new(far, 0.0, 0.0);
     s.crafts[1].ship.attitude = Attitude::facing(Vec3::new(-1.0, 0.0, 0.0));
-    s.crafts[1].tubes = TUBES;
+    s.crafts[1].tubes = tubes(Class::Kestrel);
     s
 }
 
@@ -115,7 +115,8 @@ fn every_missile_leaves_from_a_tube_of_its_own() {
         s.crafts[1].ship.damage.launchers = 0b10;
         s.crafts[1].tubes = s.crafts[1].tubes_whole();
         let mut places = Vec::new();
-        for _ in 0..LAUNCHERS {
+        let all = layout(class).launchers.len();
+        for _ in 0..all {
             let ship = s.crafts[1].ship;
             let before = s.missiles.len();
             s.launch(1, target);
@@ -136,7 +137,8 @@ fn every_missile_leaves_from_a_tube_of_its_own() {
             places.push(n);
         }
         places.sort_unstable();
-        assert_eq!(places, [0, 2, 3, 4, 5], "{class:?}");
+        let whole: Vec<usize> = (0..all).filter(|n| *n != 1).collect();
+        assert_eq!(places, whole, "{class:?}");
         for _ in 0..(1.0 / STEP.0) as u32 {
             s.step(&[drift(), drift()]);
         }

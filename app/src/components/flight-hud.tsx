@@ -3,7 +3,7 @@
 // else is in the menu that folds out beside it.
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, G, Path } from "react-native-svg";
+import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 
 import { frame, LOOKS } from "@/components/frame";
 import type { IconName } from "@/components/icon";
@@ -48,12 +48,14 @@ function sweep(from: number, to: number): string {
   return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${R} ${R} 0 ${to - from > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-export function StatusDial({ speed, notes, arcs, onTap }: {
+export function StatusDial({ speed, notes, arcs, rack, onTap }: {
   /** Number and unit with a blank between. */
   speed: string;
   /** Left out where they stand beside the dial. */
   notes?: string[];
   arcs: Arc[];
+  /** Right below the dial. */
+  rack?: ReactNode;
   onTap: () => void;
 }) {
   const [number, unit] = speed.split(" ");
@@ -85,6 +87,7 @@ export function StatusDial({ speed, notes, arcs, onTap }: {
         <Text style={styles.speed} testID="helm-speed">{number}</Text>
         <Text style={styles.unit}>{unit}</Text>
       </View>
+      {rack}
       {notes && <DialNotes notes={notes} arcs={arcs} />}
     </View>
   );
@@ -96,6 +99,28 @@ export function DialNotes({ notes, arcs }: { notes: string[]; arcs: Arc[] }) {
     <View pointerEvents="none">
       {notes.map((n) => <Text key={n} style={styles.note} testID="flight-note">{n}</Text>)}
       {arcs.map((a) => a.alert && <Text key={a.key} style={[styles.note, styles.alert]} testID={`alert-${a.key}`}>{a.alert}</Text>)}
+    </View>
+  );
+}
+
+/** Missiles, small: one stroke for every tube, full, empty or being loaded, and how many are left in the magazine. */
+export function MissileRack({ tubes, loaded, loading, stock }: { tubes: number; loaded: number; loading?: number; stock: number }) {
+  const [wide, high] = [5, 13];
+  const low = loaded + stock <= tubes / 2;
+  return (
+    <View style={styles.rack} pointerEvents="none" testID="missile-rack" accessibilityLabel={`${loaded} von ${tubes} Raketenrohren geladen, ${stock} Raketen im Magazin`}>
+      <Svg width={tubes * (wide + 2)} height={high}>
+        {Array.from({ length: tubes }, (_, i) => {
+          const full = i < loaded ? 1 : i === loaded && loading !== undefined ? loading : 0;
+          return (
+            <G key={i}>
+              <Rect x={i * (wide + 2)} y={0} width={wide} height={high} rx={1.6} fill="rgba(150, 170, 220, 0.24)" />
+              {full > 0.02 && <Rect x={i * (wide + 2)} y={high * (1 - full)} width={wide} height={high * full} rx={1.6} fill={full < 1 ? "rgba(255, 210, 120, 0.55)" : colors.sun} />}
+            </G>
+          );
+        })}
+      </Svg>
+      <Text style={[styles.note, low && styles.alert]} testID="missile-stock">+{stock}</Text>
     </View>
   );
 }
@@ -170,6 +195,7 @@ const styles = StyleSheet.create({
   dial: { width: DIAL, height: DIAL, alignItems: "center", justifyContent: "center", marginBottom: 2 },
   speed: { color: colors.text, fontFamily: typeface, fontSize: 20, lineHeight: 23, fontWeight: "700", ...shade },
   unit: { color: colors.text, fontFamily: typeface, fontSize: 11, lineHeight: 13, opacity: 0.85, ...shade },
+  rack: { flexDirection: "row", alignItems: "center", gap: 5, height: 17, marginTop: 1 },
   note: { color: colors.text, fontFamily: typeface, fontSize: 11, lineHeight: 14.5, ...shade },
   alert: { color: colors.warn, fontSize: 12, fontWeight: "700" },
   menu: { position: "absolute", ...frame(LOOKS.plate) },

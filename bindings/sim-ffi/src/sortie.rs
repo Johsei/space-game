@@ -163,6 +163,8 @@ pub enum SortiePhase {
     Shot,
     /// Whole, but nobody on board can act any more.
     CrewLost,
+    /// Boarders have taken it.
+    Taken,
 }
 
 /// Collision avoidance.
@@ -327,6 +329,10 @@ pub struct ShipFacts {
     pub guns: Vec<Hardpoint>,
     /// Missile tubes, in the order in which they fire.
     pub tubes: Vec<Hardpoint>,
+    /// Missiles it carries besides those in the tubes.
+    pub stock: u32,
+    /// Time to load one of them into a tube, s.
+    pub loader_s: f64,
     /// Blocks of thrusters.
     pub jets: Vec<Vector>,
     /// Main engines.
@@ -362,6 +368,8 @@ pub fn ship_facts() -> Vec<ShipFacts> {
     let facts = |c: Class| ShipFacts {
         guns: points(arsenal::layout(c).mounts),
         tubes: points(arsenal::layout(c).launchers),
+        stock: arsenal::layout(c).stock,
+        loader_s: arsenal::layout(c).loader.0,
         jets: parts(c, |o| matches!(o, arsenal::Organ::Jet(_))),
         engines: parts(c, |o| matches!(o, arsenal::Organ::Engine(_))),
         crew: arsenal::layout(c).crew,
@@ -466,6 +474,7 @@ impl From<core::Phase> for SortiePhase {
             core::Phase::Lost(core::Cause::Crash) => Self::Crash,
             core::Phase::Lost(core::Cause::Shot) => Self::Shot,
             core::Phase::Lost(core::Cause::Crew) => Self::CrewLost,
+            core::Phase::Lost(core::Cause::Taken) => Self::Taken,
         }
     }
 }
@@ -681,12 +690,14 @@ pub struct SortieView {
     pub approach: SortieApproach,
     /// The player as a person.
     pub foot: FootView,
-    /// Pods and suits at any hull, and the holes they have made.
+    /// Pods and suits under way and at any hull, and the holes they have made.
     pub boats: Vec<foot::BoatView>,
     /// Seconds until the next pod or suit is ready.
     pub ready_s: f64,
     /// Others are inside the own ship or burn through its hull.
     pub intruders: bool,
+    /// How far they have taken it, 0 to 1.
+    pub losing: f64,
 }
 
 /// The orbit of the ship with its engines off.
@@ -725,8 +736,6 @@ pub struct SortieScene {
     pub warp_floor_m: f64,
     /// An orbit that comes lower than this ends in the air, m.
     pub burn_height_m: f64,
-    /// Guided missiles after a visit to a station.
-    pub tubes: u32,
     /// Largest offset for docking, m.
     pub offset_limit_m: f64,
     /// Every port, those of one station in the order of [`SortieView::berth`].
@@ -756,7 +765,6 @@ pub fn sortie_scene() -> SortieScene {
         orbit_radius_m: core::orbit_radius().0,
         warp_floor_m: core::WARP_FLOOR.0,
         burn_height_m: core::BURN_HEIGHT.0,
-        tubes: core::TUBES,
         offset_limit_m: core::CLAMP_OFFSET.0,
         ports: Port::all()
             .map(|p| PortScene {
@@ -1323,9 +1331,10 @@ pub(crate) fn view(
             angle_ok: a.angle <= core::CLAMP_ANGLE,
         },
         foot: foot::view(s, i, shots),
-        boats: foot::boats(s),
+        boats: foot::boats(s, i, &seen),
         ready_s: flight.hangar,
         intruders: s.crafts_boarded(i),
+        losing: flight.losing / sim::boarding::TAKING.0,
     }
 }
 

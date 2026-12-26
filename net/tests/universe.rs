@@ -6,7 +6,7 @@ use net::host::Host;
 use net::message::{Absent, Refusal};
 use sim::arena::{Mode, Order, Setup};
 use sim::class::Class;
-use sim::combat::{DECOYS, TUBES};
+use sim::combat::{DECOYS, magazine, tubes};
 use sim::constants::GM_EARTH;
 use sim::helm::{Steering, TANK};
 use sim::person::{Person, Place, Walk};
@@ -164,6 +164,7 @@ impl Server {
                 fuel: Kilograms(TANK.0 * 0.4),
                 hull: 0.7,
                 tubes: 3,
+                stock: 0,
                 decoys: 5,
                 place: Whereabouts::Free {
                     r,
@@ -218,7 +219,8 @@ fn a_wrong_code_finds_nothing_and_a_right_one_a_new_ship() {
     assert_eq!(s.refused(a), None);
     let ship = s.ship(a);
     assert_eq!(docked(&ship).station, Station::Carillon);
-    assert_eq!(state(&ship), (Class::Heron, TANK.0, 1.0, TUBES, DECOYS, 0));
+    assert_eq!(state(&ship), (Class::Heron, TANK.0, 1.0, 8, DECOYS, 0));
+    assert_eq!(ship.stock, magazine(Class::Heron));
     // Now it is there for everybody who has the code.
     let b = s.join("Ben", Class::Kestrel, false);
     assert_eq!(s.refused(b), None);
@@ -524,9 +526,9 @@ fn testing_is_easy_and_nobody_harms_anybody() {
     s.run(0.5);
     // Both the player and the host know it.
     let full = |r: &Record| (r.fuel.0 > TANK.0 * 0.999, r.hull, r.tubes, r.decoys);
-    assert_eq!(full(&s.ship(a)), (true, 1.0, TUBES, DECOYS));
+    assert_eq!(full(&s.ship(a)), (true, 1.0, 6, DECOYS));
     s.run(20.0);
-    assert_eq!(full(&s.kept("Ada").ship), (true, 1.0, TUBES, DECOYS));
+    assert_eq!(full(&s.kept("Ada").ship), (true, 1.0, 6, DECOYS));
     s.players[a].0.order(Order::Home);
     s.run(0.5);
     assert_eq!(docked(&s.ship(a)).station, Station::Carillon);
@@ -800,7 +802,10 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
         let ship = Member::decode(&text.replace(from, to)).expect(to).ship;
         assert!((0.0..=TANK.0).contains(&ship.fuel.0), "{to}");
         assert!(ship.hull > 0.0 && ship.hull <= 1.0, "{to}");
-        assert!(ship.tubes <= TUBES && ship.decoys <= DECOYS, "{to}");
+        assert!(
+            ship.tubes <= tubes(ship.class) && ship.decoys <= DECOYS,
+            "{to}"
+        );
         // A host can do something with it.
         let member = Member::decode(&text.replace(from, to)).unwrap();
         let mut host = Host::universe(1, Et(DATE + 1e6), vec![member]);

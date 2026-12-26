@@ -600,7 +600,8 @@ fn packets_are_small() {
         "{mean} bytes a packet, {} kB/s for each player",
         mean * 20 / 1000
     );
-    assert!(mean < 1_200, "{mean}");
+    // One TCP segment holds about 1400. Since missiles are loaded from a magazine more of them fly.
+    assert!(mean < 1_350, "{mean}");
 }
 
 #[test]

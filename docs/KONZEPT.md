@@ -367,7 +367,7 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 
 **Waffen und Treffer (E-060):** Was trifft, folgt aus Bahnen, Winkeln und Größen. Vorläufige Startwerte 🧑:
 
-- *Raketen* kommen aus sechs echten Rohren (24 m/s Ausstoß, Zündung nach 0,6 s, 12 g, Treibstoff für 1.900 m/s) und verfehlen nur, wenn ihnen Treibstoff oder Sicht fehlt.
+- *Raketen* kommen aus echten Rohren (Kestrel 6, Heron 8, Albatross 10), ein Lader füllt sie einzeln aus dem Vorrat nach (18, 32, 60 Raketen; alle 10, 10, 18 s; E-065). Sie fliegen (24 m/s Ausstoß, Zündung nach 0,6 s, 12 g, Treibstoff für 1.900 m/s) und verfehlen nur, wenn ihnen Treibstoff oder Sicht fehlt.
 - *Köder* wirken, wenn das Schiff kalt und noch weit weg ist. Ob der Suchkopf wechselt, hängt von Hitze, Winkel und Größe ab.
 - *PDCs* sind die Hauptabwehr: 4, 6 oder 8 Türme, je 25 Schuss pro Sekunde mit 1.400 m/s. Die Schüsse streuen als Glockenkurve, die Trefferchance fällt mit dem Quadrat der Entfernung. Grenze ist die Hitze.
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
@@ -394,7 +394,7 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 | Heron | 140 m | 4,3 g | 47°/s | 3 Lenkwaffen |
 | Albatross | 214 m | 3,3 g | 32°/s | 3 Lenkwaffen, mehr Reserve |
 
-Raketenrohre und Köder sind bei allen gleich, PDCs haben sie vier, sechs und acht. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
+Köder sind bei allen gleich, PDCs haben sie vier, sechs und acht, Raketenrohre sechs, acht und zehn. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
 
 **Drei Brücken (E-050):** Von außen oder von der Brücke aus fliegen, umschalten geht jederzeit. Die Kestrel hat ein enges Cockpit für einen, die Heron einen Gefechtsstand mit vier Leuten, die Albatross eine Brücke auf zwei Ebenen mit acht. Vor den Fenstern ist zu sehen, was wirklich draußen ist, und alle Anzeigen kommen aus demselben Stand wie das Bild von außen.
 
@@ -459,7 +459,7 @@ Während einer Passage am PC:
 
 **Zu Fuß (E-055):** aufstehen, durch das Schiff und die Schleuse in die Station gehen, dort anderen Spielern begegnen und sie auf ihrem Schiff besuchen. Besatzungen und Stationsleute gehen dort ihrem Tag nach. Perspektive: Räume mit Gewicht in den drehenden Ringen, eine Crew, die sich im Schiff bewegt.
 
-**Entern (E-064):** Mit Enterkapsel oder Enteranzug zu einem feindlichen Schiff, durch die Hülle brennen, die Brücke nehmen und das Schiff behalten. Drinnen kämpft man zu Fuß mit einer Handfeuerwaffe gegen die Besatzung oder andere Spieler. Wer fällt, ist gleich wieder am eigenen Steuer. Nicht im Universum, dort tun Spieler einander nichts.
+**Entern (E-064):** Mit Enterkapsel oder Enteranzug zu einem feindlichen Schiff, durch die Hülle brennen, die Brücke nehmen und das Schiff behalten. Drinnen kämpft man zu Fuß mit einer Handfeuerwaffe gegen die Besatzung oder andere Spieler. Wer fällt, ist gleich wieder am eigenen Steuer. Computergegner entern hin und wieder auch den Spieler, ihre Kapseln sind Ziele für die PDCs (E-065). Nicht im Universum, dort tun Spieler einander nichts.
 
 ### 6.5 Das Signaturerlebnis: Die Jagd
 

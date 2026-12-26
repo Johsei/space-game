@@ -10,7 +10,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { SolarSystem3D } from "@/components/solar-system-3d";
 import { roomScene, type ShipGlance } from "@/core/room";
-import type { ShipModel } from "@/core/sortie";
+import { factsOf, type ShipModel } from "@/core/sortie";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { distance, duration, num, speed } from "@/format";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -49,12 +49,14 @@ export function whereabouts(s: ShipGlance): string {
 
 const whole = (x: number) => `${num(100 * x)} %`;
 
-export function ShipState({ ship, tubes, decoys }: { ship: ShipGlance; tubes: number; decoys: number }) {
+export function ShipState({ ship, decoys }: { ship: ShipGlance; decoys: number }) {
+  const facts = factsOf(ship.model);
+  const [missiles, most] = [ship.tubesLeft + ship.stock, facts.tubes.length + facts.stock];
   return (
     <View style={styles.gauges} testID="ship-state">
       <Gauge icon="hull" label="Hülle" value={whole(ship.hull)} share={ship.hull} color={colors.good} testID="state-hull" />
       <Gauge icon="tank" label="Tank" value={whole(ship.fuel)} share={ship.fuel} color="#5cb8ff" testID="state-tank" />
-      <Gauge icon="missile" label="Lenkwaffen" value={String(ship.tubesLeft)} share={ship.tubesLeft / tubes} color={colors.sun} />
+      <Gauge icon="missile" label="Lenkwaffen" value={String(missiles)} share={missiles / most} color={colors.sun} />
       <Gauge icon="decoy" label="Köder" value={String(ship.decoysLeft)} share={ship.decoysLeft / decoys} color="#c9a2ff" />
     </View>
   );

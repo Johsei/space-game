@@ -10,7 +10,7 @@ use sim::pilot::{self, Attitude, Port, STEP, Station, approach};
 use sim::sight::Danger;
 use sim::sortie::{
     AIR_TOP, Attack, Cause, Clearance, HEAT_LIMIT, Input, Mark, Orbit, Orders, Parked, Phase,
-    Pointing, Reference, Start, State, TUBES, Warning, air_density, orbit_radius,
+    Pointing, Reference, Start, State, Warning, air_density, orbit_radius,
 };
 use sim::station;
 use sim::{Meters, Seconds, Vec3};
@@ -255,7 +255,7 @@ fn undocking_backs_out_and_the_pilot_finds_the_other_port() {
     assert_eq!(s.flights[0].phase, Phase::Docked(Port::LONGSHORE), "{t}");
     // The round goes on: Carillon, Highwatch, Longshore and again.
     assert_eq!(s.flights[0].goal.station, Station::Carillon);
-    assert!((s.fight.crafts[0].ship.hull - 1.0).abs() < 1e-12 && s.fight.crafts[0].tubes == TUBES);
+    assert!((s.fight.crafts[0].ship.hull - 1.0).abs() < 1e-12 && s.fight.crafts[0].tubes == 6);
     assert!(s.flights[0].bump.0 < 0.7);
 }
 
@@ -388,7 +388,7 @@ fn guided_missiles_go_where_they_are_sent() {
         s.fight.crafts[0].ship.attitude = pilot::Attitude::facing(to / to.norm());
         let id = s.fight.drones[0].id;
         s.launch(0, id);
-        assert_eq!(s.fight.crafts[0].tubes, TUBES - 1);
+        assert_eq!(s.fight.crafts[0].tubes, 5);
         for step in 0..(20.0 / STEP.0) as u32 {
             if step == 20 {
                 // Its turret is too much for one, but hardly for two.

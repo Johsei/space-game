@@ -69,7 +69,7 @@ function parts(k: Kit<Mat>): void {
     onHull(k, "orange", BLADE, s, 9.6, 84, 84, 1, 1.4, 2.6, 0.03);
     turret(k, [13.6, 82, 0], 1.25);
     turret(k, [14.1, 12, s * 13.4], 1.35);
-    silos(k, [14.7, -39, s * 11.6], [1, 0, 0], 3, ALBATROSS_TUBE);
+    silos(k, [14.7, -37.45, s * 11.6], [1, 0, 0], 5, ALBATROSS_TUBE);
     gunRing(k, [12.9, 60, s * 13], [1, 0, s * 0.35], ALBATROSS_GUN);
     gunRing(k, [14.3, -13, s * 13.2], [1, 0, s * 0.35], ALBATROSS_GUN);
     gunRing(k, [6.4, 86, s * 5], [-0.8, 0, s], ALBATROSS_GUN);

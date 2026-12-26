@@ -198,6 +198,7 @@ impl Member {
             format!("fuel {}", s.fuel.0),
             format!("hull {}", s.hull),
             format!("missiles {}", s.tubes),
+            format!("magazine {}", s.stock),
             format!("decoys {}", s.decoys),
             format!("lost {}", s.lost),
             format!("at {}", s.at.0),
@@ -268,6 +269,7 @@ impl Member {
                 fuel: Kilograms(one("fuel").unwrap_or(TANK.0).clamp(0.0, TANK.0)),
                 hull: one("hull").unwrap_or(1.0).clamp(0.01, 1.0),
                 tubes: count("missiles").unwrap_or(new.tubes).min(new.tubes),
+                stock: count("magazine").unwrap_or(new.stock).min(new.stock),
                 decoys: count("decoys").unwrap_or(new.decoys).min(new.decoys),
                 lost: count("lost").unwrap_or(0),
                 place: docked

@@ -6,12 +6,12 @@ import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene,
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
-  sortieScene, SortieStation, type ShipModel, type SortieView,
+  type BoatView, footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
-import { markOf } from "./contacts";
+import { boardersOf, markOf } from "./contacts";
 import { hunted } from "./stealth";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
@@ -24,6 +24,10 @@ export interface Surroundings {
   parked: readonly Vector[];
   /** The player's feet in the axes of the place they are in, and that place: its origin from the ship. */
   feet: { at: Vector; origin: Vector; attitude: Quaternion };
+  /** The other ships as they are at this moment, and the pods and suits at them: whoever looks at them from two metres
+   *  away sees every step of the core. */
+  ships: readonly SortieShip[];
+  boats: readonly BoatView[];
   seconds: number;
 }
 
@@ -47,6 +51,20 @@ export function surroundings(a: SortieView, b: SortieView, t: number): Surroundi
     },
     traffic: b.traffic.map(({ name, position }, i) => (a.traffic[i]?.name === name ? between(a.traffic[i].position, position) : position)),
     parked: b.parked.map(({ model, position }, i) => (a.parked[i]?.model === model ? between(a.parked[i].position, position) : position)),
+    ships: b.ships.map((s) => {
+      const was = t === 1 ? undefined : a.ships.find((x) => x.id === s.id);
+      if (!was) return s;
+      // As seen from the ship, whose place in the view stays that of the last step.
+      const [p, q, o, n] = [was.position, s.position, a.fight.position, b.fight.position];
+      const rel = (x: Vector, y: Vector) => ({ x: x.x - y.x, y: x.y - y.y, z: x.z - y.z });
+      const at = blend(rel(p, o), rel(q, n), t);
+      return { ...s, position: { x: n.x + at.x, y: n.y + at.y, z: n.z + at.z }, attitude: turn(was.attitude, s.attitude, t) };
+    }),
+    // Whoever is through is inside at once: then the hole has to be there, too.
+    boats: b.boats.map((s) => {
+      const was = t === 1 ? undefined : a.boats.find((x) => x.id === s.id);
+      return was ? { ...s, position: blend(was.position, s.position, t), attitude: turn(was.attitude, s.attitude, t), burnt: s.burnt < 1 ? was.burnt + (s.burnt - was.burnt) * t : 1 } : s;
+    }),
     seconds: b.timeS,
   };
 }
@@ -229,6 +247,15 @@ export abstract class Flight implements FightSource {
     this.gone.clear();
   }
 
+  /** How many boarders fly to this ship or burn through its hull, and how soon the first is there, s. */
+  get boarders(): { count: number; pod: boolean; inS?: number; burnt?: number; id: number } | undefined {
+    const all = boardersOf(this);
+    if (all.length === 0) return undefined;
+    const [first] = all;
+    const at = this.view.missiles.find((m) => m.id === first.id);
+    return { count: all.length, pod: first.pod, id: first.id, inS: at?.timeToGoS, burnt: first.flying ? undefined : first.burnt };
+  }
+
   /** The enemy ship one could send boarders to: the chosen one, else the nearest. */
   get prey(): number | undefined {
     const { target } = this;
@@ -285,7 +312,7 @@ export abstract class Flight implements FightSource {
     this.onChange();
   }
 
-  /** Chooses an enemy, a drone or a ship: the next missile is for it, too. Once more, and it is neither. */
+  /** Chooses an enemy, a drone, a ship or its boarders: the guns take it first, and the next missile is for it, too. Once more, and it is neither. */
   mark(id: number): void {
     const key = this.keyOf(id);
     if (this.picked === key && this.marked.delete(id)) this.picked = undefined;
@@ -297,7 +324,7 @@ export abstract class Flight implements FightSource {
   }
 
   private keyOf(id: number): string {
-    return `craft:${this.view.drones.some((d) => d.id === id) ? "drone" : "ship"}-${id}`;
+    return `craft:${this.now.boats.some((b) => b.id === id) ? "pod" : this.view.drones.some((d) => d.id === id) ? "drone" : "ship"}-${id}`;
   }
 
   /** What the nose can be turned to: what is chosen, else the enemy the guns would take. */
@@ -317,7 +344,7 @@ export abstract class Flight implements FightSource {
     }
   }
 
-  /** The number of the chosen ship or drone, if it is one. */
+  /** The number of the chosen ship, drone or pod, if it is one. */
   get target(): number | undefined {
     const mark = markOf(this, this.picked);
     return mark && SortieMark.Ship.instanceOf(mark) ? mark.inner.id : undefined;

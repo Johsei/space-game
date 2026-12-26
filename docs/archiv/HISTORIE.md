@@ -73,3 +73,4 @@
 | 26.12.2026 | Nachtlauf wieder grün | PR #71. Der Kartentest wartete auf ein umbenanntes Feld, die Lecksuche im Gefecht schwankte mit der Zahl der Raketen. Am Spiel lag beides nicht |
 | 26.12.2026 | PDCs auf das gewählte Ziel | PR #72. Von Hand feuern die PDCs auf den angetippten Feind, egal wohin die Nase zeigt und wie weit er weg ist. „Ausrichten“ geht auch für Feinde und andere Schiffe (AP-54) |
 | 26.12.2026 | Entern und Kampf zu Fuß | PR #73. Mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, zu Fuß kämpfen, Schiffe kapern, allein und in Räumen. Besatzungen gehen ihrem Tag nach und weichen aus (AP-55, E-064) |
+| 26.12.2026 | Durchbrennen neu, Raketenvorrat, Gegner entern | PR #74. Die Kapsel legt an, statt durch die Hülle zu fliegen, und brennt ein echtes Loch hinein. Rohre laden aus einem Vorrat nach, gekaperte Schiffe sind wieder heil. Computergegner entern hin und wieder, ihre Kapseln sind markiert (AP-56, E-065) |

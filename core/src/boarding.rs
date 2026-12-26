@@ -10,20 +10,27 @@
 //! it changes its team, its crew gives up, and it fights on for the others. One of them may take
 //! its helm ([`State::change_ships`]) and leave the old ship to its computer.
 //!
+//! **Computer opponents do the same now and then (E-065)**: a pod with a few of their crew, never
+//! to anybody who is not at home, never in the universe. Nobody leads those people, they go for the
+//! bridge by themselves ([`Role::Boarder`] of 0). A player flying alone whose ship is taken has
+//! lost it as if it had been shot down; in a room they get a new one.
+//!
 //! **Nobody is lost.** A pod that is shot down, a target that goes up, somebody who falls: the
 //! player is back at their own helm. Meanwhile the ship's computer flies the own ship, and it does
 //! not fire at one with own people on board. In the universe (E-049) nobody boards anybody.
 //!
-//! **Simplifications**: the way back needs no time; the hole is sealed, no air is lost; companions
+//! **Simplifications**: the new crew of a ship has everything on it working again at once; the way back needs no time; the hole is sealed, no air is lost; companions
 //! are there again for the next pod; a pod flies through the radiators of its target.
 
 use crate::arsenal::Make;
+use crate::bots::Skill;
 use crate::class::Class;
 use crate::combat::{Craft, Happening, Kind, Lock, Missile};
-use crate::folk::Role;
+use crate::folk::{Folk, Role, crew};
 use crate::inside::{Breach, ship};
 use crate::person::{Person, Place};
 use crate::pilot::{Attitude, STEP};
+use crate::rng::Rng;
 use crate::sortie::{Phase, State};
 use crate::units::{Meters, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
@@ -38,24 +45,46 @@ pub const BURN: (Seconds, Seconds) = (Seconds(5.0), Seconds(8.0));
 pub const TAKING: Seconds = Seconds(5.0);
 /// Time until the next pod or suit is ready.
 pub const READY: Seconds = Seconds(25.0);
-/// This near to the hull it takes hold, m, …
-const HOLD: f64 = 3.0;
+/// Boarders this near to the helm have their hands on it, m.
+const AT_HELM: f64 = 2.2;
+/// So long after the last shot everything on board is as it was, s.
+const AFTERMATH: f64 = 20.0;
+/// This near to where it lies at the hull it takes hold, m, …
+const HOLD: f64 = 2.5;
 /// … if it is no faster than this against it, m/s.
 const TOUCH: f64 = 14.0;
-/// Fastest it closes in, m/s, and slowest.
-const CLOSING: (f64, f64) = (280.0, 5.0);
+/// Fastest it closes in, m/s.
+const CLOSING: f64 = 280.0;
 /// It aims at a place this far beside the hull until it is on the right side of it, m.
 const BESIDE: f64 = 45.0;
-/// How far it is outside while it burns, m.
-const OUTSIDE: f64 = 1.4;
+/// How far the middle of a pod, and of a suit, is outside while it burns, m: the collar at its bow
+/// lies against the hull.
+pub const OUTSIDE: (f64, f64) = (2.0, 1.15);
+/// How fast it closes the last gap once it has taken hold: so much for every metre, 1/s, and so
+/// much in any case, m/s. With that it meets the hull.
+const DRAW_IN: (f64, f64) = (2.0, 1.2);
+/// How it comes to rest before the hull: speed for every metre that is left, 1/s, and how firmly
+/// it holds the speed it wants, 1/s.
+const HALT: (f64, f64) = (2.5, 8.0);
+/// Over this distance it turns its bow to the hull, m.
+const LINE_UP: f64 = 60.0;
+/// Time until a computer opponent has another pod ready, s.
+const BOT_READY: f64 = 90.0;
+/// How often a computer opponent thinks about it, s, and how likely it is then to do it, by
+/// [`Skill`].
+const BOT_THINKS: f64 = 5.0;
+/// See [`BOT_THINKS`].
+const BOT_BOARDS: [f64; 3] = [0.08, 0.15, 0.2];
 
 /// A pod or suit that has taken hold of a hull; later the hole it has made.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Boat {
     /// Its number, the same as in flight.
     pub id: u32,
-    /// The ship it came from.
+    /// The ship it came from, and its team.
     pub by: u32,
+    /// See [`Boat::by`].
+    pub team: u32,
     /// The ship it holds on to.
     pub on: u32,
     /// Which of [`crate::inside::Plan::breaches`].
@@ -64,6 +93,24 @@ pub struct Boat {
     pub pod: bool,
     /// Seconds until it is through; 0: the hole is open.
     pub left: f64,
+    /// From where it holds on to where it is, in the axes of the ship, m: it is drawn in.
+    pub gap: Vec3,
+}
+
+/// How far the middle of a pod or suit is from the hull it holds on to.
+const fn outside_by(pod: bool) -> f64 {
+    if pod { OUTSIDE.0 } else { OUTSIDE.1 }
+}
+
+/// Where a pod or suit at `p` points its bow, in the axes of its target: at hole `n`, close by it
+/// more and more straight at the hull.
+fn bow(class: Class, n: u8, p: Vec3) -> Vec3 {
+    let (at, out) = outside(class, n);
+    let to = at - p;
+    let far = to.norm();
+    let near = (1.0 - far / LINE_UP).clamp(0.0, 1.0);
+    let way = to / far.max(1e-6) * (1.0 - near) - out * near;
+    way / way.norm().max(1e-6)
 }
 
 /// How many of the crew come along in a pod.
@@ -96,19 +143,26 @@ pub(crate) fn steer(m: &mut Missile, make: &Make, target: &Craft) {
     let (r, v) = target.was;
     let (at, out) = outside(ship.class, nearest(target, target.was, m.r));
     let out = ship.attitude.apply(out);
-    let hole = r + ship.attitude.apply(at) + out * 0.5;
+    let hole = r + ship.attitude.apply(at) + out * outside_by(m.kind == Kind::Pod);
     let off = m.r - hole;
     let beside = off.dot(out) < 0.6 * off.norm() && off.norm() > 6.0;
     let goal = if beside { hole + out * BESIDE } else { hole };
     let to = goal - m.r;
     let far = to.norm().max(1e-6);
-    // Half of the thrust is left for whatever the other one does.
-    let speed = (make.burn * far)
-        .sqrt()
-        .clamp(CLOSING.1, CLOSING.0)
-        .min(far * 4.0 + 1.0);
+    // Far out it can stop with half of its thrust, the other half is left for whatever the other
+    // one does; the last metres it only creeps, or it would go right through the hull.
+    let soft = make.burn / (2.0 * HALT.0);
+    let speed = ((make.burn * far + soft * soft).sqrt() - soft).min(CLOSING);
+    // The hole goes round with its ship.
+    let v = v + ship.attitude.apply(ship.rate.cross(at));
     let want = v + to / far * speed;
-    let push = (want - m.v) * 3.0 + ship.attitude.apply(ship.thrust);
+    // As it comes nearer it has to become slower: what that takes is known before it is late.
+    let brake = if speed < CLOSING {
+        make.burn * speed / (2.0 * (speed + soft))
+    } else {
+        0.0
+    };
+    let push = (want - m.v) * HALT.1 - to / far * brake + ship.attitude.apply(ship.thrust);
     let size = push.norm();
     if m.age < make.light || size < 1e-6 {
         m.push = 0.0;
@@ -117,6 +171,12 @@ pub(crate) fn steer(m: &mut Missile, make: &Make, target: &Craft) {
     m.push = size.min(make.burn).min(m.fuel / STEP.0);
     m.nose = push / size;
     m.fuel -= m.push * STEP.0;
+}
+
+/// Which hole a pod at `r` is after.
+#[must_use]
+pub fn nearest_hole(target: &Craft, r: Vec3) -> u8 {
+    nearest(target, (target.ship.r, target.ship.v), r)
 }
 
 impl State {
@@ -145,11 +205,11 @@ impl State {
         if !self.can_board(i, target) || self.fight.mirror {
             return;
         }
-        let id = self.fight.id();
         let c = self.fight.crafts[i];
         let Some(k) = self.fight.index(target) else {
             return;
         };
+        let id = self.fight.id();
         let to = self.fight.crafts[k].ship.r - c.ship.r;
         // Out of the own hull at a hole that nobody had to burn: the side where the other one is.
         let (at, out) = outside(
@@ -174,6 +234,11 @@ impl State {
             lock: Lock::Ship(target),
         });
         let f = &mut self.flights[i];
+        if f.bot {
+            // Its pilot stays where they are.
+            f.hangar = BOT_READY;
+            return;
+        }
         f.hangar = READY.0;
         f.person = Person {
             health: f.person.health,
@@ -182,20 +247,60 @@ impl State {
         self.mark_boarded();
     }
 
+    /// Whom the computer opponent on ship `i` sends a pod to now, if anybody. It remembers nothing:
+    /// the same moment always gives the same answer.
+    #[must_use]
+    pub fn wants_to_board(&self, i: usize, skill: Skill) -> Option<u32> {
+        let me = &self.fight.crafts[i];
+        let beat = (BOT_THINKS / STEP.0) as u32;
+        if !(self.fight.steps + me.id * 53).is_multiple_of(beat) || !me.alive() {
+            return None;
+        }
+        let mut dice = Rng::new(u64::from(self.fight.steps), &[0xB0A2, u64::from(me.id)]);
+        let often = match skill {
+            Skill::Easy => BOT_BOARDS[0],
+            Skill::Medium => BOT_BOARDS[1],
+            Skill::Hard => BOT_BOARDS[2],
+        };
+        if dice.next_f64() >= often || self.crafts_boarded(i) {
+            return None;
+        }
+        let far = |k: usize| (self.fight.crafts[k].ship.r - me.ship.r).norm();
+        let prey = (0..self.flights.len()).filter(|&k| {
+            let c = &self.fight.crafts[k];
+            let home = self.flights[k].person.place == Place::Ship(c.id);
+            // One at a time, and only where somebody can do something about it.
+            let free = !self.crafts_boarded(k)
+                && !(self.fight.missiles.iter()).any(|m| m.kind.manned() && m.after == c.id);
+            !self.flights[k].bot && home && free && self.can_board(i, c.id)
+        });
+        prey.min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .map(|k| self.fight.crafts[k].id)
+    }
+
     /// Everything about boarding for one step.
     pub(crate) fn board_ships(&mut self) {
         for f in &mut self.flights {
             f.hangar = (f.hangar - STEP.0).max(0.0);
+        }
+        for b in &mut self.boats {
+            let far = b.gap.norm();
+            let step = (DRAW_IN.0 * far + DRAW_IN.1) * STEP.0;
+            b.gap = b.gap * (1.0 - step / far.max(step));
         }
         if !self.fight.mirror {
             self.latch();
             self.burn();
             self.come_home();
             self.hold_bridges();
+            self.lose_bridges();
+            self.settle_down();
         } else {
             for b in &mut self.boats {
                 // The host says when they are through.
-                b.left = if b.left > 0.0 {
+                b.left = if b.gap.norm() > 0.0 {
+                    b.left
+                } else if b.left > 0.0 {
                     (b.left - STEP.0).max(1e-3)
                 } else {
                     0.0
@@ -218,13 +323,15 @@ impl State {
             };
             let c = &self.fight.crafts[k];
             let hole = nearest(c, (c.ship.r, c.ship.v), m.r);
-            let (at, _) = outside(c.ship.class, hole);
-            let at = c.ship.r + c.ship.attitude.apply(at);
-            if c.alive() && (m.r - at).norm() < HOLD && (m.v - c.ship.v).norm() < TOUCH {
-                let pod = m.kind == Kind::Pod;
+            let pod = m.kind == Kind::Pod;
+            let (at, out) = outside(c.ship.class, hole);
+            let gap = c.ship.attitude.inverse().apply(m.r - c.ship.r) - at - out * outside_by(pod);
+            if c.alive() && gap.norm() < HOLD && (m.v - c.ship.v).norm() < TOUCH {
                 held.push(Boat {
                     id: m.id,
                     by: m.by,
+                    team: m.team,
+                    gap,
                     on: c.id,
                     hole,
                     pod,
@@ -256,6 +363,10 @@ impl State {
             if b.left <= 0.0 {
                 continue;
             }
+            if b.gap.norm() > 0.0 {
+                // Its collar does not touch the hull yet.
+                continue;
+            }
             self.boats[n].left = (b.left - STEP.0).max(0.0);
             if self.boats[n].left <= 0.0 {
                 self.enter_through(&b);
@@ -264,7 +375,7 @@ impl State {
     }
 
     fn enter_through(&mut self, b: &Boat) {
-        let (Some(k), Some(i)) = (self.fight.index(b.on), self.fight.index(b.by)) else {
+        let Some(k) = self.fight.index(b.on) else {
             return;
         };
         let class = self.fight.crafts[k].ship.class;
@@ -277,22 +388,35 @@ impl State {
         let heading = side * crate::constants::PI / 2.0;
         let place = Place::Ship(b.on);
         let there = |x: f64, z: f64| plan.stand(at + Vec3::new(x, 0.0, -side * z), |_| false);
-        let me = self.flights[i].person;
-        if me.place == Place::Pod(b.id) {
-            self.flights[i].person = Person {
-                health: me.health,
-                // Where they look stays where they look.
-                turned: crate::person::wrapped(heading - me.heading),
-                ..Person::standing(place, there(0.0, 0.7), heading)
-            };
+        let mut leader = 0;
+        for f in &mut self.flights {
+            let me = f.person;
+            if me.place == Place::Pod(b.id) {
+                leader = b.by;
+                let mut gun = me.gun;
+                gun.out = true;
+                f.person = Person {
+                    health: me.health,
+                    gun,
+                    // Where they look stays where they look.
+                    turned: crate::person::wrapped(heading - me.heading),
+                    ..Person::standing(place, there(0.0, 0.7), heading)
+                };
+            }
         }
         if b.pod {
-            let team = self.fight.crafts[i].team;
-            for n in 0..squad(self.fight.crafts[i].ship.class) {
-                let x = [-0.6, 0.6, 0.0][n as usize % 3];
+            let from = self.fight.index(b.by);
+            let many = if leader == 0 {
+                // As many as have a chance against the crew that is there.
+                crew(class).0.div_ceil(2)
+            } else {
+                from.map_or(2, |i| squad(self.fight.crafts[i].ship.class))
+            };
+            for n in 0..many {
+                let x = [-0.6, 0.6, 0.0, 0.9][n as usize % 4];
                 let z = if n < 2 { 0.4 } else { 1.4 };
                 let who = Person::standing(place, there(x, z), heading);
-                self.add_folk(team, Role::Boarder(b.by), who);
+                self.add_folk(b.team, Role::Boarder(leader), who);
             }
         }
     }
@@ -323,12 +447,7 @@ impl State {
                 _ => continue,
             };
             let flies = self.fight.missiles.iter().find(|m| m.id == id);
-            let good = |on: u32| {
-                self.fight.index(on).is_some_and(|k| {
-                    let c = &self.fight.crafts[k];
-                    c.alive() && !c.shelter && c.team != team
-                })
-            };
+            let good = |on: u32| self.worth_boarding(on, team);
             let held = self.boats.iter().find(|b| b.id == id && b.left > 0.0);
             let on = flies.filter(|m| m.lock != Lock::Lost).map(|m| m.after);
             if on.or(held.map(|b| b.on)).is_some_and(good) {
@@ -340,6 +459,37 @@ impl State {
             self.fight.note(Happening::TurnedBack, r, own, 0);
             self.to_helm(i);
         }
+        // Computer opponents give up the same way, only that nobody has to be brought back.
+        let led = |id: u32| {
+            let mut all = self.flights.iter();
+            all.any(|f| f.person.place == Place::Pod(id))
+        };
+        let on = self.boats.iter().filter(|b| b.left > 0.0);
+        let on = on.map(|b| (b.id, b.on, b.team));
+        let way = self.fight.missiles.iter().filter(|m| m.kind.manned());
+        let way = way.map(|m| (m.id, m.after, m.team));
+        let idle: Vec<u32> = way
+            .chain(on)
+            .filter(|&(id, on, team)| !led(id) && !self.worth_boarding(on, team))
+            .map(|x| x.0)
+            .collect();
+        self.fight.missiles.retain(|m| !idle.contains(&m.id));
+        self.boats.retain(|b| !idle.contains(&b.id));
+    }
+
+    /// Whether people of `team` still want to get into ship `id`.
+    fn worth_boarding(&self, id: u32, team: u32) -> bool {
+        self.fight.index(id).is_some_and(|k| {
+            let c = &self.fight.crafts[k];
+            c.alive() && !c.shelter && c.team != team
+        })
+    }
+
+    /// Boarders without a leader who are on ship `id` and still on their feet: their teams.
+    fn stormed(&self, id: u32) -> impl Iterator<Item = (u32, Vec3)> + '_ {
+        let there = move |f: &&Folk| f.me.place == Place::Ship(id) && f.role == Role::Boarder(0);
+        let awake = self.folk.iter().filter(there).filter(|f| f.awake());
+        awake.map(|f| (f.team, f.me.r))
     }
 
     /// Notes which ships have people of another team on board or on their way.
@@ -359,7 +509,9 @@ impl State {
                         Place::Station(_) => false,
                     }
             });
-            self.fight.crafts[k].boarded = on.map_or(0, |(_, c)| c.team);
+            let storm = self.stormed(id).map(|s| s.0).find(|t| *t != team);
+            let on = on.map(|(_, c)| c.team).or(storm);
+            self.fight.crafts[k].boarded = on.unwrap_or(0);
         }
     }
 
@@ -372,6 +524,66 @@ impl State {
         let mut inside = inside.filter(|(f, c)| c.team != team && f.person.out <= 0.0);
         inside.any(|(f, _)| f.person.place == Place::Ship(id))
             || self.boats.iter().any(|b| b.on == id && b.left > 0.0)
+            || self.stormed(id).any(|s| s.0 != team)
+    }
+
+    /// How long boarders without a leader hold the bridge of each ship; long enough, and they have
+    /// it.
+    fn lose_bridges(&mut self) {
+        for k in 0..self.flights.len() {
+            let c = self.fight.crafts[k];
+            let helm = ship(c.ship.class).helm.map(|h| h.at);
+            let at_it = |r: Vec3| helm.is_some_and(|h| (h - r).norm() < AT_HELM);
+            let team = (self.stormed(c.id))
+                .find(|s| s.0 != c.team && at_it(s.1))
+                .map(|s| s.0)
+                .filter(|_| c.alive());
+            if team.is_some() && self.whereabouts(k).seated {
+                // They are pulled out of the seat.
+                self.get_up(k);
+            }
+            let team = team.filter(|&t| !self.bridge_held(c.id, t));
+            let losing = &mut self.flights[k].losing;
+            let Some(team) = team else {
+                *losing = (*losing - 2.0 * STEP.0).max(0.0);
+                continue;
+            };
+            *losing += STEP.0;
+            if *losing >= TAKING.0 {
+                *losing = 0.0;
+                let from = self.boats.iter().find(|b| b.on == c.id && b.team == team);
+                self.change_hands(k, team, from.map_or(0, |b| b.by));
+            }
+        }
+    }
+
+    /// After a fight: once nobody is left to fight against for a while, whoever was knocked out
+    /// gets up again, the boarders are led away, and the holes are welded up.
+    fn settle_down(&mut self) {
+        for n in 0..self.crowds.len() {
+            let Place::Ship(id) = self.crowds[n].place else {
+                continue;
+            };
+            let Some(k) = self.fight.index(id) else {
+                continue;
+            };
+            let over = self.crowds[n].alarm.is_some()
+                && !self.crowds[n].beaten
+                && !self.flights[k].bot
+                && !self.crafts_boarded(k);
+            let c = &mut self.crowds[n];
+            c.calm = if over { c.calm + STEP.0 } else { 0.0 };
+            // Nobody vanishes before somebody's eyes.
+            let watched = (self.flights.iter())
+                .any(|f| f.person.place == Place::Ship(id) && !f.person.seated);
+            if c.calm < AFTERMATH || (watched && c.calm < 4.0 * AFTERMATH) {
+                continue;
+            }
+            (c.calm, c.alarm) = (0.0, None);
+            let team = self.fight.crafts[k].team;
+            self.boats.retain(|b| b.on != id);
+            self.recover(id, team);
+        }
     }
 
     /// Whoever holds a bridge long enough has the ship.
@@ -402,7 +614,11 @@ impl State {
         let Some(i) = self.fight.index(by) else {
             return;
         };
-        let team = self.fight.crafts[i].team;
+        self.change_hands(k, self.fight.crafts[i].team, by);
+    }
+
+    /// Ship `k` belongs to `team` from now on; people from ship `by` have taken it.
+    fn change_hands(&mut self, k: usize, team: u32, by: u32) {
         let (id, r) = (self.fight.crafts[k].id, self.fight.crafts[k].ship.r);
         self.give_up(id);
         let c = &mut self.fight.crafts[k];
@@ -410,6 +626,7 @@ impl State {
         c.prize = true;
         c.boarded = 0;
         c.struck_by = 0;
+        c.revive();
         self.fight.count(by, |t| t.ships_taken += 1);
         self.fight.note(Happening::Taken, r, id, by);
         // What it has sent no longer knows friend from foe: it goes off.
@@ -509,7 +726,8 @@ impl State {
 
     /// Where the axes of a pod or suit are, in flight or at the hull: x to where it is going, y up
     /// as on the ship it is after.
-    pub(crate) fn pod_axes(&self, id: u32) -> Option<(Vec3, Attitude)> {
+    #[must_use]
+    pub fn pod_axes(&self, id: u32) -> Option<(Vec3, Attitude)> {
         let axes = |nose: Vec3, up: Vec3| {
             let side = nose.cross(up);
             let side = if side.norm() > 1e-6 {
@@ -522,21 +740,18 @@ impl State {
         let up = Vec3::new(0.0, 1.0, 0.0);
         if let Some(m) = self.fight.missiles.iter().find(|m| m.id == id) {
             let c = &self.fight.crafts[self.fight.index(m.after)?];
-            let (at, _) = outside(c.ship.class, nearest(c, (c.ship.r, c.ship.v), m.r));
-            let to = c.ship.r + c.ship.attitude.apply(at) - m.r;
-            // Close by it looks straight at the hull.
-            let into = c.ship.attitude.apply(Vec3::new(0.0, 0.0, -at.z.signum()));
-            let near = (1.0 - to.norm() / 60.0).clamp(0.0, 1.0);
-            let nose = to / to.norm().max(1e-6) * (1.0 - near) + into * near;
-            let nose = nose / nose.norm().max(1e-6);
+            let p = c.ship.attitude.inverse().apply(m.r - c.ship.r);
+            let nose = bow(c.ship.class, nearest(c, (c.ship.r, c.ship.v), m.r), p);
+            let nose = c.ship.attitude.apply(nose);
             return Some((m.r, axes(nose, c.ship.attitude.apply(up))));
         }
         let b = self.boats.iter().find(|b| b.id == id)?;
         let ship = &self.fight.crafts[self.fight.index(b.on)?].ship;
         let (at, out) = outside(ship.class, b.hole);
-        let at = ship.r + ship.attitude.apply(at + out * OUTSIDE);
-        let turn = Attitude::with_axes(-out, up, (-out).cross(up));
-        Some((at, ship.attitude.times(turn)))
+        let p = at + out * outside_by(b.pod) + b.gap;
+        let nose = ship.attitude.apply(bow(ship.class, b.hole, p));
+        let at = ship.r + ship.attitude.apply(p);
+        Some((at, axes(nose, ship.attitude.apply(up))))
     }
 
     /// Ships that `team` has taken and nobody of them is on, beyond the newest `most`.
