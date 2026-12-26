@@ -191,6 +191,11 @@ export class Bridge implements Inner {
     return { at: [0, origin.y, -origin.x], seat };
   }
 
+  /** See `Interior.expect`. */
+  expect(...to: Parameters<Interior["expect"]>): void {
+    this.interior.expect(...to);
+  }
+
   /** The bridge of somebody else's ship. */
   private other(m: ShipModel, board: Board): THREE.Object3D {
     const { build, tint, cloth } = STYLES[m];

@@ -186,6 +186,9 @@ export class Interior {
     this.rack.scale.setScalar(1e-4);
   }
 
+  /** Stands there only to be made ready, see `expect`. */
+  private model?: THREE.Group;
+
   /** What people take into their hands, too small to be seen. */
   private readonly rack = new THREE.Group();
 
@@ -405,11 +408,13 @@ export class Interior {
   /** `yaw` is where the player looks, `eye` their eyes, both in the axes of the scene. */
   update(dt: number, w: Afoot, yaw: number, eye: THREE.Vector3, camera: THREE.PerspectiveCamera): void {
     const { foot } = w;
-    const near = foot.places.length > 0 ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
+    // Between two ships one is in none of them; the own one may be made ready just then.
+    const near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
     const own = this.bridges(w.model);
     const places = near.map((n) => this.place(n, n.ship === w.ship));
     const [here] = places;
     for (const p of this.places.values()) p.root.visible = places.includes(p);
+    if (this.model) this.model.visible = false;
     const home = places.find((p) => p.key === `ship-${w.ship}-${w.model}`);
     // On board of the own ship the scene has the axes of its bridge, or everything there would have to move.
     this.offset.set(...(foot.atHome ? own.at : [0, 0, 0] as V3)).negate();
@@ -512,26 +517,46 @@ export class Interior {
 
   /** The holes in the walls of a place that boarders have made. */
   private scar(p: Place, boats: readonly BoatView[], now?: ReadonlySet<number>): void {
-    const { kind } = p;
     const here = boats.filter((b) => b.on === p.ship && b.burnt >= 1);
     for (const [id, o] of p.holes) if (!here.some((b) => b.id === id)) o.visible = false;
     for (const b of here) {
-      const hole = kind.breaches[b.hole];
-      if (!hole) continue;
-      const at = toRoom(hole.at);
-      const cell = cellAt(kind.layout, [at[0], at[1] + 0.05, at[2]]);
-      let o = p.holes.get(b.id);
-      if (!o) {
-        const what = b.pod ? "pod" : "suit";
-        o = (kind.holes[what] ??= buildHole(b.pod, kind.mats)).clone();
-        o.position.set(this.wall(kind, cell, hole.side, at), at[1], at[2]);
-        o.rotation.y = -hole.side * Math.PI / 2;
-        if (cell !== undefined) o.userData.lit = this.lit(p, cell);
-        p.holes.set(b.id, o);
-        p.root.add(o);
-      }
-      o.visible = cell === undefined || now?.has(cell) === true;
+      const o = this.hole(p, b);
+      if (o) o.visible = o.userData.cell === undefined || now?.has(o.userData.cell) === true;
     }
+  }
+
+  private hole(p: Place, b: BoatView): THREE.Object3D | undefined {
+    const { kind } = p;
+    const known = p.holes.get(b.id);
+    const hole = kind.breaches[b.hole];
+    if (known || !hole) return known;
+    const at = toRoom(hole.at);
+    const cell = cellAt(kind.layout, [at[0], at[1] + 0.05, at[2]]);
+    const o = (kind.holes[b.pod ? "pod" : "suit"] ??= buildHole(b.pod, kind.mats)).clone();
+    o.position.set(this.wall(kind, cell, hole.side, at), at[1], at[2]);
+    o.rotation.y = -hole.side * Math.PI / 2;
+    o.userData.cell = cell;
+    if (cell !== undefined) o.userData.lit = this.lit(p, cell);
+    p.holes.set(b.id, o);
+    p.root.add(o);
+    return o;
+  }
+
+  /** The player is on the way into this ship: builds one more of its rooms, so that the picture does not stand still when
+   *  the hull is open. All of it stays to be seen for whoever makes it ready to be drawn (`rehearse` in stage.ts). */
+  expect(ship: number, model: ShipModel, boat?: BoatView): void {
+    const p = this.place({ station: undefined, ship, model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }, false);
+    p.root.visible = true;
+    // Somebody with a face: on the own bridge there may be nobody one looks at.
+    if (!this.model) {
+      const model = this.model = new THREE.Group();
+      this.group.add(model);
+      void this.walkers.sample().then((o) => model.add(o));
+    }
+    this.model.visible = true;
+    const next = p.kind.layout.cells.find((c) => !p.cells[c.index]);
+    if (next) this.room(p, next.index);
+    if (boat) this.hole(p, boat);
   }
 
   /** Where the wall beside a hole is, x. */

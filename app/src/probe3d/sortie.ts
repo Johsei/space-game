@@ -32,6 +32,8 @@ import { buildPiers, Traffic } from "./traffic";
 
 /** Share of the side engines' gas one sees from the bridge. */
 const JETS_FROM_INSIDE = 0.22;
+/** One room of the ship one is flying to is built every so many seconds. */
+const EXPECT_S = 0.2;
 /** So long after the first picture the bridge is prepared, s. */
 const REHEARSE_S = 1.2;
 
@@ -119,6 +121,7 @@ export class SortieRenderer extends CombatRenderer {
   private contacts: { key: string; mark: HudMark }[] = [];
   private aboard = false;
   private prepared = false;
+  private expectAt = 0;
   /** What is still to be built of the ships that may come. */
   private readonly classes = [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map(lookOf).flatMap((look) => [
     () => this.soon.add(...this.fleet.prepare(look)),
@@ -685,6 +688,7 @@ export class SortieRenderer extends CombatRenderer {
       this.setInner(this.bridge);
       return;
     }
+    this.foresee();
     if (this.rides) {
       this.lookOut();
       return;
@@ -722,6 +726,16 @@ export class SortieRenderer extends CombatRenderer {
   /** The player is in a pod or suit between two ships (E-064). */
   private get rides(): boolean {
     return this.opt.session.now.foot.ride !== undefined;
+  }
+
+  /** What is behind the hull they are flying to, or could fly to, is made ready before they are there. */
+  private foresee(): void {
+    if (!this.prepared || !this.bridge || this.time < this.expectAt) return;
+    this.expectAt = this.time + EXPECT_S;
+    const { foot, boats, ships } = this.opt.session.now;
+    const to = foot.ride?.on ?? this.opt.session.prey;
+    const ship = ships.find((s) => s.id === to);
+    if (ship) this.bridge.expect(ship.id, ship.model, boats.find((b) => b.id === foot.ride?.id));
   }
 
   /** From the pod or suit: into the way it flies, and wherever a finger turns the head. */

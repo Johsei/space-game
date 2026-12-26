@@ -245,8 +245,9 @@ export function FlightDeck({
   const asking = target !== undefined && (!guide || guide.show === "ask");
   const heading = flying ? session.heading : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
+  // On a narrow phone it stands below the buttons beside the dial: four of them once one can get up.
   const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
-    : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
+    : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   /** Beside the buttons at the dial, before the hologram. */
   const between = mirrored ? { left: insets.left + 190, right: insets.right + 290 } : { left: insets.left + 290, right: insets.right + 190 };
   const need = alerts(fight);

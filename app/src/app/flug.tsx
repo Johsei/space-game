@@ -271,6 +271,7 @@ export default function FlightScreen() {
         <Text style={styles.small}>
           Tastatur: Pfeile lenken, W/S Schubhebel, Umschalt Vollschub, A/D/R/F/T/G Düsen, Q/E rollen, X Stopp, N auf die Markierung ausrichten, H Andocken anfragen, B Andockhilfe,
           P Autopilot, M Karte, C Blick, Leertaste Köder, V Rakete. Ein Gamepad geht auch.
+          Zu Fuß: WASD laufen, Maus umsehen, Umschalt rennen, Leertaste springen, C ducken, Q Waffe, R nachladen, E Aufzug und Steuer.
         </Text>
       )}
     </>

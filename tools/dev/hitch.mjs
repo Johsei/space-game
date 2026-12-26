@@ -47,6 +47,16 @@ const WAYS = {
   "lost-Heron": lost("Heron"),
   "lost-Albatross": lost("Albatross"),
   "lost-bridge": lost("Heron", "bridge"),
+  // Over to another ship in a pod, through its hull, and its crew shoots (E-064).
+  boarding: { ship: "Kestrel", query: "?start=entern", start: "flight-start-fight", act: async (page) => {
+    await page.evaluate(() => {
+      for (let i = 0; i < 300 && !S.prey; i++) S.advance(1 / 60);
+    });
+    await page.getByTestId("board-pod").click();
+  }, s: 60, end: (page) => page.evaluate(() => {
+    if (S.now.foot.onFoe) (window.inside ??= S.now.timeS, S.grip("fire", Math.floor(S.now.timeS * 3) % 2 === 0));
+    return S.now.timeS - (window.inside ?? Infinity) > 12 || (window.inside && S.now.foot.seated);
+  }) },
   fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => (S.call(0), S.call(1))), s: 40 },
   // Attackers of every class arrive, shoot and fall apart: the waves up to the fourth, with the ship's own pilot at the helm.
   waves: { ship: "Heron", start: "flight-start-fight", act: (page) => page.evaluate(() => S.order({ autopilot: true })), s: 260, dt: 1 / 15,
@@ -103,8 +113,8 @@ for (const name of names) {
         linkProgram.call(this, p);
       };
     });
-    await page.goto(`${origin}/flug`);
-    await page.getByTestId("flight-start").waitFor({ timeout: 60_000 });
+    await page.goto(`${origin}/flug${way.query ?? ""}`);
+    await page.getByTestId(way.query ? way.start : "flight-start").waitFor({ timeout: 60_000 });
     await until(page, () => pictures().some((r) => r.recent?.length > 3));
     await page.getByTestId(`ship-${way.ship}`).click();
     await page.getByTestId(way.start).click();

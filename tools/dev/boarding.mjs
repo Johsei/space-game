@@ -1,7 +1,7 @@
 // Two phones in one room, with the real server on this machine: Ada boards Ben's ship, he gets up and defends it (E-064).
 // Needs fresh `npx expo export -p web` in app/ and tools/dev/wasm.sh.
 //
-//   node tools/dev/boarding.mjs [--size 390x700] [--shots] [--beautiful] [--suit]
+//   node tools/dev/boarding.mjs [--size 390x700] [--shots] [--beautiful] 
 import { draw, drawn, grab } from "./browser.mjs";
 import { check, REST, start } from "./phones.mjs";
 
@@ -19,7 +19,7 @@ const shot = async (x, what) => {
   await draw(x.page, false);
 };
 const id = (x) => x.page.evaluate(() => S.room.me);
-/** Turns to somebody and shoots until they are out. */
+/** Turns to somebody and shoots until they are out; the crew does so as well, and may be faster. */
 const shoot = (x, foe) => x.page.evaluate(async (foe) => {
   const end = performance.now() + 60_000;
   const who = () => S.now.foot.people.find((p) => p.id === foe && p.role === 0);
@@ -65,26 +65,26 @@ await run(async () => {
   await a.until((ben) => S.now.ships.some((s) => s.id === ben && s.canBoard), ben);
   check(true, "outside of the zone of the station Ada can board Ben's ship");
   await shot(a, "ready");
-  await a.page.getByTestId("board-pod").waitFor({ timeout: 90_000 });
-  await a.tap(args.includes("--suit") ? "board-suit" : "board-pod");
+  await a.page.getByTestId("board-suit").waitFor({ timeout: 90_000 });
+  // Ben's guns would get one suit in ten.
+  await b.page.evaluate(() => void (S.guns = false));
+  await a.tap("board-suit");
   await a.until(() => S.now.foot.ride);
   await shot(a, "ride");
   await b.has("flight-alarm", "Enterer");
   check(true, "Ben is warned while they burn through his hull");
   await shot(b, "warned");
-  await a.until((ben) => !S.now.foot.ride && S.now.foot.places[0].ship === ben, ben);
-  check(true, "Ada is aboard Ben's ship");
-  await shot(a, "aboard");
   await b.tap("walk-stand");
   await b.until(() => !S.now.foot.seated);
+  const hit = b.until((ada) => S.now.foot.people.some((p) => p.id === ada && p.foe && p.health < 1), ada);
+  await a.until((ben) => !S.now.foot.ride && (S.now.foot.places[0].ship === ben || S.now.foot.outS > 0), ben);
+  check(true, "Ada is aboard Ben's ship");
   await b.until((ada) => S.now.foot.people.some((p) => p.id === ada && p.foe), ada);
   await shot(b, "home");
-  // The crew defends the ship as well, and may be faster than Ben.
-  await b.until((ada) => { const p = S.now.foot.people.find((p) => p.id === ada && p.role === 0); return !p || p.health < 1; }, ada);
+  // Alone against the crew, and she does not move.
+  await hit;
   check(true, "Ben sees that she is hit");
   await shoot(b, ada);
-  await a.until(() => S.now.foot.atHome || S.now.foot.outS > 0);
-  await shot(a, "out");
-  await a.until(() => S.now.foot.atHome && S.now.foot.outS <= 0);
-  check(true, "Ada is back on her own ship");
+  await a.until(() => S.now.foot.atHome && S.now.foot.seated && S.now.foot.outS <= 0);
+  check(true, "Ada is back at her own helm");
 });

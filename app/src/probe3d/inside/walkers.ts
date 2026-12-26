@@ -97,7 +97,12 @@ interface Shown {
   gun?: THREE.Object3D;
   cup?: THREE.Object3D;
   suited: boolean;
+  /** Not seen for so long, s. */
+  away: number;
 }
+
+/** Somebody not seen for so long is forgotten, s. */
+const AWAY_S = 60;
 
 /** Everybody else. */
 export class Walkers {
@@ -106,6 +111,20 @@ export class Walkers {
   private gone = false;
 
   constructor(private readonly people: People, private readonly quality: QualityKey, private readonly things: Things) {}
+
+  private get finish(): { fine: boolean; texels: number } {
+    return { fine: this.quality === "ultra", texels: this.quality === "low" ? 256 : 512 };
+  }
+
+  private model?: Person;
+
+  /** Somebody in a suit with all that people can have, only to be made ready before anybody is met. */
+  async sample(): Promise<THREE.Object3D> {
+    const person = this.model = await this.people.person("f1", { cloth: "#4a2024", mark: "#d0342c" }, this.finish);
+    await this.people.equip(person, false);
+    if (this.gone) person.dispose();
+    return person.group;
+  }
 
   /** The muzzle of somebody's gun in the axes of the scene, if they are drawn with one. */
   muzzle(key: string): THREE.Vector3 | undefined {
@@ -117,18 +136,26 @@ export class Walkers {
   update(dt: number, list: readonly Someone[], eye: THREE.Vector3, view: THREE.Frustum): void {
     const near = list.slice(0, CROWD[this.quality]);
     const keys = new Set(near.map((p) => p.key));
-    for (const [key, s] of this.all) if (!keys.has(key) && s.person) s.person.group.visible = false;
+    for (const [key, s] of this.all) {
+      if (keys.has(key) || !s.person) continue;
+      s.person.group.visible = false;
+      s.away += dt;
+      // The crews of all the ships one has been on would come together.
+      if (s.away < AWAY_S) continue;
+      s.person.dispose();
+      this.all.delete(key);
+    }
     const ball = new THREE.Sphere(new THREE.Vector3(), 1.1);
     for (const p of near) {
       let s = this.all.get(p.key);
       if (!s) {
         const made: Shown = {
           at: p.at.clone(), yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
-          lying: p.doing === PersonDoing.Down ? 1 : 0, suited: false,
+          lying: p.doing === PersonDoing.Down ? 1 : 0, suited: false, away: 0,
         };
         s = made;
         this.all.set(p.key, made);
-        this.people.person(p.figure, { cloth: p.cloth, mark: p.mark, suit: p.suitCloth }, { fine: this.quality === "ultra", texels: this.quality === "low" ? 256 : 512 }).then((person) => {
+        this.people.person(p.figure, { cloth: p.cloth, mark: p.mark, suit: p.suitCloth }, this.finish).then((person) => {
           if (this.gone) return;
           made.person = person;
           person.play("stand", 0, 0);
@@ -148,6 +175,7 @@ export class Walkers {
       if (p.doing !== s.doing) [s.before, s.doing, s.since] = [s.doing, p.doing, 0];
       const down = s.doing === PersonDoing.Down;
       s.lying = THREE.MathUtils.clamp(s.lying + (down ? dt : -dt) / FALL_S, 0, 1);
+      s.away = 0;
       const { person } = s;
       if (!person) continue;
       if (p.suit && !s.suited) {
@@ -197,6 +225,7 @@ export class Walkers {
   dispose(): void {
     this.gone = true;
     for (const s of this.all.values()) s.person?.dispose();
+    this.model?.dispose();
   }
 }
 

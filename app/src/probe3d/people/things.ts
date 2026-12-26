@@ -59,7 +59,8 @@ export class Things {
 
   make(what: keyof Things["shapes"]): THREE.Mesh {
     const m = new THREE.Mesh(this.shapes[what], this.stuff);
-    m.castShadow = m.receiveShadow = true;
+    // No shadow of their own: nobody sees it, and it would take a shader more in the middle of the game.
+    m.receiveShadow = true;
     return m;
   }
 
