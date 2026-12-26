@@ -39,14 +39,19 @@ export default function BenchScreen() {
   const [report, setReport] = useState<Report>();
   const [problem, setProblem] = useState<string>();
   const [slowed, setSlowed] = useState(false);
-  const running = session !== undefined;
+  /** From the tap on, long before there is a picture. */
+  const [running, setRunning] = useState(false);
   const graphics = useQuality(running);
   const ready = useRef<(r: SortieRenderer) => void>(undefined);
   /** Every run has its own; one that is no longer the last stops. */
   const run = useRef(0);
+  /** Known at once, not only with the next picture: a second tap must not start a second run. */
+  const busy = useRef(false);
 
   const stop = useCallback((why?: string) => {
     run.current++;
+    busy.current = false;
+    setRunning(false);
     setSession(undefined);
     setProblem(why);
   }, []);
@@ -62,16 +67,22 @@ export default function BenchScreen() {
   }, [stop]));
 
   const measure = async (long: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
     const me = ++run.current;
     const here = () => {
       if (run.current !== me) throw new Error("left");
     };
     const names = long ? ["port"] : szenen?.split(",").filter((n) => SCENES[n]) ?? Object.keys(SCENES);
-    const lamp = await navigator.wakeLock?.request("screen").catch(() => undefined);
     setProblem(undefined);
     setReport(undefined);
     setDoing("Schiff und Station werden gebaut …");
+    setRunning(true);
+    const lamp = await navigator.wakeLock?.request("screen").catch(() => undefined);
     try {
+      // Building takes seconds in which nothing else happens: the words have to be on the screen before.
+      for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+      here();
       const built = new Promise<SortieRenderer>((done) => (ready.current = done));
       setScene(names[0]);
       setSession(SCENES[names[0]].begin());
@@ -163,15 +174,17 @@ export default function BenchScreen() {
 
   if (running) return (
     <View style={styles.root}>
-      <SortieView key={graphics.picture} session={session} quality={graphics.quality} full={graphics.full} light="day" camera={SCENES[scene].camera} map={false} scope={undefined}
+      {session && <SortieView key={graphics.picture} session={session} quality={graphics.quality} full={graphics.full} light="day" camera={SCENES[scene].camera} map={false} scope={undefined}
         cover={undefined} onLook={() => {}} onScope={() => {}} onFrame={() => {}} onReady={(r) => ready.current?.(r)}
         onProblem={(t, fatal) => fatal && stop(t)} onStrain={() => {}} onLost={() => {
           stop("Der Grafikchip hat das Bild fallen gelassen. Versuch es mit einer niedrigeren Stufe.");
           return false;
-        }} />
+        }} />}
       <View style={[styles.bar, { bottom: insets.bottom + space.l }]}>
         <Text style={text.body} testID="bench-doing">{doing}</Text>
-        <Text style={text.note}>Bitte nicht berühren. Das Bild steht zwischendurch still.</Text>
+        <Text style={text.note}>
+          Bitte nicht berühren. Es gehört dazu, dass das Bild stillsteht, eine Szene neu anfängt und einzelne Effekte kurz ausgehen.
+        </Text>
         <Button title="Abbrechen" kind="secondary" onPress={() => stop()} />
       </View>
     </View>

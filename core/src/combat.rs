@@ -679,6 +679,9 @@ pub fn ecliptic_north() -> Vec3 {
     Vec3::new(libm::sin(tilt), 0.0, -libm::cos(tilt))
 }
 
+/// Closer to straight up or down than this (sine of the angle) there is no level, see [`level`].
+pub(crate) const LEVEL_ENDS: f64 = 0.35;
+
 /// Up and right as the player sees them for this attitude under a sky in this direction: level where that has a meaning, and
 /// never the other way round, so that a loop goes on over the top.
 #[must_use]
@@ -686,7 +689,7 @@ pub fn level(attitude: Attitude, sky: Vec3) -> (Vec3, Vec3) {
     let nose = attitude.nose();
     let own_up = attitude.apply(Vec3::new(0.0, 1.0, 0.0));
     let up = sky - nose * nose.dot(sky);
-    if up.norm() < 0.35 {
+    if up.norm() < LEVEL_ENDS {
         return (own_up, nose.cross(own_up));
     }
     let up = unit(up) * if up.dot(own_up) < 0.0 { -1.0 } else { 1.0 };

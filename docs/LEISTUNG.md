@@ -74,7 +74,7 @@ Zur Größenordnung: Ein Gigabyte pro Sekunde zwischen Grafikchip und Speicher k
 | 25.12.2026 | **An Bord wurde draußen alles gezeichnet,** auch hinter den Wänden | der Raum kommt zuerst, seine Wände decken das Bild von draußen ab (`wallsOf` in `stage.ts`). Wie viel das auf dem Handy bringt, zeigt der nächste Messflug |
 | 25.12.2026 | **Scharf hochrechnen** kostete auch im leeren Himmel | wo benachbarte Bildpunkte fast gleich sind, reicht die einfache Rechnung (`enlarged`) |
 | 25.12.2026 | **WebGL statt WebGPU auf dem iPhone,** obwohl WebGPU eingeschaltet ist: siehe unten | Warteschlange (`Queue`), mehrmals fragen (`granted`), Hinweis in den Einstellungen |
-| 26.12.2026 | **Räume an Bord** rechneten für jeden Bildpunkt fünf Lampen und ein Spiegelbild der Umgebung aus | Licht vorab gerechnet, je Bildpunkt zwei Blicke in eine kleine Textur (`inside/light.ts`, E-062). Im Container etwa ein Drittel weniger Zeit für den Raum, auf dem Handy noch zu messen |
+| 26.12.2026 | **Räume an Bord** rechneten für jeden Bildpunkt fünf Lampen und ein Spiegelbild der Umgebung aus | Licht vorab gerechnet, je Bildpunkt zwei Blicke in eine kleine Textur (`inside/light.ts`, E-062). Auf dem Handy: Brücke 18 statt 30 % der Zeit für den Raum, Brücke und Halle jetzt mit 59 und 60 statt 46 Bildern (neunter Messflug) |
 
 **Safari nimmt den Grafikchip weg.** Neuere Fassungen von Safari setzen den Grafikchip zurück, wenn ein Auftrag drei Sekunden nach dem Abschicken nicht fertig ist, auch wenn er nur hinter anderen wartete ([WebKit-Fehler 333642](https://github.com/WebKit/WebKit/pull/82725), Anfang Dezember behoben, in welcher Fassung das ankommt, ist offen). Danach bekommt die Seite eine Weile keinen Zugang mehr ([Bericht](https://github.com/microsoft/playwright/issues/44434), [Safari 27.2](https://github.com/go-wasmcontainers/gpu/issues/32)), und three.js wechselt still zum langsameren WebGL. Dass Jojos Messflug vom 25.12.2026 ohne Zugang lief, ist gemessen, dass ein Standbild der Auslöser war, ist eine Vermutung. Ein Entwickler von WebKit nennt dort noch eine zweite Grenze: Jeder Auftrag kann rund 1 MB belegen, etwa 250 gleichzeitig reichen auf iOS, damit das System den Grafikprozess beendet. Ein Bild von uns sind rund 20 Aufträge. Die Regel gilt in jedem Fall: **nie mehr als drei Bilder im Voraus, nie Arbeit für mehr als etwa eine Sekunde am Stück abschicken.** Der Messflug meldet seitdem, womit gezeichnet wurde (`backend`), ob Safari absagt (`refused`) und wie oft der Chip aufgab (`losses`).
 
@@ -148,6 +148,20 @@ Was daraus folgt:
 - **Ruckler in der Halle:** drei Bilder hintereinander mit 47 bis 60 ms Skripten, wenn Menschen neu ins Bild kommen. Beides behoben, siehe Tabelle in Abschnitt 4.
 - **Dauertest:** fünf Minuten vor der Station ohne Einbruch, 4 bis 9 ms je Bild und fast immer 60 Bilder. Auf Dauer wird das Handy also nicht zu langsam.
 
+**Neunter Messflug, mit vorab berechnetem Licht** (dasselbe iPhone, PR #67, 26.12.2026 vormittags, Stufe Hoch, 1917 × 884, 59 Hz, WebGPU, kein Verlust, kein ausgelassenes Bild):
+
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| ms je Bild | 9,3 | 9,7 | 7,3 | 14,7 | 17,0 |
+| Bilder pro Sekunde (vorher) | 60 (50) | 60 (60) | 60 (59) | 59 (46) | 60 (46) |
+| langsamste 1 %, Bilder pro Sekunde (vorher) | 56 (23) | 53 (48) | 59 (24) | 38 (22) | 50 (29) |
+| davon Raum, ms (vorher) | – | – | – | 2,6 (5,2) | 6,0 (7,7) |
+| Eichmaß Grafikchip, ms | 70 | 130 | 134 | 144 | 177 |
+
+- **An Bord läuft es jetzt flüssig.** Der Raum kostet auf der Brücke noch 18 statt 30 % der Zeit, in der Halle 35 statt 40 %.
+- **Das Eichmaß stieg im Lauf von 70 auf 177 ms:** Für dieselbe Arbeit brauchte der Chip am Ende zweieinhalbmal so lange wie am Anfang. Ob das Wärme ist oder iOS den Takt senkt, sagt die Zahl nicht. Szenen eines Laufs sind also auch untereinander nicht vergleichbar, die späten sehen zu teuer aus. Verlässlich sind nur Anteile innerhalb einer Szene und die Bilder pro Sekunde.
+- **Mehrfaches Tippen auf „Messen“** hat nichts verfälscht: Es kam ein Bericht mit fünf Szenen an, ältere Läufe brechen ab, sobald ein neuer beginnt. Seitdem wechselt die Seite beim ersten Tippen sofort, ein zweiter Lauf kann nicht mehr starten. Dass Szenen neu beginnen (jede Messung soll dasselbe zeichnen) und das Bild dabei flackert (Effekte werden reihum weggelassen), gehört zur Methode und steht jetzt dabei.
+
 ## 5. Stand und Plan
 
 Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 25.12.2026 mit PR #59:
@@ -164,7 +178,7 @@ Stufe Hoch, iPhone (gezeichnet 877 × 1899, gezeigt 1170 × 2532), gezählt am 2
 
 Am Morgen desselben Tages waren es noch 218 bis 263 MB je Bild, 540 bis 590 MB Texturen und 460 Aufträge vor der Station. Was als Nächstes am meisten bringt:
 
-1. Messen, was das vorab berechnete Licht an Bord bringt (AP-51). Danach das Hochrechnen (2 bis 3 ms).
+1. An Bord: Bildpunkte in der Halle (6 ms), das Hochrechnen (2 bis 3 ms), Kontaktschatten in der Halle (3 ms).
 2. Texturen beim Laden verkleinern (ASTC, mit [spark.js](https://github.com/Ludicon/spark.js/)): ein Viertel des Speichers. Braucht eine Entscheidung für die neue Abhängigkeit.
 3. Selbst abstimmen: Aus den Messwerten des Geräts die Mischung an Effekten wählen, die in 11 ms am schönsten aussieht, statt vier fester Stufen.
 4. Die Erde in niedrigerem Takt zeichnen und dazwischen verschieben. Zeitliches Hochrechnen (TAAU) würde auch das Flimmern dünner Streben in der Bewegung beruhigen, das Hochrechnen eines einzelnen Bildes kann das nicht. Sinnvoll, sobald three.js es gut kann ([PR 35988](https://github.com/mrdoob/three.js/pull/35988)).

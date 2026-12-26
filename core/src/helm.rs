@@ -25,7 +25,7 @@
 
 use crate::arsenal;
 use crate::class::Class;
-use crate::combat::{BOOST, CREEP, CRUISE, MAIN, SPRINT};
+use crate::combat::{BOOST, CREEP, CRUISE, LEVEL_ENDS, MAIN, SPRINT};
 use crate::combat::{Controls, SIDE, SIDE_WEAK, Ship, TURN_ACCELERATION, TURN_RATE, level};
 use crate::constants::G0;
 use crate::game::crew;
@@ -504,11 +504,19 @@ fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64, fine: 
     wanted.x = if rules.manual_roll {
         roll * pace
     } else {
-        // The ship leans into the turn, but not where it has to fit through a door.
-        let lean = if fine { 0.0 } else { 0.75 };
+        // Whoever yaws does not want to roll. With the nose above or below the horizon the ship
+        // turns about its nose just as much as keeps the horizon level all the while; near the
+        // zenith and the nadir, where there is no horizon to speak of, less and less of that.
         let own_up = s.attitude.apply(y_axis);
         let bank = libm::atan2(own_up.dot(right), own_up.dot(up));
-        ((lean * yaw - bank) * 3.0 * slow).clamp(-1.6 * slow, 1.6 * slow)
+        let (height, steep) = (sky.dot(up), sky.dot(s.attitude.nose()));
+        let along = if height.abs() < LEVEL_ENDS {
+            0.0
+        } else {
+            s.attitude.apply(s.rate).dot(up) * steep / height
+        };
+        let share = ((height.abs() - LEVEL_ENDS) / LEVEL_ENDS).clamp(0.0, 1.0);
+        ((along - bank * 3.0 * slow) * share).clamp(-1.6 * slow, 1.6 * slow)
     };
     let step = most * dt;
     let follow = |w: f64, r: f64| r + (w - r).clamp(-step, step);

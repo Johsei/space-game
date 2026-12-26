@@ -16,6 +16,7 @@ import { EngineLever, HelmControls, type LeverProps } from "@/components/helm-co
 import { HelmMenu } from "@/components/helm-menu";
 import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
+import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
@@ -290,6 +291,8 @@ export function FlightDeck({
   const besideTop = wide ? insets.top + 8 : insets.top + Math.max(150, corner && setup.holoPlace !== "bottom" ? 14 + corner.size : 0);
   const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
     : { top: besideTop, left: 12, right: 12 };
+  /** Room for them down to the edge; what is longer scrolls. */
+  const below = height - besideTop - insets.bottom - 12;
   /** Above the row of symbols between the sticks. */
   const row = insets.bottom + (asking || mark ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
@@ -524,18 +527,18 @@ export function FlightDeck({
       )}
 
       {manned && shown && !map && (
-        <View style={[styles.panel, beside]} testID={`panel-${panel}`}>
+        <View style={[styles.panel, beside, { maxHeight: below }]} testID={`panel-${panel}`}>
           <View style={styles.between}>
             <Text style={styles.title}>{shown.title}</Text>
             <TouchButton icon="close" label="Schließen" testID="panel-close" height={40} onTap={() => setPanel(undefined)} />
           </View>
-          {shown.body(() => setPanel(undefined))}
+          <Scroll contentContainerStyle={{ gap: space.m }}>{shown.body(() => setPanel(undefined))}</Scroll>
         </View>
       )}
 
       {manned && fold && (
         <FlightMenu arcs={arcs} items={items} setup={setup} onSetup={helm.change} onClose={() => setFold(false)} style={beside}
-          maxHeight={height - besideTop - insets.bottom - 12} />
+          maxHeight={below} />
       )}
 
       {manned && berthed && !onFoot && !map && (
