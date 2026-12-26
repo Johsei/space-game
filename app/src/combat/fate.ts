@@ -10,7 +10,7 @@ export interface Fate {
   distanceM?: number;
 }
 
-const HARM = [CombatHappening.MissileHit, CombatHappening.RoundHit, CombatHappening.Rammed];
+const HARM = [CombatHappening.MissileHit, CombatHappening.RoundHit, CombatHappening.Rammed, CombatHappening.ReactorHit];
 
 export class LastWords {
   /** Set from the loss of the ship until the next one. */
@@ -33,6 +33,7 @@ export class LastWords {
 
 const WITH: Partial<Record<CombatHappening, string>> = {
   [CombatHappening.MissileHit]: "Lenkwaffe", [CombatHappening.RoundHit]: "Geschützfeuer", [CombatHappening.Rammed]: "Zusammenstoß",
+  [CombatHappening.ReactorHit]: "Treffer im Reaktor",
 };
 
 /** "Lenkwaffe aus 3,2 km"; empty when nothing is known. */

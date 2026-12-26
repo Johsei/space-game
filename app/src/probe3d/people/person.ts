@@ -7,7 +7,8 @@ import { handOver } from "../textures";
 import { FILES, SKIN } from "./files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "./pack";
 import { type Quat, Rig, type Vec } from "./rig";
-import { type Dress, dressMaterial, hairMaterial, skinMaterial } from "./skin";
+import { type Dress, dressMaterial, hairMaterial, helmetMaterials, skinMaterial, suitMaterial } from "./skin";
+import { DEEP, HeadAt, helmetGeometry, suitGeometry } from "./suit";
 
 /** Keys of tools/make_people.py. */
 export type PersonKey = "f1" | "f2" | "f3" | "f4" | "m1" | "m2" | "m3" | "m4" | "m5";
@@ -55,6 +56,13 @@ function geometry(s: Shape, fine: boolean): THREE.BufferGeometry {
   // Poses reach further than the rest pose; people are small, so one ball for all.
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.4);
   return g;
+}
+
+/** What goes over the uniform in a fight: a suit and a helmet. */
+export interface Gear {
+  suit: THREE.BufferGeometry;
+  helmet: ReturnType<typeof helmetGeometry>;
+  stuff: ReturnType<typeof helmetMaterials>;
 }
 
 /** The wardrobe: everything is fetched once and shared. */
@@ -141,6 +149,29 @@ export class People {
     return new Person(key[0] as "f" | "m", wear.frame, wear.moves, [body, head, ...(hair ? [hair] : [])], mats);
   }
 
+  /** Suit and helmet for a man or a woman; made here, there is nothing to fetch but the uniform. */
+  private gear(sex: string, fine: boolean): Promise<Gear> {
+    return this.once(`gear-${sex}-${fine}`, async () => {
+      const { pack, frame } = await this.wear(sex);
+      const stuff = await this.once("helmet", async () => {
+        const all = helmetMaterials();
+        for (const m of Object.values(all)) this.keep(m);
+        return all;
+      });
+      const s = pack.shape("body")!;
+      const rig = new Rig(frame);
+      const helmet = helmetGeometry(rig, DEEP[sex as "f" | "m"]);
+      for (const g of Object.values(helmet)) this.keep(g);
+      return { suit: this.keep(suitGeometry(fine ? refine(s) : s, frame, rig)), helmet, stuff };
+    });
+  }
+
+  /** Gives somebody a suit and a helmet to put on. */
+  async equip(person: Person, fine: boolean): Promise<void> {
+    const gear = await this.gear(person.sex, fine);
+    if (!this.gone) person.equip(gear);
+  }
+
   dispose(): void {
     this.gone = true;
     for (const x of this.trash) x.dispose();
@@ -175,10 +206,16 @@ export class Person {
   private before?: { key: MoveKey; time: number };
   private mixed = 1;
   private fade = 0.6;
+  private suit?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>;
+  private helmet?: THREE.Group;
+  private readonly head: HeadAt;
+  /** Pictures for which the suit is drawn although nobody sees it, so that it is ready when it is needed. */
+  private trying = 0;
 
   constructor(readonly sex: "f" | "m", frame: Frame, private readonly moves: Record<string, Motion>, shapes: THREE.BufferGeometry[], mats: THREE.Material[]) {
     this.rig = new Rig(frame);
     this.bones = new Bones(this.rig);
+    this.head = new HeadAt(this.rig);
     this.now = { key: "rest", time: 0 };
     shapes.forEach((g, i) => {
       const mesh = new THREE.SkinnedMesh(g, mats[i]);
@@ -236,8 +273,59 @@ export class Person {
     for (const [side, h] of hands) if (h) rig.reach(side, h.at, h.share, h.hold);
   }
 
+  equip(gear: Gear): void {
+    const body = this.group.children[0] as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>;
+    const suit = (this.suit = new THREE.SkinnedMesh(gear.suit, suitMaterial(body.material)));
+    suit.bindMode = THREE.DetachedBindMode;
+    suit.bind(this.bones, new THREE.Matrix4());
+    suit.boundingSphere = gear.suit.boundingSphere;
+    suit.castShadow = suit.receiveShadow = true;
+    this.helmet = new THREE.Group();
+    for (const key of ["shell", "trim", "lamps", "glass"] as const) {
+      const mesh = new THREE.Mesh(gear.helmet[key], gear.stuff[key]);
+      mesh.castShadow = key === "shell";
+      mesh.receiveShadow = key !== "glass";
+      // Over the hair, which is drawn late itself
+      mesh.renderOrder = key === "glass" ? 2 : 0;
+      this.helmet.add(mesh);
+    }
+    this.group.add(suit, this.helmet);
+    this.trying = 3;
+    this.wear(0);
+  }
+
+  /** `dressed`: 0 uniform, 1 suit on, 2 helmet closed. `from`: where the helmet comes from, in the person's axes. After
+   *  `update`, for the helmet follows the head. Answers where the hands hold it while it goes on, the left one first. */
+  wear(dressed: number, from: Vec = [0, 0.95, 0.42]): readonly [Vec, Vec] | undefined {
+    const { suit, helmet, rig, group } = this;
+    if (!suit || !helmet) return undefined;
+    const trying = this.trying > 0;
+    if (trying) this.trying--;
+    const level = Math.min(1, dressed);
+    suit.material.userData.level = level;
+    suit.visible = level > 0 || trying;
+    group.children[0].visible = level < 1;
+    const on = Math.max(0, dressed - 1);
+    helmet.visible = on > 0 || trying;
+    if (!helmet.visible) return undefined;
+    helmet.scale.setScalar(on > 0 ? 1 : 1e-4);
+    const { turn, at } = this.head.place(rig);
+    helmet.quaternion.set(...turn);
+    helmet.position.set(...at);
+    if (on >= 1) return undefined;
+    // Up from the lap in a bow, then down over the head.
+    const s = on * on * (3 - 2 * on);
+    const eyes = new THREE.Vector3(...rig.eyes());
+    const above = eyes.clone().add(new THREE.Vector3(0, 0.34, 0.1));
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...from), above.clone().add(new THREE.Vector3(0, 0.02, 0.28)), above);
+    const way = on < 0.6 ? curve.getPoint(Math.min(1, s / 0.648)) : above.lerp(eyes, THREE.MathUtils.smoothstep(on, 0.6, 1));
+    helmet.position.add(way.clone().sub(eyes));
+    return [[way.x + 0.15, way.y - 0.06, way.z - 0.08], [way.x - 0.15, way.y - 0.06, way.z - 0.08]];
+  }
+
   /** Frees what belongs to this person alone; `People` keeps the rest. */
   dispose(): void {
+    this.suit?.material.dispose();
     forget(this.group);
     this.bones.dispose();
   }

@@ -4,7 +4,7 @@
 import * as THREE from "three/webgpu";
 
 import type { V3 } from "../kit";
-import { type MoveKey, type People, type Person, type PersonKey } from "../people/person";
+import { type Doing, type MoveKey, type People, type Person, type PersonKey } from "../people/person";
 import { KEYS, LAP, UPRIGHT } from "../people/places";
 import { held, type Vec } from "../people/rig";
 import type { QualityKey } from "../quality";
@@ -32,6 +32,10 @@ export interface Scene {
   push: THREE.Vector3;
   shake: number;
   camera: THREE.PerspectiveCamera;
+  /** What the crew wears: 0 uniform, 1 suit on, 2 helmet closed; in between while they put it on. */
+  dressed: number;
+  /** Who is out, one bit a seat. */
+  out: number;
   /** The device hardly keeps up: fewer poses do. */
   hurried: boolean;
 }
@@ -61,11 +65,17 @@ class Member {
   /** How far the right hand is led; while thinking it goes to the chin by itself. */
   private led = 1;
   private owed = 0;
+  private holds?: readonly [Vec, Vec];
+  /** 1 when they hang in their belts. */
+  private limp = 0;
+  /** Nobody is as quick as the next with the suit. */
+  private readonly late: number;
   private readonly lean = new THREE.Vector2();
   private readonly hands = [1, -1].map(() => ({ at: new THREE.Vector2(), goal: new THREE.Vector2(), finger: 1, from: 0, next: 0 }));
 
   constructor(readonly person: Person, private readonly post: Post, sights: readonly THREE.Vector3[], private readonly index: number, rate: number) {
     this.rnd = random(977 * (index + 1));
+    this.late = 0.12 * this.rnd();
     const { group } = person;
     group.position.set(...post.at);
     group.rotation.y = post.yaw + Math.PI;
@@ -107,9 +117,15 @@ class Member {
     const { person, rnd, time: t } = this;
     if (t > this.until) this.choose(scene.alert);
     const ease = (from: number, to: number, speed: number) => from + (to - from) * (1 - Math.exp(-d * speed));
-    this.down = ease(this.down, this.inLap ? 1 : 0, 3.5);
+    const out = (scene.out >> (this.index + 1)) & 1;
+    this.limp = ease(this.limp, out, 1.6);
+    // The first a little later than the last bit of the way, and everybody is done when the ship says so.
+    const on = (x: number) => THREE.MathUtils.clamp((x - this.late) / (1 - this.late), 0, 1);
+    const dressed = scene.dressed > 1 ? 1 + on(scene.dressed - 1) : on(scene.dressed);
+    const busy = dressed > 0 && dressed < 2 && dressed !== 1;
+    this.down = ease(this.down, this.inLap || out || busy ? 1 : 0, 3.5);
     this.led = ease(this.led, this.act === "think" ? 0 : 1, 3);
-    this.looking = ease(this.looking, this.act === "look" ? 0 : this.act === "think" ? 0.4 : 0.85, 4);
+    this.looking = ease(this.looking, this.act === "look" ? 0 : this.act === "think" ? 0.4 : 0.85 * (1 - out), 4);
 
     if (t > this.gazeUntil) {
       this.gazeUntil = t + 0.9 + rnd() * (scene.alert > 0.5 ? 1.2 : 3);
@@ -125,10 +141,21 @@ class Member {
     const far = (x: number) => THREE.MathUtils.clamp(x * 0.004, -0.09, 0.09);
     this.lean.lerp(new THREE.Vector2(far(own.z) + jerk, far(own.x) - jerk * 0.6), 1 - Math.exp(-d * 5));
 
-    person.update(d, {
-      look: { at: this.head.clone().add(new THREE.Vector3(...eyes)).toArray(), share: this.looking, eyes: this.goal },
-      left: this.hand(0, d, scene.alert), right: this.hand(1, d, scene.alert), lean: [this.lean.x + UPRIGHT[person.sex] * (1 - this.down), this.lean.y],
-    });
+    const { limp } = this;
+    const doing: Doing = {
+      look: limp > 0.02 ? { at: [eyes[0] + 0.05, eyes[1] - 1, eyes[2] + 0.55], share: limp }
+        : { at: this.head.clone().add(new THREE.Vector3(...eyes)).toArray(), share: this.looking, eyes: this.goal },
+      left: this.hand(0, d, scene.alert), right: this.hand(1, d, scene.alert),
+      lean: [this.lean.x + UPRIGHT[person.sex] * (1 - this.down) + 0.3 * limp, this.lean.y + 0.12 * limp],
+    };
+    // Both hands lift the helmet over the head.
+    if (this.holds) {
+      const firm = THREE.MathUtils.smoothstep(dressed, 1, 1.15) * (1 - THREE.MathUtils.smoothstep(dressed, 1.9, 2));
+      doing.left = { at: this.holds[0], share: firm, hold: held([0, 1, 0.1], [-1, 0, 0]), fingers: LOOSE };
+      doing.right = { at: this.holds[1], share: firm, hold: held([0, 1, 0.1], [1, 0, 0]), fingers: LOOSE };
+    }
+    person.update(d, doing);
+    this.holds = person.wear(dressed);
   }
 
   /** A hand on the keys taps with one finger after the other and moves on now and then; reading, it
@@ -166,7 +193,7 @@ export class Crew {
   private gone = false;
 
   /** `ready` is called whenever somebody has taken a seat. */
-  constructor(people: People, posts: readonly Post[], cloth: string, eye: V3, sights: readonly THREE.Vector3[], private readonly quality: QualityKey, ready: () => void) {
+  constructor(people: People, posts: readonly Post[], cloth: string, eye: V3, sights: readonly THREE.Vector3[], private readonly quality: QualityKey, ready: () => void, suits = false) {
     posts.forEach((post, i) => {
       const far = new THREE.Vector3(...post.at).distanceTo(new THREE.Vector3(...eye));
       const detail = { fine: far < NEAR[quality], texels: quality === "low" ? 256 : far < 3 ? 1024 : 512 };
@@ -175,7 +202,8 @@ export class Crew {
         this.members.push(new Member(person, post, sights, i, RATE[quality]));
         this.group.add(person.group);
         ready();
-      }, (e: unknown) => console.warn("crew:", e));
+        if (suits) return people.equip(person, detail.fine);
+      }).catch((e: unknown) => console.warn("crew:", e));
     });
   }
 

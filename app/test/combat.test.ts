@@ -77,6 +77,8 @@ test("what cost the ship", () => {
   equal(weapon(w.fate, String), "");
   w.hear([e(CombatHappening.ShipDown, 1, 0)], 1, far);
   equal(weapon(w.fate, String), "", "nothing left over from the ship before");
+  w.hear([e(CombatHappening.RoundHit, 1, 7), e(CombatHappening.ReactorHit, 1, 7), e(CombatHappening.ShipDown, 1, 7)], 1, far);
+  equal(weapon(w.fate, String), "Treffer im Reaktor aus 3210");
 });
 
 test("a hull shows its hits, the same for everybody", () => {

@@ -1,7 +1,9 @@
 // What people are made of (AP-34): skin that lets a little light through, cloth in the colours of the
 // ship, hair from strands with holes between them.
-import { attribute, diffuseColor, float, Fn, materialReference, mix, normalMap, normalView, normalViewGeometry, vec3 } from "three/tsl";
+import { attribute, bumpMap, diffuseColor, float, Fn, materialReference, mix, normalMap, normalView, normalViewGeometry, sin, step, vec3 } from "three/tsl";
 import * as THREE from "three/webgpu";
+
+import { ADDED, KEEP_NORMALS } from "../normals";
 
 type Direct = Parameters<THREE.PhysicalLightingModel["direct"]>[0];
 
@@ -48,6 +50,8 @@ interface Look {
   cloth?: THREE.Color;
   mark?: THREE.Color;
   tint?: THREE.Vector3;
+  /** How far a suit is on, 0..1. */
+  level?: number;
 }
 const picture = (key: keyof Look) => materialReference(`userData.${key}`, "texture") as unknown as THREE.Node<"vec4">;
 const colour = (key: keyof Look) => materialReference(`userData.${key}`, "color") as unknown as THREE.Node<"vec3">;
@@ -98,3 +102,52 @@ export const hairMaterial = (colour: THREE.Texture): THREE.MeshStandardNodeMater
   blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   alphaToCoverage: true,
 }), HAIR, { colour });
+
+/** A pressure suit: the pleats and pockets of the uniform under a stiff light cloth, folds at the joints, black gloves
+ *  and boots. `make` comes from suit.ts: phase and depth of the folds, what it is made of, when it closes. */
+function suitGraph() {
+  const own = attribute<"vec4">("make", "vec4");
+  const kind = own.z;
+  // 1 for one sort of part, 0 for the others
+  const is = (k: number) => step(k - 0.5, kind).mul(step(kind, k + 0.5));
+  const fold = sin(own.x.mul(2 * Math.PI)).mul(own.y).toVar();
+  // A band of metal where gloves and boots are locked on
+  const cuff = step(0.41, kind).mul(step(kind, 0.5));
+  const worn = float(1).sub(step(0.5, kind));
+  const r = picture("relief");
+  const xy = r.xy.mul(2).sub(1).mul(worn.mul(0.75));
+  const z = float(1).sub(xy.dot(xy)).max(0.05).sqrt();
+  const bumps = normalMap(vec3(xy.mul(0.5).add(0.5), z.mul(0.5).add(0.5)), float(1));
+  const level = materialReference("userData.level", "float") as unknown as THREE.Node<"float">;
+  const grey = picture("colour").rgb.dot(vec3(0.333)).mul(2);
+  const base = mix(vec3(0.5, 0.52, 0.54), colour("mark"), picture("zones").y.smoothstep(0.3, 0.7));
+  const cloth = base.mul(mix(0.75, 1.05, grey.saturate())).mul(mix(1, fold.mul(0.2).add(0.72), own.y.mul(0.9)));
+  return {
+    colorNode: mix(cloth, vec3(0.3, 0.31, 0.33), cuff).mul(is(0)).add(vec3(0.022, 0.024, 0.028).mul(is(1))).add(vec3(0.3, 0.31, 0.33).mul(is(2))).add(vec3(0.01).mul(is(3))).mul(mix(0.55, 1, open())),
+    emissiveNode: vec3(0.05, 0.55, 0.75).mul(is(3)).mul(0.9),
+    normalNode: bumps.add(bumpMap(fold.mul(0.004), float(1)) as unknown as THREE.Node<"vec3">).sub(normalView).normalize(),
+    roughnessNode: float(0.8).mul(is(0)).add(is(1).mul(0.55)).add(is(2).mul(0.32)).add(is(3).mul(0.2)),
+    metalnessNode: is(2).mul(0.85).add(cuff.mul(0.7)),
+    aoNode: open(),
+    maskNode: own.w.lessThanEqual(level),
+  };
+}
+let suit: ReturnType<typeof suitGraph> | undefined;
+
+/** The suit over the uniform `of`, in the colour of its wearer's duty. */
+export function suitMaterial(of: THREE.Material): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial();
+  Object.assign(mat, suit ??= suitGraph(), { userData: { ...(of.userData as Look), level: 0 } satisfies Look });
+  return mat;
+}
+
+/** What helmets are made of; shared by everybody. The visor only adds what it mirrors: whoever wears it can be seen. */
+export function helmetMaterials(): Record<"shell" | "trim" | "glass" | "lamps", THREE.MeshStandardNodeMaterial> {
+  const make = (p: THREE.MeshStandardNodeMaterialParameters) => new THREE.MeshStandardNodeMaterial(p);
+  return {
+    shell: make({ color: "#b4b9be", roughness: 0.38, metalness: 0.05, side: THREE.DoubleSide }),
+    trim: make({ color: "#1b1e23", roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide }),
+    glass: make({ ...ADDED, color: "#000000", roughness: 0.06, metalness: 0, mrtNode: KEEP_NORMALS }),
+    lamps: make({ color: "#0b0d10", emissive: "#dff0ff", emissiveIntensity: 1.6 }),
+  };
+}

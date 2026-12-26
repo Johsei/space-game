@@ -330,7 +330,8 @@ export class SortieRenderer extends CombatRenderer {
     const { model } = this.opt.session.now;
     if (model !== this.look.model) this.dress(lookOf(model));
     super.frame(dt);
-    this.ship.visible = this.opt.session.now.phase === SortiePhase.Free || this.opt.session.docked;
+    // Without a crew the ship is still there.
+    this.ship.visible = [SortiePhase.Free, SortiePhase.CrewLost].includes(this.opt.session.now.phase) || this.opt.session.docked;
   }
 
   /** After the camera has moved, while glows and streaks are being filled. */

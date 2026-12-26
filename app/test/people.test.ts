@@ -9,6 +9,7 @@ import { before, describe, it } from "node:test";
 import { FILES, SKIN } from "../src/probe3d/people/files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "../src/probe3d/people/pack";
 import { KEYS, LAP, UPRIGHT } from "../src/probe3d/people/places";
+import { DEEP, helmetGeometry, suitGeometry } from "../src/probe3d/people/suit";
 import { about, held, type Quat, Rig, turn, type Vec } from "../src/probe3d/people/rig";
 
 const DIR = path.join(import.meta.dirname, "../public/people");
@@ -260,5 +261,58 @@ describe("people: turning", () => {
     const q: Quat = about([0, 1, 0], Math.PI / 2);
     const [x, y, z] = turn(q, [0, 0, 1]);
     assert.ok(Math.abs(x - 1) < 1e-9 && Math.abs(y) < 1e-9 && Math.abs(z) < 1e-9);
+  });
+});
+
+describe("people: suits and helmets", () => {
+  it("the helmet has room for every head, and its glass stands before every nose", async () => {
+    for (const key of Object.keys(SKIN)) {
+      const body = await open(`body-${key[0]}`);
+      const rig = new Rig(body.frame());
+      const { shell, glass } = helmetGeometry(rig, DEEP[key[0] as "f" | "m"]);
+      const eyes = rig.eyes();
+      const mid = [0, eyes[1], eyes[2] - 0.085];
+      // How far the helmet reaches each way from the middle of the head, in steps of 15 degrees
+      const cell = (x: number, y: number, z: number) => `${Math.round(Math.atan2(x, z) / 0.262)} ${Math.round(Math.asin(y / Math.hypot(x, y, z)) / 0.262)}`;
+      const reach = new Map<string, number>();
+      for (const g of [shell, glass]) {
+        const p = g.getAttribute("position");
+        for (let i = 0; i < p.count; i++) {
+          const [x, y, z] = [p.getX(i) - mid[0], p.getY(i) - mid[1], p.getZ(i) - mid[2]];
+          reach.set(cell(x, y, z), Math.min(reach.get(cell(x, y, z)) ?? 9, Math.hypot(x, y, z)));
+        }
+      }
+      const head = await open(`head-${key}`);
+      let out = 0;
+      for (const part of ["head", "hair"]) {
+        const s = head.shape(part);
+        for (let i = 0; s && i < s.place.length; i += 3) {
+          const [x, y, z] = [s.place[i] - mid[0], s.place[i + 1] - mid[1], s.place[i + 2] - mid[2]];
+          if (y > -0.09) out = Math.max(out, Math.hypot(x, y, z) - (reach.get(cell(x, y, z)) ?? 9));
+        }
+      }
+      assert.ok(out < 0.004, `${key}: ${(out * 1000).toFixed(0)} mm outside`);
+    }
+  });
+
+  it("a suit is the body with more on it, bound to real bones, and closes from the feet to the gloves", async () => {
+    for (const sex of ["f", "m"]) {
+      const body = await open(`body-${sex}`);
+      const s = body.shape("body")!;
+      const g = suitGeometry(s, body.frame(), new Rig(body.frame()));
+      const [p, w, b, make] = ["position", "skinWeight", "skinIndex", "make"].map((n) => g.getAttribute(n));
+      const n = s.place.length / 3;
+      assert.ok(p.count > n);
+      for (let i = 0; i < p.count; i++) {
+        assert.ok(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i)));
+        assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 0.02);
+        assert.ok(b.getX(i) < body.frame().names.length);
+        if (i < n) assert.ok(Math.hypot(p.getX(i) - s.place[3 * i], p.getY(i) - s.place[3 * i + 1], p.getZ(i) - s.place[3 * i + 2]) < 0.05);
+      }
+      const at = (test: (i: number) => boolean) => Array.from({ length: n }, (_, i) => i).filter(test).map((i) => make.getW(i));
+      const feet = at((i) => s.place[3 * i + 1] < 0.1);
+      const hands = at((i) => Math.abs(s.place[3 * i]) > 0.56);
+      assert.ok(Math.max(...feet) < 0.1 && Math.min(...hands) > 0.85 && Math.max(...hands) < 1);
+    }
   });
 });

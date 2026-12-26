@@ -1,7 +1,7 @@
 // The room of a bridge alone, without starting the game: for building and furnishing (AP-33).
 //
 //   node tools/dev/bridge.mjs heron,albatross [seat,left,right,back,down] [--size 390x700] [--graphics medium] [--time 4]
-//                             [--from x,y,z --to x,y,z --fov 50] [--alert 1] [--sun x,y,z] [--name NAME]
+//                             [--from x,y,z --to x,y,z --fov 50] [--alert 1] [--wear 0..2] [--out BITS] [--sun x,y,z] [--name NAME]
 //
 // `seat` is what the player sees, with their displays; the outside is a plain blue. Pictures go to
 // target/shots/bridge-<ship>-<view>.png. Axes of the room: x starboard, y up, z aft.
@@ -21,7 +21,7 @@ const option = (name, or) => {
 const triple = (t) => t?.split(",").map(Number);
 const [width, height] = option("size", "760x350").split("x").map(Number);
 const o = {
-  width, height, graphics: option("graphics", "medium"), time: Number(option("time", "4")), alert: option("alert") === "1", sun: triple(option("sun", "0.5,0.5,-0.4")),
+  width, height, graphics: option("graphics", "medium"), time: Number(option("time", "4")), alert: option("alert") === "1", wear: Number(option("wear", "0")), out: Number(option("out", "0")), sun: triple(option("sun", "0.5,0.5,-0.4")),
   from: triple(option("from")), to: triple(option("to", "0,1,-3")), fov: Number(option("fov", "50")),
 };
 const name = option("name", "bridge");
@@ -56,7 +56,7 @@ window.start = async (o) => {
     earthPower: 0.6, thrust: new THREE.Vector3(4, 0, 0), shake: 0, hurried: false };
   window.board = async (ship) => {
     bridge.board({ model: SHIPS[ship] });
-    bridge.setData({ ...DATA, ship: ship[0].toUpperCase() + ship.slice(1), model: SHIPS[ship], threatened: o.alert });
+    bridge.setData({ ...DATA, ship: ship[0].toUpperCase() + ship.slice(1), model: SHIPS[ship], threatened: o.alert, dressed: o.wear, out: o.out });
     const crew = bridge.now.room.crew.length;
     for (let i = 0; i < 200 && bridge.now.crew.members.length < crew; i++) await new Promise((r) => setTimeout(r, 50));
     if (bridge.now.crew.members.length < crew) throw new Error("the crew of the " + ship + " is not complete");
