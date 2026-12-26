@@ -649,6 +649,7 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Licht:** `npm run light` (in `app/`) verfolgt Strahlen von den sichtbaren Leuchten durch alle 41 Räume und Brücken und schreibt eine Datei von 357 kB (`scripts/bake-light.ts`, `light-rooms.ts`, `rays.ts`)
 - **Bild:** ein einziges Licht für alles an Bord (`probe3d/inside/light.ts`) statt fünf Punktlampen und Spiegelbild. Menschen, Türen und der eigene Körper bekommen das Licht des Ortes, an dem sie sind
 - **Aussehen:** Lichtkegel an Wänden, weiche Schatten, sichtbare Decken, die Kuppel der Halle leuchtet vom Rand her
+- **Sonne:** scheint zu Fuß nur noch durch Fenster. Vorher reichte ihre Schattenkarte wenige Meter weit, dahinter kam sie durch die Wände (helle Flecken in der Kuppel)
 - **Tests:** `light.test.ts`: Datei gehört zu den heutigen Räumen, kein Raum ist finster oder grell, Punkte landen an der richtigen Stelle, Strahlen treffen die nächste Wand
 - **Nachtlauf:** Vier Grenzen der Leistungsprüfung waren seit AP-48 überschritten, der Nachtlauf wäre rot geworden. Die Raumanzüge belegen 3,9 MB im Grafikchip (sie liegen bereit, damit das Anziehen nicht ruckelt), der freie Flug hat 239 statt 209 Zeichenaufträge (Türme und Rohre, dazu der Verkehr am Hafen). Das Gefecht maß ein Schiff ohne Pilot, das jetzt mitten in der Messung stirbt: Dort fliegt nun der Bordcomputer. Die Grenzen sind entsprechend neu gesetzt
 

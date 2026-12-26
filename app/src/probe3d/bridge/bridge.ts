@@ -2,6 +2,7 @@
 // true picture of what is outside. It has a scene of its own in the ship's axes, true to size, with
 // its own light; Sun and Earth shine in from where they stand. The displays show the same state as
 // the gauges on the screen (flight/bridge-data.ts).
+import { positionWorld, smoothstep, uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { ShipModel } from "@/core/sortie";
@@ -82,6 +83,9 @@ export interface Walk extends Afoot {
   pitch: number;
 }
 
+/** Half the width of what the Sun throws shadows in for somebody on foot, m. Farther away it does not shine at all:
+ *  without shadows it would come through the walls. */
+const SUN_REACH = 16;
 /** Eyes over the floor when standing, m, and how they rise and fall while walking. */
 const EYES = { f: 1.6, m: 1.72 };
 const BOB = 0.018;
@@ -113,6 +117,7 @@ export class Bridge implements Inner {
   private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
   private stride = 0;
   private standing = 0;
+  private readonly sunlight = { color: uniform(new THREE.Color(0, 0, 0)), around: uniform(new THREE.Vector3()), reach: uniform(1e3) };
   private readonly rooms = new Map<ShipModel, Aboard>();
   private now?: Aboard & { model: ShipModel };
   private data?: BridgeData;
@@ -140,6 +145,8 @@ export class Bridge implements Inner {
       () => (this.sun.shadow.needsUpdate = true), this.glow);
     this.scene.add(this.interior.group);
     this.sun.castShadow = true;
+    const { color, around, reach } = this.sunlight;
+    (this.sun as { colorNode?: THREE.Node }).colorNode = color.mul(smoothstep(reach.mul(0.7), reach.mul(0.95), positionWorld.distance(around)).oneMinus());
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
     this.sun.shadow.autoUpdate = false;
     thriftyShadow(this.sun);
@@ -302,12 +309,16 @@ export class Bridge implements Inner {
     if (walk) this.around(walk, dt, eye);
 
     // Light from outside
+    const afoot = onFoot && !this.atBridge;
+    const half = afoot ? SUN_REACH : room.half;
+    if (this.half !== half) this.shadowBox(half);
     const sun = w.sunAt.clone().normalize().applyQuaternion(back);
     this.sun.target.position.copy(eye);
     this.sun.position.copy(eye).addScaledVector(sun, this.half * 2.5);
-    this.sun.color.copy(w.sun.color);
     this.sun.visible = w.sun.visible;
-    this.sun.intensity = this.interior.sunny ? w.sun.intensity : 0;
+    this.sunlight.color.value.copy(w.sun.color).multiplyScalar(this.interior.sunny ? w.sun.intensity : 0);
+    this.sunlight.around.value.copy(eye);
+    this.sunlight.reach.value = afoot ? SUN_REACH : 1e3;
     if (this.interior.sunny && (sun.angleTo(this.sunWas) > 0.003 || (onFoot && eye.distanceTo(this.shadowAt) > 0.4))) {
       this.sunWas.copy(sun);
       this.shadowAt.copy(eye);
