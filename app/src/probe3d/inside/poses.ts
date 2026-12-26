@@ -56,12 +56,12 @@ export function stance(s: Stance): Doing & { holds?: "gun" | "cup" } {
   switch (s.doing) {
     case PersonDoing.Aim:
     case PersonDoing.Guard: {
-      // Ready is lower than aimed, and the muzzle looks at the floor ahead.
+      // Ready is lower than aimed, and the muzzle looks at the floor ahead. Looking down or ducked the arms reach less far.
       const aims = s.doing === PersonDoing.Aim;
       const a = aims ? s.pitch : -0.62;
       const way: Vec = [0, Math.sin(a), Math.cos(a)];
       const up: Vec = [0, Math.cos(a), -Math.sin(a)];
-      const [far, rise] = aims ? [0.42, 0.1] : [0.3, -0.16];
+      const [far, rise] = aims ? [0.37 + 0.2 * Math.min(0, a) - 0.07 * Math.min(1, 2 * low), 0.09] : [0.3, -0.16];
       const hands = grip([-0.03 + (aims ? 0 : 0.02), high + far * way[1] + rise * up[1], 0.06 + far * way[2] + rise * up[2]], way, up, side);
       if (s.loading) {
         // The left hand gets a magazine from the belt.

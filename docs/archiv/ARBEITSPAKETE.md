@@ -686,3 +686,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** Ziele hinter, neben und über dem Schiff in 8 bis 60 km, während ein anderer Feind vor der Nase steht; Trefferquote aus 7 km gegen die angezeigte Chance
 
 **Abnahme:** 🧑 im Gefecht.
+
+## AP-55 Entern, Kampf zu Fuß, Menschen an Bord `[x]` (Wunsch von Jojo, 26.12.2026, E-064)
+
+- **Kern:** `person.rs` rennen, springen, ducken, Waffe. `folk.rs` Besatzungen und Stationsleute mit Tagesablauf, Ausweichen, Verteidigung. `boarding.rs` Kapsel, Anzug, Loch, Kapern, Schiffswechsel. `inside.rs` Wegfindung, Möbel als Deckung, Einbruchstellen. `Assault::raid` stellt ein treibendes Schiff zum Üben hin
+- **Netz:** Gang, Waffe, Kapseln, Löcher und Menschen gehen über die Leitung. Wer sich ans Steuer eines gekaperten Schiffs setzt, wechselt auf dem Server
+- **App:** Haltungen für alles, was Menschen tun (`inside/poses.ts`), eigene Hände mit Waffe, Mündungsfeuer, Treffer, Loch in der Wand (`inside/skirmish.ts`), Kapsel und Anzug von außen, Sicht aus der Kapsel (`boarders.ts`), Fadenkreuz und Schaden (`inside/aim.ts`), Tasten, Töne, Start „Entern“ im Simulator. Gegner tragen dunkle Anzüge
+- **Bedienung:** Finger auf dem Bild dreht den Kopf, auch der auf der Feuertaste. Am Rechner Maus, WASD, Umschalt rennen, Leertaste springen, C ducken, R nachladen, Q Waffe, E Aufzug und Steuer
+- **Tests:** Regeln im Kern (`core/tests/`), Entern und Kapern über die Leitung (`net/tests/net.rs`), Haltungen und Texte in der App. `tools/dev/boarding.mjs` entert zu zweit mit echtem Server, `flight.mjs prey` allein
+
+**Grenzen:** Computergegner verteidigen sich, entern aber nicht selbst. Kein Entern im Universum.
+
+**Abnahme:** 🧑 allein und zu zweit.

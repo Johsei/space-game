@@ -430,7 +430,7 @@ export function FlightDeck({
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
-                {!map && (camera === "bridge" || berthed) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
+                {!map && (camera === "bridge" || berthed || now.intruders) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
                 {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
                 {session.armed && flying && !map && (

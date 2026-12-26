@@ -72,3 +72,4 @@
 | 26.12.2026 | Wellen mit echten Schiffen | PR #70. Im Gefecht kommen Welle um Welle mehr Kriegsschiffe, die ihre Raketen abstimmen und von mehreren Seiten angreifen. Drohnen wehren Lenkwaffen ab (AP-53, E-063) |
 | 26.12.2026 | Nachtlauf wieder grün | PR #71. Der Kartentest wartete auf ein umbenanntes Feld, die Lecksuche im Gefecht schwankte mit der Zahl der Raketen. Am Spiel lag beides nicht |
 | 26.12.2026 | PDCs auf das gewählte Ziel | PR #72. Von Hand feuern die PDCs auf den angetippten Feind, egal wohin die Nase zeigt und wie weit er weg ist. „Ausrichten“ geht auch für Feinde und andere Schiffe (AP-54) |
+| 26.12.2026 | Entern und Kampf zu Fuß | PR #73. Mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, zu Fuß kämpfen, Schiffe kapern, allein und in Räumen. Besatzungen gehen ihrem Tag nach und weichen aus (AP-55, E-064) |
