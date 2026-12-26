@@ -14,6 +14,7 @@
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
 //         prey                         the flight in which one boards ships (E-064), before anybody has come
 //         stormed                      runs on until an opponent's pod is 250 m away (after `fight`); not in every flight one comes
+//         stormed:held                 … until one has taken hold of the hull
 //         when:S.prey                  runs on until this holds, for two minutes at most
 //         storm:21,0;25,0              to these places like `stroll`, and shoots at everybody of the other side on the way
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
@@ -700,12 +701,12 @@ try {
       await page.getByTestId("flight-start-fight").click();
       await flown();
     } else if (what === "stormed") {
-      const came = await page.evaluate(() => {
-        const near = () => S.boarders && S.now.boats.some((b) => !b.friend && Math.hypot(b.position.x, b.position.y, b.position.z) < 250);
+      const came = await page.evaluate((held) => {
+        const near = () => S.boarders && S.now.boats.some((b) => !b.friend && (held ? !b.flying : Math.hypot(b.position.x, b.position.y, b.position.z) < 250));
         const end = S.now.timeS + 900;
         while (S.running && S.now.timeS < end && !near()) S.advance(1 / 60);
         return !!near();
-      });
+      }, arg === "held");
       if (!came) throw new Error("nobody came");
     } else if (what === "when") {
       const held = await page.evaluate((e) => {

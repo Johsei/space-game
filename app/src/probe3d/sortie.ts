@@ -215,7 +215,7 @@ export class SortieRenderer extends CombatRenderer {
     this.cabin = buildCabin(m);
     this.cabin.visible = false;
     this.scene.add(this.cabin, this.cut, this.molten.mesh);
-    this.soon.add(this.cabin, this.cut);
+    this.soon.add(this.cabin, this.cut, this.molten.mesh);
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
     this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
@@ -502,7 +502,8 @@ export class SortieRenderer extends CombatRenderer {
         this.cut.position.copy(at).addScaledVector(out, seen ? 0.05 : 0.02);
         this.cut.quaternion.copy(face);
         this.cut.scale.setScalar(r);
-        (this.cut.userData.cut as THREE.Vector4).set(b.burnt, seen ? 1 - THREE.MathUtils.smoothstep(vec(b.position).distanceTo(at), 2.05, 3.2) : 0, 0, THREE.MathUtils.smoothstep(b.burnt, 0.72, 1));
+        // The pod has lamps that show the bare metal; from a suit one sees the hull as it is.
+        (this.cut.userData.cut as THREE.Vector4).set(b.burnt, seen ? (b.pod ? 1 : 0.2) * (1 - THREE.MathUtils.smoothstep(vec(b.position).distanceTo(at), 2.05, 3.2)) : 0, 0, THREE.MathUtils.smoothstep(b.burnt, 0.72, 1));
       }
       if (b.burnt <= 0) return;
       const angle = 2 * Math.PI * b.burnt;

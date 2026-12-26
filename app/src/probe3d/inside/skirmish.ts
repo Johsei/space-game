@@ -77,7 +77,11 @@ export class Skirmish {
 
   constructor() {
     this.group.add(this.glows.mesh, this.streaks.mesh, this.sparks.mesh, this.smoke.mesh, ...this.cuts);
-    for (const c of this.cuts) c.scale.setScalar(1e-5);
+    // The edge of a hole comes with the hole. One is drawn once with the room, so that its shader is there by then.
+    const edge = buildEdge(1);
+    edge.onAfterRender = () => void (edge.visible = false);
+    this.group.add(edge);
+    for (const c of [...this.cuts, edge]) c.scale.setScalar(1e-5);
   }
 
   /** One shot: `from` is the muzzle, `to` where it ends, both in the axes of the scene. */
