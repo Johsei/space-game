@@ -883,9 +883,11 @@ fn a_visit_on_foot_to_the_ship_of_another_player() {
     let berth = |s: &Server, i| f64::from(docked(&s.ship(i)).berth) * std::f64::consts::FRAC_PI_4;
     let (from, to) = (berth(&s, a), berth(&s, b));
     s.players[a].0.order(Order::GetUp);
-    s.players[a].0.order(Order::Ride(false));
     s.run(2.0);
-    run_to(&mut s, a, 40.0, 0.0);
+    // Down to the shaft, and up through the nose of the ship into the station
+    run_to(&mut s, a, 0.0, 0.0);
+    s.players[a].0.order(Order::Ride(true));
+    s.run(8.0);
     assert_eq!(me(&s, a).place, Place::Station(Station::Carillon));
     // Down the own arm, round the hall outside of what stands in its middle, up the other arm
     let turns = 8;
@@ -897,7 +899,7 @@ fn a_visit_on_foot_to_the_ship_of_another_player() {
     }
     go(180.0, to);
     assert_eq!(me(&s, a).place, Place::Ship(ben));
-    run_to(&mut s, a, 60.0, 0.0);
+    run_to(&mut s, a, -1.5, 0.0);
     // Until the feet stand still: the phone is a moment ahead.
     s.run(5.0);
 

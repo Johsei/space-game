@@ -56,7 +56,7 @@ const JUMP: f64 = 3.1;
 /// How fast somebody leaves the floor who jumps where nothing pulls them back, m/s.
 const LEAP: f64 = 1.8;
 /// Below this much weight nobody is held down by it, m/s².
-const HEAVY: f64 = 0.15 * G0;
+pub const HEAVY: f64 = 0.15 * G0;
 /// What magnetic boots bear, up and to the side, m/s²: standing, and walking, when only one sole
 /// holds at a time.
 pub const BOOTS: (f64, f64) = (0.5 * G0, 0.25 * G0);
