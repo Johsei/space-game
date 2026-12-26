@@ -6,7 +6,7 @@ import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene,
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  type FootWalk, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, SortieStation, type ShipModel, type SortieView,
 } from "@/core/sortie";
 
@@ -26,6 +26,9 @@ export interface Surroundings {
   feet: { at: Vector; origin: Vector; attitude: Quaternion };
   seconds: number;
 }
+
+/** What the player on foot can want for a moment: a button or key each. */
+export type Grip = "sprint" | "jump" | "duck" | "aim" | "fire" | "load";
 
 /** Nobody walks this far in a step, m: they went through a port or sat down. */
 const STRIDE = 0.5;
@@ -51,6 +54,7 @@ export function surroundings(a: SortieView, b: SortieView, t: number): Surroundi
 export abstract class Flight implements FightSource {
   readonly scene: CombatScene = combatScene();
   readonly place: SortieScene = sortieScene();
+  readonly body: FootScene = footScene();
   now!: SortieView;
   around!: Surroundings;
   /** The guided first flight, in that one only. */
@@ -81,7 +85,13 @@ export abstract class Flight implements FightSource {
   guns = true;
   warp = 1;
   /** Where the player walks and looks; the core hears it only while they are on foot. */
-  readonly walk: FootWalk = { ahead: 0, aside: 0, facingRad: 0 };
+  readonly walk: FootWalk = {
+    ahead: 0, aside: 0, facingRad: 0, pitchRad: 0, sprint: false, jump: false, duck: false, armed: false, aim: false, fire: false, load: false,
+  };
+  /** The player wants the handgun in their hand; there it is where one may shoot (E-064). */
+  gunOut = false;
+  /** Shots with handguns since the last picture. */
+  shots: GunShot[] = [];
   /** Which of the `FIGURES` the player is. */
   figure = 0;
   /** Drones and ships marked for guided missiles. */
@@ -94,6 +104,10 @@ export abstract class Flight implements FightSource {
   private staying = false;
   private decoyAsked = false;
   private readonly inputs = new Inputs();
+  /** Pressed since the core last heard of it, and of those the ones already let go: a short tap counts, too. */
+  private readonly due = new Set<Grip>();
+  private readonly gone = new Set<Grip>();
+  private danger = false;
 
   abstract undock(): void;
   /** Chooses the station to dock at. */
@@ -118,6 +132,8 @@ export abstract class Flight implements FightSource {
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
   protected abstract launch(target: number): void;
+  /** Sends the player over to an enemy ship: in a pod with companions, or alone in a suit (E-064). */
+  abstract goOver(target: number, pod: boolean): void;
 
   /** Sun, stars and ground of a real date; without one those of the light the player has chosen. */
   get sky(): RoomSky | undefined {
@@ -174,6 +190,53 @@ export abstract class Flight implements FightSource {
   /** The player is not at the helm but walks about, on board or elsewhere. */
   get onFoot(): boolean {
     return !this.now.foot.seated;
+  }
+
+  /** The player holds something or lets it go. */
+  grip(what: Grip, down: boolean): void {
+    if (down) {
+      this.walk[what] = true;
+      this.due.add(what);
+      this.gone.delete(what);
+    } else if (this.due.has(what)) this.gone.add(what);
+    else this.walk[what] = false;
+  }
+
+  /** Puts the handgun into the hand or away. */
+  draw(out: boolean): void {
+    this.gunOut = out;
+    if (!out) {
+      this.grip("aim", false);
+      this.grip("fire", false);
+    }
+    this.onChange();
+  }
+
+  /** What the player on foot wants now. Among enemies the gun comes out by itself. */
+  protected step(): FootWalk {
+    const { foot, intruders } = this.now;
+    const danger = foot.onFoe || foot.ride !== undefined || intruders;
+    if (danger && !this.danger) this.gunOut = true;
+    this.danger = danger;
+    this.walk.armed = this.gunOut && foot.mayShoot && !foot.seated;
+    return this.walk;
+  }
+
+  /** The core has heard it. */
+  protected stepped(): void {
+    for (const g of this.gone) this.walk[g] = false;
+    this.due.clear();
+    this.gone.clear();
+  }
+
+  /** The enemy ship one could send boarders to: the chosen one, else the nearest. */
+  get prey(): number | undefined {
+    const { target } = this;
+    const own = this.view.position;
+    const ready = this.now.ships.filter((s) => s.canBoard);
+    if (ready.some((s) => s.id === target)) return target;
+    const far = (p: Vector) => Math.hypot(p.x - own.x, p.y - own.y, p.z - own.z);
+    return ready.sort((a, b) => far(a.position) - far(b.position))[0]?.id;
   }
 
   /** The player may leave the seat: not in school, nor in the docking task. */

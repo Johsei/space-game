@@ -1,0 +1,116 @@
+// What people do with their hands (E-064): what the core says somebody does, turned into places for wrists and hips. All
+// in the person's own axes: feet at the origin, y up, looking along +z, so +x is on their left. Plain numbers.
+import { PersonDoing } from "@/core/sortie";
+
+import type { Doing, HandAt } from "../people/person";
+import { LAP } from "../people/places";
+import { held, type Vec } from "../people/rig";
+
+/** Height of the shoulders, m. */
+export const SHOULDER = { f: 1.36, m: 1.41 } as const;
+/** How far the hips sink of somebody who has ducked, m, and how far they lean then, rad. */
+export const SINK = 0.46;
+const BOW = 0.5;
+/** Around a grip: thumb, trigger finger, the others. */
+const FIRM = [0.35, 0.3, 1.15, 1.2, 1.2] as const;
+const LOOSE = [0.2, 0.35, 0.4, 0.45, 0.5] as const;
+
+export interface Stance {
+  doing: PersonDoing;
+  sex: "f" | "m";
+  /** Where they look, up, rad. */
+  pitch: number;
+  /** How far they have ducked, 0..1. */
+  low: number;
+  loading: boolean;
+  /** m/s over the floor. */
+  speed: number;
+  /** Their own clock, s. */
+  time: number;
+}
+
+/** Both hands at a gun that points along `way`; `at` is the right wrist, `up` where the thumb is. */
+export function grip(at: Vec, way: Vec, up: Vec, side: Vec): { left: HandAt; right: HandAt } {
+  const on = (a: number, b: number, c: number): Vec => [0, 1, 2].map((i) => at[i] + a * way[i] + b * up[i] + c * side[i]) as unknown as Vec;
+  const mix = (a: number, b: number, c: number): Vec => [0, 1, 2].map((i) => a * way[i] + b * up[i] + c * side[i]) as unknown as Vec;
+  return {
+    right: { at, share: 1, hold: held(way, side), fingers: FIRM },
+    left: { at: on(-0.012, -0.05, 0.085), share: 1, hold: held(mix(0.86, 0.12, -0.5), mix(-0.5, 0.1, -0.86)), fingers: [0.3, 0.9, 1.05, 1.1, 1.1] },
+  };
+}
+
+const wave = (t: number, every: number) => Math.sin((2 * Math.PI * t) / every);
+/** 0 most of the time, and 1 for a while once every `every` seconds. */
+const now = (t: number, every: number, share: number) => {
+  const x = ((t / every) % 1) / share;
+  return x < 1 ? Math.min(1, 4 * x, 4 * (1 - x)) : 0;
+};
+
+/** Answers what the limbs do and what is in the right hand. */
+export function stance(s: Stance): Doing & { holds?: "gun" | "cup" } {
+  const { sex, low, time: t } = s;
+  const sink = SINK * low;
+  const high = SHOULDER[sex] - sink * 1.12;
+  const down = { low: sink, lean: [BOW * low, 0] as const };
+  const side: Vec = [1, 0, 0];
+  switch (s.doing) {
+    case PersonDoing.Aim:
+    case PersonDoing.Guard: {
+      // Ready is lower than aimed, and the muzzle looks at the floor ahead.
+      const aims = s.doing === PersonDoing.Aim;
+      const a = aims ? s.pitch : -0.62;
+      const way: Vec = [0, Math.sin(a), Math.cos(a)];
+      const up: Vec = [0, Math.cos(a), -Math.sin(a)];
+      const [far, rise] = aims ? [0.42, 0.1] : [0.3, -0.16];
+      const hands = grip([-0.03 + (aims ? 0 : 0.02), high + far * way[1] + rise * up[1], 0.06 + far * way[2] + rise * up[2]], way, up, side);
+      if (s.loading) {
+        // The left hand gets a magazine from the belt.
+        const k = 0.5 + 0.5 * wave(t, 1.1);
+        const [x, y, z] = hands.left.at;
+        hands.left = { ...hands.left, at: [x + 0.12 * k, y + (high - 0.42 - y) * k, z + (0.1 - z) * k] };
+      }
+      return { ...hands, ...down, holds: "gun" };
+    }
+    case PersonDoing.Yield:
+      return {
+        left: { at: [0.27, high + 0.24, 0.12], share: 1, hold: held([0.1, 1, 0], [0, 0, 1]), fingers: [0, 0.1, 0.1, 0.1, 0.1] },
+        right: { at: [-0.27, high + 0.24, 0.12], share: 1, hold: held([-0.1, 1, 0], [0, 0, 1]), fingers: [0, 0.1, 0.1, 0.1, 0.1] },
+      };
+    case PersonDoing.Down:
+      return {
+        left: { at: [0.46, high - 0.35, 0.02], share: 1, fingers: LOOSE }, right: { at: [-0.4, high + 0.12, 0.06], share: 1, fingers: LOOSE },
+      };
+    case PersonDoing.Work: {
+      // Over the keys, one hand after the other, and now and then both rest.
+      const busy = 1 - now(t, 9, 0.3);
+      const key = (phase: number): Vec => [0.15 + 0.05 * wave(t + phase, 1.7), 1.03 + 0.012 * busy * wave(t + phase, 0.31), 0.4 + 0.03 * wave(t + phase, 2.3)];
+      const [l, r] = [key(0), key(1.1)];
+      return {
+        left: { at: l, share: 1, hold: held([-0.1, -0.12, 1], [0, -1, -0.1]), fingers: [0.2, 0.45, 0.5, 0.5, 0.5] },
+        right: { at: [-r[0], r[1], r[2]], share: 1, hold: held([0.1, -0.12, 1], [0, -1, -0.1]), fingers: [0.2, 0.45, 0.5, 0.5, 0.5] },
+        lean: [0.12, 0],
+      };
+    }
+    case PersonDoing.Drink: {
+      const k = now(t, 8, 0.36);
+      const e = k * k * (3 - 2 * k);
+      const at: Vec = [-0.17 + 0.11 * e, 1.08 + (high + 0.14 - 1.08) * e, 0.27 - 0.02 * e];
+      return { right: { at, share: 1, hold: held([0.75, 0.1 + 0.2 * e, 0.6], [0.6, 0, -0.75]), fingers: [0.3, 0.75, 0.8, 0.85, 0.85] }, holds: "cup" };
+    }
+    case PersonDoing.Talk: {
+      // Whoever has something to say uses a hand for it.
+      const k = now(t, 7, 0.5);
+      const beat = 0.035 * wave(t, 0.9);
+      return k > 0 ? {
+        right: { at: [-0.2 + beat, 1.12 + beat, 0.3], share: k, hold: held([0.3, 0.25, 1], [0.5, 0.85, 0]), fingers: [0.1, 0.2, 0.25, 0.3, 0.35] },
+      } : {};
+    }
+    case PersonDoing.Sit: {
+      const [x, y, z] = LAP[sex];
+      const palm = (k: number): HandAt => ({ at: [k * x, y, z + 0.05], share: 1, hold: held([-0.35 * k, -0.1, 1], [0, -1, 0]), fingers: LOOSE });
+      return { left: palm(1), right: palm(-1) };
+    }
+    default:
+      return down;
+  }
+}

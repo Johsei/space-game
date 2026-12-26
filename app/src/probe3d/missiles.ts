@@ -28,6 +28,11 @@ export class MissileLight {
   readonly plumes = new Plumes(Array.from({ length: FLAMES }, () => ({ at: new THREE.Vector3(), blow: new THREE.Vector3(1, 0, 0) })), {
     length: 26, spread: 0.6, focus: 13, throat: 0.16, power: 2.6, speed: 170, glow: "#ffb46a", glowPower: 9, glowReach: 1.5,
   });
+  /** Pods and suits come with smaller flames, from nearer behind their middle. */
+  private static size({ pod, suit }: CombatBody): [tail: number, flame: number] {
+    return pod ? [1.9, 0.6] : suit ? [0.4, 0.2] : [MISSILE_TAIL, 1];
+  }
+
   private readonly slots: (number | undefined)[] = Array.from({ length: FLAMES });
   private readonly trails = new Map<number, THREE.Vector3[]>();
   private clock = 0;
@@ -49,18 +54,20 @@ export class MissileLight {
         this.slots[slot] = m.body.id;
         this.plumes.shut(slot);
       }
-      this.plumes.move(slot, m.at.clone().addScaledVector(m.nose, -MISSILE_TAIL), m.nose.clone().negate());
-      push[slot] = m.body.push;
+      const [back, big] = MissileLight.size(m.body);
+      this.plumes.move(slot, m.at.clone().addScaledVector(m.nose, -back), m.nose.clone().negate());
+      push[slot] = m.body.push * big;
     }
     this.plumes.update((i) => (push[i] > 0.02 ? 0.35 + 0.65 * push[i] : 0), dt);
 
     for (const { body, at, nose } of all) {
       const d = at.length();
-      const tail = at.clone().addScaledVector(nose, -MISSILE_TAIL - 0.6);
+      const [back, big] = MissileLight.size(body);
+      const tail = at.clone().addScaledVector(nose, -back - 0.6 * big);
       if (body.push > 0.02) {
         // The throat; from afar never smaller than a bright star.
-        glows.dot(tail, Math.max(3.2, d * 0.0075) * (0.7 + 0.3 * body.push), HOT, 13, camera);
-        glows.dot(tail, Math.max(9, d * 0.017) * (0.6 + 0.4 * body.push), FIRE, 2.6, camera);
+        glows.dot(tail, Math.max(3.2 * big, d * 0.0075) * (0.7 + 0.3 * body.push), HOT, 13, camera);
+        glows.dot(tail, Math.max(9 * big, d * 0.017) * (0.6 + 0.4 * body.push), FIRE, 2.6, camera);
       } else if (body.flag) glows.dot(at, Math.max(1.6, d * 0.005), SEEK, 3, camera);
       let trail = this.trails.get(body.id);
       if (!trail) this.trails.set(body.id, trail = []);

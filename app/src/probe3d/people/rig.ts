@@ -256,15 +256,32 @@ export class Rig {
   /** Brings a wrist to a place; the elbow stays on its side of the arm. `hold`: how the hand is
    *  turned there, from `held`. */
   reach(side: Side, target: Vec, share: number, hold?: Quat): void {
+    this.limb([`${side} UpperArm`, `${side} Forearm`, `${side} Hand`], target, share, hold);
+  }
+
+  /** Bends down by `depth`, m: the hips sink, the feet stay where they are. After `solve`; `lean` before it brings the
+   *  weight back over the feet. */
+  crouch(depth: number): void {
+    if (depth <= 0) return;
+    const feet = (["L", "R"] as const).map((s) => ({ s, at: this.joint(`${s} Foot`), turn: this.worldTurn(`${s} Foot`) }));
+    this.t[1] -= depth;
+    // Backwards a little: nobody can bend only their knees.
+    this.t[2] -= 0.28 * depth;
+    this.solve();
+    for (const { s, at, turn: q } of feet) this.limb([`${s} Thigh`, `${s} Calf`, `${s} Foot`], at, 1, q, [s === "L" ? 0.25 : -0.25, 0, 1]);
+  }
+
+  /** Two bones that end at a place. `knee`: the way they bend; without one the way they already do. */
+  private limb(bones: readonly [string, string, string], target: Vec, share: number, hold?: Quat, knee?: Vec): void {
     if (share <= 0) return;
-    const [upper, fore, hand] = [this.index(`${side} UpperArm`), this.index(`${side} Forearm`), this.index(`${side} Hand`)];
+    const [upper, fore, hand] = bones.map((b) => this.index(b));
     const [s, e, w] = [upper, fore, hand].map((i) => this.getT(this.wt, i));
     const goal = add(w, sub(target, w), share);
     const [a, b] = [Math.hypot(...sub(e, s)), Math.hypot(...sub(w, e))];
     const line = sub(goal, s);
     const d = clamp(Math.hypot(...line), Math.abs(a - b) + 0.01, a + b - 0.005);
     const dir = unit(line);
-    const out = sub(e, s);
+    const out = knee ?? sub(e, s);
     const bend = unit(add(out, dir, -dot(out, dir)));
     const along = (a * a - b * b + d * d) / (2 * d);
     const elbow = add(add(s, dir, along), bend, Math.sqrt(Math.max(0, a * a - along * along)));

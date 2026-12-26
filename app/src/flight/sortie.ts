@@ -130,6 +130,19 @@ export class SortieSession extends Flight {
     this.become(this.flight.ride(up));
   }
 
+  /** Lame ships come, one after the other, to be boarded (E-064). */
+  static prey(seed: number, model: ShipModel, skill: RoomSkill): SortieSession {
+    const s = new SortieSession(seed, SortieStart.Raid, model);
+    s.become(s.flight.raid(skill, 3));
+    s.waves = s.flight.waves();
+    return s;
+  }
+
+  goOver(target: number, pod: boolean): void {
+    this.setWarp(1);
+    this.become(this.flight.goOver(target, pod));
+  }
+
   protected launch(target: number): void {
     this.become(this.flight.launch(target));
   }
@@ -142,6 +155,7 @@ export class SortieSession extends Flight {
     const step = this.scene.stepS;
     const events: CombatEvent[] = [];
     let t = 1;
+    this.shots = [];
     if (!this.paused && !this.waiting) {
       if (this.warp > 1 && !this.now.canWarp) this.setWarp(1);
       if (this.warp > 1) {
@@ -158,7 +172,9 @@ export class SortieSession extends Flight {
         for (const n of [steps - 1, Math.min(steps, 1)]) {
           if (n <= 0) continue;
           const phase = this.now.phase;
-          this.become(this.flight.advance(controls, this.rules, orders, this.walk, n), true);
+          this.become(this.flight.advance(controls, this.rules, orders, this.step(), n), true);
+          this.shots.push(...this.now.foot.shots);
+          this.stepped();
           events.push(...this.view.events);
           this.hear(this.view.events);
           if (this.now.phase !== phase) this.arrive();

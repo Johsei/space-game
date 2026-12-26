@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { ShipModel, HunterMood, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import type { SignShape } from "@/flight/signs";
@@ -15,11 +15,13 @@ import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/fli
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
 import type { Sky } from "./backdrop";
+import { buildCabin, POD_BOW } from "./boarders";
 import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import { Fleet, FOE, FRIEND } from "./fleet";
 import { guide, Harbour } from "./harbour";
+import { AimMarks } from "./inside/aim";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
 import { qualityOf } from "./quality";
@@ -54,6 +56,7 @@ const MOOD_LIGHT: Record<HunterMood, THREE.Color> = {
   [HunterMood.Calm]: new THREE.Color(MOOD_COLOR[HunterMood.Calm]), [HunterMood.Curious]: new THREE.Color(MOOD_COLOR[HunterMood.Curious]),
   [HunterMood.Hunting]: new THREE.Color(MOOD_COLOR[HunterMood.Hunting]),
 };
+const CUT = new THREE.Color("#ffc58a");
 const vec = (v: Vector) => new THREE.Vector3(v.x, v.y, v.z);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -134,6 +137,12 @@ export class SortieRenderer extends CombatRenderer {
   /** Where the player looks on foot, and whether they are. */
   private stroll: Look = { ...STRAIGHT };
   private strolling = false;
+  private readonly aim = new AimMarks();
+  /** Of the pod in which the player rides. */
+  private cabin!: THREE.Group;
+  private readonly breaches = new Map<ShipModel, readonly PlanBreach[]>();
+  private inked = 0;
+  private rode = false;
   /** The map covers the picture; the flight goes on under it. */
   private covering = false;
   private readonly litUp = new THREE.Vector3();
@@ -151,6 +160,10 @@ export class SortieRenderer extends CombatRenderer {
     this.sighted = false;
     watchFingers(this.gl.domElement, () => (this.strolling ? this.stroll : this.gaze), () => (this.strolling ? [1, 1] : [0.5, 6]), () => !this.strolling && this.opt.onLook(true), (x, y) => this.tap(x, y), (x, y) => {
       if (this.onScope(x, y)) this.opt.onScope(true);
+    }, {
+      catches: () => this.strolling && this.opt.session.now.foot.armed,
+      press: (button, down) => this.opt.session.grip(button === 2 ? "aim" : "fire", down),
+      pace: () => (this.strolling ? this.steady() : 1),
     });
   }
 
@@ -178,6 +191,10 @@ export class SortieRenderer extends CombatRenderer {
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     super.build();
+    this.cabin = buildCabin(m);
+    this.cabin.visible = false;
+    this.scene.add(this.cabin);
+    this.soon.add(this.cabin);
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
     this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
@@ -216,6 +233,29 @@ export class SortieRenderer extends CombatRenderer {
   /** On foot: looks that way in the room, as if a finger had turned the head, rad. */
   face(yawRad: number): void {
     this.stroll = { yaw: yawRad - this.opt.session.now.foot.turnedRad, pitch: 0, zoom: 1 };
+  }
+
+  /** On foot: turns the head as a finger does that has moved so far over the picture, px. */
+  turnHead(dx: number, dy: number): void {
+    const k = 0.006 * this.steady();
+    this.stroll.yaw -= dx * k;
+    this.stroll.pitch = THREE.MathUtils.clamp(this.stroll.pitch - dy * k, -1.3, 1.3);
+  }
+
+  /** How fast the head turns, share of the usual: slower with the gun before the eye, and where somebody can be hit. */
+  private steady(): number {
+    const { foot } = this.opt.session.now;
+    if (!foot.armed) return 1;
+    const { pitch } = this.stroll;
+    const yaw = this.stroll.yaw + foot.turnedRad;
+    const near = foot.people.some((p) => {
+      if (!p.foe || p.doing === PersonDoing.Down || p.doing === PersonDoing.Yield) return false;
+      const [x, y, z] = [p.at.x - foot.at.x, p.at.y - foot.at.y - 0.45, p.at.z - foot.at.z];
+      const far = Math.hypot(x, z);
+      const off = Math.atan2(-z, x) - yaw;
+      return Math.hypot(Math.atan2(Math.sin(off), Math.cos(off)), Math.atan2(y, far) - pitch) < Math.atan2(0.5, far);
+    });
+    return (foot.aimed ? 0.6 : 1) * (near ? 0.55 : 1);
   }
 
   override parts(): Record<string, () => () => void> {
@@ -386,7 +426,54 @@ export class SortieRenderer extends CombatRenderer {
         q: new THREE.Quaternion(s.attitude.x, s.attitude.y, s.attitude.z, s.attitude.w), guns: s.guns, own: s.friend,
       }, live);
     }
+    this.boarders(q);
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
+  }
+
+  protected override get held(): readonly number[] {
+    return this.opt.session.now.boats.map((b) => b.id);
+  }
+
+  /** Pods and suits at the hulls of ships, and the light of their cutters. */
+  private boarders(q: THREE.Quaternion): void {
+    const { now, view } = this.opt.session;
+    for (const b of now.boats) {
+      const ship = b.on === view.id ? undefined : now.ships.find((s) => s.id === b.on);
+      if (!ship && b.on !== view.id) continue;
+      const model = ship?.model ?? now.model;
+      let holes = this.breaches.get(model);
+      if (!holes) this.breaches.set(model, holes = shipPlan(model).breaches);
+      const skin = holes[b.hole] && vec(holes[b.hole].skin);
+      if (!skin) continue;
+      const turn = ship ? new THREE.Quaternion(ship.attitude.x, ship.attitude.y, ship.attitude.z, ship.attitude.w) : q;
+      const middle = ship ? vec(ship.position).sub(vec(view.position)) : new THREE.Vector3();
+      const out = new THREE.Vector3(0, 0, Math.sign(skin.z)).applyQuaternion(turn);
+      const at = skin.applyQuaternion(turn).add(middle);
+      const g = this.model(b.id, b.pod ? this.podModel : this.suitModel);
+      this.place(g, at.clone().addScaledVector(out, b.pod ? POD_BOW - 0.1 : 1.15));
+      g.quaternion.setFromUnitVectors(X, out.clone().negate());
+      // Whoever came in a suit has gone in and left nothing outside but the ring.
+      if (b.id === this.riding || (!b.pod && b.burnt >= 1)) g.scale.setScalar(1e-5);
+      if (b.burnt >= 1) continue;
+      const r = b.pod ? 1 : 0.55;
+      for (let i = 0; i < 9; i++) {
+        const a = 2 * Math.PI * (i / 9 + 0.07 * this.time);
+        const edge = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(r).applyQuaternion(turn).add(at);
+        this.glows.dot(edge, 0.5 + 0.35 * Math.random(), CUT, 5, this.camera);
+        if (Math.random() < 0.35) {
+          const v = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).applyQuaternion(turn).multiplyScalar(1 + 2 * Math.random()).addScaledVector(out, 1.5 * Math.random());
+          this.streaks.line(edge, v, 0.03, CUT, 3);
+        }
+      }
+    }
+  }
+
+  protected override footMarks(w: number, h: number): void {
+    const { session } = this.opt;
+    const { foot } = session.now;
+    const dt = Math.min(0.1, this.time - this.inked);
+    this.inked = this.time;
+    this.aim.draw(this.ink, w, h, dt, { foot, shots: session.shots, fov: THREE.MathUtils.degToRad(this.camera.fov), yaw: this.stroll.yaw + foot.turnedRad });
   }
 
   /** Where there is fighting, ships of any class may come. One at a time: each takes a moment to build. */
@@ -554,6 +641,8 @@ export class SortieRenderer extends CombatRenderer {
     }
     super.moveCamera(view, nose, thrust, dt);
     this.walkOn();
+    this.riding = this.opt.session.now.foot.ride?.id;
+    this.cabin.visible = this.opt.session.now.foot.ride?.pod === true;
     if (this.onBridge !== this.aboard) {
       this.aboard = !this.aboard;
       if (!this.aboard) {
@@ -578,6 +667,10 @@ export class SortieRenderer extends CombatRenderer {
     } else {
       this.sit(view, thrust, dt);
       this.setInner(this.bridge);
+      return;
+    }
+    if (this.rides) {
+      this.lookOut();
       return;
     }
     const { yaw, pitch, zoom } = this.gaze;
@@ -607,7 +700,27 @@ export class SortieRenderer extends CombatRenderer {
 
   /** Whether the player looks out of the bridge: not at the wreck, nor while choosing a ship. */
   private get onBridge(): boolean {
-    return (this.cam === "bridge" && this.manned) || this.strolling;
+    return ((this.cam === "bridge" && this.manned) || this.strolling) && !this.rides;
+  }
+
+  /** The player is in a pod or suit between two ships (E-064). */
+  private get rides(): boolean {
+    return this.opt.session.now.foot.ride !== undefined;
+  }
+
+  /** From the pod or suit: into the way it flies, and wherever a finger turns the head. */
+  private lookOut(): void {
+    const { camera, stroll, cabin } = this;
+    const { origin, attitude } = this.opt.session.around.feet;
+    const q = new THREE.Quaternion(attitude.x, attitude.y, attitude.z, attitude.w);
+    const rattle = new THREE.Vector3(Math.sin(71 * this.time) * Math.sin(43 * this.time), Math.sin(83 * this.time + 1), 0).multiplyScalar(0.004);
+    camera.position.copy(vec(origin)).add(rattle);
+    camera.quaternion.copy(q).multiply(ROOM_TURN).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(stroll.pitch, stroll.yaw, 0, "YXZ")));
+    camera.fov = camera.aspect < 1 ? 84 : 66;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    cabin.position.copy(vec(origin));
+    cabin.quaternion.copy(q);
   }
 
   protected override get atHelm(): boolean {
@@ -627,7 +740,12 @@ export class SortieRenderer extends CombatRenderer {
       if (this.strolling) this.stroll = { yaw: this.gaze.yaw, pitch: 0, zoom: 1 };
       else this.resetLook();
     }
-    if (this.strolling) session.walk.facingRad = this.stroll.yaw;
+    if (!this.strolling) return;
+    // Into the pod with the eyes ahead; through the hole one climbs level.
+    if (this.rides && !this.rode) this.stroll.yaw = 0;
+    if (this.rides !== this.rode) this.stroll.pitch = 0;
+    this.rode = this.rides;
+    Object.assign(session.walk, { facingRad: this.stroll.yaw, pitchRad: this.stroll.pitch });
   }
 
   /** The camera behind the windows of the bridge, and the room around it. */
@@ -675,6 +793,7 @@ export class SortieRenderer extends CombatRenderer {
     }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect, {
       foot: now.foot, at: session.around.feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
       yaw: this.stroll.yaw + now.foot.turnedRad, pitch: THREE.MathUtils.clamp(this.stroll.pitch, -1.25, 1.2),
+      shots: session.shots, boats: now.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });
   }
 
