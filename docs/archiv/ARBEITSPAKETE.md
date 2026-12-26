@@ -607,3 +607,17 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die weite Karte zeigt an Carillon etwa 70 cm je Bildpunkt (Hoch), Ränder sind dort weicher als am eigenen Schiff. In der Nähe einer Station gehört sie ganz der Station: Ein anderes Schiff mehr als 60 m entfernt und außerhalb davon bekommt dann keinen Schatten auf sich selbst.
 
 **Abnahme:** 🧑 Schatten beim Vorbeiflug sichtbar, Kanten glatt, volle Auflösung auf dem iPhone brauchbar.
+
+## AP-48 Gefecht nach echter Physik `[x]` (Auftrag von Jojo, 25.12.2026, E-060)
+
+- **Kern:** `arsenal.rs`, `combat.rs`, `condition.rs`: Raketen mit einem Triebwerk und begrenztem Treibstoff, Suchkopf mit Ködern, PDC-Türme mit Bündeln und Glockenkurve, Schäden nach Weg und Tiefe, Luft, Anzüge, Stim. Computergegner und Bordcomputer nutzen alles davon
+- **Bild:** Türme und Rohre an allen drei Schiffen drehen und öffnen sich wirklich, Leuchtspuren, Raketen mit eigener Flamme und Spur, ausgefallene Düsen und Triebwerke bleiben dunkel, Luft und Tank strömen sichtbar aus
+- **Anzüge und Helme:** aus der vorhandenen Uniform gerechnet (`people/suit.ts`), passen allen neun Personen. Die Crew hebt den Helm mit beiden Händen über den Kopf, wer ausfällt, hängt im Gurt
+- **Bedienung:** Taste „PDC feuern“ (Tastatur Z), Rakete (V), Trefferchance am Ziel, „Gefechtsstand“ mit Kleidung, Stim und Schadensbild
+- **Tests:** `core/tests/weapons.rs` rechnet Trefferchance, Luftverlust, Bahnen und Köder unabhängig nach, dazu Anzug und Helm in `people.test.ts`
+
+**Erkenntnisse:** Ob ein Duell gewonnen wird, entscheidet vor allem, wer mit der Hitze der PDCs haushaltet. Ohne Anzug verlor der Bordcomputer 5 von 12 Übungsgefechten durch Druckverlust, mit Anzug keines davon, deshalb beginnt die Crew dort angezogen.
+
+**Gemessen:** Wer nichts tut, überlebt das Übungsgefecht nie (0 von 80), der Bordcomputer 75 bis 78 von 80.
+
+**Abnahme:** 🧑 Gefecht fühlt sich echt und verständlich an, Zahlen passen.

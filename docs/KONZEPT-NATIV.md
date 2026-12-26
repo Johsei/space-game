@@ -39,7 +39,7 @@ Der Weg dorthin ist schon offen. Spielregeln, Physik und Netz stecken im Rust-Ke
 
 ## Nachgefragt: Godot, oder Rust statt three.js?
 
-Jojo, 26.12.2026. Anlass waren Berichte aus einem Forum. **Vorschlag: beides vorerst nicht.** 🧑
+Jojo, 26.12.2026. Anlass waren Berichte aus einem Forum. **Entschieden: beides vorerst nicht** (Jojo, 26.12.2026).
 
 - **Godot im Browser wäre ein Rückschritt.** Dort gibt es nur den einfachsten der drei Renderer über WebGL 2, WebGPU unterstützt Godot nicht, und für Safari nennt die Anleitung selbst Probleme [13]. Die schönen Dinge (indirektes Licht in Echtzeit, Nebel mit Volumen, Spiegelungen) hat nur „Forward+“, gedacht für den PC; der Renderer für Handys kann sie nicht und erlaubt acht Lampen je Netz [14].
 - **Godot auf dem PC könnte schöner sein** als heute der Browser. Wer nur für Steam baut, wechselt mit gutem Grund. Wir verlören den Link, der überall läuft.

@@ -353,11 +353,19 @@ Ausgearbeitet als Signaturerlebnis in 6.5.
 Ein Gefecht hat zwei Teile (E-031):
 
 1. **Lagebild:** Es beginnt über tausende Kilometer. Lenkflugkörper sind Minuten bis Stunden unterwegs, wer zuerst sieht und später gesehen wird, ist im Vorteil. Kurse, Ausweichmuster und Feuerfreigabe gibt der Spieler als Plan vor, auch am Handy (Designregel 10).
-2. **Die entscheidenden Minuten von Hand:** Kommen Lenkwaffen oder Drohnen nahe, kann der Spieler selbst fliegen. Das Schiff schaltet auf Gefechtsleistung: viel mehr Schub und schnelles Drehen, bezahlt mit Reaktionsmasse und der Belastung der Crew. Die Abwehrkanone schießt selbst. Wer nicht da ist oder nicht will, wird vom Bordcomputer nach Dauerbefehl vertreten.
+2. **Die entscheidenden Minuten von Hand:** Kommen Lenkwaffen oder Drohnen nahe, kann der Spieler selbst fliegen. Das Schiff schaltet auf Gefechtsleistung: viel mehr Schub und schnelles Drehen, bezahlt mit Reaktionsmasse und der Belastung der Crew. Die Nahabwehr schießt selbst auf Raketen und Drohnen, auf Schiffe richtet sie der Spieler. Wer nicht da ist oder nicht will, wird vom Bordcomputer nach Dauerbefehl vertreten.
 
 Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah heran kommen Lenkwaffen und unbemannte Drohnen. Teil 1 gibt es als Übung „Lagebild“ (AP-18, E-034): Ein Frachter muss 50.000 km weit an zwei Angreifern vorbei. Teil 2 gibt es im freien Flug (AP-21, E-036), vorläufige Startwerte mit dem Assistenten: 2,5 g Dauerschub, 5,1 g Vollschub für rund neun Sekunden, dann braucht die Crew eine Pause.
 
 **Steuerung (E-035):** Geflogen wird nach Newton: Ein Schubhebel stellt das Haupttriebwerk, kleine Düsen schieben in alle Richtungen, das Tempo bleibt. „Stopp“ dreht das Schiff gegen die Fahrt und bringt es mit 3,6 g zum Stehen. Der Hebel fährt dabei mit und glüht, je stärker das Triebwerk brennt, und wer ihn anfasst, übernimmt (E-053, Aussehen: `GESTALTUNG.md`). Wie streng echt es sein soll (Drehung ohne Hilfe, schwache Düsen, echter Verbrauch), stellt der Spieler ein. Zwischen reinem Newton und einem Assistenten, bei dem das Schiff der Nase nach fliegt, gibt es zwei halbautomatische Arten (E-038): Der Kurs folgt der Nase, oder der Hebel stellt das Tempo. An Stationen gilt die Feinsteuerung (E-039): Näher als 400 Meter und langsamer als 20 m/s stellen die Sticks das Tempo, und Loslassen heißt stehen bleiben.
+
+**Waffen und Treffer (E-060):** Was trifft, folgt aus Bahnen, Winkeln und Größen. Vorläufige Startwerte 🧑:
+
+- *Raketen* kommen aus sechs echten Rohren (24 m/s Ausstoß, Zündung nach 0,6 s, 12 g, Treibstoff für 1.900 m/s) und verfehlen nur, wenn ihnen Treibstoff oder Sicht fehlt.
+- *Köder* wirken, wenn das Schiff kalt und noch weit weg ist. Ob der Suchkopf wechselt, hängt von Hitze, Winkel und Größe ab.
+- *PDCs* sind die Hauptabwehr: 4, 6 oder 8 Türme, je 25 Schuss pro Sekunde mit 1.400 m/s. Die Schüsse streuen als Glockenkurve, die Trefferchance fällt mit dem Quadrat der Entfernung. Grenze ist die Hitze.
+- *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
+- *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
 
 **Um die Erde (E-036):** Der freie Flug beginnt an Carillon in 400 km Höhe auf einer echten Umlaufbahn. Bremsen senkt die andere Seite der Bahn, Schub in Flugrichtung hebt sie. Rund 90 m/s Bremsen reichen, um die Luft zu berühren, unter etwa 98 km verglüht das Schiff. Langsam an Wände treibende Schiffe fängt der Kollisionsschutz ab.
 
@@ -373,7 +381,7 @@ Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah 
 | Heron | 140 m | 4,3 g | 47°/s | 3 Lenkwaffen |
 | Albatross | 214 m | 3,3 g | 32°/s | 3 Lenkwaffen, mehr Reserve |
 
-Die Waffen sind bei allen gleich. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
+Raketenrohre und Köder sind bei allen gleich, PDCs haben sie vier, sechs und acht. Einstieg und Aufgabe des Tages fliegen alle mit der Kestrel.
 
 **Drei Brücken (E-050):** Von außen oder von der Brücke aus fliegen, umschalten geht jederzeit. Die Kestrel hat ein enges Cockpit für einen, die Heron einen Gefechtsstand mit vier Leuten, die Albatross eine Brücke auf zwei Ebenen mit acht. Vor den Fenstern ist zu sehen, was wirklich draußen ist, und alle Anzeigen kommen aus demselben Stand wie das Bild von außen.
 
