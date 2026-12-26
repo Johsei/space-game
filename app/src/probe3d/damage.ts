@@ -17,9 +17,9 @@ export const WOUNDS = 8;
  *  a better idea. Those of the other classes lie on their hulls, see ships.ts. */
 export const WOUND_PLACES: readonly WoundPlace[] = [
   { at: [7.24 * S, -5.2, 7.24 * S], out: [S, 0, S] },
-  { at: [-6.34, 9.1, 0], out: [-1, 0, 0] },
+  { at: [-6.34, 10.2, 1.5], out: [-1, 0, 0] },
   { at: [-9.6, -16.8, 0.1], out: [0, 0, 1] },
-  { at: [0, 4.1, 6.34], out: [0, 0, 1] },
+  { at: [1.4, 8, 6.34], out: [0, 0, 1] },
   { at: [-7.24 * S, -3.6, -7.24 * S], out: [-S, 0, -S] },
   { at: [4.02, 16.6, 0], out: [1, 0, 0] },
   { at: [6.34, 4.1, 0], out: [1, 0, 0] },

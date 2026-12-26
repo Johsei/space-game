@@ -4,6 +4,7 @@
 use sim::bots::{Skill, duel};
 use sim::class::Class;
 use sim::combat::{BOOST, Controls, SIDE};
+use sim::condition::Crew;
 use sim::helm::{Rules, Steering};
 use sim::person::Walk;
 use sim::pilot::{STEP, Station};
@@ -93,6 +94,9 @@ fn contest(a: Class, b: Class, games: u32) -> (u32, u32) {
         let (x, y) = if swap { (b, a) } else { (a, b) };
         s.enter(1, x, Start::Meeting(seed));
         s.enter(2, y, Start::Meeting(seed + 1 + seed % 3));
+        for c in &mut s.fight.crafts {
+            c.ship.crew = Crew::ready(Skill::Medium.gear());
+        }
         for _ in 0..4 * 3600 {
             let moves = [duel(&s, 0, Skill::Medium), duel(&s, 1, Skill::Medium)];
             for (i, m) in moves.iter().enumerate() {
@@ -132,8 +136,10 @@ fn no_class_is_better_than_the_others_at_everything() {
         all.into_iter().map(|h| h.join().expect("runs")).collect()
     });
     for (a, b, (x, y)) in &results {
+        println!("{a:?} {x} : {y} {b:?}");
+    }
+    for (a, b, (x, y)) in &results {
         let share = f64::from(*x) / f64::from(x + y);
-        println!("{a:?} {x} : {y} {b:?}, {share:.2}");
         assert!((0.33..0.67).contains(&share), "{a:?} {x} : {y} {b:?}");
     }
 }

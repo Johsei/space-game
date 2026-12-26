@@ -14,12 +14,14 @@
 #![warn(missing_docs)]
 
 pub mod arena;
+pub mod arsenal;
 pub mod bots;
 pub mod chart;
 pub mod chebyshev;
 pub mod civil;
 pub mod class;
 pub mod combat;
+pub mod condition;
 pub mod constants;
 pub mod determinism;
 pub mod ephemeris;

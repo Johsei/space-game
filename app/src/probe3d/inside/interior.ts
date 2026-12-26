@@ -143,6 +143,8 @@ export class Interior {
   private readonly places = new Map<string, Place>();
   private readonly walkers: Walkers;
   private readonly body: OwnBody;
+  /** What the player wears, like the whole crew: 0 uniform, 1 suit. */
+  dressed = 0;
   private readonly glass = glassMaterial();
   private readonly land: THREE.Texture;
   private readonly globes: THREE.Object3D[] = [];
@@ -456,7 +458,7 @@ export class Interior {
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
     this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(...me), seat ? 0 : yaw,
-      Math.hypot(foot.velocity.x, foot.velocity.z), seat, seat ? yaw : 0);
+      Math.hypot(foot.velocity.x, foot.velocity.z), seat, seat ? yaw : 0, this.dressed);
   }
 
   private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Someone {

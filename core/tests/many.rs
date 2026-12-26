@@ -4,6 +4,7 @@
 use sim::bots::{Skill, duel};
 use sim::class::Class;
 use sim::combat::{Controls, Event, Happening, TUBES};
+use sim::condition::Crew;
 use sim::pilot::{Attitude, Port, STEP, Station};
 use sim::sortie::{Cause, HARBOUR, Input, Orders, Phase, Start, State};
 use sim::{Seconds, Vec3};
@@ -78,6 +79,9 @@ fn game(seed: u32, a: Skill, b: Skill, minutes: u32) -> (State, Vec<Event>) {
     s.fight.reload = Seconds(12.0);
     s.enter(1, Class::Kestrel, Start::Meeting(seed));
     s.enter(2, Class::Kestrel, Start::Meeting(seed + 1 + seed % 3));
+    for (c, skill) in s.fight.crafts.iter_mut().zip([a, b]) {
+        c.ship.crew = Crew::ready(skill.gear());
+    }
     let mut seen = Vec::new();
     for _ in 0..minutes * 3600 {
         let moves = [duel(&s, 0, a), duel(&s, 1, b)];

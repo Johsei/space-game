@@ -190,6 +190,25 @@ export class CombatSound {
         this.burst(0.5, 300, 0.15 + 0.4 * near);
         this.patter(Math.round(6 * near), 0.6, 0.3);
         break;
+      case CombatHappening.JetOut:
+      case CombatHappening.EngineOut:
+      case CombatHappening.GunOut:
+      case CombatHappening.TubeOut:
+      case CombatHappening.TankHit:
+        if (!ours) break;
+        this.thud(0.7, 180, 0.2);
+        this.beep(520, 0.22, 0.12);
+        break;
+      case CombatHappening.Breach:
+        // Air through a hole
+        if (!ours) break;
+        this.burst(1.4, 2600, 0.5);
+        this.beep(760, 0.5, 0.14);
+        break;
+      case CombatHappening.CrewHit:
+      case CombatHappening.CrewOut:
+        if (ours) this.beep(330, 0.4, 0.16);
+        break;
       case CombatHappening.Struck:
         if (byUs) this.beep(1500, 0.03, 0.08);
         break;
@@ -205,7 +224,7 @@ export class CombatSound {
     const g = Math.hypot(v.thrust.x, v.thrust.y, v.thrust.z) / G;
     this.rumble.gain.setTargetAtTime(running ? Math.min(0.9, 0.05 + g * 0.16) : 0, t, 0.08);
     this.rumbleTone.frequency.setTargetAtTime(70 + 45 * g, t, 0.1);
-    const firing = running && v.defending !== undefined;
+    const firing = running && v.guns.some((g) => g.firing);
     this.guns.gain.setTargetAtTime(firing ? 0.35 : 0, t, 0.02);
     if (firing) this.chop.connect(this.guns.gain);
     else this.chop.disconnect();

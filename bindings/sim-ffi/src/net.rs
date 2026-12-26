@@ -15,7 +15,7 @@ use sim::time::{et_to_unix, unix_to_et};
 use sim::units::{Et, Radians, Seconds, UnixTime};
 use sim::universe::{Sky, lit};
 
-use crate::combat::{CombatControls, HelmRules};
+use crate::combat::{CombatControls, CrewGear, HelmRules};
 use crate::foot::FootWalk;
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
@@ -449,6 +449,16 @@ impl RoomClient {
     /// Sends a guided missile.
     pub fn launch(&self, target: u32) {
         open(&self.0).order(Order::Launch(target));
+    }
+
+    /// Tells the crew what to wear.
+    pub fn dress(&self, gear: CrewGear) {
+        open(&self.0).order(Order::Dress(gear.into()));
+    }
+
+    /// Gives the crew something to bear more g.
+    pub fn dose(&self) {
+        open(&self.0).order(Order::Dose);
     }
 
     /// Fills up and mends the ship; in a universe only.

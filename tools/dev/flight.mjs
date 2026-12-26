@@ -571,7 +571,7 @@ async function lesson() {
   await flown();
   const until = (n, input) => page.evaluate(([step, o]) => {
     const rest = { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false,
-      drift: false, decoy: false, fire: false };
+      drift: false, decoy: false, fire: false, missile: false };
     const towards = (to) => {
       const q = S.view.attitude;
       const right = [2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)];
@@ -659,7 +659,7 @@ try {
       if (was > Number(arg)) console.log(`until:${arg}: it is ${was.toFixed(0)} s already`);
     } else if (what === "hold") {
       await page.evaluate((o) => S.setInput("tool", { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false,
-        boost: false, brake: false, drift: false, decoy: false, fire: false, ...o }), JSON.parse(arg));
+        boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false, ...o }), JSON.parse(arg));
     } else if (what === "look") await page.evaluate((o) => void Object.assign(R.gaze, { yaw: 0, pitch: 0, zoom: 1 }, o), JSON.parse(arg));
     else if (what === "stroll") {
       const to = await stroll(arg.split(";").map((p) => p.split(",").map(Number)));

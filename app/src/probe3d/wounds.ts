@@ -1,6 +1,8 @@
 // The hits a ship has taken, as holes with bent edges that glow and leak.
 import * as THREE from "three/webgpu";
 
+import type { DamageView } from "@/core/combat";
+
 import { leak, nextWound, woundCount } from "./damage";
 import type { Glows } from "./effects";
 import { forget } from "./kit";
@@ -11,6 +13,12 @@ import { MODEL_TURN } from "./stage";
 const EMBER = new THREE.Color(1, 0.36, 0.1);
 /** Wounds that were there before anybody looked have long cooled down. */
 const OLD = 60;
+
+/** Gas from holes that no missile has torn: air from the cabin, fuel from a tank. */
+export function lossAt(i: number, d: DamageView): number {
+  if (i === 5) return d.breached ? 0.75 * d.air : 0;
+  return i === 0 && d.leaking ? 0.5 : 0;
+}
 
 export class Wounds {
   /** Belongs into the ship's model. */

@@ -237,7 +237,7 @@ export class Bridge implements Inner {
       const cone = holoCone(size * 0.2, size * 0.42, at.y - size * 0.3 - foot);
       cone.position.copy(at).y = foot;
       group.add(cone);
-      const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => (this.sun.shadow.needsUpdate = true));
+      const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => (this.sun.shadow.needsUpdate = true), true);
       group.add(crew.group);
       own = { room, group, free: dispose, displays, crew };
       this.rooms.set(model, own);
@@ -290,6 +290,7 @@ export class Bridge implements Inner {
   update(dt: number, w: Weather, yaw: number, pitch: number, zoom: number, aspect: number, walk?: Walk): void {
     const { room, displays, crew } = this.now!;
     this.interior.still = this.without.people === true;
+    this.interior.dressed = this.data?.dressed ?? 0;
     const onFoot = walk !== undefined && !walk.foot.seated;
     this.time += dt;
     const back = w.attitude.clone().multiply(ROOM_TURN).invert();
@@ -359,9 +360,9 @@ export class Bridge implements Inner {
     });
     for (const [key, d] of displays) d.bright.value = flicker === 1 || key === "lamps" ? 1 : 0.4;
 
-    const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried };
+    const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried, dressed: this.data?.dressed ?? 0, out: this.data?.out ?? 0 };
     if (this.atBridge && !this.without.people) crew.update(dt, scene);
-    for (const { crew: c, group } of this.theirCrews) if (!this.without.people && group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, push: new THREE.Vector3() });
+    for (const { crew: c, group } of this.theirCrews) if (!this.without.people && group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, dressed: 0, out: 0, push: new THREE.Vector3() });
     if (!this.atBridge) return;
     if (this.data) room.lever?.(this.data.engine);
     if (!this.without.displays) this.paint(displays);

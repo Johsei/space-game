@@ -1,7 +1,7 @@
 // People alone, close up and from all sides, without starting the game (AP-34).
 //
 //   node tools/dev/people.mjs f1,m1 [face,bust,seat,side,behind,full] [--move rest] [--at 3.2] [--fine 1] [--tex 1024]
-//                             [--size 700x700] [--cloth "#33455c"] [--mark "#ff9a3c"] [--light bridge|studio] [--files DIR] [--look x,y,z]
+//                             [--wear 0..2: 1 suit, 2 helmet] [--size 700x700] [--cloth "#33455c"] [--mark "#ff9a3c"] [--light bridge|studio] [--files DIR] [--look x,y,z]
 //
 // Names are the keys of tools/make_people.py. Pictures go to target/shots/people-<name>-<view>.png.
 import fs from "node:fs";
@@ -21,7 +21,7 @@ const [width, height] = option("size", "700x700").split("x").map(Number);
 const files = path.resolve(option("files", path.join(here, "app/public/people")));
 const o = {
   width, height, fine: option("fine", "1") === "1", texels: Number(option("tex", "1024")), cloth: option("cloth", "#33455c"), mark: option("mark", "#ff9a3c"),
-  light: option("light", "bridge"), move: option("move", "rest"), at: Number(option("at", "1")), look: option("look")?.split(",").map(Number),
+  light: option("light", "bridge"), move: option("move", "rest"), at: Number(option("at", "1")), wear: Number(option("wear", "0")), look: option("look")?.split(",").map(Number),
 };
 const names = (args[0] ?? "f1,m1").split(",");
 const views = (args[1] ?? "face,seat").split(",");
@@ -70,7 +70,9 @@ window.start = async (o) => {
     let tris = 0;
     person.group.traverse((x) => { if (x.isMesh) tris += x.geometry.index.count / 3; });
     person.play(o.move, 0, 0);
+    if (o.wear) await people.equip(person, o.fine);
     person.update(o.at, o.look ? { look: { at: o.look, share: 1 } } : {});
+    person.wear(o.wear);
     return { name, tris, eyes: person.rig.eyes().map((x) => +x.toFixed(3)), hips: person.rig.joint("Pelvis").map((x) => +x.toFixed(3)), hand: person.rig.joint("L Hand").map((x) => +x.toFixed(3)), length: person.length(o.move) };
   };
   window.look = async (view) => {

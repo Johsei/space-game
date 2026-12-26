@@ -125,12 +125,12 @@ export class Walkers {
 /** How wide around the neck, and how far below it, the own body is left out, m. */
 const COLLAR = [0.15, 0.02] as const;
 
-/** The body without its collar, which would stand right before the eyes. */
-function open(person: Person, body: THREE.BufferGeometry): THREE.BufferGeometry {
+/** The body without its collar, which would stand right before the eyes; `more` for a suit with its ring, m. */
+function open(person: Person, body: THREE.BufferGeometry, more = 0): THREE.BufferGeometry {
   person.rig.solve();
   const [x, y, z] = person.rig.joint("Neck");
   const at = body.getAttribute("position");
-  const out = (v: number) => Math.hypot(at.getX(v) - x, at.getZ(v) - z) < COLLAR[0] && at.getY(v) > y - COLLAR[1];
+  const out = (v: number) => Math.hypot(at.getX(v) - x, at.getZ(v) - z) < COLLAR[0] + more && at.getY(v) > y - COLLAR[1] - more;
   const all = body.index!.array;
   const kept: number[] = [];
   for (let i = 0; i < all.length; i += 3) if (![0, 1, 2].some((k) => out(all[i + k]))) kept.push(all[i], all[i + 1], all[i + 2]);
@@ -147,6 +147,7 @@ export class OwnBody {
   private person?: Person;
   private wears = "";
   private cut?: THREE.BufferGeometry;
+  private cutSuit?: THREE.BufferGeometry;
   /** What one sees of the shirt under the open collar. */
   private readonly shirt = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), new THREE.MeshStandardMaterial({ color: "#14181f", roughness: 1 }));
   private gone = false;
@@ -173,11 +174,19 @@ export class OwnBody {
       person.group.children[0].frustumCulled = false;
       this.group.add(person.group);
       this.ready();
-    }, (e: unknown) => console.warn("own body:", e));
+      return this.people.equip(person, this.quality !== "low").then(() => {
+        if (this.gone || this.person !== person) return;
+        const suit = person.group.children.find((o) => o instanceof THREE.SkinnedMesh && o.geometry.hasAttribute("make")) as THREE.SkinnedMesh | undefined;
+        if (!suit) return;
+        this.cutSuit?.dispose();
+        this.cutSuit = suit.geometry = open(person, suit.geometry, 0.05);
+        suit.frustumCulled = false;
+      });
+    }).catch((e: unknown) => console.warn("own body:", e));
   }
 
   /** `at`: the feet, in the axes of the scene. */
-  update(dt: number, at: THREE.Vector3, yaw: number, speed: number, seat?: Seat, looks = 0): void {
+  update(dt: number, at: THREE.Vector3, yaw: number, speed: number, seat?: Seat, looks = 0, dressed = 0): void {
     const { person } = this;
     if (!person) return;
     // Whoever looks over their shoulder would look into their own collar.
@@ -187,6 +196,8 @@ export class OwnBody {
     person.group.position.set(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     person.group.rotation.y = yaw + Math.PI;
     animate(person, dt, { speed: this.speed, seat });
+    // The helmet would only be a rim around the picture.
+    person.wear(Math.min(1, dressed));
     const [x, y, z] = person.rig.joint("Neck");
     this.shirt.position.set(x, y - 0.13, z);
   }
@@ -195,6 +206,7 @@ export class OwnBody {
     this.gone = true;
     this.person?.dispose();
     this.cut?.dispose();
+    this.cutSuit?.dispose();
     this.shirt.geometry.dispose();
     this.shirt.material.dispose();
   }

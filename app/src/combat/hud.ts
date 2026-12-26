@@ -1,5 +1,5 @@
 // The marks on the picture, drawn on a 2D canvas over it: who that is, how far, whether it comes or
-// goes; threats with seconds to go, arrows for what is outside, sight and lead of the bow gun.
+// goes; threats with seconds to go, arrows for what is outside, sight and lead of the guns.
 import { Danger, type Passing } from "@/core/combat";
 import { drawBar, drawSign, REACH, type SignShape, toneOf } from "@/flight/signs";
 import { FEAR, isStill } from "@/flight/words";
@@ -56,7 +56,10 @@ export interface HudData {
   sight?: HudMark;
   /** Direction of the motion and its opposite. */
   course?: { ahead: HudMark; back: HudMark };
-  aim?: { mark: HudMark; ready: boolean };
+  /** Lead of the point defence by hand: where to point, and the share of the rounds that would hit. */
+  aim?: { mark: HudMark; ready: boolean; chance?: number };
+  /** The own missiles on their way. */
+  own?: { mark: HudMark; distance: number }[];
   /** The hologram: words make room for it. */
   disc?: { x: number; y: number; r: number };
   /** 0..1, red rim after a hit. */
@@ -108,6 +111,7 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     c.arc(x, y, d.aim.ready ? 7 : 9, 0, 2 * Math.PI);
     if (d.aim.ready) c.fill();
     c.stroke();
+    if (d.aim.chance !== undefined) write(c, `${d.aim.chance < 0.0995 ? (100 * d.aim.chance).toFixed(1).replace(".", ",") : Math.round(100 * d.aim.chance)} %`, x, y - 13);
     if (d.sight?.inside && !d.aim.ready) {
       c.globalAlpha = 0.35;
       c.beginPath();
@@ -152,6 +156,17 @@ export function drawHud(c: CanvasRenderingContext2D, w: number, h: number, d: Hu
     }
     c.fillRect(x - s, y + s + 4, 2 * s * t.armour, 3);
     words(c, w, t.mark, s + 20, [range(t.distance)], t.passing, undefined, d.disc);
+  }
+  for (const { mark: { x, y, inside }, distance } of d.own ?? []) {
+    if (!inside || distance < 60) continue;
+    c.strokeStyle = GREEN;
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(x, y - 7);
+    c.lineTo(x + 6, y + 4);
+    c.lineTo(x - 6, y + 4);
+    c.closePath();
+    c.stroke();
   }
   for (const s of d.ships ?? []) shipMark(c, w, s, d.disc);
   for (const m of d.missiles) {

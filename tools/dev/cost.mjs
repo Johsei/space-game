@@ -129,7 +129,7 @@ export const live = (page, frames, dt = 1 / 60) => page.evaluate(async ([frames,
 
 /** Lets the time of the flight run a hundred times faster. That needs some room around the ship: first it flies there, sideways: that leaves the height as it is. */
 export const quick = (page) => page.evaluate(() => {
-  const hands = { yaw: 0, pitch: 0, roll: 0, right: 1, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false };
+  const hands = { yaw: 0, pitch: 0, roll: 0, right: 1, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false };
   S.setInput("tool", hands);
   for (let i = 0; i < 4000 && !S.now.canWarp; i++) S.advance(0.05);
   S.setInput("tool", { ...hands, right: 0 });

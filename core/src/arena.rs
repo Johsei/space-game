@@ -10,6 +10,7 @@
 use crate::bots::{Skill, duel};
 use crate::civil;
 use crate::class::Class;
+use crate::condition::{Crew, Gear};
 use crate::helm::{Jets, Rules, Steering};
 use crate::pilot::{Port, STEP, Station};
 use crate::sortie::{Input, Parked, Phase, Pointing, Start, State};
@@ -97,6 +98,10 @@ pub enum Order {
     ToHelm,
     /// The lift under one's feet, `true` for up.
     Ride(bool),
+    /// What the crew is to wear.
+    Dress(Gear),
+    /// Something for the crew to bear more g.
+    Dose,
 }
 
 /// Who flies a ship and how it goes. In the order of the ships in the world.
@@ -148,7 +153,8 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
     let at_helm = world.flights[i].person.seated;
     match order {
         // From the helm only
-        Order::Undock | Order::Launch(_) | Order::AimFor(_) | Order::Ask(_) if !at_helm => {}
+        Order::Undock | Order::Launch(_) | Order::AimFor(_) | Order::Ask(_) | Order::Dose
+            if !at_helm => {}
         Order::Undock => world.undock(i),
         Order::AimFor(station) => world.aim_for(i, station),
         Order::Ask(station) => world.ask(i, station),
@@ -161,6 +167,8 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::SitDown => world.sit_down(i),
         Order::ToHelm => world.to_helm(i),
         Order::Ride(up) => world.ride(i, up),
+        Order::Dress(gear) => world.dress(i, gear),
+        Order::Dose => world.dose(i),
     }
 }
 
@@ -348,6 +356,9 @@ impl Arena {
         self.world.fight.crafts[i].ship.class = self.seats[i].class;
         self.world.begin(i, start);
         self.seats[i].back = 0.0;
+        if let Pilot::Bot(skill) = self.seats[i].pilot {
+            self.world.fight.crafts[i].ship.crew = Crew::ready(skill.gear());
+        }
     }
 
     /// Computer opponents fly all kinds in turn.

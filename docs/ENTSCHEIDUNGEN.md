@@ -38,6 +38,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-031](entscheidungen/E-031.md) Gefecht: Lagebild, die entscheidenden Minuten auf Wunsch von Hand
 - [E-034](entscheidungen/E-034.md) Lagebild über 50.000 km: Wissen entscheidet
 - [E-035](entscheidungen/E-035.md) Flug nach Newton, Steuerung zum Einstellen
+- [E-060](entscheidungen/E-060.md) Waffen, Treffer und Schäden nach echter Physik, Anzüge und Stim (Zahlen 🧑)
 - [E-036](entscheidungen/E-036.md) Ein Flug um die Erde für Umlaufbahn, Andocken und Gefecht (`sim::sortie`)
 - [E-038](entscheidungen/E-038.md) Bedienung im Flug: runde Anzeige, Menü, vier Arten Gas zu geben (Standard offen 🧑)
 - [E-039](entscheidungen/E-039.md) Feinsteuerung an Stationen; Gas wird gerechnet statt gestapelt

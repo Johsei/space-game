@@ -4,7 +4,8 @@ import { before, describe, it } from "node:test";
 import { combatKeys, soften } from "../src/combat/keys";
 import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
-import { HelmMode } from "../src/core/combat";
+import { gearLine, sketch, stimLine } from "../src/combat/damage";
+import { CrewGear, HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
 import { LessonStep, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
@@ -182,7 +183,7 @@ describe("one flight", () => {
     assert.ok(s.armed);
     wait(s, 60, () => s.now.targets.length > 0 || !s.running);
     s.armed = false;
-    s.setInput("keys", { ...IDLE, fire: true });
+    s.setInput("keys", { ...IDLE, missile: true });
     s.setInput("keys", IDLE);
     assert.equal(s.view.tubesLeft, s.place.tubes);
     if (!s.running) return;
@@ -192,6 +193,36 @@ describe("one flight", () => {
     assert.equal(s.view.tubesLeft, s.place.tubes - 1);
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
+  });
+});
+
+describe("battle station", () => {
+  it("the crew closes its helmets on order, and a stim lets it bear more", () => {
+    const s = new SortieSession(5, SortieStart.Raid);
+    const line = () => gearLine(s.now.fight, s.scene);
+    assert.equal(s.now.fight.crew.gear, CrewGear.Suit);
+    assert.match(line(), /von selbst/);
+    s.dressCrew(CrewGear.Sealed);
+    wait(s, 1);
+    assert.match(line(), /Helme werden geschlossen/);
+    wait(s, 3);
+    assert.match(line(), /Helme zu/);
+    const before = s.now.fight.crew.bearsG;
+    s.dose();
+    wait(s, 0.1);
+    assert.ok(s.now.fight.crew.bearsG > before + 1);
+    assert.equal(s.now.fight.crew.doses, 1);
+    assert.match(stimLine(s.now.fight, s.scene), /^Wirkt noch 75 s/);
+  });
+
+  it("the sketch shows every part once, broken ones crossed out", () => {
+    const { damage } = new SortieSession(5, SortieStart.Raid).now.fight;
+    for (const f of shipFacts()) {
+      const { hull, spots } = sketch(f, { ...damage, guns: 0b10, engines: 0b1 });
+      assert.equal(spots.length, f.guns.length + f.tubes.length + f.jets.length + f.engines.length);
+      assert.deepEqual(spots.filter((x) => x.out).map((x) => x.key), ["gun1", "engine0"]);
+      for (const [x, y] of [...hull, ...spots.map((p): [number, number] => [p.x, p.y])]) assert.ok(x > 0 && x < 1 && y > 0 && y < 1);
+    }
   });
 });
 

@@ -45,6 +45,13 @@ impl Rng {
         lo + (hi - lo) * self.next_f64()
     }
 
+    /// A bell curve round 0 of width 1 (Box and Muller).
+    pub fn gauss(&mut self) -> f64 {
+        let u = 1.0 - self.next_f64();
+        let turn = self.range(0.0, 2.0 * crate::constants::PI);
+        (-2.0 * libm::log(u)).sqrt() * libm::cos(turn)
+    }
+
     /// Uniform integer in [0, n), n > 0 (Lemire's multiply-shift; bias < 2⁻³² for small n).
     pub fn below(&mut self, n: u32) -> u32 {
         (((self.next_u64() >> 32) * u64::from(n)) >> 32) as u32

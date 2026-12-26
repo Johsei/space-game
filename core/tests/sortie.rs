@@ -398,7 +398,7 @@ fn guided_missiles_go_where_they_are_sent() {
                     ..ORDERS
                 },
             );
-            assert!(s.fight.crafts[0].defending.is_none());
+            assert!(s.fight.crafts[0].defending().is_none());
         }
         hits += u32::from(!s.fight.drones.iter().any(|d| d.id == id));
     }

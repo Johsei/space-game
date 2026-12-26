@@ -8,15 +8,28 @@ const LINES: Line[] = [
   [CombatHappening.MissileHit, "Treffer!", "Getroffen!"],
   [CombatHappening.Rammed, "Zusammenstoß!"],
   [CombatHappening.ShipDown, "Schiff verloren", "Schiff abgeschossen", "Schiff abgeschossen"],
+  [CombatHappening.ReactorHit, "Reaktortreffer!", "Reaktor getroffen!"],
+  [CombatHappening.CrewOut, "Niemand mehr handlungsfähig", "Gegnerische Crew ausgefallen"],
+  [CombatHappening.Breach, "Druckverlust!", "Kabine durchschlagen"],
+  [CombatHappening.CrewHit, "Crewmitglied getroffen"],
+  [CombatHappening.EngineOut, "Haupttriebwerk ausgefallen", "Triebwerk des Gegners aus"],
   [CombatHappening.MissilesLaunched, "Lenkwaffen im Anflug"],
+  [CombatHappening.TankHit, "Tank leckt", "Tank des Gegners leckt"],
+  [CombatHappening.GunOut, "Geschützturm ausgefallen", "Geschütz des Gegners aus"],
+  [CombatHappening.TubeOut, "Raketenrohr ausgefallen"],
+  [CombatHappening.JetOut, "Schubdüse ausgefallen"],
   [CombatHappening.DronesComing, "Kampfdrohnen", undefined, "Kampfdrohnen"],
   [CombatHappening.DroneDown, undefined, "Drohne zerstört"],
   [CombatHappening.MissileDown, "Lenkwaffe abgeschossen"],
-  [CombatHappening.Decoyed, "Auf den Köder hereingefallen", "Rakete folgt einem Köder"],
+  [CombatHappening.Found, "Rakete hat uns wieder", undefined],
+  [CombatHappening.Fooled, "Rakete folgt dem Köder", "Rakete folgt einem Köder"],
+  [CombatHappening.Decoyed, "Auf den Köder hereingefallen"],
   [CombatHappening.Dodged, "Ausgewichen", "Rakete vorbei"],
 ];
 const BAD = [
   CombatHappening.MissileHit, CombatHappening.Rammed, CombatHappening.ShipDown, CombatHappening.MissilesLaunched,
+  CombatHappening.ReactorHit, CombatHappening.CrewOut, CombatHappening.Breach, CombatHappening.CrewHit, CombatHappening.EngineOut,
+  CombatHappening.TankHit, CombatHappening.GunOut, CombatHappening.TubeOut, CombatHappening.JetOut, CombatHappening.Found,
 ];
 
 /** The most important of these happenings in words for the ship `me`, if any is worth it. */

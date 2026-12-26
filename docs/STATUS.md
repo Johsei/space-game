@@ -1,6 +1,6 @@
 # Status
 
-*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 25.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 26.12.2026*
 
 ## Aktueller Stand
 
@@ -9,7 +9,7 @@
   - *Universum:* Das eigene Schiff gibt es genau einmal, sein Stand liegt auf dem Server. Freunde kommen mit einem Code dazu.
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
-  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug.
+  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
@@ -18,7 +18,7 @@
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Lagebild:* Gefecht über 50.000 km als Übung.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
-- **Plattform:** Das Spiel bleibt vorerst im Browser (Jojo, 25.12.2026, `docs/KONZEPT-NATIV.md`).
+- **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
 - **Als Nächstes:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
@@ -29,6 +29,8 @@
 
 | Frage | Paket |
 |---|---|
+| Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
+| Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |
 | Wirft die große Station jetzt Schatten auf sich selbst, und wirken sie echt? | AP-47 |
 | „Volle Auflösung“ (Einstellungen → Grafik): Sieht man einen Unterschied zu „aus“? Bleibt es flüssig, wird das Handy warm? | AP-47 |
 | Explosion des eigenen Schiffs: Erscheint sie sofort und flüssig? Bleibt der Gashebel immer da, und passt es, dass man mit ihm den Assistenten beendet? | AP-45 |

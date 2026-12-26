@@ -45,6 +45,9 @@ export interface BridgeData {
   /** Missiles on their way to this ship, and when the first one is here. */
   threat?: { count: number; inS?: number };
   threatened: boolean;
+  /** What the crew wears, 0..2, and who is out, one bit a seat. */
+  dressed: number;
+  out: number;
   blips: BridgeBlip[];
   range: string;
   /** Who is near, nearest first. */
@@ -141,6 +144,6 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     tubes: fight.tubesLeft, decoys: fight.decoysLeft, most: session.scene,
     threat: missiles.length === 0 ? undefined
       : { count: missiles.length, inS: missiles.reduce<number | undefined>((t, m) => (m.timeToGoS === undefined ? t : Math.min(t ?? Infinity, m.timeToGoS)), undefined) },
-    threatened: now.threatened, blips, range: `${(range / 1000).toLocaleString("de-DE")} km`, near, orbit,
+    threatened: now.threatened, dressed: fight.crew.dressed, out: fight.crew.out, blips, range: `${(range / 1000).toLocaleString("de-DE")} km`, near, orbit,
   };
 }

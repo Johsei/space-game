@@ -3,15 +3,21 @@
 // core. Everything is in the model's axes (nose along y, top along -x) unless it says otherwise.
 import * as THREE from "three/webgpu";
 
-import { type ShipFacts, shipFacts, ShipModel } from "@/core/sortie";
+import { type Hardpoint, type ShipFacts, shipFacts, ShipModel } from "@/core/sortie";
 
-import { ALBATROSS_BLOCKS, ALBATROSS_ENGINES, buildAlbatross, BLADE, BRIDGE, CHIN, FREIGHT, HOUSE } from "./albatross";
+import { ALBATROSS_BLOCKS, ALBATROSS_ENGINES, ALBATROSS_GUN, ALBATROSS_TUBE, buildAlbatross, BLADE, BRIDGE, CHIN, FREIGHT, HOUSE } from "./albatross";
 import { WOUND_PLACES, type WoundPlace } from "./damage";
-import { BODY, buildHeron, HERON_BLOCKS, HERON_ENGINES, KEEL, SAIL } from "./heron";
+import { BODY, buildHeron, HERON_BLOCKS, HERON_ENGINES, HERON_GUN, HERON_TUBE, KEEL, SAIL } from "./heron";
 import { type Section, side } from "./hulls";
 import type { V3 } from "./kit";
-import { buildShip, buildWounds, buildWreck, burnt, type Materials, SHIP_NOZZLE_Y, shipNozzles, type WreckPart } from "./models";
+import { KESTREL_GUN, KESTREL_TUBE, buildShip, buildWounds, buildWreck, burnt, type Materials, SHIP_NOZZLE_Y, shipNozzles, type WreckPart } from "./models";
 import type { Nozzle } from "./plumes";
+
+export interface Mount {
+  at: THREE.Vector3;
+  /** Away from the hull, length 1. */
+  out: THREE.Vector3;
+}
 
 export interface ShipLook {
   model: ShipModel;
@@ -33,8 +39,13 @@ export interface ShipLook {
   wounds: readonly WoundPlace[];
   leaks: Nozzle[];
   hole: number;
-  /** Turrets of the point defence above and below, in the ship's axes (x nose, y up, z right). */
-  guns: readonly [THREE.Vector3, THREE.Vector3];
+  /** To which block of thrusters each side engine belongs, by the core's numbers. */
+  blocks: readonly number[];
+  /** Turrets of the point defence and missile tubes, in the ship's axes (x nose, y up, z right), and their sizes. */
+  guns: readonly Mount[];
+  gun: number;
+  tubes: readonly Mount[];
+  tube: number;
   /** How much farther away than for a Kestrel the camera stands. */
   back: number;
   /** How big its end is. */
@@ -66,7 +77,7 @@ const KESTREL = {
   name: "Kestrel", build: (m: Materials) => buildShip(m, "Kestrel"),
   engines: [{ at: new THREE.Vector3(0, SHIP_NOZZLE_Y + 1, 0), blow: BACK }], flame: 1,
   jets: shipNozzles(), jet: 1, arm: 13, wounds: WOUND_PLACES, hole: 1,
-  guns: [new THREE.Vector3(6, 6, 0), new THREE.Vector3(6, -6, 0)] as const, back: 1, blast: 1, seat: new THREE.Vector3(24.6, 3.6, 0),
+  gun: KESTREL_GUN, tube: KESTREL_TUBE, back: 1, blast: 1, seat: new THREE.Vector3(24.6, 3.6, 0),
 };
 
 const HERON = {
@@ -77,7 +88,7 @@ const HERON = {
     onSide(BODY, -4, 5, 1), onSide(SAIL, 6, 11, -1), onSide(KEEL, 9, -5.6, -1), onSide(BODY, -36, 5, -1),
     onSide(SAIL, -14, 12, 1), onSide(BODY, 18, 4.6, -1), onSide(KEEL, -20, -8, 1), onSide(SAIL, 24, 7, 1),
   ],
-  hole: 1.5, guns: [new THREE.Vector3(-11.4, 20.5, 0), new THREE.Vector3(-13, -15, 0)] as const, back: 1.85, blast: 1.7, seat: new THREE.Vector3(23.4, 10.6, 0),
+  hole: 1.5, gun: HERON_GUN, tube: HERON_TUBE, back: 1.85, blast: 1.7, seat: new THREE.Vector3(23.4, 10.6, 0),
 };
 
 const ALBATROSS = {
@@ -88,7 +99,7 @@ const ALBATROSS = {
     onSide(BRIDGE, 30, 20, 1), onSide(BLADE, -20, 11, -1), onSide(FREIGHT, 2, -23, -1), onSide(HOUSE, -30, 19, 1),
     onSide(CHIN, 50, 3, -1), onSide(BLADE, 40, 10.6, 1), onSide(FREIGHT, -18, -20, 1), onSide(HOUSE, -16, 22, -1),
   ],
-  hole: 1.9, guns: [new THREE.Vector3(60, 15, -13), new THREE.Vector3(14, -21, -12)] as const, back: 2.6, blast: 2.3, seat: new THREE.Vector3(50, 28.4, 0),
+  hole: 1.9, gun: ALBATROSS_GUN, tube: ALBATROSS_TUBE, back: 2.6, blast: 2.3, seat: new THREE.Vector3(50, 28.4, 0),
 };
 
 const LOOKS = { [ShipModel.Kestrel]: KESTREL, [ShipModel.Heron]: HERON, [ShipModel.Albatross]: ALBATROSS };
@@ -99,8 +110,16 @@ export function lookOf(model: ShipModel): ShipLook {
   if (!look) {
     const facts = shipFacts().find((f: ShipFacts) => f.model === model)!;
     const own = LOOKS[model];
+    const mounts = (all: readonly Hardpoint[]): Mount[] => all.map(({ at, out }) => ({
+      at: new THREE.Vector3(at.x, at.y, at.z), out: new THREE.Vector3(out.x, out.y, out.z),
+    }));
+    // The block a nozzle sits on: the nearest one. The model's top is -x, its nose y.
+    const block = ({ at }: Nozzle) => {
+      const far = facts.jets.map((j) => Math.hypot(at.y - j.x, -at.x - j.y, at.z - j.z));
+      return far.indexOf(Math.min(...far));
+    };
     look = {
-      ...own, model, port: facts.portM, enginePush: facts.engineMPerS2, sidePush: facts.sideMPerS2,
+      ...own, guns: mounts(facts.guns), tubes: mounts(facts.tubes), blocks: own.jets.map(block), model, port: facts.portM, enginePush: facts.engineMPerS2, sidePush: facts.sideMPerS2,
       leaks: own.wounds.map(({ at, out }) => ({ at: new THREE.Vector3(...at), blow: new THREE.Vector3(...out) })),
     };
     known.set(model, look);

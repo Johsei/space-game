@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
+use sim::arsenal::{Shot, layout};
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
+use sim::condition::{Crew, Gear};
 use sim::helm::{self, Jets, Rules, Steering};
 
 use crate::pilot::{Quaternion, Vector};
@@ -162,6 +164,174 @@ pub enum CombatHappening {
     ShipDown,
     /// Two ships ran into each other.
     Rammed,
+    /// A missile has changed over to a decoy.
+    Fooled,
+    /// It has found the ship again.
+    Found,
+    /// A block of thrusters is out.
+    JetOut,
+    /// A main engine is out.
+    EngineOut,
+    /// A turret of the point defence is out.
+    GunOut,
+    /// A missile tube is out.
+    TubeOut,
+    /// A tank leaks.
+    TankHit,
+    /// Air escapes from the cabin.
+    Breach,
+    /// Somebody of the crew is hit.
+    CrewHit,
+    /// The core of the reactor was hit.
+    ReactorHit,
+    /// Nobody of the crew can act any more.
+    CrewOut,
+}
+
+/// What the crew wears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CrewGear {
+    /// Overalls.
+    Plain,
+    /// Pressure suit, helmet off.
+    Suit,
+    /// Suit and helmet, closed.
+    Sealed,
+}
+
+impl From<CrewGear> for Gear {
+    fn from(g: CrewGear) -> Self {
+        match g {
+            CrewGear::Plain => Self::Plain,
+            CrewGear::Suit => Self::Suit,
+            CrewGear::Sealed => Self::Sealed,
+        }
+    }
+}
+
+impl From<Gear> for CrewGear {
+    fn from(g: Gear) -> Self {
+        match g {
+            Gear::Plain => Self::Plain,
+            Gear::Suit => Self::Suit,
+            Gear::Sealed => Self::Sealed,
+        }
+    }
+}
+
+/// How the crew is.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CrewState {
+    /// What they were told to wear.
+    pub told: CrewGear,
+    /// What they wear.
+    pub gear: CrewGear,
+    /// How far they are: 0 overalls, 1 suit on, 2 helmet closed.
+    pub dressed: f64,
+    /// Seconds the last dose still works; below zero: of its after-effects left.
+    pub stim_s: f64,
+    /// Doses left.
+    pub doses: u32,
+    /// A dose may be given now.
+    pub can_dose: bool,
+    /// Fainting for want of air, 0 to 1.
+    pub faint: f64,
+    /// How many are on duty, hurt, and out.
+    pub seats: u32,
+    /// Hurt, but still at work.
+    pub hurt: u32,
+    /// Out.
+    pub out: u32,
+    /// What they bear for as long as they like, g.
+    pub bears_g: f64,
+}
+
+/// What is broken. Every bit that is set is a part that is out.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct DamageView {
+    /// Blocks of thrusters, in the order of [`crate::sortie::ShipFacts::jets`].
+    pub jets: u32,
+    /// Main engines.
+    pub engines: u32,
+    /// Turrets.
+    pub guns: u32,
+    /// Missile tubes.
+    pub tubes: u32,
+    /// What the main engines still give, 0 to 1.
+    pub engine: f64,
+    /// What the thrusters still give for turning, 0 to 1.
+    pub turning: f64,
+    /// The cabin has holes.
+    pub breached: bool,
+    /// Air in the cabin, share of the usual pressure.
+    pub air: f64,
+    /// A tank loses fuel.
+    pub leaking: bool,
+}
+
+/// A turret of the point defence.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct GunView {
+    /// Where it points, in body axes.
+    pub way: Vector,
+    /// It fires.
+    pub firing: bool,
+}
+
+/// What the point defence would fire at by hand.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct AimView {
+    /// Number of the target.
+    pub id: u32,
+    /// Where to shoot, so that rounds and target meet.
+    pub way: Vector,
+    /// Near enough to the nose: the guns would fire at it.
+    pub ready: bool,
+    /// Share of the rounds that would hit.
+    pub chance: f64,
+    /// How far away it is, m.
+    pub distance_m: f64,
+}
+
+pub(crate) fn damage(ship: &core::Ship) -> DamageView {
+    let d = &ship.damage;
+    DamageView {
+        jets: d.jets.into(),
+        engines: d.engines.into(),
+        guns: d.mounts.into(),
+        tubes: d.launchers.into(),
+        engine: d.engine(ship.class),
+        turning: d.jets(ship.class).1,
+        breached: d.holes > 0.0,
+        air: d.air,
+        leaking: d.leak > 0.0,
+    }
+}
+
+pub(crate) fn guns(s: &State, i: usize) -> Vec<GunView> {
+    s.turrets(i)
+        .map(|(way, firing)| GunView {
+            way: way.into(),
+            firing,
+        })
+        .collect()
+}
+
+fn crew(ship: &core::Ship) -> CrewState {
+    let c = &ship.crew;
+    CrewState {
+        told: c.told.into(),
+        gear: c.gear().into(),
+        dressed: c.dressed,
+        stim_s: c.stim,
+        doses: c.doses,
+        can_dose: c.can_dose(),
+        faint: c.faint,
+        seats: layout(ship.class).crew,
+        hurt: (c.hurt & !c.out).count_ones(),
+        out: c.out.count_ones(),
+        bears_g: helm::bearable(ship) / sim::constants::G0,
+    }
 }
 
 /// A happening and its place.
@@ -194,6 +364,17 @@ pub struct CombatBody {
     pub burning: bool,
     /// Armour left, 1 to 0.
     pub armour: f64,
+    /// Missile: what its engine gives, share of the most.
+    pub push: f64,
+    /// Missile: fuel left, share of a full tank.
+    pub fuel: f64,
+    /// Missile: seconds since it left the tube.
+    pub age_s: f64,
+    /// Missile: the ship that sent it. Round: the same.
+    pub by: u32,
+    /// Round: a shell of a big gun. Everything else is small: rounds of a point defence, of which
+    /// there are many, splinters, debris.
+    pub shell: bool,
     /// Missiles after this ship that come closer: seconds until they are here.
     pub time_to_go_s: Option<f64>,
     /// How it moves against the own ship; only of drones and of missiles that are not its own.
@@ -310,12 +491,14 @@ pub struct CombatView {
     pub own: Vec<CombatBody>,
     /// Guided missiles left.
     pub tubes_left: u32,
-    /// What the point defence fires at.
-    pub defending: Option<Vector>,
-    /// Direction the bow gun needs for its best target.
-    pub aim: Option<Vector>,
-    /// The gun can swing there and fires.
-    pub aim_ready: bool,
+    /// The turrets of the point defence.
+    pub guns: Vec<GunView>,
+    /// What they would fire at by hand; nothing if there is nobody to fire at.
+    pub aim: Option<AimView>,
+    /// The crew.
+    pub crew: CrewState,
+    /// What is broken.
+    pub damage: DamageView,
     /// What happened since the previous state.
     pub events: Vec<CombatEvent>,
     /// Missiles shot down.
@@ -343,8 +526,20 @@ pub struct CombatScene {
     pub tubes: u32,
     /// Reach of the point defence, m.
     pub defence_range_m: f64,
-    /// Behind the ship the point defence is blind: half the angle of that cone, rad.
+    /// Behind a burning engine the point defence is blind: half the angle of that cone, rad.
     pub blind_angle_rad: f64,
+    /// Muzzle velocity of the point defence, m/s, and how far its rounds spread, rad.
+    pub gun_speed_m_per_s: f64,
+    /// See above.
+    pub gun_spread_rad: f64,
+    /// By hand it fires at what is this near to the nose, rad.
+    pub gun_aim_rad: f64,
+    /// To get into a suit takes this long, s, and works only below this load, g.
+    pub suit_time_s: f64,
+    /// See above.
+    pub suit_load_g: f64,
+    /// A dose works this long, s.
+    pub stim_time_s: f64,
 }
 
 /// Fixed numbers of the fight.
@@ -357,7 +552,13 @@ pub fn combat_scene() -> CombatScene {
         decoys: core::DECOYS,
         tubes: core::TUBES,
         defence_range_m: core::DEFENCE_RANGE,
-        blind_angle_rad: core::BLIND_ANGLE,
+        blind_angle_rad: sim::arsenal::BLIND_ANGLE,
+        gun_speed_m_per_s: sim::arsenal::GUN_SPEED,
+        gun_spread_rad: sim::arsenal::GUN_SPREAD,
+        gun_aim_rad: core::GUN_AIM,
+        suit_time_s: sim::condition::SUIT_TIME,
+        suit_load_g: sim::condition::SUIT_LOAD,
+        stim_time_s: sim::condition::STIM_TIME,
     }
 }
 
@@ -384,11 +585,14 @@ impl Combat {
     #[uniffi::constructor]
     #[must_use]
     pub fn start(seed: u32, moving: bool) -> Arc<Self> {
-        Self::of(if moving {
+        let mut state = if moving {
             State::new(seed)
         } else {
             State::at_rest(seed)
-        })
+        };
+        // The crew knows what is coming.
+        state.crafts[0].ship.crew = Crew::ready(Gear::Suit);
+        Self::of(state)
     }
 
     /// The fight `steps` steps later, with the same input all the while.
@@ -425,7 +629,6 @@ impl Combat {
 pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView {
     let craft = &s.crafts[i];
     let ship = &craft.ship;
-    let aim = s.aim(i).filter(|_| craft.bow_gun);
     let plain = |id, r: sim::Vec3, v: sim::Vec3| CombatBody {
         id,
         position: r.into(),
@@ -434,8 +637,22 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         flag: false,
         burning: false,
         armour: 1.0,
+        push: 0.0,
+        fuel: 0.0,
+        age_s: 0.0,
+        by: 0,
+        shell: false,
         time_to_go_s: None,
         passing: None,
+    };
+    let missile = |m: &core::Missile| CombatBody {
+        nose: m.nose.into(),
+        burning: m.burning(),
+        push: m.push / m.kind.make().burn,
+        fuel: m.fuel / m.kind.make().fuel,
+        age_s: m.age,
+        by: m.by,
+        ..plain(m.id, m.r, m.v)
     };
     let past = |r: sim::Vec3, v: sim::Vec3| Some(passing(r - ship.r, v - ship.v));
     CombatView {
@@ -477,12 +694,10 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .filter(|m| m.team != craft.team)
             .map(|m| CombatBody {
                 flag: m.lock == Lock::Ship(craft.id),
-                burning: m.burning(),
-                armour: m.armour,
                 time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v)
                     .filter(|_| m.after == craft.id),
                 passing: past(m.r, m.v),
-                ..plain(m.id, m.r, m.v)
+                ..missile(m)
             })
             .collect(),
         drones: s
@@ -500,6 +715,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .iter()
             .map(|r| CombatBody {
                 flag: r.team == craft.team,
+                by: r.by,
+                shell: r.shot == Shot::Shell,
                 ..plain(0, r.r, r.v)
             })
             .collect(),
@@ -508,15 +725,19 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .missiles
             .iter()
             .filter(|m| m.team == craft.team)
-            .map(|m| CombatBody {
-                burning: m.burning(),
-                ..plain(m.id, m.r, m.v)
-            })
+            .map(missile)
             .collect(),
         tubes_left: craft.tubes,
-        defending: s.defended(i).map(Into::into),
-        aim: aim.map(|a| a.0.into()),
-        aim_ready: aim.is_some_and(|a| a.1),
+        guns: guns(s, i),
+        aim: s.aim(i).filter(|_| !craft.shelter).map(|a| AimView {
+            id: a.id,
+            way: a.dir.into(),
+            ready: a.ready,
+            chance: a.chance,
+            distance_m: (a.r - ship.r).norm(),
+        }),
+        crew: crew(ship),
+        damage: damage(ship),
         events,
         missiles_down: craft.tally.missiles_down,
         missiles_dodged: craft.tally.missiles_dodged,
@@ -549,5 +770,16 @@ fn happening(h: Happening) -> CombatHappening {
         Happening::Struck => CombatHappening::Struck,
         Happening::ShipDown => CombatHappening::ShipDown,
         Happening::Rammed => CombatHappening::Rammed,
+        Happening::Fooled => CombatHappening::Fooled,
+        Happening::Found => CombatHappening::Found,
+        Happening::JetOut => CombatHappening::JetOut,
+        Happening::EngineOut => CombatHappening::EngineOut,
+        Happening::GunOut => CombatHappening::GunOut,
+        Happening::TubeOut => CombatHappening::TubeOut,
+        Happening::TankHit => CombatHappening::TankHit,
+        Happening::Breach => CombatHappening::Breach,
+        Happening::CrewHit => CombatHappening::CrewHit,
+        Happening::ReactorHit => CombatHappening::ReactorHit,
+        Happening::CrewOut => CombatHappening::CrewOut,
     }
 }

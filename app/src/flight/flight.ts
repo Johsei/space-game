@@ -2,7 +2,7 @@
 // (sortie.ts) or a room on the server decides (online/session.ts). No physics here.
 import { type CombatInput, type FightSource, Inputs, isIdle, type Moment } from "@/combat/session";
 import { type Fate, LastWords } from "@/combat/fate";
-import { type CombatControls, type CombatEvent, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
+import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
@@ -60,6 +60,8 @@ export abstract class Flight implements FightSource {
   readonly alone: boolean = true;
   /** The ship's own pilot may fly. */
   readonly pilot: boolean = true;
+  /** The world goes on without the player, and what the crew takes would, too: nothing of the kind there. */
+  readonly lasting: boolean = false;
   /** The menu is open. */
   paused = false;
   rules: HelmRules = rulesOf(DEFAULT_SETUP);
@@ -92,6 +94,10 @@ export abstract class Flight implements FightSource {
   abstract ask(station: SortieStation): void;
   /** Goes over to another ship; only docked at Carillon. */
   abstract board(model: ShipModel): void;
+  /** Tells the crew what to wear. */
+  abstract dressCrew(gear: CrewGear): void;
+  /** Gives the crew something to bear more g; answers in the view. */
+  abstract dose(): void;
   /** Leaves the seat at the helm; the ship's computer takes over. */
   abstract getUp(): void;
   /** Takes the seat again, close to it. */
@@ -178,12 +184,12 @@ export abstract class Flight implements FightSource {
   }
 
   setInput(source: string, input: CombatInput): void {
-    if (input.fire && !this.inputs.of(source).fire && this.armed) this.fire();
+    if (input.missile && !this.inputs.of(source).missile && this.armed) this.fire();
     const stopped = this.stopping;
     this.inputs.set(source, input);
     this.decoyAsked ||= input.decoy;
-    // A decoy may be dropped while the pilot flies; everything else takes over.
-    if (this.orders.autopilot && !isIdle({ ...input, decoy: false })) this.order({ autopilot: false });
+    // The weapons may be used while the pilot flies; everything else takes over.
+    if (this.orders.autopilot && !isIdle({ ...input, decoy: false, fire: false, missile: false })) this.order({ autopilot: false });
     if ((input.throttle > 0 || input.boost || this.stopping) && (this.orders.berth || this.warp > 1)) {
       this.warp = 1;
       this.order({ berth: false });
@@ -227,6 +233,7 @@ export abstract class Flight implements FightSource {
     const controls = { ...this.inputs.all, autopilot: false };
     controls.decoy ||= this.decoyAsked;
     controls.decoy &&= this.armed;
+    controls.fire &&= this.armed;
     if (taken) this.decoyAsked = false;
     return controls;
   }

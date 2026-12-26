@@ -5,7 +5,9 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { alerts } from "@/combat/damage";
 import { headline } from "@/combat/words";
+import { BattlePanel } from "@/components/battle-panel";
 import { FlightChartView } from "@/components/flight-chart";
 import { type Arc, DialNotes, FlightMenu, HudCorner, type MenuItem, StatusDial } from "@/components/flight-hud";
 import { BowCamera, DockGauge, flightStyles as styles, OrbitTable, Row } from "@/components/flight-parts";
@@ -238,10 +240,11 @@ export function FlightDeck({
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
   const alarmTop = map ? insets.top + (wide ? 12 : 210)
     : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
+  const need = alerts(fight);
   const arcs: Arc[] = [
-    { key: "hull", name: "Hülle", value: fight.hull, alert: fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined },
-    { key: "tank", name: "Tank", value: fight.fuel, alert: fight.fuel <= 0 ? "Tank leer" : fight.fuel < 0.2 ? `Tank ${Math.round(fight.fuel * 100)} %` : undefined },
-    { key: "crew", name: "Crew", value: 1 - fight.strain, alert: fight.exhausted ? "Crew: Pause" : undefined },
+    { key: "hull", name: "Hülle", value: fight.hull, alert: need.hull ?? (fight.hull < 0.35 ? `Hülle ${Math.round(fight.hull * 100)} %` : undefined) },
+    { key: "tank", name: "Tank", value: fight.fuel, alert: fight.fuel <= 0 ? "Tank leer" : fight.fuel < 0.2 ? `Tank ${Math.round(fight.fuel * 100)} %` : need.tank },
+    { key: "crew", name: "Crew", value: 1 - fight.strain, alert: need.crew ?? (fight.exhausted ? "Crew: Pause" : undefined) },
     ...(session.armed ? [{
       key: "guns" as const, name: session.guns ? "PDC" : "PDC aus", value: session.guns ? 1 - fight.heat : 0, alert: fight.overheated ? "PDC heiß" : undefined,
     }] : []),
@@ -261,6 +264,8 @@ export function FlightDeck({
       active: session.orders.autopilot || session.orders.pointing !== SortiePointing.Free, onTap: () => openPanel("computer"),
     }, ...more(openPanel)]),
     ...(session.armed ? [{
+      icon: "helmet" as const, label: "Crew und Schäden", testID: "flight-battle", active: panel === "battle", onTap: () => openPanel("battle"),
+    }, {
       icon: "gun" as const, label: session.guns ? "PDC aktiv" : "PDC aus", testID: "flight-pdc", active: session.guns, stay: true, onTap: () => {
         session.guns = !session.guns;
         redraw((n) => n + 1);
@@ -335,7 +340,8 @@ export function FlightDeck({
   const barred = manned && berthed && !onFoot && camera !== "bridge";
   const cover = barred ? { right: 0, bottom: bar + insets.bottom + 2 * space.s } : !carded || size.height === 0 ? undefined
     : wide ? { right: size.width + insets.right + 2 * space.m, bottom: 0 } : { right: 0, bottom: size.height + insets.bottom + space.l };
-  const shown = panel === "computer" ? computer : panel === undefined ? undefined : panels[panel];
+  const battle: Panel = { title: "Gefechtsstand", body: () => <BattlePanel session={session} doses={!session.lasting} /> };
+  const shown = panel === "computer" ? computer : panel === "battle" ? battle : panel === undefined ? undefined : panels[panel];
 
   return (
     <Named value={named}>
@@ -387,6 +393,8 @@ export function FlightDeck({
             <>
               <TouchButton icon="decoy" label="Köder" count={fight.decoysLeft} testID="combat-decoy" height={46} fight disabled={fight.decoysLeft === 0}
                 onHold={(d) => thumbs({ decoy: d })} />
+              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready} disabled={!fight.aim || fight.overheated}
+                onHold={(d) => thumbs({ fire: d })} />
               <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
                 lit={session.marked.size > 0 || guide?.show === "fire"}
                 disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />
@@ -405,6 +413,10 @@ export function FlightDeck({
                 {!map && (camera === "bridge" || berthed) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" onTap={getUp} />}
                 {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
+                {session.armed && flying && !map && (
+                  <TouchButton icon="helmet" label="Gefechtsstand" testID="flight-battle-open" active={panel === "battle"}
+                    onTap={() => openPanel(panel === "battle" ? undefined : "battle")} />
+                )}
                 {looked && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
               {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}

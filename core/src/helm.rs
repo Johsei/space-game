@@ -23,6 +23,7 @@
 //! Equal moments of inertia about all axes, no gyroscopic coupling, the plume leaves exactly
 //! along the axis.
 
+use crate::arsenal;
 use crate::class::Class;
 use crate::combat::{BOOST, CREEP, CRUISE, MAIN, SPRINT};
 use crate::combat::{Controls, SIDE, SIDE_WEAK, Ship, TURN_ACCELERATION, TURN_RATE, level};
@@ -250,7 +251,7 @@ fn allowed(way: Vec3, class: Class, rules: &Rules, around: &Around) -> f64 {
 /// there, with [`Rules::stop_turning`]. As fast as the thrusters can still stop in time.
 #[must_use]
 pub fn aim(s: &Ship, rules: &Rules, sky: Vec3, way: Vec3) -> (f64, f64) {
-    let (most, pace) = turning(s.class, rules);
+    let (most, pace) = turning_now(s, rules);
     let nose = s.attitude.nose();
     let axis = nose.cross(way);
     let angle = libm::atan2(axis.norm(), nose.dot(way));
@@ -300,7 +301,9 @@ pub fn stop(s: &Ship, rules: &Rules, around: &Around) -> (Controls, Rules) {
         let closing = gone.dot(n.out).max(0.0);
         n.gap.0 < STOP_ROOM.0 && closing * closing < 1.5 * side_power(s, &rules) * n.gap.0
     });
-    if room || speed <= STOP_THRUSTERS.0 {
+    // Without a main engine it takes long, but it works.
+    let engineless = s.damage.engine(s.class) <= 0.0;
+    if room || engineless || speed <= STOP_THRUSTERS.0 {
         let c = Controls {
             halt: true,
             ..Controls::default()
@@ -311,7 +314,7 @@ pub fn stop(s: &Ship, rules: &Rules, around: &Around) -> (Controls, Rules) {
     let (yaw, pitch) = aim(s, &rules, around.up, way);
     // Three degrees off cost a thousandth of the thrust; the direction is corrected on the way.
     let throttle = if s.attitude.nose().dot(way) > 0.9986 {
-        BEARABLE / (BOOST * s.class.thrust().0) * mass(s.fuel).0 / mass(TANK).0
+        bearable(s) / full(s).max(1e-3) * mass(s.fuel).0 / mass(TANK).0
     } else {
         0.0
     };
@@ -341,7 +344,7 @@ pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
         return holding(s.class, rules, MetersPerSecond(u));
     }
     let off = libm::acos((-s.attitude.nose().dot(v) / u).clamp(-1.0, 1.0));
-    let (most, pace) = turning(s.class, rules);
+    let (most, pace) = turning_now(s, rules);
     // Speeding up, turning on, slowing down at half the thrusters' power, then until it is still.
     let turn = if off > 0.05 {
         off / pace + 1.5 * pace / most + 1.0
@@ -349,7 +352,7 @@ pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
         0.0
     };
     // The largest ship cannot do as much as its crew would bear.
-    let engine = BEARABLE.min(BOOST * s.class.thrust().0 * mass(TANK).0 / mass(s.fuel).0);
+    let engine = bearable(s).min(full(s).max(1.0) * mass(TANK).0 / mass(s.fuel).0);
     let last = holding(s.class, rules, STOP_THRUSTERS).0;
     Meters(u * turn + u * u / (2.0 * engine) + last)
 }
@@ -358,7 +361,7 @@ pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
 /// can move along while the ship brakes or docks by itself, and a hand takes over what it finds.
 #[must_use]
 pub fn lever(s: &Ship) -> f64 {
-    let most = BOOST * s.class.thrust().0 * mass(TANK).0 / mass(s.fuel).0;
+    let most = full(s).max(1e-3) * mass(TANK).0 / mass(s.fuel).0;
     (s.engine / most).clamp(0.0, 1.0)
 }
 
@@ -388,7 +391,7 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
             } else {
                 engine
             },
-            jets - out * jets.dot(out).min(0.0) + out * push.min(side_most(s.class, rules)),
+            jets - out * jets.dot(out).min(0.0) + out * push.min(side_full(s, rules)),
         ),
         None => (engine, jets),
     };
@@ -400,7 +403,7 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     // Only a hand on stick or lever may ask more of the crew than it can bear.
     let hand = c.boost || stick(c.up) != 0.0 || stick(c.right) != 0.0;
     let own = matches!(rules.steering, Steering::Assist | Steering::Cruise) && !hand;
-    let much = (engine + jets).norm() / BEARABLE;
+    let much = (engine + jets).norm() / bearable(s);
     let (engine, jets) = if own && much > 1.0 {
         (engine / much, jets / much)
     } else {
@@ -424,8 +427,9 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
 
     // The crew bears three g for as long as a fight lasts; what is above adds up.
     let g = thrust.norm() / G0;
-    s.strain = if g > 3.7 {
-        s.strain + (g - 3.0) * 0.055 * dt
+    let more = bears(s);
+    s.strain = if g > 3.7 + more {
+        s.strain + (g - (3.0 + more)) * 0.055 * dt
     } else {
         s.strain - 0.09 * dt
     }
@@ -435,6 +439,35 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     } else if s.strain < 0.5 {
         s.exhausted = false;
     }
+}
+
+/// How much more than usual the crew bears now, g, see [`crate::condition::Crew::bears`].
+fn bears(s: &Ship) -> f64 {
+    s.crew.bears(arsenal::layout(s.class).crew)
+}
+
+/// What the computer asks of the crew on its own, m/s².
+#[must_use]
+pub fn bearable(s: &Ship) -> f64 {
+    BEARABLE + bears(s) * G0
+}
+
+/// Full thrust of the main engine now, m/s², for a full tank: what is left of it, and more than
+/// usual if the crew has taken something.
+#[must_use]
+pub fn full(s: &Ship) -> f64 {
+    s.class.thrust().0 * BOOST * s.crew.vigour() * s.damage.engine(s.class)
+}
+
+/// [`turning`] of the ship as it is now.
+#[must_use]
+pub fn turning_now(s: &Ship, rules: &Rules) -> (f64, f64) {
+    let (most, pace) = turning(s.class, rules);
+    let left = s.damage.jets(s.class).1;
+    (
+        most * s.crew.swing() * left,
+        pace * s.crew.swing() * left.sqrt(),
+    )
 }
 
 /// Turning acceleration of a full tank, rad/s², and the rate asked for at full stick, rad/s.
@@ -452,7 +485,7 @@ pub fn turning(class: Class, rules: &Rules) -> (f64, f64) {
 fn turn(s: &mut Ship, c: &Controls, rules: &Rules, sky: Vec3, light: f64, fine: bool) -> f64 {
     let dt = STEP.0;
     let (yaw, pitch, roll) = (stick(c.yaw), stick(c.pitch), stick(c.roll));
-    let (most, pace) = turning(s.class, rules);
+    let (most, pace) = turning_now(s, rules);
     let most = most * light;
     let pace = if fine { pace * FINE_TURN } else { pace };
     let y_axis = Vec3::new(0.0, 1.0, 0.0);
@@ -527,11 +560,16 @@ pub fn side_least(class: Class, rules: &Rules) -> f64 {
         }
 }
 
+/// Thrust along each axis with what is left of the thrusters, m/s².
+fn side_full(s: &Ship, rules: &Rules) -> f64 {
+    side_most(s.class, rules) * s.crew.vigour() * s.damage.jets(s.class).0
+}
+
 fn side_power(s: &Ship, rules: &Rules) -> f64 {
     if s.exhausted {
-        side_least(s.class, rules)
+        side_least(s.class, rules) * s.damage.jets(s.class).0
     } else {
-        side_most(s.class, rules)
+        side_full(s, rules)
     }
 }
 
@@ -600,13 +638,13 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
     let nose = s.attitude.nose();
     let boost = c.boost && !s.exhausted;
     let side = side_power(s, rules);
-    let power = s.class.thrust().0;
+    let power = s.class.thrust().0 * s.damage.engine(s.class);
     let mut thrust = Vec3::ZERO;
     let mut jets = Vec3::ZERO;
     let along = v.dot(nose);
     if c.drift {
         if boost {
-            thrust = nose * (BOOST * power);
+            thrust = nose * (BOOST * power * s.crew.vigour());
         }
     } else {
         let goal = if boost {
@@ -617,8 +655,8 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
             CRUISE
         }
         .min(allowed(nose, s.class, rules, around));
-        let engine = power * if boost { BOOST } else { MAIN };
-        let ask = ((goal - along) / 0.4).clamp(-side_most(s.class, rules), engine);
+        let engine = power * if boost { BOOST * s.crew.vigour() } else { MAIN };
+        let ask = ((goal - along) / 0.4).clamp(-side_full(s, rules), engine);
         // Only the thrusters can push back.
         if ask > 0.0 {
             thrust = nose * ask;
@@ -643,14 +681,16 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
 fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     let side = side_power(s, rules);
     let nose = s.attitude.nose();
-    let power = s.class.thrust().0;
-    let most = power * if s.exhausted { MAIN } else { BOOST };
+    let left = s.damage.engine(s.class);
+    let power = s.class.thrust().0 * left;
+    let vigour = s.crew.vigour();
+    let most = power * if s.exhausted { MAIN } else { BOOST * vigour };
     let lever = if c.boost {
         1.0
     } else {
         c.throttle.clamp(0.0, 1.0)
     };
-    let mut engine = nose * (lever * power * BOOST).min(most);
+    let mut engine = nose * (lever * power * BOOST * vigour).min(most);
     let ask = if c.halt {
         // Stand still against the local reference.
         let v = (s.v - around.reference) * (-1.0 / 0.4);

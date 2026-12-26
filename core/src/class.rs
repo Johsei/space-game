@@ -194,8 +194,8 @@ impl Class {
     pub const fn harm(self) -> f64 {
         match self {
             Self::Kestrel => 1.0,
-            Self::Heron => 0.9,
-            Self::Albatross => 0.8,
+            Self::Heron => 0.96,
+            Self::Albatross => 0.84,
         }
     }
 
