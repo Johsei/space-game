@@ -38,6 +38,9 @@ export function foremost(hunt: Hunt): Hunter | undefined {
   return [...hunt.hunters].sort((a, b) => b.mood - a.mood || Number(b.sees) - Number(a.sees) || share(b) - share(a))[0];
 }
 
+/** Somebody attacks the ship. */
+export const hunted = (hunt: Hunt): boolean => hunt.hunters.some((h) => h.mood === HunterMood.Hunting);
+
 /** The whole gauge, m. */
 export const GAUGE_M = 16_000;
 

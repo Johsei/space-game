@@ -36,9 +36,9 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 
 - [E-014](entscheidungen/E-014.md) Setting „Parallele Gegenwart“, Start im Revier Erde–Mond, Regisseur ab Stufe 2 *(Reihenfolge überholt)*
 - [E-031](entscheidungen/E-031.md) Gefecht: Lagebild, die entscheidenden Minuten auf Wunsch von Hand
-- [E-034](entscheidungen/E-034.md) Lagebild über 50.000 km: Wissen entscheidet
 - [E-035](entscheidungen/E-035.md) Flug nach Newton, Steuerung zum Einstellen
 - [E-060](entscheidungen/E-060.md) Waffen, Treffer und Schäden nach echter Physik, Anzüge und Stim (Zahlen 🧑)
+- [E-061](entscheidungen/E-061.md) Schleichfahrt: selbst fliegen, das eigene Licht verrät (vorgeschlagen 🧑)
 - [E-036](entscheidungen/E-036.md) Ein Flug um die Erde für Umlaufbahn, Andocken und Gefecht (`sim::sortie`)
 - [E-038](entscheidungen/E-038.md) Bedienung im Flug: runde Anzeige, Menü, vier Arten Gas zu geben (Standard offen 🧑)
 - [E-039](entscheidungen/E-039.md) Feinsteuerung an Stationen; Gas wird gerechnet statt gestapelt
@@ -81,3 +81,4 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-027](entscheidungen/E-027.md) Flugprobe im Browser statt in Godot → umgesetzt, weiter in E-036
 - [E-029](entscheidungen/E-029.md) Flugmodus als eigene Seite → aufgegangen in E-036; `sim::pilot` rechnet weiter das Andocken
 - [E-033](entscheidungen/E-033.md) Hologramm-Karte → heutige Form in E-035 und E-038
+- [E-034](entscheidungen/E-034.md) Lagebild über 50.000 km → ersetzt durch die geflogene Schleichfahrt, E-061

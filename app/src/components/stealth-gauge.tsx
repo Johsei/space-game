@@ -1,6 +1,7 @@
 // The gauge of the stealth practice (AP-50): how far the ship's own light reaches, and where the
-// hunters are. A hunter inside the light sees the ship. Below it what to do now; a tap folds that.
-import { useState } from "react";
+// hunters are. A hunter inside the light sees the ship. What to do now stands below it for a moment
+// whenever that changes; a tap brings it back or puts it away.
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { frame } from "@/components/frame";
@@ -9,14 +10,21 @@ import { type Advice, gauge, GAUGE_M, MOOD_COLOR } from "@/flight/stealth";
 import { metres } from "@/flight/words";
 import { colors, typeface } from "@/theme";
 
+/** So long the words stay, ms. */
+const READ = 9000;
 const TICKS = [4000, 8000, 12_000];
 
 export function StealthGauge({ hunt, advice, brief = false }: { hunt: Hunt; advice: Advice; brief?: boolean }) {
-  const [folded, setFolded] = useState(false);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    setOpen(true);
+    const t = setTimeout(() => setOpen(false), READ);
+    return () => clearTimeout(t);
+  }, [advice.title]);
   const g = gauge(hunt);
   const percent = (x: number) => `${(100 * x).toFixed(1)}%` as const;
   return (
-    <Pressable style={styles.box} testID="stealth" onPress={() => setFolded(!folded)}
+    <Pressable style={styles.box} testID="stealth" onPress={() => setOpen(!open)}
       accessibilityLabel={`${advice.title}. ${advice.text}`} accessibilityHint="Tippen klappt die Hinweise ein und aus">
       <View style={styles.head}>
         <Text style={[styles.title, { color: g.color }]} numberOfLines={1} testID="stealth-title">{advice.title}</Text>
@@ -35,7 +43,7 @@ export function StealthGauge({ hunt, advice, brief = false }: { hunt: Hunt; advi
         <Text style={styles.scale}>du</Text>
         {TICKS.map((m) => <Text key={m} style={[styles.scale, styles.at, { left: percent(m / GAUGE_M) }]}>{m / 1000} km</Text>)}
       </View>
-      {!folded && !brief && <Text style={styles.text} testID="stealth-text">{advice.text}</Text>}
+      {open && !brief && <Text style={styles.text} testID="stealth-text">{advice.text}</Text>}
     </Pressable>
   );
 }

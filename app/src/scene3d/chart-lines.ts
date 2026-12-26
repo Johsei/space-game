@@ -186,7 +186,8 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
     c.beginPath();
     c.arc(at.x, at.y, r, 0, 2 * Math.PI);
     if (vague) c.setLineDash([4, 4]);
-    else {
+    // So large that the map would only change its colour: the line says enough.
+    else if (r < 0.3 * Math.min(w, h)) {
       c.globalAlpha = 0.1;
       c.fill();
     }

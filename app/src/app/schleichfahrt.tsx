@@ -13,7 +13,7 @@ import { loadSetup } from "@/flight/setup";
 import { SortieSession } from "@/flight/sortie";
 import { LEVEL_HINT, LEVELS, report } from "@/flight/stealth";
 import { useFlightSound } from "@/flight/use-sound";
-import { ENDS } from "@/flight/words";
+import { ENDS, SHIP_NAME } from "@/flight/words";
 import { useQuality } from "@/use-quality";
 
 /** A practice that waits for its start; any number will do as a seed. */
@@ -31,6 +31,8 @@ export default function StealthScreen() {
   const [level, setLevel] = useState(HuntLevel.Calm);
   const [session, setSession] = useState(() => prepare(model, level));
   const [stage, setStage] = useState<Stage>("ready");
+  /** The card shows ships and hunters instead of what this is about. */
+  const [choosing, setChoosing] = useState(false);
   const graphics = useQuality(stage === "flying" && session.running);
   const [, redraw] = useState(0);
 
@@ -85,33 +87,45 @@ export default function StealthScreen() {
         : result ? `${result.text} Du kannst weiterfliegen und andocken.` : "Die Klammern halten das Schiff."}</Text>
       <View style={[styles.row, { flexWrap: "wrap" }]}>
         <TouchButton label="Noch einmal" testID="stealth-again" height={48} main onTap={again} />
-        <TouchButton label="Schiff und Gegner" testID="stealth-choose" height={48} onTap={() => reset()} />
+        <TouchButton label="Schiff und Gegner" testID="stealth-other" height={48} onTap={() => {
+          setChoosing(true);
+          reset();
+        }} />
         {result && <TouchButton label="Weiterfliegen" testID="stealth-on" height={48} onTap={() => go(session)} />}
       </View>
     </>
   ) : (
     <>
       <Text style={styles.title}>Schleichfahrt</Text>
-      <Text style={styles.body} testID="stealth-intro">
-        Bring dein Schiff ungesehen in den Hafen von Carillon, 24 Kilometer voraus. Dazwischen fliegen Jäger ihre Runden.
-      </Text>
-      <Text style={styles.body}>
-        Dein Licht verrät dich: Voller Schub ist 20 Kilometer weit zu sehen, ein treibendes Schiff erst aus 2,5. Also kurz anschieben, treiben
-        lassen, sanft ausweichen und am Ende unter 100 m/s bremsen.
-      </Text>
-      <Row title="Gegner">
-        {LEVELS.map(([l, name]) => (
-          <TouchButton key={l} label={name} testID={`stealth-${HuntLevel[l]}`} height={42} active={level === l} onTap={() => reset(model, l)} />
-        ))}
-      </Row>
-      <Text style={styles.small}>{LEVEL_HINT[level]}</Text>
-      <ShipPicker model={model} onPick={(m) => reset(m)} />
-      {model !== ShipModel.Kestrel && <Text style={styles.small}>Größere Schiffe sieht man von weiter weg.</Text>}
-      {(control === "assist" || control === "cruise") && (
-        <Text style={styles.small}>Im Menü ist eingestellt, dass der Computer Gas gibt. Zum Schleichen passt „Gas geben: Frei“ besser.</Text>
+      {choosing ? (
+        <>
+          <Row title="Gegner">
+            {LEVELS.map(([l, name]) => (
+              <TouchButton key={l} label={name} testID={`stealth-${HuntLevel[l]}`} height={42} active={level === l} onTap={() => reset(model, l)} />
+            ))}
+          </Row>
+          <Text style={styles.small}>{LEVEL_HINT[level]}</Text>
+          <ShipPicker model={model} onPick={(m) => reset(m)} />
+          {model !== ShipModel.Kestrel && <Text style={styles.small}>Größere Schiffe sieht man von weiter weg.</Text>}
+        </>
+      ) : (
+        <>
+          <Text style={styles.body} testID="stealth-intro">
+            Bring dein Schiff ungesehen in den Hafen von Carillon, 24 Kilometer voraus. Dazwischen fliegen Jäger ihre Runden.
+          </Text>
+          <Text style={styles.body}>
+            Dein Licht verrät dich: Vollschub sieht man 20 Kilometer weit, ein treibendes Schiff erst aus 2,5. Also kurz anschieben,
+            treiben lassen, sanft ausweichen und am Ende unter 100 m/s bremsen.
+          </Text>
+        </>
       )}
-      <View style={styles.row}>
+      {(control === "assist" || control === "cruise") && (
+        <Text style={styles.small}>Bei dir gibt der Computer Gas. Zum Schleichen passt „Gas geben: Frei“ in den Einstellungen besser.</Text>
+      )}
+      <View style={[styles.row, { flexWrap: "wrap" }]}>
         <TouchButton label="Los" testID="stealth-start" height={48} main onTap={() => go(session)} />
+        <TouchButton label={choosing ? "Worum geht es?" : `${LEVELS[level][1]}, ${SHIP_NAME[model]}: ändern`} testID="stealth-choose" height={48}
+          onTap={() => setChoosing(!choosing)} />
       </View>
     </>
   );

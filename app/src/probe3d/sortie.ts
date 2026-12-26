@@ -10,7 +10,7 @@ import { HunterMood, SortieClearance, type SortieOrbit, SortiePhase, SortieStati
 import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import type { SignShape } from "@/flight/signs";
-import { MOOD_COLOR, MOOD_NAME } from "@/flight/stealth";
+import { hunted, MOOD_COLOR, MOOD_NAME } from "@/flight/stealth";
 import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
@@ -795,6 +795,7 @@ export class SortieRenderer extends CombatRenderer {
     if (hunt && hunt.doneS === undefined) {
       const far = vec(this.opt.session.around.stations[MAIN]);
       data.goal = { mark: this.mark(far.length() > 9000 ? far.setLength(9000) : far), lines: ["Hafen", metres(Math.max(0, hunt.wayM))], below: 28 };
+      if (!hunted(hunt)) data.aim = undefined;
       // Close by it is where the ship is.
       data.guesses = hunt.hunters.flatMap((h) => (h.guess && !h.sees && vec(h.guess).length() > 400 ? [this.mark(vec(h.guess))] : []));
       return;
@@ -902,12 +903,12 @@ export class SortieRenderer extends CombatRenderer {
     });
     if (now.approach.distanceM > 12 && now.approach.distanceM < range) s.dot(map(this.goal().at), 0.03, GOAL, 1.8);
     const here = vec(this.opt.session.view.position);
-    const hunted = this.opt.session.hunt?.hunters ?? [];
+    const hunters = this.opt.session.hunt?.hunters ?? [];
     for (const x of now.ships) {
       if (x.phase !== SortiePhase.Free) continue;
       const nose = turn(X.clone().applyQuaternion(new THREE.Quaternion(x.attitude.x, x.attitude.y, x.attitude.z, x.attitude.w)));
       const at = map(vec(x.position).sub(here));
-      const mood = hunted.find((h) => h.id === x.id)?.mood;
+      const mood = hunters.find((h) => h.id === x.id)?.mood;
       const color = x.friend ? FRIEND : mood === undefined ? FOE : MOOD_LIGHT[mood];
       s.stalk(at, color);
       s.arrow(at, nose, 0.17, color, 1.8);
