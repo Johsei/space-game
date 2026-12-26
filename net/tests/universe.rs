@@ -853,6 +853,7 @@ fn run_to(s: &mut Server, i: usize, x: f64, z: f64) {
             ahead: (far / 0.8).min(1.0),
             aside: 0.0,
             facing: libm::atan2(-dz, dx) - p.turned,
+            ..Walk::default()
         };
         s.fly(0.05, |k| Input {
             walk: if k == i { walk } else { Walk::default() },

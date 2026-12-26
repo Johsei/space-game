@@ -173,7 +173,6 @@ impl State {
             after: target,
             lock: Lock::Ship(target),
         });
-        self.fight.note(Happening::Boarding, r, target, c.id);
         let f = &mut self.flights[i];
         f.hangar = READY.0;
         f.person = Person {
@@ -209,6 +208,10 @@ impl State {
     /// Pods and suits that have reached their ship take hold of it.
     fn latch(&mut self) {
         let mut held = Vec::new();
+        let new = |m: &&Missile| m.kind.manned() && m.age < 1.5 * STEP.0;
+        if let Some(&m) = self.fight.missiles.iter().find(new) {
+            self.fight.note(Happening::Boarding, m.r, m.after, m.by);
+        }
         for m in self.fight.missiles.iter().filter(|m| m.kind.manned()) {
             let Some(k) = self.fight.index(m.after) else {
                 continue;

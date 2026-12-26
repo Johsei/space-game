@@ -172,6 +172,14 @@ pub struct Crowd {
 }
 
 impl Folk {
+    /// Somebody as the host tells of them: only what one sees.
+    #[must_use]
+    pub fn told(id: u32, team: u32, role: Role, doing: Doing, me: Person) -> Self {
+        let mut dice = Rng::new(0, &[]);
+        let who = someone(id, team, role, me, Skill::Easy, &mut dice);
+        Self { doing, ..who }
+    }
+
     /// Whether they still do something.
     #[must_use]
     pub fn awake(&self) -> bool {

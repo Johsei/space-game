@@ -9,9 +9,10 @@ use sim::arena::{Mode, Order, Pilot, Setup};
 use sim::bots::{Skill, duel};
 use sim::class::Class;
 use sim::combat::{Controls, Happening};
+use sim::person::{Place, Walk};
 use sim::pilot::{Port, Station};
 use sim::rng::Rng;
-use sim::sortie::{Input, Phase, Start};
+use sim::sortie::{Input, Phase, Start, State};
 use sim::{Seconds, Vec3};
 
 const ALONE: Setup = Setup {
@@ -548,7 +549,7 @@ fn nonsense_does_no_harm() {
     }
     let line = net.players[0].line;
     let real = net.players[0].client.seen().unwrap().clone();
-    let good = net::message::snapshot(net.host.arena(), 0, Default::default(), &[]);
+    let good = net::message::snapshot(net.host.arena(), 0, Default::default(), (&[], &[]));
     let mut c = Client::new("secret-0", "", CLASS, ALONE);
     c.receive(&net::message::Tell::Welcome(real.world.own).encode());
     for n in 0..20_000_u32 {
@@ -723,6 +724,77 @@ fn ships_and_traffic_are_the_same_for_everybody() {
     let w = &net.host.arena().world;
     assert_eq!(w.flights[0].phase, Phase::Free);
     assert_eq!(w.flights[0].bump.0, 0.0);
+}
+
+#[test]
+fn a_ship_is_boarded_and_taken_over_the_line() {
+    let mut net = Net::new(2, ALONE, 0.06, 0.02);
+    net.frame(0.05, |_, _| Input::default());
+    for _ in 0..90 {
+        net.frame(1.0 / 60.0, |_, _| Input::default());
+    }
+    let ids: Vec<u32> = net.host.arena().seats.iter().map(|s| s.id).collect();
+    let world = &mut net.host.arena_mut().world;
+    for i in 0..2 {
+        world.begin(i, Start::Meeting(0));
+    }
+    let r = world.fight.crafts[0].ship.r;
+    let c = &mut world.fight.crafts[1].ship;
+    c.r = r + Vec3::new(900.0, 0.0, 0.0);
+    // Nothing of it fires.
+    c.damage.mounts = u8::MAX;
+    for _ in 0..30 {
+        net.frame(1.0 / 60.0, |_, _| Input::default());
+    }
+    net.players[0].client.order(Order::GoOver(ids[1], true));
+    let still = || {
+        let mut x = Input::default();
+        x.rules.steering = sim::helm::Steering::Direct;
+        x.controls.halt = true;
+        x
+    };
+    let walk = |n: u32| Walk {
+        ahead: libm::sin(f64::from(n) * 0.01),
+        facing: f64::from(n) * 0.02,
+        pitch: 0.1,
+        jump: n.is_multiple_of(90),
+        duck: n % 200 > 150,
+        armed: true,
+        fire: n.is_multiple_of(40),
+        ..Walk::default()
+    };
+    let mut guesses = BTreeMap::new();
+    let (mut same, mut all, mut shots, mut heard) = (0, 0, 0, Vec::new());
+    for n in 0..60 * 40 {
+        net.frame(1.0 / 60.0, |i, _| Input {
+            walk: if i == 0 { walk(n) } else { Walk::default() },
+            ..still()
+        });
+        for (i, p) in net.players.iter_mut().enumerate() {
+            shots += if i == 1 { p.client.shots().len() } else { 0 };
+            heard.extend(p.client.events().iter().filter(|_| i == 1).map(|e| e.what));
+        }
+        let c = &net.players[0].client;
+        let (Some(seen), Some(now)) = (c.seen(), c.world()) else {
+            continue;
+        };
+        let inside = |s: &State| {
+            let p = s.flights[s.fight.index(s.own).unwrap()].person;
+            (p.place == Place::Ship(ids[1]) && p.out <= 0.0).then_some(p)
+        };
+        let number = seen.done + (c.ahead().0 * 60.0).round() as u32;
+        guesses.insert(number, inside(now));
+        if let (Some(Some(a)), Some(b)) = (guesses.get(&seen.done), inside(&seen.world)) {
+            all += 1;
+            // What others do to them the phone cannot know: only the way and the gun.
+            same += u32::from((a.r - b.r).norm() < 0.02 && a.gun.rounds == b.gun.rounds);
+        }
+    }
+    assert!(all > 200 && same * 10 > all * 9, "{same} of {all}");
+    assert!(shots > 3, "{shots} shots seen by the other one");
+    for what in [Happening::Boarding, Happening::Latched, Happening::BrokenIn] {
+        assert!(heard.contains(&what), "{what:?} in {heard:?}");
+    }
 }
 
 #[test]

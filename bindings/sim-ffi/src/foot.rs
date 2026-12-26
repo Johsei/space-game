@@ -3,8 +3,10 @@
 //! Places count in the axes of the ship or station somebody is in, see `sim::inside`: x to the
 //! nose or to the port, y up.
 
+use sim::boarding::{BURN, TAKING};
+use sim::folk::{Doing, Role};
 use sim::inside::{self, Kind, Plan, What};
-use sim::person::{Neighbour, Place, Walk};
+use sim::person::{EYES, GUN_LOAD, MAGAZINE, Neighbour, Place, Shot, TALL, Walk, Who};
 use sim::sortie::State;
 
 use crate::pilot::{Quaternion, Vector};
@@ -107,6 +109,17 @@ pub struct PlanLift {
     pub stops_m: Vec<f64>,
 }
 
+/// Where boarders come through the hull of a ship (E-064).
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct PlanBreach {
+    /// On the floor inside, at the wall.
+    pub at: Vector,
+    /// The wall is on this side: 1 or -1 along z.
+    pub side: f64,
+    /// The same place outside, on the hull.
+    pub skin: Vector,
+}
+
 /// Everything one has to know about the inside of a ship or station.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct FloorPlan {
@@ -122,6 +135,8 @@ pub struct FloorPlan {
     pub ways: u32,
     /// Distance of the port from the origin, m.
     pub port_m: f64,
+    /// Where boarders come in; on ships only.
+    pub breaches: Vec<PlanBreach>,
 }
 
 impl From<Kind> for RoomKind {
@@ -188,6 +203,15 @@ impl From<&Plan> for FloorPlan {
             helm: p.helm.map(|h| h.at.into()),
             ways: p.ways.into(),
             port_m: p.port,
+            breaches: p
+                .breaches
+                .iter()
+                .map(|b| PlanBreach {
+                    at: b.at.into(),
+                    side: b.side,
+                    skin: b.skin.into(),
+                })
+                .collect(),
         }
     }
 }
@@ -215,6 +239,59 @@ pub struct FootWalk {
     pub aside: f64,
     /// Where they look, rad: 0 to the nose, growing to the left, as if no port had turned them.
     pub facing_rad: f64,
+    /// Where they look, up, rad.
+    pub pitch_rad: f64,
+    /// As fast as they can.
+    pub sprint: bool,
+    /// Off the floor.
+    pub jump: bool,
+    /// Bent down.
+    pub duck: bool,
+    /// The handgun is in the hand.
+    pub armed: bool,
+    /// It is before the eye.
+    pub aim: bool,
+    /// Pull the trigger.
+    pub fire: bool,
+    /// A new magazine.
+    pub load: bool,
+}
+
+/// Fixed numbers about people on foot.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct FootScene {
+    /// Rounds in a magazine.
+    pub magazine: u32,
+    /// Height of the eyes of somebody who stands, m,
+    pub eyes_m: f64,
+    /// and of somebody who has ducked.
+    pub eyes_low_m: f64,
+    /// Height of somebody who stands, m,
+    pub tall_m: f64,
+    /// and of somebody who has ducked.
+    pub tall_low_m: f64,
+    /// How long one has to hold a bridge to take the ship, s.
+    pub taking_s: f64,
+    /// Seconds from taking hold until a pod is through the hull,
+    pub burn_pod_s: f64,
+    /// and a suit.
+    pub burn_suit_s: f64,
+}
+
+/// Fixed numbers about people on foot.
+#[uniffi::export]
+#[must_use]
+pub fn foot_scene() -> FootScene {
+    FootScene {
+        magazine: MAGAZINE,
+        eyes_m: EYES.0,
+        eyes_low_m: EYES.1,
+        tall_m: TALL.0,
+        tall_low_m: TALL.1,
+        taking_s: TAKING.0,
+        burn_pod_s: BURN.0.0,
+        burn_suit_s: BURN.1.0,
+    }
 }
 
 impl From<FootWalk> for Walk {
@@ -223,6 +300,14 @@ impl From<FootWalk> for Walk {
             ahead: w.ahead,
             aside: w.aside,
             facing: w.facing_rad,
+            pitch: w.pitch_rad,
+            sprint: w.sprint,
+            jump: w.jump,
+            duck: w.duck,
+            armed: w.armed,
+            aim: w.aim,
+            fire: w.fire,
+            load: w.load,
         }
     }
 }
@@ -242,21 +327,147 @@ pub struct NearPlace {
     pub at: Vector,
 }
 
+/// What somebody does; decides how they look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PersonDoing {
+    /// Stands or walks.
+    Stand,
+    /// Talks to somebody.
+    Talk,
+    /// Has both hands on something.
+    Work,
+    /// Has a cup in the hand.
+    Drink,
+    /// Looks at something.
+    Look,
+    /// Sits on a bench.
+    Sit,
+    /// The gun in the hand, ready.
+    Guard,
+    /// Aims at somebody.
+    Aim,
+    /// Hands up.
+    Yield,
+    /// Lies on the floor.
+    Down,
+}
+
+impl From<Doing> for PersonDoing {
+    fn from(d: Doing) -> Self {
+        match d {
+            Doing::Stand => Self::Stand,
+            Doing::Talk => Self::Talk,
+            Doing::Work => Self::Work,
+            Doing::Drink => Self::Drink,
+            Doing::Look => Self::Look,
+            Doing::Sit => Self::Sit,
+            Doing::Guard => Self::Guard,
+            Doing::Aim => Self::Aim,
+            Doing::Yield => Self::Yield,
+            Doing::Down => Self::Down,
+        }
+    }
+}
+
+/// Why somebody is there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PersonRole {
+    /// The player of a ship.
+    Player,
+    /// Belongs to the station.
+    Local,
+    /// Belongs to the ship.
+    Crew,
+    /// Has come along to board it.
+    Boarder,
+}
+
 /// Somebody else.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct NearPerson {
-    /// The number of a player's ship, or of somebody who belongs to the station.
+    /// The number of a player's ship; of everybody else a number of their own.
     pub id: u32,
-    /// Belongs to the station.
-    pub local: bool,
+    /// Why they are there.
+    pub role: PersonRole,
+    /// On the other side.
+    pub foe: bool,
+    /// What they do.
+    pub doing: PersonDoing,
     /// Where their feet are, m.
     pub at: Vector,
     /// How they move, m/s.
     pub velocity: Vector,
     /// Where they look, rad.
     pub heading_rad: f64,
+    /// The same up, rad.
+    pub pitch_rad: f64,
+    /// How high they are above the floor, m.
+    pub up_m: f64,
+    /// How far they have ducked, 0 to 1.
+    pub low: f64,
+    /// Health, 1 to 0.
+    pub health: f64,
+    /// They change the magazine.
+    pub loading: bool,
     /// At the helm.
     pub seated: bool,
+}
+
+/// A shot with a handgun, seen from where [`FootView`] sees it.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct GunShot {
+    /// From here, m,
+    pub start: Vector,
+    /// to here.
+    pub end: Vector,
+    /// Who fired, see [`NearPerson::id`]; for the player their own ship.
+    pub by: u32,
+    /// Whether that is a player.
+    pub by_player: bool,
+    /// The one who looks has fired.
+    pub mine: bool,
+    /// Somebody was hit.
+    pub hit: bool,
+    /// The one who looks was hit.
+    pub hit_me: bool,
+    /// In the head.
+    pub head: bool,
+    /// They will not get up so soon.
+    pub down: bool,
+}
+
+/// The way through a hull.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct BoatView {
+    /// Its number, the same as in flight.
+    pub id: u32,
+    /// The ship it came from.
+    pub by: u32,
+    /// The ship it holds on to.
+    pub on: u32,
+    /// Which of [`FloorPlan::breaches`].
+    pub hole: u32,
+    /// A pod; else a suit.
+    pub pod: bool,
+    /// How far it has burnt through, 0 to 1; 1: the hole is open.
+    pub burnt: f64,
+}
+
+/// The pod or suit in which the player is.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct RideView {
+    /// Its number.
+    pub id: u32,
+    /// A pod; else a suit.
+    pub pod: bool,
+    /// The ship it is after.
+    pub on: u32,
+    /// How far away its hull is, m; 0 once it holds on to it.
+    pub distance_m: f64,
+    /// How fast it comes closer, m/s.
+    pub closing_m_per_s: f64,
+    /// How far it has burnt through, 0 to 1, once it holds on to the hull.
+    pub burnt: Option<f64>,
 }
 
 /// The player as a person.
@@ -288,10 +499,86 @@ pub struct FootView {
     pub origin: Vector,
     /// Attitude of the place.
     pub attitude: Quaternion,
+    /// In a pod or suit on the way to another ship.
+    pub ride: Option<RideView>,
+    /// How high the soles are above the floor, m.
+    pub up_m: f64,
+    /// How far the player has ducked, 0 to 1.
+    pub low: f64,
+    /// Health, 1 to 0.
+    pub health: f64,
+    /// Seconds until the player wakes up at their own helm; 0 while they are awake.
+    pub out_s: f64,
+    /// One may use a gun here.
+    pub may_shoot: bool,
+    /// It is in the hand.
+    pub armed: bool,
+    /// It is before the eye.
+    pub aimed: bool,
+    /// Left in the magazine.
+    pub rounds: u32,
+    /// How far a new one is in, 0 to 1; unset while nobody changes it.
+    pub loading: Option<f64>,
+    /// How far a shot may be off now, one standard deviation, rad.
+    pub spread_rad: f64,
+    /// On board of a ship of the other side.
+    pub on_foe: bool,
+    /// How far the ship is taken, 0 to 1.
+    pub taking: f64,
+    /// Beside the helm of a ship of the other side: it is being taken unless somebody holds it.
+    pub at_foe_helm: bool,
+    /// Somebody of the other side still holds that bridge.
+    pub held: bool,
+    /// Shots since the last view.
+    pub shots: Vec<GunShot>,
 }
 
-/// The player of ship `i` as a person.
-pub(crate) fn view(s: &State, i: usize) -> FootView {
+/// All pods and suits at a hull, and the holes they have made.
+pub(crate) fn boats(s: &State) -> Vec<BoatView> {
+    let burn = |pod: bool| if pod { BURN.0.0 } else { BURN.1.0 };
+    let boat = |b: &sim::boarding::Boat| BoatView {
+        id: b.id,
+        by: b.by,
+        on: b.on,
+        hole: b.hole.into(),
+        pod: b.pod,
+        burnt: (1.0 - b.left / burn(b.pod)).clamp(0.0, 1.0),
+    };
+    s.boats.iter().map(boat).collect()
+}
+
+fn ride(s: &State, i: usize) -> Option<RideView> {
+    let Place::Pod(id) = s.flights[i].person.place else {
+        return None;
+    };
+    if let Some(b) = boats(s).into_iter().find(|b| b.id == id) {
+        return Some(RideView {
+            id,
+            pod: b.pod,
+            on: b.on,
+            distance_m: 0.0,
+            closing_m_per_s: 0.0,
+            burnt: Some(b.burnt),
+        });
+    }
+    let m = s.fight.missiles.iter().find(|m| m.id == id)?;
+    let c = &s.fight.crafts[s.fight.index(m.after)?];
+    let hole = |n| sim::boarding::outside(c.ship.class, n).0;
+    let far = |n| (c.ship.r + c.ship.attitude.apply(hole(n)) - m.r).norm();
+    let to = c.ship.r - m.r;
+    Some(RideView {
+        id,
+        pod: m.kind == sim::combat::Kind::Pod,
+        on: m.after,
+        distance_m: far(0).min(far(1)),
+        closing_m_per_s: (m.v - c.ship.v).dot(to / to.norm().max(1e-6)),
+        burnt: None,
+    })
+}
+
+/// The player of ship `i` as a person, with the shots since the last view.
+#[allow(clippy::too_many_lines)] // One field after the other
+pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
     let me = s.whereabouts(i);
     let own = &s.fight.crafts[i];
     let still = !me.seated && me.lift.is_none();
@@ -300,6 +587,7 @@ pub(crate) fn view(s: &State, i: usize) -> FootView {
         let (station, ship) = match n.place {
             Place::Station(x) => (Some(x.into()), None),
             Place::Ship(id) => (None, Some(id)),
+            Place::Pod(_) => (None, None),
         };
         let craft = ship.and_then(|id| s.fight.index(id));
         NearPlace {
@@ -310,14 +598,62 @@ pub(crate) fn view(s: &State, i: usize) -> FootView {
             at: n.at.into(),
         }
     };
-    let people = s.people_near(i).into_iter().map(|p| NearPerson {
-        id: p.who.unwrap_or_else(u32::from),
-        local: p.who.is_err(),
-        at: p.r.into(),
-        velocity: p.v.into(),
-        heading_rad: p.heading,
-        seated: p.seated,
+    let people = s.people_near(i).into_iter().map(|p| {
+        let (id, role) = match p.who {
+            Who::Player(id) => (id, PersonRole::Player),
+            Who::Folk(id) => {
+                let role = s.folk.iter().find(|f| f.id == id).map(|f| f.role);
+                let role = match role {
+                    Some(Role::Crew) => PersonRole::Crew,
+                    Some(Role::Boarder(_)) => PersonRole::Boarder,
+                    _ => PersonRole::Local,
+                };
+                (id, role)
+            }
+        };
+        let q = p.person;
+        NearPerson {
+            id,
+            role,
+            foe: p.team != 0 && p.team != own.team,
+            doing: p.doing.into(),
+            at: q.r.into(),
+            velocity: q.v.into(),
+            heading_rad: q.heading,
+            pitch_rad: q.pitch,
+            up_m: q.up,
+            low: q.low,
+            health: q.health,
+            loading: q.gun.loading > 0.0,
+            seated: q.seated,
+        }
     });
+    let near = s.neighbours_of(i);
+    let shots = shots.iter().filter_map(|x| {
+        let n = near.iter().find(|n| n.place == x.place)?;
+        let here = |p| (inside::turned(p, n.angle) + n.at).into();
+        let (by, by_player) = match x.by {
+            Who::Player(id) => (id, true),
+            Who::Folk(id) => (id, false),
+        };
+        Some(GunShot {
+            start: here(x.from),
+            end: here(x.to),
+            by,
+            by_player,
+            mine: x.by == Who::Player(own.id),
+            hit: x.hit.is_some(),
+            hit_me: x.hit == Some(Who::Player(own.id)),
+            head: x.head,
+            down: x.down,
+        })
+    });
+    let aboard = match me.place {
+        Place::Ship(id) => s.fight.index(id),
+        _ => None,
+    };
+    let foe = |k: &usize| s.fight.crafts[*k].team != own.team;
+    let helm = s.beside_helm(i).filter(foe);
     let home = (own.ship.r, own.ship.attitude);
     let (r, attitude) = s.axes_of(me.place).unwrap_or(home);
     FootView {
@@ -330,9 +666,25 @@ pub(crate) fn view(s: &State, i: usize) -> FootView {
         can_ride_up: stop(true),
         can_ride_down: stop(false),
         riding: me.lift.is_some(),
-        places: s.neighbours_of(i).into_iter().map(place).collect(),
+        places: near.iter().copied().map(place).collect(),
         people: people.collect(),
         origin: (r - own.ship.r).into(),
         attitude: attitude.into(),
+        ride: ride(s, i),
+        up_m: me.up,
+        low: me.low,
+        health: me.health,
+        out_s: me.out,
+        may_shoot: s.may_shoot(i),
+        armed: me.gun.out,
+        aimed: me.gun.aimed,
+        rounds: me.gun.rounds,
+        loading: (me.gun.loading > 0.0).then(|| 1.0 - me.gun.loading / GUN_LOAD),
+        spread_rad: me.spread(),
+        on_foe: aboard.filter(foe).is_some(),
+        taking: s.flights[i].holding / TAKING.0,
+        at_foe_helm: helm.is_some(),
+        held: helm.is_some_and(|k| s.bridge_held(s.fight.crafts[k].id, own.team)),
+        shots: shots.collect(),
     }
 }

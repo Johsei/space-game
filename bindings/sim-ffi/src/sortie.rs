@@ -47,6 +47,8 @@ pub struct Waves {
     pub held: u32,
     /// Seconds until the next one, 0 while one is on.
     pub pause_s: f64,
+    /// Instead of waves one crippled ship after the other, to be boarded (E-064).
+    pub raid: bool,
 }
 
 /// How hard the stealth practice is.
@@ -584,6 +586,12 @@ pub struct SortieShip {
     pub guns: Vec<GunView>,
     /// What is broken; of the air only whether some is left.
     pub damage: DamageView,
+    /// It was taken from the other side.
+    pub prize: bool,
+    /// The player's side has people on board or on their way there.
+    pub boarded: bool,
+    /// The player can go over to it now.
+    pub can_board: bool,
 }
 
 /// The flight at one moment. All axes are fixed against the stars.
@@ -673,6 +681,12 @@ pub struct SortieView {
     pub approach: SortieApproach,
     /// The player as a person.
     pub foot: FootView,
+    /// Pods and suits at any hull, and the holes they have made.
+    pub boats: Vec<foot::BoatView>,
+    /// Seconds until the next pod or suit is ready.
+    pub ready_s: f64,
+    /// Others are inside the own ship or burn through its hull.
+    pub intruders: bool,
 }
 
 /// The orbit of the ship with its engines off.
@@ -774,6 +788,7 @@ pub struct Sortie {
     /// What the player does in the docking task: only that decides what happens.
     tape: Option<Tape>,
     events: Vec<CombatEvent>,
+    shots: Vec<sim::person::Shot>,
 }
 
 impl Sortie {
@@ -790,6 +805,26 @@ impl Sortie {
             assault: self.assault.clone(),
             tape: self.tape.clone(),
             events: Vec::new(),
+            shots: Vec::new(),
+        })
+    }
+
+    fn war(&self, begin: impl FnOnce(&mut State) -> Assault) -> Arc<Self> {
+        let mut state = self.state.clone();
+        let other = self.school.is_some() || self.hunt.is_some() || self.tape.is_some();
+        let assault = if other || self.assault.is_some() {
+            self.assault.clone()
+        } else {
+            Some(begin(&mut state))
+        };
+        Arc::new(Self {
+            state,
+            school: self.school,
+            hunt: self.hunt.clone(),
+            assault,
+            tape: self.tape.clone(),
+            events: Vec::new(),
+            shots: Vec::new(),
         })
     }
 }
@@ -815,6 +850,7 @@ impl Sortie {
             assault: None,
             tape: None,
             events: Vec::new(),
+            shots: Vec::new(),
         })
     }
 
@@ -829,6 +865,7 @@ impl Sortie {
             assault: None,
             tape: Some(Tape::default()),
             events: Vec::new(),
+            shots: Vec::new(),
         })
     }
 
@@ -852,6 +889,7 @@ impl Sortie {
             assault: None,
             tape: None,
             events: Vec::new(),
+            shots: Vec::new(),
         })
     }
 
@@ -859,21 +897,13 @@ impl Sortie {
     /// Nothing changes in the first flight, the docking task and the stealth practice.
     #[must_use]
     pub fn assail(&self, skill: RoomSkill, first_s: f64) -> Arc<Self> {
-        let mut state = self.state.clone();
-        let other = self.school.is_some() || self.hunt.is_some() || self.tape.is_some();
-        let assault = if other || self.assault.is_some() {
-            self.assault.clone()
-        } else {
-            Some(Assault::begin(&mut state, skill.into(), Seconds(first_s)))
-        };
-        Arc::new(Self {
-            state,
-            school: self.school,
-            hunt: self.hunt.clone(),
-            assault,
-            tape: self.tape.clone(),
-            events: Vec::new(),
-        })
+        self.war(|s| Assault::begin(s, skill.into(), Seconds(first_s)))
+    }
+
+    /// The same with crippled ships to board, one after the other (E-064).
+    #[must_use]
+    pub fn raid(&self, skill: RoomSkill, first_s: f64) -> Arc<Self> {
+        self.war(|s| Assault::begin_raid(s, skill.into(), Seconds(first_s)))
     }
 
     /// How the waves stand; nothing where there are none.
@@ -884,6 +914,7 @@ impl Sortie {
             wave: a.wave,
             held: a.held,
             pause_s: a.pause.max(0.0),
+            raid: a.raid,
         })
     }
 
@@ -915,6 +946,7 @@ impl Sortie {
         let mut assault = self.assault.clone();
         let mut tape = self.tape.clone();
         let mut events = Vec::new();
+        let mut shots = Vec::new();
         let input = core::Input {
             controls: controls.into(),
             rules: rules.into(),
@@ -937,6 +969,7 @@ impl Sortie {
                     _ => state.step(&[input]),
                 }
                 events.extend(events_of(&state, 0));
+                shots.extend_from_slice(&state.shots);
                 if let Some(s) = &mut school {
                     s.follow(&mut state, input.rules.steering);
                 }
@@ -949,6 +982,7 @@ impl Sortie {
             assault,
             tape,
             events,
+            shots,
         })
     }
 
@@ -997,6 +1031,12 @@ impl Sortie {
     #[must_use]
     pub fn launch(&self, target: u32) -> Arc<Self> {
         self.after(|s| s.launch(0, target))
+    }
+
+    /// Goes over to another ship, in a pod with some of the crew or alone in a suit.
+    #[must_use]
+    pub fn go_over(&self, target: u32, pod: bool) -> Arc<Self> {
+        self.after(|s| s.go_over(0, target, pod))
     }
 
     /// Tells the crew what to wear.
@@ -1069,7 +1109,7 @@ impl Sortie {
     /// Everything there is to show.
     #[must_use]
     pub fn view(&self) -> SortieView {
-        view(&self.state, 0, self.events.clone())
+        view(&self.state, 0, self.events.clone(), &self.shots)
     }
 }
 
@@ -1145,7 +1185,12 @@ pub(crate) fn events_of(s: &State, i: usize) -> impl Iterator<Item = CombatEvent
 }
 
 /// Everything there is to show for ship `i`.
-pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView {
+pub(crate) fn view(
+    s: &State,
+    i: usize,
+    events: Vec<CombatEvent>,
+    shots: &[sim::person::Shot],
+) -> SortieView {
     let flight = &s.flights[i];
     let craft = &s.fight.crafts[i];
     let ship = &craft.ship;
@@ -1172,6 +1217,9 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             sheltered: c.shelter,
             guns: combat::guns(&seen, k),
             damage: combat::damage(&c.ship),
+            prize: c.prize,
+            boarded: c.boarded != 0 && c.boarded == craft.team,
+            can_board: s.can_board(i, c.id),
         }
     });
     let station = s.station(Station::Highwatch).0 - ship.r;
@@ -1274,7 +1322,10 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> SortieView 
             offset_ok: a.offset() <= core::CLAMP_OFFSET,
             angle_ok: a.angle <= core::CLAMP_ANGLE,
         },
-        foot: foot::view(s, i),
+        foot: foot::view(s, i, shots),
+        boats: foot::boats(s),
+        ready_s: flight.hangar,
+        intruders: s.crafts_boarded(i),
     }
 }
 

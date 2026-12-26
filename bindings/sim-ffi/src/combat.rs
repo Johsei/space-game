@@ -187,6 +187,16 @@ pub enum CombatHappening {
     ReactorHit,
     /// Nobody of the crew can act any more.
     CrewOut,
+    /// A pod or suit is on its way to `to`.
+    Boarding,
+    /// It has taken hold of its hull.
+    Latched,
+    /// It is through.
+    BrokenIn,
+    /// Whoever was on the way to another ship or on board of it is back.
+    TurnedBack,
+    /// The ship `to` belongs to those who came with `by` now.
+    Taken,
 }
 
 /// What the crew wears.
@@ -373,6 +383,10 @@ pub struct CombatBody {
     pub age_s: f64,
     /// Missile: the ship that sent it. Round: the same.
     pub by: u32,
+    /// Missile: none at all, but a pod with people in it,
+    pub pod: bool,
+    /// or somebody in a suit.
+    pub suit: bool,
     /// Round: a shell of a big gun. Everything else is small: rounds of a point defence, of which
     /// there are many, splinters, debris.
     pub shell: bool,
@@ -512,6 +526,8 @@ pub struct CombatView {
     pub drones_down: u32,
     /// Ships destroyed.
     pub ships_down: u32,
+    /// Ships taken.
+    pub ships_taken: u32,
 }
 
 /// Fixed numbers of the fight.
@@ -576,6 +592,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         fuel: 0.0,
         age_s: 0.0,
         by: 0,
+        pod: false,
+        suit: false,
         shell: false,
         time_to_go_s: None,
         passing: None,
@@ -587,6 +605,8 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         fuel: m.fuel / m.kind.make().fuel,
         age_s: m.age,
         by: m.by,
+        pod: m.kind == core::Kind::Pod,
+        suit: m.kind == core::Kind::Suit,
         ..plain(m.id, m.r, m.v)
     };
     let past = |r: sim::Vec3, v: sim::Vec3| Some(passing(r - ship.r, v - ship.v));
@@ -679,6 +699,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         missiles_hit: craft.tally.missiles_hit,
         drones_down: craft.tally.drones_down,
         ships_down: craft.tally.ships_down,
+        ships_taken: craft.tally.ships_taken,
     }
 }
 
@@ -716,5 +737,10 @@ fn happening(h: Happening) -> CombatHappening {
         Happening::CrewHit => CombatHappening::CrewHit,
         Happening::ReactorHit => CombatHappening::ReactorHit,
         Happening::CrewOut => CombatHappening::CrewOut,
+        Happening::Boarding => CombatHappening::Boarding,
+        Happening::Latched => CombatHappening::Latched,
+        Happening::BrokenIn => CombatHappening::BrokenIn,
+        Happening::TurnedBack => CombatHappening::TurnedBack,
+        Happening::Taken => CombatHappening::Taken,
     }
 }
