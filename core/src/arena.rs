@@ -101,6 +101,8 @@ pub enum Order {
     Dress(Gear),
     /// Something for the crew to bear more g.
     Dose,
+    /// Over to this ship and through its hull: in a pod with some of the crew, or alone in a suit.
+    GoOver(u32, bool),
 }
 
 /// Who flies a ship and how it goes. In the order of the ships in the world.
@@ -116,6 +118,8 @@ pub struct Seat {
     pub back: f64,
     /// Ships lost.
     pub lost: u32,
+    /// Was the ship of a player whom somebody took it from: when it is lost it does not come back.
+    pub extra: bool,
 }
 
 /// A room full of ships.
@@ -168,6 +172,7 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::Ride(up) => world.ride(i, up),
         Order::Dress(gear) => world.dress(i, gear),
         Order::Dose => world.dose(i),
+        Order::GoOver(target, pod) => world.go_over(i, target, pod),
     }
 }
 
@@ -288,6 +293,7 @@ impl Arena {
             }
         }
         self.clear();
+        self.world.guards = self.setup.skill;
         (self.wave, self.best, self.pause) = (0, 0, BREAK.0);
         for i in 0..self.seats.len() {
             self.world.fight.crafts[i].team = self.team(self.seats[i].id);
@@ -310,6 +316,9 @@ impl Arena {
         f.rounds.clear();
         f.decoys.clear();
         f.call_off();
+        self.world.boats.clear();
+        self.world.folk.clear();
+        self.world.crowds.clear();
     }
 
     fn team(&self, id: u32) -> u32 {
@@ -331,12 +340,14 @@ impl Arena {
             class,
             back: 0.0,
             lost: 0,
+            extra: false,
         });
         self.world.fight.crafts[i].team = if bot && self.setup.mode == Mode::Together {
             ENEMIES
         } else {
             self.team(id)
         };
+        self.world.flights[i].bot = bot;
         if bot {
             self.start(i);
         }
@@ -425,9 +436,36 @@ impl Arena {
             self.world.launch(i, target);
         }
         self.world.step(&inputs);
+        self.hand_out();
         self.come_back();
         if self.setup.mode == Mode::Together {
             self.waves();
+        }
+    }
+
+    /// Whose ship was taken gets a new one; the old one fights on for the others, flown by its
+    /// computer.
+    fn hand_out(&mut self) {
+        for i in 0..self.seats.len() {
+            let s = self.seats[i];
+            if !self.world.fight.crafts[i].prize || matches!(s.pilot, Pilot::Bot(_)) {
+                continue;
+            }
+            // In a full room it is gone, and whoever took it is back on their own ship.
+            if self.seats.len() < MOST_SHIPS {
+                let id = self.world.split_off(i);
+                self.seats.push(Seat {
+                    id,
+                    pilot: Pilot::Bot(self.setup.skill),
+                    class: self.world.fight.crafts[i].ship.class,
+                    back: 0.0,
+                    lost: 0,
+                    extra: true,
+                });
+            }
+            self.seats[i].lost += 1;
+            self.world.fight.crafts[i].team = self.team(s.id);
+            self.start(i);
         }
     }
 
@@ -438,8 +476,8 @@ impl Arena {
             if !matches!(self.world.flights[i].phase, Phase::Lost(_)) {
                 continue;
             }
-            let enemy =
-                self.world.fight.crafts[i].team == ENEMIES && self.setup.mode == Mode::Together;
+            let bot = matches!(self.seats[i].pilot, Pilot::Bot(_));
+            let over = self.seats[i].extra || (bot && self.setup.mode == Mode::Together);
             let s = &mut self.seats[i];
             if s.back <= 0.0 {
                 s.lost += 1;
@@ -447,9 +485,11 @@ impl Arena {
             }
             s.back -= STEP.0;
             if s.back <= 0.0 {
-                if enemy {
+                if over {
                     gone.push(s.id);
                 } else {
+                    // Whoever had taken it does not have it any more.
+                    self.world.fight.crafts[i].team = self.team(self.seats[i].id);
                     self.start(i);
                 }
             }
@@ -511,13 +551,16 @@ impl Arena {
                         c.mend(MENDED.0, MENDED.1);
                     }
                 }
+                for id in self.world.spare_prizes(PLAYERS, waves::MOST_PRIZES) {
+                    self.leave(id);
+                }
             }
             return;
         }
         self.pause -= STEP.0;
         // Nobody is attacked at the dock: it starts once somebody is out and about.
         let targets: Vec<u32> = (self.world.fight.crafts.iter())
-            .filter(|c| c.team == PLAYERS && c.alive() && !c.shelter)
+            .filter(|c| c.team == PLAYERS && c.alive() && !c.shelter && !c.prize)
             .map(|c| c.id)
             .collect();
         if self.pause > 0.0 {

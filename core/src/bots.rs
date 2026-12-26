@@ -266,6 +266,12 @@ pub fn duel_near(
         ..Input::default()
     };
     x.orders.defence = true;
+    if s.crafts_boarded(i) {
+        // Everybody has their hands full.
+        x.rules.stop_turning = true;
+        x.controls.halt = true;
+        return (x, None);
+    }
     let drones = fight.drones.iter().map(|d| (d.id, d.r));
     let ships = (0..fight.crafts.len())
         .filter(|&k| fight.foe(i, k))
