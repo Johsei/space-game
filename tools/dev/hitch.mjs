@@ -60,7 +60,7 @@ const WAYS = {
   dock: { ship: "Kestrel", start: "flight-start-dock", act: () => {}, s: 30 },
   // Whoever else comes and goes at a big station, in three minutes.
   traffic: { ship: "Kestrel", start: "flight-start-dock", act: (page) => page.evaluate(() => S.setInput("tool", {
-    yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: true, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false,
+    yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: true, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false,
   })), s: 30, dt: 0.2 },
   map: { ship: "Kestrel", start: "flight-start", act: async (page) => {
     await tap(page, "flight-map");

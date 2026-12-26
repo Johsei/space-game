@@ -14,7 +14,7 @@ export const PATIENCE = 90_000;
 /** Nobody at the sticks. */
 export const REST = {
   yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: false, stop: false, boost: false, brake: false, drift: false,
-  decoy: false, fire: false,
+  decoy: false, fire: false, missile: false,
 };
 
 export const check = (ok, what) => {
