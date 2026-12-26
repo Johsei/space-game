@@ -245,8 +245,9 @@ export function FlightDeck({
   const asking = target !== undefined && (!guide || guide.show === "ask");
   const heading = flying ? session.heading : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
-  const alarmTop = map ? insets.top + (wide ? 12 : 210)
-    : insets.top + (wide ? 12 : Math.max(150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
+  // On a narrow phone it stands below the buttons beside the dial: four of them once one can get up.
+  const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
+    : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
   /** Beside the buttons at the dial, before the hologram. */
   const between = mirrored ? { left: insets.left + 190, right: insets.right + 290 } : { left: insets.left + 290, right: insets.right + 190 };
   const need = alerts(fight);
@@ -390,6 +391,14 @@ export function FlightDeck({
             <TouchButton icon="hail" label="Andocken anfragen" testID="flight-ask" height={46} lit={guide?.show === "ask"}
               active={target === now.goal && now.clearance === SortieClearance.Asked} onTap={hail} />
           )}
+          {!hunt && session.mayWalk && session.prey !== undefined && ([["pod", "Enterkapsel", true], ["suit", "Enteranzug", false]] as const).map(([icon, name, pod]) => (
+            <TouchButton key={icon} icon={icon} label={name} testID={`board-${icon}`} height={46} fight disabled={now.readyS > 0}
+              count={now.readyS > 0 ? Math.ceil(now.readyS) : undefined} onTap={() => {
+                setLever(0);
+                setPanel(undefined);
+                session.goOver(session.prey!, pod);
+              }} />
+          ))}
           {heading !== undefined && (
             <TouchButton icon="align" label="Ausrichten" testID="flight-align" height={46} active={session.orders.pointing === SortiePointing.Mark} onTap={() => session.align()} />
           )}
@@ -422,7 +431,7 @@ export function FlightDeck({
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
-                {!map && (camera === "bridge" || berthed) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" onTap={getUp} />}
+                {!map && (camera === "bridge" || berthed || now.intruders) && !onFoot && session.mayWalk && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
                 {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
                 {session.armed && flying && !map && (
@@ -470,7 +479,8 @@ export function FlightDeck({
       )}
 
       {manned && onFoot && !map && (
-        <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} wide={wide} />
+        <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} wide={wide}
+          onTurn={(dx, dy) => renderer.current?.turnHead(dx, dy)} />
       )}
 
       {bow && manned && (

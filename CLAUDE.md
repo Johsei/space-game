@@ -44,6 +44,7 @@ tools/dev/check.sh          # alles, was die CI prüft, etwa fünf Minuten (`cor
 tools/dev/wasm.sh           # nach Änderungen an core/ oder bindings/, vor dem App-Test
 node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der Datei
 node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container
+node tools/dev/boarding.mjs --shots  # eins entert das Schiff des anderen
 node tools/dev/universe.mjs --shots  # Startseite und zwei Handys in einem Universum
 node tools/dev/map.mjs          # Karte und Startseite ohne Server, auch Kamerafahrten Bild für Bild
 (cd app && npm run light)     # Licht der Räume neu ausrechnen, nach Änderungen an Räumen, Leuchten, Farben

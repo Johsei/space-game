@@ -45,8 +45,10 @@
 
 use crate::arsenal::{
     self, BLIND_ANGLE, Blow, DEBRIS, EJECTION, GUN_BEAT, GUN_FIELD, GUN_LAY, GUN_RATE, GUN_SLEW,
-    GUN_SPEED, GUN_SPREAD, HUNTER, LAUNCHERS, MOUNTS, Make, SEEKER, SPLINTERS, Shot, hit_chance,
+    GUN_SPEED, GUN_SPREAD, HUNTER, LAUNCHERS, MOUNTS, Make, POD, SEEKER, SPLINTERS, SUIT, Shot,
+    hit_chance,
 };
+use crate::boarding;
 use crate::class::{Ball, Class};
 use crate::condition::{self, Crew, Damage, Harm};
 use crate::constants::PI;
@@ -263,6 +265,10 @@ pub enum Kind {
     Seeker,
     /// Against drones.
     Hunter,
+    /// A pod with boarders (E-064), see [`crate::boarding`].
+    Pod,
+    /// Somebody on their own, in a suit with an engine.
+    Suit,
 }
 
 impl Kind {
@@ -272,7 +278,15 @@ impl Kind {
         match self {
             Self::Seeker => &SEEKER,
             Self::Hunter => &HUNTER,
+            Self::Pod => &POD,
+            Self::Suit => &SUIT,
         }
+    }
+
+    /// Whether somebody is on board.
+    #[must_use]
+    pub const fn manned(self) -> bool {
+        matches!(self, Self::Pod | Self::Suit)
     }
 }
 
@@ -425,6 +439,16 @@ pub enum Happening {
     ReactorHit,
     /// Nobody of the crew is left who could act.
     CrewOut,
+    /// Boarders are on their way.
+    Boarding,
+    /// They have a hold on the hull and burn their way in.
+    Latched,
+    /// They are through.
+    BrokenIn,
+    /// They did not make it, and are back on their own ship.
+    TurnedBack,
+    /// The ship belongs to somebody else now.
+    Taken,
 }
 
 /// Something that happened, where, and to whom.
@@ -464,6 +488,8 @@ pub struct Tally {
     pub drones_down: u32,
     /// Ships of other teams destroyed.
     pub ships_down: u32,
+    /// Ships of other teams taken.
+    pub ships_taken: u32,
 }
 
 /// A ship in the fight with all that belongs to it.
@@ -505,6 +531,11 @@ pub struct Craft {
     pub decoy_held: bool,
     /// Seconds spent loading the next missile and the next decoy.
     pub loading: (f64, f64),
+    /// The team that has people on board of this ship, or on their way there; 0 for none. They do
+    /// not fire at it.
+    pub boarded: u32,
+    /// Taken by its team, and nobody's own: one of them may sit down at its helm.
+    pub prize: bool,
 }
 
 /// In [`Craft::firing`]: at nothing, straight ahead.
@@ -815,6 +846,8 @@ impl State {
             was: (Vec3::ZERO, Vec3::ZERO),
             decoy_held: false,
             loading: (0.0, 0.0),
+            boarded: 0,
+            prize: false,
         });
         self.crafts.last_mut().expect("just added").rest_mounts();
         id
@@ -924,17 +957,17 @@ impl State {
         }
     }
 
-    fn id(&mut self) -> u32 {
+    pub(crate) fn id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id - 1
     }
 
-    fn note(&mut self, what: Happening, at: Vec3, to: u32, by: u32) {
+    pub(crate) fn note(&mut self, what: Happening, at: Vec3, to: u32, by: u32) {
         self.happenings.push(Event { what, at, to, by });
     }
 
     /// The tally of a ship, if it is still there.
-    fn count(&mut self, id: u32, add: impl FnOnce(&mut Tally)) {
+    pub(crate) fn count(&mut self, id: u32, add: impl FnOnce(&mut Tally)) {
         if let Some(c) = self.crafts.iter_mut().find(|c| c.id == id) {
             add(&mut c.tally);
         }
@@ -1213,7 +1246,7 @@ impl State {
     /// A look of the seeker of a missile: whether it stays with what it follows.
     fn seek(&mut self, m: &mut Missile) {
         let due = (self.steps + m.id * 7).is_multiple_of(LOOK_BEAT);
-        if self.mirror || !due || m.kind == Kind::Hunter {
+        if self.mirror || !due || m.kind != Kind::Seeker {
             return;
         }
         let Some(i) = self.index(m.after).filter(|&i| {
@@ -1254,6 +1287,17 @@ impl State {
         let before = m.r;
         self.seek(m);
         let mut goal = self.followed(m.lock);
+        let ship = self.index(m.after).map(|i| &self.crafts[i]);
+        if m.kind == Kind::Seeker && ship.is_some_and(|c| c.boarded == m.team && m.team != 0) {
+            // Own people are on board.
+            goal = None;
+        }
+        if let Some(c) = ship.filter(|_| m.kind.manned() && goal.is_some()) {
+            boarding::steer(m, make, c);
+            let push = m.nose * m.push;
+            drift(&mut m.r, &mut m.v, push + field(before));
+            return m.age < make.life;
+        }
         if goal.is_none() && m.kind == Kind::Hunter {
             // Without a target it follows the next best one.
             let far = |d: &&Drone| (d.was.0 - before).norm();
@@ -1435,7 +1479,7 @@ impl State {
     #[must_use]
     pub fn foe(&self, by: usize, i: usize) -> bool {
         let (a, b) = (&self.crafts[by], &self.crafts[i]);
-        a.team != b.team && b.alive() && !b.shelter
+        a.team != b.team && b.alive() && !b.shelter && b.boarded != a.team
     }
 
     /// Whether ship `i` can send a guided missile after this drone or ship now.
@@ -1883,7 +1927,7 @@ impl State {
         };
         for i in 0..self.crafts.len() {
             let c = self.crafts[i];
-            if c.team == p.team || !c.alive() || c.shelter {
+            if c.team == p.team || !c.alive() || c.shelter || c.boarded == p.team {
                 continue;
             }
             let Some((off, way)) = passes(c.was.0, c.ship.r) else {

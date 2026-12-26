@@ -97,6 +97,34 @@ pub const HUNTER: Make = Make {
     weave: 0.0,
 };
 
+/// Boarders (E-064): a small armoured ship for four. Its engine pushes harder than any warship
+/// does for long, or it would never catch one; those inside lie in gel.
+pub const POD: Make = Make {
+    burn: 85.0,
+    fuel: 2_200.0,
+    reserve: 0.0,
+    turn: 4.0,
+    light: 0.7,
+    life: 60.0,
+    fuse: 0.0,
+    radius: 1.3,
+    frail: 0.000_6,
+    weave: 0.0,
+};
+/// One person alone: slower, but there is hardly anything to hit.
+pub const SUIT: Make = Make {
+    burn: 60.0,
+    fuel: 1_500.0,
+    reserve: 0.0,
+    turn: 4.0,
+    light: 0.5,
+    life: 60.0,
+    fuse: 0.0,
+    radius: 0.3,
+    frail: 0.004,
+    weave: 0.0,
+};
+
 /// What flies straight on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shot {

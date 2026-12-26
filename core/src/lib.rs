@@ -15,6 +15,7 @@
 
 pub mod arena;
 pub mod arsenal;
+pub mod boarding;
 pub mod bots;
 pub mod chart;
 pub mod chebyshev;
@@ -26,6 +27,7 @@ pub mod constants;
 pub mod determinism;
 pub mod ephemeris;
 pub mod flight;
+pub mod folk;
 pub mod game;
 pub mod helm;
 pub mod inside;

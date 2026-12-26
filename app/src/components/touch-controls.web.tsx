@@ -233,18 +233,23 @@ export function PressArea({ size, label, testID, onTap, onLong }: PressAreaProps
 const TEXT: Partial<Record<keyof typeof LOOKS, string>> = { main: DARK, on: "#ffffff", lit: colors.sun, fight: "#ffd0b0" };
 
 export function TouchButton({
-  label, icon, both = false, count, fight = false, main = false, testID, width, height = 44, active = false, lit = false, disabled = false, onHold, onTap,
+  label, icon, both = false, count, fight = false, main = false, testID, width, height = 44, active = false, lit = false, disabled = false, onHold, onDrag, onTap,
 }: TouchButtonProps) {
   const [down, setDown] = useState(false);
   const named = use(Named) && icon !== undefined && !both;
   const listed = use(Scrolled) && !onHold;
   const hold = useRef(onHold);
   hold.current = onHold;
-  const finger = useFinger<HTMLButtonElement>(() => {
+  const from = useRef({ x: 0, y: 0 });
+  const finger = useFinger<HTMLButtonElement>((e) => {
+    from.current = { x: e.clientX, y: e.clientY };
     setDown(true);
     onHold?.(true);
     onTap?.();
-  }, () => {}, () => {
+  }, (e) => {
+    onDrag?.(e.clientX - from.current.x, e.clientY - from.current.y);
+    from.current = { x: e.clientX, y: e.clientY };
+  }, () => {
     setDown(false);
     hold.current?.(false);
   });

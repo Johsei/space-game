@@ -2,14 +2,16 @@
 
 use sim::arena::{Arena, MOST_BOTS, Mode, Order, Pilot, Setup};
 use sim::arsenal::{MOUNTS, Shot};
+use sim::boarding::Boat;
 use sim::bots::Skill;
 use sim::class::Class;
 use sim::combat::{
     self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
 };
 use sim::condition::{Crew, Damage, Gear};
+use sim::folk::{Doing, Folk, Role};
 use sim::helm::{Around, Rules, Steering};
-use sim::person::{Person, Place as Whereto, Walk, wrapped};
+use sim::person::{Person, Place as Whereto, Shot as GunShot, Walk, Who, wrapped};
 use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
@@ -94,6 +96,8 @@ pub struct Entry {
     pub drones: u32,
     /// Ships lost.
     pub lost: u32,
+    /// Ships taken.
+    pub taken: u32,
     /// See [`Hello::look`].
     pub look: u8,
 }
@@ -167,6 +171,8 @@ pub struct Snapshot {
     pub world: State,
     /// What happened since the last one.
     pub news: Vec<News>,
+    /// Shots with handguns since then, near the player.
+    pub shots: Vec<GunShot>,
 }
 
 /// From the host.
@@ -241,7 +247,7 @@ const PHASES: [Phase; 6] = [
     Phase::Lost(Cause::Shot),
     Phase::Lost(Cause::Crew),
 ];
-const HAPPENINGS: [Happening; 22] = [
+const HAPPENINGS: [Happening; 27] = [
     Happening::MissilesLaunched,
     Happening::DronesComing,
     Happening::MissileHit,
@@ -264,6 +270,11 @@ const HAPPENINGS: [Happening; 22] = [
     Happening::CrewHit,
     Happening::ReactorHit,
     Happening::CrewOut,
+    Happening::Boarding,
+    Happening::Latched,
+    Happening::BrokenIn,
+    Happening::TurnedBack,
+    Happening::Taken,
 ];
 
 /// Place of `x` in its list, as a byte.
@@ -336,6 +347,10 @@ fn write_order(w: &mut Writer, o: Order) {
         Order::Ask(s) => w.byte(15 + place(&Station::ALL, &s)),
         Order::Dress(g) => w.byte(18 + place(&Gear::ALL, &g)),
         Order::Dose => w.byte(21),
+        Order::GoOver(id, pod) => {
+            w.byte(22 + u8::from(pod));
+            w.count(id);
+        }
     }
 }
 
@@ -353,6 +368,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         n @ 15..=17 => Order::Ask(pick(&Station::ALL, n - 15)?),
         n @ 18..=20 => Order::Dress(pick(&Gear::ALL, n - 18)?),
         21 => Order::Dose,
+        n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
 }
@@ -449,6 +465,10 @@ fn write_walk(w: &mut Writer, x: &Walk) {
         w.short(x.ahead, UNIT);
         w.short(x.aside, UNIT);
         w.short(wrapped(x.facing), TURN);
+        w.short(x.pitch, TURN);
+        w.byte(bits(&[
+            x.sprint, x.jump, x.duck, x.armed, x.aim, x.fire, x.load,
+        ]));
     }
 }
 
@@ -456,10 +476,21 @@ fn read_walk(r: &mut Reader) -> Option<Walk> {
     if r.byte()? == 0 {
         return Some(Walk::default());
     }
+    let (ahead, aside) = (r.short(UNIT)?, r.short(UNIT)?);
+    let (facing, pitch) = (r.short(TURN)?, r.short(TURN)?);
+    let b = r.byte()?;
     Some(Walk {
-        ahead: r.short(UNIT)?.clamp(-1.0, 1.0),
-        aside: r.short(UNIT)?.clamp(-1.0, 1.0),
-        facing: r.short(TURN)?,
+        ahead: ahead.clamp(-1.0, 1.0),
+        aside: aside.clamp(-1.0, 1.0),
+        facing,
+        pitch,
+        sprint: b & 1 != 0,
+        jump: b & 2 != 0,
+        duck: b & 4 != 0,
+        armed: b & 8 != 0,
+        aim: b & 16 != 0,
+        fire: b & 32 != 0,
+        load: b & 64 != 0,
     })
 }
 
@@ -575,7 +606,7 @@ const TURN: f64 = 0.000_1;
 const TIME: f64 = 0.002;
 /// Step for what a missile can still do, m/s.
 const FUEL: f64 = 0.1;
-const KINDS: [Kind; 2] = [Kind::Seeker, Kind::Hunter];
+const KINDS: [Kind; 4] = [Kind::Seeker, Kind::Hunter, Kind::Pod, Kind::Suit];
 
 /// Place and velocity against the player's ship.
 fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
@@ -594,6 +625,10 @@ fn write_place(w: &mut Writer, x: Whereto) {
             w.byte(Station::ALL.len() as u8);
             w.count(id);
         }
+        Whereto::Pod(id) => {
+            w.byte(Station::ALL.len() as u8 + 1);
+            w.count(id);
+        }
     }
 }
 
@@ -602,12 +637,31 @@ fn read_place(r: &mut Reader) -> Option<Whereto> {
     if usize::from(n) == Station::ALL.len() {
         return r.count().map(Whereto::Ship);
     }
+    if usize::from(n) == Station::ALL.len() + 1 {
+        return r.count().map(Whereto::Pod);
+    }
     pick(&Station::ALL, n).map(Whereto::Station)
 }
 
-/// The player themselves, `exact` for their own ears: at the helm that is one byte.
+/// A person, `exact` for their own ears: at the helm and in good health that is one byte.
 fn write_person(w: &mut Writer, p: &Person, exact: bool) {
-    w.byte(bits(&[!p.seated, p.lift.is_some()]));
+    let hurt = p.health < 1.0 || p.calm != 0.0;
+    let g = &p.gun;
+    w.byte(bits(&[
+        !p.seated,
+        p.lift.is_some(),
+        hurt,
+        p.out > 0.0,
+        g.out,
+        g.aimed,
+        g.loading > 0.0,
+    ]));
+    if hurt && exact {
+        w.exact(p.health);
+        w.exact(p.calm);
+    } else if hurt {
+        w.short(p.health, UNIT);
+    }
     if p.seated {
         return;
     }
@@ -615,37 +669,183 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
     if exact {
         w.exact3(p.r);
         w.exact3(p.v);
-        for x in [p.heading, p.turned, p.lift.unwrap_or(0.0)] {
+        for x in [
+            p.heading,
+            p.turned,
+            p.lift.unwrap_or(0.0),
+            p.pitch,
+            p.up,
+            p.rise,
+            p.low,
+            p.out,
+            g.wait,
+            g.loading,
+        ] {
             w.exact(x);
         }
+        w.count(g.rounds);
     } else {
         // The longest way from the middle of a place is less than 327 m.
         w.short3(p.r, LENGTH);
         w.short3(p.v, SPEED);
         w.short(p.heading, TURN);
-        w.short(p.lift.unwrap_or(0.0), LENGTH);
+        w.short(p.pitch, TURN);
+        w.short(p.up, SPEED);
+        w.short(p.rise, SPEED);
+        w.byte((p.low * 255.0) as u8);
+        if let Some(y) = p.lift {
+            w.short(y, LENGTH);
+        }
     }
 }
 
 fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
     let b = rd.byte()?;
     let mut p = Person::at_helm(ship);
+    if b & 4 != 0 {
+        (p.health, p.calm) = if exact {
+            (rd.exact()?, rd.exact()?)
+        } else {
+            (rd.short(UNIT)?, 0.0)
+        };
+    }
     if b & 1 == 0 {
         return Some(p);
     }
     p.seated = false;
     p.place = read_place(rd)?;
-    let lift = if exact {
+    (p.gun.out, p.gun.aimed) = (b & 16 != 0, b & 32 != 0);
+    let mut lift = 0.0;
+    if exact {
         (p.r, p.v) = (rd.exact3()?, rd.exact3()?);
-        (p.heading, p.turned) = (rd.exact()?, rd.exact()?);
-        rd.exact()?
+        for x in [
+            &mut p.heading,
+            &mut p.turned,
+            &mut lift,
+            &mut p.pitch,
+            &mut p.up,
+            &mut p.rise,
+            &mut p.low,
+            &mut p.out,
+            &mut p.gun.wait,
+            &mut p.gun.loading,
+        ] {
+            *x = rd.exact()?;
+        }
+        p.gun.rounds = rd.count()?;
     } else {
         (p.r, p.v) = (rd.short3(LENGTH)?, rd.short3(SPEED)?);
-        p.heading = rd.short(TURN)?;
-        rd.short(LENGTH)?
-    };
+        (p.heading, p.pitch) = (rd.short(TURN)?, rd.short(TURN)?);
+        (p.up, p.rise) = (rd.short(SPEED)?, rd.short(SPEED)?);
+        p.low = f64::from(rd.byte()?) / 255.0;
+        if b & 2 != 0 {
+            lift = rd.short(LENGTH)?;
+        }
+        // Only that, not for how long.
+        p.out = if b & 8 != 0 { 1.0 } else { 0.0 };
+        p.gun.loading = if b & 64 != 0 { 1.0 } else { 0.0 };
+    }
     p.lift = (b & 2 != 0).then_some(lift);
     Some(p)
+}
+
+/// Everybody who is no player in the places next to that of the player of ship `me`, the holes in
+/// all hulls, and the shots there.
+fn write_folk(w: &mut Writer, s: &State, me: usize, shots: &[GunShot]) {
+    let near: Vec<Whereto> = s.neighbours_of(me).iter().map(|n| n.place).collect();
+    // At the helm nobody sees them, unless they come to take it.
+    let idle = s.flights[me].person.seated && s.fight.crafts[me].boarded == 0;
+    let near = if idle { &[] } else { near.as_slice() };
+    let folk = || s.folk.iter().filter(|f| near.contains(&f.me.place));
+    w.count(folk().count() as u32);
+    for f in folk() {
+        w.count(f.id);
+        w.count(f.team);
+        let (role, by) = match f.role {
+            Role::Local => (0, 0),
+            Role::Crew => (1, 0),
+            Role::Boarder(by) => (2, by),
+        };
+        w.byte(place(&Doing::ALL, &f.doing) | role << 4);
+        if role == 2 {
+            w.count(by);
+        }
+        write_person(w, &f.me, false);
+    }
+    w.count(s.boats.len() as u32);
+    for b in &s.boats {
+        for n in [b.id, b.by, b.on] {
+            w.count(n);
+        }
+        w.byte(b.hole | u8::from(b.pod) << 7);
+        w.short(b.left, TIME);
+    }
+    let shots = || shots.iter().filter(|x| near.contains(&x.place));
+    w.count(shots().count() as u32);
+    for x in shots() {
+        write_place(w, x.place);
+        w.short3(x.from, LENGTH);
+        w.short3(x.to, LENGTH);
+        w.byte(bits(&[
+            matches!(x.by, Who::Folk(_)),
+            x.hit.is_some(),
+            matches!(x.hit, Some(Who::Folk(_))),
+            x.head,
+            x.down,
+        ]));
+        for who in [Some(x.by), x.hit].into_iter().flatten() {
+            let (Who::Player(id) | Who::Folk(id)) = who;
+            w.count(id);
+        }
+    }
+}
+
+fn read_folk(rd: &mut Reader, s: &mut State) -> Option<Vec<GunShot>> {
+    for _ in 0..rd.count()? {
+        let (id, team, b) = (rd.count()?, rd.count()?, rd.byte()?);
+        let role = match b >> 4 {
+            0 => Role::Local,
+            1 => Role::Crew,
+            _ => Role::Boarder(rd.count()?),
+        };
+        let doing = pick(&Doing::ALL, b & 15)?;
+        let me = read_person(rd, 0, false)?;
+        s.folk.push(Folk::told(id, team, role, doing, me));
+    }
+    for _ in 0..rd.count()? {
+        let (id, by, on, b) = (rd.count()?, rd.count()?, rd.count()?, rd.byte()?);
+        s.boats.push(Boat {
+            id,
+            by,
+            on,
+            hole: b & 127,
+            pod: b & 128 != 0,
+            left: rd.short(TIME)?,
+        });
+    }
+    let mut shots = Vec::new();
+    for _ in 0..rd.count()? {
+        let place = read_place(rd)?;
+        let (from, to) = (rd.short3(LENGTH)?, rd.short3(LENGTH)?);
+        let b = rd.byte()?;
+        let who = |folk: bool, id| {
+            if folk { Who::Folk(id) } else { Who::Player(id) }
+        };
+        shots.push(GunShot {
+            place,
+            from,
+            to,
+            by: who(b & 1 != 0, rd.count()?),
+            hit: if b & 2 != 0 {
+                Some(who(b & 4 != 0, rd.count()?))
+            } else {
+                None
+            },
+            head: b & 8 != 0,
+            down: b & 16 != 0,
+        });
+    }
+    Some(shots)
 }
 
 /// The player's own ship, bit for bit: only so the prediction comes out the same.
@@ -723,6 +923,11 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     ] {
         w.count(n);
     }
+    w.count(t.ships_taken);
+    w.count(c.boarded);
+    w.byte(u8::from(c.prize));
+    w.exact(f.hangar);
+    w.exact(f.holding);
     write_person(w, &f.person, true);
 }
 
@@ -740,6 +945,9 @@ fn empty_flight(id: u32, phase: Phase) -> Flight {
         origin: Vec3::ZERO,
         leaving: None,
         person: Person::at_helm(id),
+        bot: false,
+        hangar: 0.0,
+        holding: 0.0,
     }
 }
 
@@ -786,6 +994,8 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
         was: (r, v),
         decoy_held: false,
         loading: (0.0, 0.0),
+        boarded: 0,
+        prize: false,
     }
 }
 
@@ -908,6 +1118,10 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     ] {
         *n = rd.count()?;
     }
+    c.tally.ships_taken = rd.count()?;
+    c.boarded = rd.count()?;
+    c.prize = rd.byte()? != 0;
+    (f.hangar, f.holding) = (rd.exact()?, rd.exact()?);
     f.person = read_person(rd, id, true)?;
     Some((c, f))
 }
@@ -924,6 +1138,7 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     w.short(s.hull, UNIT);
     w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
     write_outside(w, c);
+    w.byte(bits(&[c.prize, f.bot]));
     write_person(w, &f.person, false);
 }
 
@@ -941,11 +1156,14 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     s.class = pick(&Class::ALL, b >> 5)?;
     c.shelter = b & 16 != 0;
     read_outside(rd, &mut c)?;
+    let b = rd.byte()?;
+    c.prize = b & 1 != 0;
     let person = read_person(rd, id, false)?;
     Some((
         c,
         Flight {
             person,
+            bot: b & 2 != 0,
             ..empty_flight(id, phase)
         },
     ))
@@ -1089,7 +1307,8 @@ fn seen(_arena: &Arena, _me: usize, _i: usize) -> bool {
 
 /// The world for the player of ship `me`, as bytes.
 #[must_use]
-pub fn snapshot(a: &Arena, me: usize, p: Progress, news: &[News]) -> Vec<u8> {
+pub fn snapshot(a: &Arena, me: usize, p: Progress, heard: (&[News], &[GunShot])) -> Vec<u8> {
+    let (news, shots) = heard;
     let s = &a.world;
     let mut w = Writer::default();
     w.byte(3);
@@ -1120,9 +1339,10 @@ pub fn snapshot(a: &Arena, me: usize, p: Progress, news: &[News]) -> Vec<u8> {
         write_other(&mut w, from, &s.fight.crafts[i], &s.flights[i]);
     }
     write_things(&mut w, from, &s.fight);
+    write_folk(&mut w, s, me, shots);
     w.count(news.len() as u32);
     for n in news {
-        w.byte(place(&HAPPENINGS, &n.what) | u8::from(matches!(n.at, Place::Ship(..))) << 4);
+        w.byte(place(&HAPPENINGS, &n.what) | u8::from(matches!(n.at, Place::Ship(..))) << 7);
         w.count(n.to);
         w.count(n.by);
         match n.at {
@@ -1176,13 +1396,14 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
         world.flights.push(f);
     }
     read_things(rd, from, &mut world.fight)?;
+    let shots = read_folk(rd, &mut world)?;
     let mut news = Vec::new();
     for _ in 0..rd.count()? {
         let b = rd.byte()?;
         let (to, by) = (rd.count()?, rd.count()?);
         news.push(News {
-            what: pick(&HAPPENINGS, b & 15)?,
-            at: if b & 16 == 0 {
+            what: pick(&HAPPENINGS, b & 127)?,
+            at: if b & 128 == 0 {
                 Place::Station(rd.long3(LENGTH)?)
             } else {
                 Place::Ship(rd.count()?, rd.long3(LENGTH)?)
@@ -1200,6 +1421,7 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
         back,
         world,
         news,
+        shots,
     })
 }
 
@@ -1230,6 +1452,7 @@ impl Tell {
                     w.count(e.ships);
                     w.count(e.drones);
                     w.count(e.lost);
+                    w.count(e.taken);
                     w.byte(e.look);
                 }
                 w.count(x.away.len() as u32);
@@ -1263,6 +1486,7 @@ impl Tell {
                         ships: r.count()?,
                         drones: r.count()?,
                         lost: r.count()?,
+                        taken: r.count()?,
                         look: r.byte()?,
                     });
                 }

@@ -222,6 +222,11 @@ export abstract class OnlineSession extends Flight {
     this.client.ride(up);
   }
 
+  goOver(target: number, pod: boolean): void {
+    this.client.goOver(target, pod);
+    this.onChange();
+  }
+
   protected launch(target: number): void {
     this.client.launch(target);
   }
@@ -229,6 +234,9 @@ export abstract class OnlineSession extends Flight {
   orbit(points: number): SortieOrbit {
     return this.client.orbit(points)!;
   }
+
+  /** Since the core has last heard what the player on foot holds, s. */
+  private unheard = 0;
 
   /** What the client shows now. */
   private take(): boolean {
@@ -245,12 +253,21 @@ export abstract class OnlineSession extends Flight {
   advance(dt: number): Moment {
     const controls = this.controls(true);
     if (this.waiting) this.client.rest(dt);
-    else this.client.advance(dt, controls, this.rules, this.ordersNow(), this.walk);
+    else {
+      this.client.advance(dt, controls, this.rules, this.ordersNow(), this.step());
+      // The core takes whole steps of its own: after two of them it has surely heard.
+      this.unheard += dt;
+      if (this.unheard > 2 * this.scene.stepS) {
+        this.unheard = 0;
+        this.stepped();
+      }
+    }
     this.send();
     this.room = this.client.room();
     this.delay += (this.room.aheadS - this.delay) * 0.05;
     const fresh = this.take();
     const { fight } = this.now;
+    this.shots = fresh ? this.now.foot.shots : [];
     if (fresh) this.hear(fight.events);
     // The core already shows the very moment of the picture.
     return { view: fight, position: fight.position, attitude: fight.attitude, ahead: 0, events: fresh ? fight.events : [] };

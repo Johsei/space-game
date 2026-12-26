@@ -457,7 +457,9 @@ Während einer Passage am PC:
 
 **Darstellung:** Die Schönheit kommt aus echten Daten und echtem Licht (8.10). Jedes Schiff mit eigener Brücke, wenige handgestaltete Stationen.
 
-**Zu Fuß (E-055):** aufstehen, durch das Schiff und die Schleuse in die Station gehen, dort anderen Spielern begegnen und sie auf ihrem Schiff besuchen. Zu tun gibt es dort vorerst nichts. Perspektive: Räume mit Gewicht in den drehenden Ringen, eine Crew, die sich im Schiff bewegt.
+**Zu Fuß (E-055):** aufstehen, durch das Schiff und die Schleuse in die Station gehen, dort anderen Spielern begegnen und sie auf ihrem Schiff besuchen. Besatzungen und Stationsleute gehen dort ihrem Tag nach. Perspektive: Räume mit Gewicht in den drehenden Ringen, eine Crew, die sich im Schiff bewegt.
+
+**Entern (E-064):** Mit Enterkapsel oder Enteranzug zu einem feindlichen Schiff, durch die Hülle brennen, die Brücke nehmen und das Schiff behalten. Drinnen kämpft man zu Fuß mit einer Handfeuerwaffe gegen die Besatzung oder andere Spieler. Wer fällt, ist gleich wieder am eigenen Steuer. Nicht im Universum, dort tun Spieler einander nichts.
 
 ### 6.5 Das Signaturerlebnis: Die Jagd
 

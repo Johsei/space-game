@@ -196,6 +196,8 @@ export interface Doing {
   right?: HandAt;
   /** Lean of the upper body under thrust, rad: forwards, to the left. */
   lean?: readonly [number, number];
+  /** How far the hips sink, m: they duck. */
+  low?: number;
 }
 
 export class Person {
@@ -209,6 +211,8 @@ export class Person {
   private suit?: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>;
   private helmet?: THREE.Group;
   private readonly head: HeadAt;
+  /** What is in the right hand, in the axes of that hand: x to the fingertips, y out of the palm. */
+  private thing?: THREE.Object3D;
   /** Pictures for which the suit is drawn although nobody sees it, so that it is ready when it is needed. */
   private trying = 0;
 
@@ -269,8 +273,21 @@ export class Person {
     const hands = [["L", doing.left], ["R", doing.right]] as const;
     for (const [side, h] of hands) if (h?.fingers) rig.fingers(side, h.fingers, h.share);
     rig.solve();
+    rig.crouch(doing.low ?? 0);
     if (doing.look) rig.lookAt(doing.look.at, doing.look.share, doing.look.eyes);
     for (const [side, h] of hands) if (h) rig.reach(side, h.at, h.share, h.hold);
+    if (this.thing) {
+      this.thing.position.set(...rig.joint("R Hand"));
+      this.thing.quaternion.set(...rig.worldTurn("R Hand"));
+    }
+  }
+
+  /** Puts something into the right hand, or nothing. It is not theirs: whoever gives it takes care of it. */
+  take(thing: THREE.Object3D | undefined): void {
+    if (thing === this.thing) return;
+    if (this.thing) this.group.remove(this.thing);
+    this.thing = thing;
+    if (thing) this.group.add(thing);
   }
 
   equip(gear: Gear): void {
@@ -325,6 +342,7 @@ export class Person {
 
   /** Frees what belongs to this person alone; `People` keeps the rest. */
   dispose(): void {
+    this.take(undefined);
     this.suit?.material.dispose();
     forget(this.group);
     this.bones.dispose();

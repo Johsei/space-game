@@ -19,6 +19,7 @@ flight="node tools/dev/flight.mjs --name"
 step alone lesson "$flight lesson lesson"
 step alone touch "$flight touch undock run:3 'hold:{\"throttle\":0.5}' run:3 'hold:{}' touch"
 if [ "$how" = quick ]; then
+  step together boarding "node tools/dev/boarding.mjs --shots"
   step together universe "node tools/dev/universe.mjs --quick"
 else
   step alone fight "$flight fight fight run:6 drawn shot:fight lose frames:12 drawn shot:lost"
@@ -37,6 +38,7 @@ else
   step speed webgl "WEBGL=1 node tools/dev/hitch.mjs --ways lost-Heron,fight,bridge --check"
   step speed bench "node tools/dev/bench.mjs port,hall --size 300x500"
   step together room "node tools/dev/room.mjs --shots"
+  step together boarding "node tools/dev/boarding.mjs --shots"
   step together universe "node tools/dev/universe.mjs --shots"
 fi
 exit $failed

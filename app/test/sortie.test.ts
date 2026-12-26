@@ -8,9 +8,10 @@ import { gearLine, sketch, stimLine } from "../src/combat/damage";
 import { CrewGear, HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
 import { RoomSkill } from "../src/core/room";
-import { LessonStep, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
+import { LessonStep, PersonRole, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
+import { boardingNews } from "../src/flight/walk";
 import { waveLine, waveNews } from "../src/online/words";
 import { coach, LESSONS } from "../src/flight/lesson";
 import { alarm, clearance, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
@@ -233,6 +234,37 @@ describe("waves of attackers", () => {
     assert.equal(s.now.ships.length, 1);
     assert.ok(s.nameOf(s.now.ships[0].id).length > 2 && s.nameOf(s.view.id) === "");
     assert.equal(waveNews(2, 1), "Welle 2: ein Kriegsschiff");
+  });
+});
+
+describe("boarding", () => {
+  it("over in the pod, through the hull, and the words that go with it", () => {
+    const s = SortieSession.prey(2, ShipModel.Heron, RoomSkill.Easy);
+    wait(s, 6, () => s.prey !== undefined);
+    const other = s.now.ships[0].id;
+    assert.equal(s.prey, other);
+    s.goOver(other, true);
+    s.advance(0.05);
+    assert.match(boardingNews(s)!.text, /^Enterkapsel · 1,1 km/);
+    assert.ok(s.now.readyS > 20);
+    wait(s, 40, () => s.now.foot.ride?.burnt !== undefined);
+    assert.match(boardingNews(s)!.text, /Brennt sich/);
+    wait(s, 6, () => s.now.foot.ride === undefined);
+    const { foot } = s.now;
+    assert.deepEqual([foot.places[0].ship, foot.onFoe, foot.armed], [other, true, true]);
+    // The pod burns for five seconds, and three of the crew of a Heron came along.
+    assert.equal(foot.people.filter((p) => !p.foe && p.role === PersonRole.Boarder).length, 3);
+    assert.ok(foot.people.some((p) => p.foe));
+    // A short tap between two pictures still fires.
+    wait(s, 1);
+    s.grip("fire", true);
+    s.grip("fire", false);
+    s.advance(0.05);
+    assert.equal(s.now.foot.rounds, s.body.magazine - 1);
+    assert.ok(s.shots.some((x) => x.mine));
+    s.toHelm();
+    s.advance(0.05);
+    assert.equal(s.now.foot.seated, true);
   });
 });
 

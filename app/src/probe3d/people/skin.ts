@@ -36,6 +36,8 @@ class SkinMaterial extends THREE.MeshStandardNodeMaterial {
 export interface Dress {
   cloth: THREE.ColorRepresentation;
   mark: THREE.ColorRepresentation;
+  /** The cloth of the suit over it. */
+  suit?: THREE.ColorRepresentation;
 }
 
 const open = () => attribute<"float">("ao", "float");
@@ -49,6 +51,7 @@ interface Look {
   zones?: THREE.Texture;
   cloth?: THREE.Color;
   mark?: THREE.Color;
+  suit?: THREE.Color;
   tint?: THREE.Vector3;
   /** How far a suit is on, 0..1. */
   level?: number;
@@ -90,7 +93,7 @@ function made<T extends THREE.MeshStandardNodeMaterial>(mat: T, graph: object, l
 /** `skin`: how the hands have to be tinted to go with the face. */
 export const dressMaterial = (colour: THREE.Texture, zones: THREE.Texture, relief: THREE.Texture, dress: Dress, skin: readonly number[]): THREE.MeshStandardNodeMaterial =>
   made(new THREE.MeshStandardNodeMaterial(), DRESS, {
-    colour, zones, relief, cloth: new THREE.Color(dress.cloth), mark: new THREE.Color(dress.mark), tint: new THREE.Vector3(...skin),
+    colour, zones, relief, cloth: new THREE.Color(dress.cloth), mark: new THREE.Color(dress.mark), suit: new THREE.Color(dress.suit ?? "#bcbfc2"), tint: new THREE.Vector3(...skin),
   });
 
 export const skinMaterial = (colour: THREE.Texture, relief: THREE.Texture): THREE.MeshStandardNodeMaterial => made(new SkinMaterial(), SKIN, { colour, relief });
@@ -120,7 +123,7 @@ function suitGraph() {
   const bumps = normalMap(vec3(xy.mul(0.5).add(0.5), z.mul(0.5).add(0.5)), float(1));
   const level = materialReference("userData.level", "float") as unknown as THREE.Node<"float">;
   const grey = picture("colour").rgb.dot(vec3(0.333)).mul(2);
-  const base = mix(vec3(0.5, 0.52, 0.54), colour("mark"), picture("zones").y.smoothstep(0.3, 0.7));
+  const base = mix(colour("suit"), colour("mark"), picture("zones").y.smoothstep(0.3, 0.7));
   const cloth = base.mul(mix(0.75, 1.05, grey.saturate())).mul(mix(1, fold.mul(0.2).add(0.72), own.y.mul(0.9)));
   return {
     colorNode: mix(cloth, vec3(0.3, 0.31, 0.33), cuff).mul(is(0)).add(vec3(0.022, 0.024, 0.028).mul(is(1))).add(vec3(0.3, 0.31, 0.33).mul(is(2))).add(vec3(0.01).mul(is(3))).mul(mix(0.55, 1, open())),

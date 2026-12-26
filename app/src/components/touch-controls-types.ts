@@ -65,6 +65,8 @@ export interface TouchButtonProps {
   disabled?: boolean;
   /** Held down (true) and let go (false). */
   onHold?: (down: boolean) => void;
+  /** The finger on it has moved by so much, px. */
+  onDrag?: (dx: number, dy: number) => void;
   onTap?: () => void;
 }
 

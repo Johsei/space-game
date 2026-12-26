@@ -3,7 +3,7 @@
 // (sim::inside, sim::visit); the rooms are built from the same plans.
 import * as THREE from "three/webgpu";
 
-import { type FootView, type NearPerson, type NearPlace, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
+import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
 import { FIGURES } from "@/flight/setup";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 
@@ -13,13 +13,15 @@ import { holoCone, holoGlobe } from "../holo";
 import { detail, Kit } from "../kit";
 import { seam } from "../lines";
 import type { People } from "../people/person";
+import { Things } from "../people/things";
 import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
 import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, toRoom, turnedAbout, type V3 } from "./layout";
 import { type Glow, Lit } from "./light";
 import { buildRoom, type Built, hasWindows, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
-import { OwnBody, type Seat, type Someone, Walkers } from "./walkers";
+import { buildHole, Skirmish, type Wound } from "./skirmish";
+import { OwnBody, type Seat, type Someone, Walkers, type Weapon } from "./walkers";
 
 /** How the rooms of a ship or station look. */
 export interface Style extends Taste {
@@ -79,7 +81,17 @@ export interface Afoot {
   figure: number;
   /** Looks of the other players by the number of their ship. */
   figures: (ship: number) => number;
+  /** Shots with handguns since the last picture, and the pods and suits at hulls (E-064). */
+  shots: readonly GunShot[];
+  boats: readonly BoatView[];
+  /** The crew of this ship is, or was, on the other side. */
+  hostile: (ship: number) => boolean;
+  /** The gun of the player, while it is in the hand. */
+  weapon?: Weapon;
 }
+
+/** What enemies wear: dark, also their suits, so that nobody takes them for friends. */
+const FOE = { cloth: "#4a2024", mark: "#d0342c", suitCloth: "#3a3b41" };
 
 /** All of one kind share their rooms. */
 interface Kind {
@@ -89,6 +101,9 @@ interface Kind {
   board: Board;
   built: Map<number, Built>;
   leaves: Map<string, THREE.Group>;
+  breaches: readonly PlanBreach[];
+  /** The collar of a pod and the plug of a suit. */
+  holes: Partial<Record<"pod" | "suit", THREE.Group>>;
   cloth: readonly string[];
   name: string;
   free: () => void;
@@ -111,6 +126,11 @@ interface Place {
   cells: (THREE.Object3D | undefined)[];
   doors: Door[];
   discs: THREE.Object3D[];
+  /** Of the hull, by the number of the pod or suit. */
+  holes: Map<number, THREE.Object3D>;
+  /** Those who sit at their desks there, if nobody else is on that bridge. */
+  crew?: THREE.Object3D;
+  ship?: number;
   angle: number;
   at: V3;
   /** The player's ship: its lamps turn red when somebody shoots. */
@@ -144,6 +164,8 @@ export class Interior {
   private readonly places = new Map<string, Place>();
   private readonly walkers: Walkers;
   private readonly body: OwnBody;
+  private readonly things = new Things();
+  private readonly skirmish = new Skirmish();
   /** What the player wears, like the whole crew: 0 uniform, 1 suit. */
   dressed = 0;
   private readonly glass = glassMaterial();
@@ -155,11 +177,20 @@ export class Interior {
   constructor(people: People, private readonly quality: QualityKey, private readonly surfaces: ReturnType<typeof cabinSurfaces>,
     private readonly classes: Record<ShipModel, ClassStyle>, private readonly bridges: (m: ShipModel) => BridgePlace,
     private readonly furnish: (m: ShipModel, board: Board) => THREE.Object3D, stirred: () => void, private readonly glow: Glow) {
-    this.walkers = new Walkers(people, quality);
-    this.body = new OwnBody(people, quality, stirred);
+    this.walkers = new Walkers(people, quality, this.things);
+    this.body = new OwnBody(people, quality, stirred, this.things);
     this.land = new THREE.TextureLoader().load("/textures/earth-land.png");
-    this.group.add(this.walkers.group, this.body.group);
+    this.group.add(this.walkers.group, this.body.group, this.skirmish.group, this.rack);
+    // Drawn once before anybody needs them.
+    this.rack.add(this.things.make("gun"), this.things.make("cup"));
+    this.rack.scale.setScalar(1e-4);
   }
+
+  /** Stands there only to be made ready, see `expect`. */
+  private model?: THREE.Group;
+
+  /** What people take into their hands, too small to be seen. */
+  private readonly rack = new THREE.Group();
 
   /** To find out what they cost: nobody moves. */
   still = false;
@@ -187,8 +218,9 @@ export class Interior {
     const coat = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, map, normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: orm, aoMap: orm, roughness, metalness: 0.1 });
     const [deck, base] = [coat(rest.deck, 0.8), coat(rest.base, 1)];
     const leaf = new THREE.MeshStandardMaterial({ color: "#4a8238", roughness: 0.6, side: THREE.DoubleSide });
+    const plan = station !== undefined ? stationPlan(station) : shipPlan(model!);
     k = {
-      taste: { ...rest, tint, ink, hull: station === undefined ? undefined : HULL[station] }, layout: layout(station !== undefined ? stationPlan(station) : shipPlan(model!)), board,
+      taste: { ...rest, tint, ink, hull: station === undefined ? undefined : HULL[station] }, layout: layout(plan), breaches: plan.breaches, holes: {}, board,
       mats: { ...materials, leaf, deck, base, screen: board.material, seam: this.seam, groove: this.groove }, built: new Map(), leaves: new Map(),
       cloth: typeof rest.cloth === "string" ? [rest.cloth] : rest.cloth, name: station !== undefined ? STATION_NAME[station] : SHIP_NAME[model!],
       free: () => {
@@ -263,7 +295,7 @@ export class Interior {
       });
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
-      p = { key, kind, model: near.model, root, cells: [], doors, discs, angle: 0, at: [0, 0, 0], own, lits: [] };
+      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, holes: new Map(), angle: 0, at: [0, 0, 0], own, lits: [] };
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
       const stops = l.cells.filter((c) => c.lift);
       discs.forEach((o, i) => {
@@ -331,6 +363,7 @@ export class Interior {
     let o: THREE.Object3D;
     if (c.kind === RoomKind.Bridge) {
       o = this.furnish(p.model!, kind.board);
+      p.crew = o.getObjectByName("crew");
       o.position.set(...this.bridges(p.model!).at);
     } else {
       const first = kind.layout.cells[c.like];
@@ -375,11 +408,13 @@ export class Interior {
   /** `yaw` is where the player looks, `eye` their eyes, both in the axes of the scene. */
   update(dt: number, w: Afoot, yaw: number, eye: THREE.Vector3, camera: THREE.PerspectiveCamera): void {
     const { foot } = w;
-    const near = foot.places.length > 0 ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
+    // Between two ships one is in none of them; the own one may be made ready just then.
+    const near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
     const own = this.bridges(w.model);
     const places = near.map((n) => this.place(n, n.ship === w.ship));
     const [here] = places;
     for (const p of this.places.values()) p.root.visible = places.includes(p);
+    if (this.model) this.model.visible = false;
     const home = places.find((p) => p.key === `ship-${w.ship}-${w.model}`);
     // On board of the own ship the scene has the axes of its bridge, or everything there would have to move.
     this.offset.set(...(foot.atHome ? own.at : [0, 0, 0] as V3)).negate();
@@ -415,6 +450,11 @@ export class Interior {
         const other = this.across(places, p, d);
         if (other && !shown.get(other.p)?.has(other.d.portal.cells[0])) queue.push({ p: other.p, from: [other.d.portal.cells[0]] });
       }
+    }
+    for (const p of places) {
+      this.scar(p, w.boats, shown.get(p));
+      // The core puts the people of enemy ships where they fight.
+      if (p.crew) p.crew.visible = p.ship === undefined || !w.hostile(p.ship);
     }
     this.windows = false;
     this.bridge = false;
@@ -466,26 +506,108 @@ export class Interior {
     view.planes.forEach((q) => q.translate(this.offset.clone().negate()));
     if (this.still) return;
     this.walkers.update(dt, list, new THREE.Vector3(...looks), view);
+    this.fight(dt, w, places, camera, people);
 
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
     if (this.cell >= 0) this.body.group.userData.lit = this.lit(here, this.cell);
-    this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(...me), seat ? 0 : yaw,
-      Math.hypot(foot.velocity.x, foot.velocity.z), seat, seat ? yaw : 0, this.dressed);
+    this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), seat ? 0 : yaw,
+      Math.hypot(foot.velocity.x, foot.velocity.z), new THREE.Vector3(...looks), foot.low, seat, seat ? yaw : 0, foot.onFoe ? 1 : this.dressed, w.weapon);
+  }
+
+  /** The holes in the walls of a place that boarders have made. */
+  private scar(p: Place, boats: readonly BoatView[], now?: ReadonlySet<number>): void {
+    const here = boats.filter((b) => b.on === p.ship && b.burnt >= 1);
+    for (const [id, o] of p.holes) if (!here.some((b) => b.id === id)) o.visible = false;
+    for (const b of here) {
+      const o = this.hole(p, b);
+      if (o) o.visible = o.userData.cell === undefined || now?.has(o.userData.cell) === true;
+    }
+  }
+
+  private hole(p: Place, b: BoatView): THREE.Object3D | undefined {
+    const { kind } = p;
+    const known = p.holes.get(b.id);
+    const hole = kind.breaches[b.hole];
+    if (known || !hole) return known;
+    const at = toRoom(hole.at);
+    const cell = cellAt(kind.layout, [at[0], at[1] + 0.05, at[2]]);
+    const o = (kind.holes[b.pod ? "pod" : "suit"] ??= buildHole(b.pod, kind.mats)).clone();
+    o.position.set(this.wall(kind, cell, hole.side, at), at[1], at[2]);
+    o.rotation.y = -hole.side * Math.PI / 2;
+    o.userData.cell = cell;
+    if (cell !== undefined) o.userData.lit = this.lit(p, cell);
+    p.holes.set(b.id, o);
+    p.root.add(o);
+    return o;
+  }
+
+  /** The player is on the way into this ship: builds one more of its rooms, so that the picture does not stand still when
+   *  the hull is open. All of it stays to be seen for whoever makes it ready to be drawn (`rehearse` in stage.ts). */
+  expect(ship: number, model: ShipModel, boat?: BoatView): void {
+    const p = this.place({ station: undefined, ship, model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }, false);
+    p.root.visible = true;
+    // Somebody with a face: on the own bridge there may be nobody one looks at.
+    if (!this.model) {
+      const model = this.model = new THREE.Group();
+      this.group.add(model);
+      void this.walkers.sample().then((o) => model.add(o));
+    }
+    this.model.visible = true;
+    const next = p.kind.layout.cells.find((c) => !p.cells[c.index]);
+    if (next) this.room(p, next.index);
+    if (boat) this.hole(p, boat);
+  }
+
+  /** Where the wall beside a hole is, x. */
+  private wall(k: Kind, cell: number | undefined, side: number, at: V3): number {
+    const c = cell === undefined ? undefined : k.layout.cells[cell];
+    return c && c.long > 0 && Math.abs(c.way[1]) > 0.7 ? c.a[0] + side * c.half : c && c.long === 0 ? c.a[0] + side * Math.sqrt(Math.max(0, c.half ** 2 - (at[2] - c.a[2]) ** 2)) : at[0] + side * 0.5;
+  }
+
+  /** Shots, and hulls that somebody burns through. */
+  private fight(dt: number, w: Afoot, places: readonly Place[], camera: THREE.Camera, people: readonly { x: NearPerson; at: V3 }[]): void {
+    for (const s of w.shots) {
+      const from = s.mine ? this.body.muzzle : this.walkers.muzzle(keyOf(people.find(({ x }) => x.id === s.by && (x.role === PersonRole.Player) === s.byPlayer)?.x, w));
+      const start = from ? from.sub(this.offset) : new THREE.Vector3(...toRoom(s.start)).add(new THREE.Vector3(0, -0.12, 0));
+      this.skirmish.shot(s, start, new THREE.Vector3(...toRoom(s.end)));
+    }
+    const wounds: Wound[] = [];
+    for (const p of places) {
+      for (const b of w.boats) {
+        const hole = b.on === p.ship ? p.kind.breaches[b.hole] : undefined;
+        if (!hole) continue;
+        const at = toRoom(hole.at);
+        const cell = cellAt(p.kind.layout, [at[0], at[1] + 0.05, at[2]]);
+        const out = turnedAbout([hole.side, 0, 0], p.angle);
+        wounds.push({
+          key: `${b.on} ${b.id}`, at: new THREE.Vector3(...this.outside(p, [this.wall(p.kind, cell, hole.side, at), at[1], at[2]])), out: new THREE.Vector3(...out), pod: b.pod, burnt: b.burnt,
+        });
+      }
+    }
+    this.skirmish.update(dt, camera, wounds);
   }
 
   private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Omit<Someone, "lit"> {
-    const speed = Math.hypot(x.velocity.x, x.velocity.z);
-    const station = near.find((n) => n.station !== undefined)?.station;
-    if (x.local) {
+    const all = {
+      key: keyOf(x, w), at: new THREE.Vector3(...at), yaw: x.headingRad, speed: Math.hypot(x.velocity.x, x.velocity.z),
+      doing: x.doing, pitch: x.pitchRad, up: x.upM, low: x.low, loading: x.loading, suit: false,
+    };
+    if (x.role === PersonRole.Local) {
+      const station = near.find((n) => n.station !== undefined)?.station;
       const cloths = STATIONS[station ?? SortieStation.Carillon].cloth;
-      return { key: `local ${station} ${x.id}`, figure: FIGURES[hashed(x.id, FIGURES.length)], cloth: cloths[hashed(x.id + 5, cloths.length)], mark: "#7d8590", at: new THREE.Vector3(...at), yaw: x.headingRad, speed };
+      return { ...all, figure: FIGURES[hashed(x.id, FIGURES.length)], cloth: cloths[hashed(x.id + 5, cloths.length)], mark: "#7d8590" };
+    }
+    // Whoever fights wears a suit: the air may be gone any moment.
+    const fighting = w.foot.onFoe || w.boats.some((b) => near[0]?.ship === b.on);
+    if (x.role !== PersonRole.Player) {
+      const cloth = this.classes[near[0]?.model ?? w.model].cloth;
+      return { ...all, figure: FIGURES[hashed(x.id, FIGURES.length)], ...(x.foe ? FOE : { cloth, mark: "#b9741f" }), suit: x.role === PersonRole.Boarder || fighting };
     }
     const model = near.find((n) => n.ship === x.id)?.model;
-    const cloth = this.classes[model ?? w.model].cloth;
     return {
-      key: `ship ${x.id} ${w.figures(x.id)}`, figure: FIGURES[w.figures(x.id)] ?? "f1", cloth, mark: "#b9741f", at: new THREE.Vector3(...at), yaw: x.headingRad, speed,
-      seat: x.seated && model !== undefined ? this.bridges(model).seat : undefined,
+      ...all, figure: FIGURES[w.figures(x.id)] ?? "f1", ...(x.foe ? FOE : { cloth: this.classes[model ?? w.model].cloth, mark: "#b9741f" }),
+      seat: x.seated && model !== undefined ? this.bridges(model).seat : undefined, suit: !x.seated && fighting,
     };
   }
 
@@ -539,6 +661,8 @@ export class Interior {
     this.groove.dispose();
     this.walkers.dispose();
     this.body.dispose();
+    this.skirmish.dispose();
+    this.things.dispose();
     for (const k of this.kinds.values()) {
       for (const b of k.built.values()) b.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
       k.free();
@@ -546,6 +670,12 @@ export class Interior {
     this.glass.dispose();
     this.land.dispose();
   }
+}
+
+/** Somebody by the same name from picture to picture. */
+function keyOf(x: NearPerson | undefined, w: Afoot): string {
+  if (!x) return "";
+  return x.role === PersonRole.Player ? `ship ${x.id} ${w.figures(x.id)} ${x.foe}` : `folk ${x.id} ${x.foe}`;
 }
 
 /** Somebody in the seat is on the bridge. */

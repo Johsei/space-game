@@ -13,8 +13,31 @@ export interface Look {
 
 export const STRAIGHT: Look = { yaw: 0, pitch: 0, zoom: 1 };
 
+/** What a mouse does that belongs to the picture alone. */
+export interface Mouse {
+  /** Whether a click on the picture catches it now. */
+  catches: () => boolean;
+  press: (button: number, down: boolean) => void;
+  /** Share of the usual speed at which one turns, with fingers, too. */
+  pace: () => number;
+}
+
 export function watchFingers(canvas: HTMLElement, look: () => Look, range: () => [number, number], changed: () => void,
-  tapped: (x: number, y: number) => void, rested: (x: number, y: number) => void): void {
+  tapped: (x: number, y: number) => void, rested: (x: number, y: number) => void, mouse?: Mouse): void {
+  const turn = (dx: number, dy: number, rad = 0.006) => {
+    const l = look();
+    const k = rad * (mouse?.pace() ?? 1);
+    l.yaw -= dx * k;
+    l.pitch = MathUtils.clamp(l.pitch - dy * k, -1.3, 1.3);
+    changed();
+  };
+  // Whoever has a gun in the hand aims with the mouse alone, until Escape.
+  const caught = () => mouse !== undefined && document.pointerLockElement === canvas;
+  canvas.addEventListener("mousemove", (e) => caught() && turn(e.movementX, e.movementY, 0.0022));
+  for (const [kind, down] of [["mousedown", true], ["mouseup", false]] as const) {
+    canvas.addEventListener(kind, (e) => caught() && mouse!.press(e.button, down));
+  }
+  canvas.addEventListener("contextmenu", (e) => mouse?.catches() && e.preventDefault());
   let moved = () => {};
   const place = (e: PointerEvent): [number, number] => {
     const box = canvas.getBoundingClientRect();
@@ -33,6 +56,10 @@ export function watchFingers(canvas: HTMLElement, look: () => Look, range: () =>
     changed();
   };
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && mouse?.catches()) {
+      if (!caught()) void Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
+      return;
+    }
     // The first finger on the glass: the browser has kept the end of the others to itself.
     if (e.isPrimary) at.clear();
     if (at.size === 2) return;
@@ -56,10 +83,7 @@ export function watchFingers(canvas: HTMLElement, look: () => Look, range: () =>
     p.y = e.clientY;
     if (before) zoom(before / spread());
     else if (way > 8) {
-      const l = look();
-      l.yaw -= dx * 0.006;
-      l.pitch = MathUtils.clamp(l.pitch - dy * 0.006, -1.3, 1.3);
-      changed();
+      turn(dx, dy);
     }
   });
   const up = (e: PointerEvent) => {

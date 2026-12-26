@@ -13,6 +13,7 @@ import { Display } from "../display";
 import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
 import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
+import type { Weapon } from "../inside/walkers";
 import { type Glow, Lit, RoomLight } from "../inside/light";
 import { People } from "../people/person";
 import { qualityOf, type QualityKey } from "../quality";
@@ -77,7 +78,7 @@ export interface Weather {
 }
 
 /** The player as a person: at the helm or walking about (AP-41). */
-export interface Walk extends Afoot {
+export interface Walk extends Omit<Afoot, "weapon"> {
   /** Where they look on foot, rad: in the axes of the place, and up. */
   yaw: number;
   pitch: number;
@@ -89,6 +90,10 @@ const SUN_REACH = 16;
 /** Eyes over the floor when standing, m, and how they rise and fall while walking. */
 const EYES = { f: 1.6, m: 1.72 };
 const BOB = 0.018;
+/** How far the eyes sink when ducking, m; as in the core. */
+const SINK = 0.64;
+/** View on foot, degrees: tall and wide, and with the gun before the eye. */
+const SIGHT = { tall: [80, 52], wide: [62, 40] } as const;
 
 interface Aboard {
   room: Room;
@@ -117,6 +122,9 @@ export class Bridge implements Inner {
   private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
   private stride = 0;
   private standing = 0;
+  /** The player lies on the floor, 0..1. */
+  private fallen = 0;
+  private readonly weapon: Weapon = { pitch: 0, aimed: 0, lowered: 0, kick: 0, stride: 0 };
   private readonly sunlight = { color: uniform(new THREE.Color(0, 0, 0)), around: uniform(new THREE.Vector3()), reach: uniform(1e3) };
   private readonly rooms = new Map<ShipModel, Aboard>();
   private now?: Aboard & { model: ShipModel };
@@ -183,6 +191,11 @@ export class Bridge implements Inner {
     return { at: [0, origin.y, -origin.x], seat };
   }
 
+  /** See `Interior.expect`. */
+  expect(...to: Parameters<Interior["expect"]>): void {
+    this.interior.expect(...to);
+  }
+
   /** The bridge of somebody else's ship. */
   private other(m: ShipModel, board: Board): THREE.Object3D {
     const { build, tint, cloth } = STYLES[m];
@@ -198,6 +211,7 @@ export class Bridge implements Inner {
       group.add(mesh);
     });
     const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => {});
+    crew.group.name = "crew";
     group.add(crew.group);
     this.theirCrews.push({ crew, group });
     this.others.push(dispose);
@@ -296,11 +310,15 @@ export class Bridge implements Inner {
     const eye = new THREE.Vector3(...view.eye);
     if (onFoot) eye.copy(this.eyes(walk, dt));
     else this.standing = 0;
+    if (walk) this.handle(walk, dt);
     this.camera.position.copy(eye).add(this.pushed)
       .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
-    if (onFoot) this.camera.rotation.set(walk.pitch, walk.yaw, 0, "YXZ");
+    const { aimed, kick } = this.weapon;
+    const fell = THREE.MathUtils.smoothstep(this.fallen, 0, 1);
+    if (onFoot) this.camera.rotation.set(walk.pitch * (1 - fell) + 0.012 * kick + 0.5 * fell, walk.yaw, 0.9 * fell, "YXZ");
     else this.camera.rotation.set(THREE.MathUtils.clamp(THREE.MathUtils.degToRad(view.pitch) + pitch, -0.85, 1.35), yaw, 0, "YXZ");
-    this.camera.fov = THREE.MathUtils.clamp(onFoot ? (aspect < 1 ? 80 : 62) : view.fov * zoom, 22, 96);
+    const [far, near] = SIGHT[aspect < 1 ? "tall" : "wide"];
+    this.camera.fov = THREE.MathUtils.clamp(onFoot ? THREE.MathUtils.lerp(far, near, THREE.MathUtils.smoothstep(aimed, 0, 1)) : view.fov * zoom, 22, 96);
     this.camera.far = onFoot ? 180 : 40;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -340,7 +358,7 @@ export class Bridge implements Inner {
 
     const scene = { alert: this.alert, push: new THREE.Vector3(-w.thrust.z, -w.thrust.y, w.thrust.x), shake: w.shake, camera: this.camera, hurried: w.hurried, dressed: this.data?.dressed ?? 0, out: this.data?.out ?? 0 };
     if (this.atBridge && !this.without.people) crew.update(dt, scene);
-    for (const { crew: c, group } of this.theirCrews) if (!this.without.people && group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, dressed: 0, out: 0, push: new THREE.Vector3() });
+    for (const { crew: c, group } of this.theirCrews) if (!this.without.people && c.group.visible && group.visible && group.parent?.visible) c.update(dt, { ...scene, alert: 0, dressed: 0, out: 0, push: new THREE.Vector3() });
     if (!this.atBridge) return;
     if (this.data) room.lever?.(this.data.engine);
     if (!this.without.displays) this.paint(displays);
@@ -354,13 +372,29 @@ export class Bridge implements Inner {
     this.standing = Math.min(1, this.standing + dt / 0.7);
     const high = w.figure < 4 ? EYES.f : EYES.m;
     const rise = 1.2 + (high - 1.2) * THREE.MathUtils.smoothstep(this.standing, 0, 1);
-    return new THREE.Vector3(at.z, at.y + rise + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x).add(this.interior.offset);
+    this.fallen = THREE.MathUtils.clamp(this.fallen + (foot.outS > 0 ? dt : -dt) / 0.6, 0, 1);
+    const height = THREE.MathUtils.lerp(rise - SINK * foot.low, 0.3, THREE.MathUtils.smoothstep(this.fallen, 0, 1));
+    return new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x).add(this.interior.offset);
+  }
+
+  /** The gun in the player's hand: comes up, kicks and sinks. */
+  private handle(w: Walk, dt: number): void {
+    const g = this.weapon;
+    const { foot } = w;
+    const to = (from: number, goal: number, s: number) => THREE.MathUtils.clamp(goal, from - dt / s, from + dt / s);
+    const pace = Math.hypot(foot.velocity.x, foot.velocity.z);
+    g.pitch = w.pitch;
+    g.stride = this.stride;
+    g.aimed = to(g.aimed, foot.armed && foot.aimed && foot.loading === undefined ? 1 : 0, 0.16);
+    g.lowered = to(g.lowered, pace > 4.9 ? 1 : 0, 0.22);
+    g.kick = w.shots.some((s) => s.mine) ? 1 : g.kick * Math.exp(-dt * 13);
+    g.loading = foot.loading;
   }
 
   /** Rooms, doors, people and lamps around the player. */
   private around(w: Walk, dt: number, eye: THREE.Vector3): void {
     const { group, room } = this.now!;
-    this.interior.update(dt, w, w.foot.seated ? this.camera.rotation.y : w.yaw, eye, this.camera);
+    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined }, w.foot.seated ? this.camera.rotation.y : w.yaw, eye, this.camera);
     group.visible = this.interior.bridge;
     group.position.setFromMatrixPosition(this.interior.home);
     group.quaternion.setFromRotationMatrix(this.interior.home);

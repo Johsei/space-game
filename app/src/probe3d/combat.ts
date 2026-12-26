@@ -13,6 +13,7 @@ import { Batteries, type Gunner } from "./batteries";
 import { Blasts } from "./blasts";
 import { Glows, Streaks } from "./effects";
 import { HOLO } from "./holo";
+import { buildPod, buildSuit } from "./boarders";
 import { type Flying, MissileLight } from "./missiles";
 import { buildDrone, buildMissile } from "./models";
 import { Puffs } from "./puffs";
@@ -91,6 +92,10 @@ export class CombatRenderer extends Stage {
   private readonly spare = new Map<THREE.Group, THREE.Group[]>();
   private missileModel!: THREE.Group;
   private droneModel!: THREE.Group;
+  protected podModel!: THREE.Group;
+  protected suitModel!: THREE.Group;
+  /** The pod in which the player is: seen from inside. */
+  protected riding?: number;
   private readonly rnd = random(4711);
   protected shake = 0;
   private pain = 0;
@@ -118,6 +123,8 @@ export class CombatRenderer extends Stage {
   protected build(): void {
     this.missileModel = buildMissile(this.materials);
     this.droneModel = buildDrone(this.materials);
+    this.podModel = buildPod(this.materials);
+    this.suitModel = buildSuit(this.materials);
     this.puffs = new Puffs(this.look);
     this.ship.add(this.puffs.plumes.mesh);
     this.wrecks = new Wrecks(this.materials, this.yard, WRECKS);
@@ -303,7 +310,7 @@ export class CombatRenderer extends Stage {
   // --- things ----------------------------------------------------------------------------
 
   /** The model for a thing with this number. */
-  private model(id: number, of: THREE.Group): THREE.Group {
+  protected model(id: number, of: THREE.Group): THREE.Group {
     let m = this.models.get(id);
     if (!m) {
       let g = this.spare.get(of)?.pop();
@@ -326,13 +333,14 @@ export class CombatRenderer extends Stage {
   private drawMissiles(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, here: THREE.Vector3, live: number): void {
     const all: Flying[] = [...view.missiles, ...view.own].map((body) => ({ body, at: rel(body), nose: vec(body.nose) }));
     for (const { body, at, nose } of all) {
-      const g = this.model(body.id, this.missileModel);
+      const g = this.model(body.id, body.pod ? this.podModel : body.suit ? this.suitModel : this.missileModel);
       this.place(g, at);
+      if (body.id === this.riding) g.scale.setScalar(1e-5);
       g.quaternion.setFromUnitVectors(X, nose);
-      if (!this.known.has(body.id) && body.ageS < 1) this.launched(body, view);
+      if (!this.known.has(body.id) && body.ageS < 1 && !body.pod && !body.suit) this.launched(body, view);
     }
     this.known = new Set(all.map((m) => m.body.id));
-    this.missiles.draw(all, here, live, this.glows, this.streaks, this.camera);
+    this.missiles.draw(all.filter((m) => m.body.id !== this.riding), here, live, this.glows, this.streaks, this.camera);
     this.sweep(view);
   }
 
@@ -375,9 +383,14 @@ export class CombatRenderer extends Stage {
     this.sweep(view);
   }
 
+  /** Pods and suits that hold on to a hull: they stay although they fly no more. */
+  protected get held(): readonly number[] {
+    return [];
+  }
+
   /** Takes away what is gone. */
   private sweep(view: CombatView): void {
-    const there = new Set([...view.missiles, ...view.drones, ...view.own].map((b) => b.id));
+    const there = new Set([...[...view.missiles, ...view.drones, ...view.own].map((b) => b.id), ...this.held]);
     for (const [id, { g, of }] of this.models) {
       if (there.has(id)) continue;
       g.visible = false;
@@ -613,7 +626,7 @@ export class CombatRenderer extends Stage {
   private drawMarks(view: CombatView, rel: (b: CombatBody) => THREE.Vector3, nose: THREE.Vector3): void {
     const [w, h] = this.readyInk();
     if (!this.atHelm) {
-      this.ink.clearRect(0, 0, w, h);
+      this.footMarks(w, h);
       return;
     }
     const on = this.opt.session.running;
@@ -635,6 +648,11 @@ export class CombatRenderer extends Stage {
     };
     this.moreMarks(data);
     drawHud(this.ink, w, h, data);
+  }
+
+  /** Instead of the marks for whoever flies. */
+  protected footMarks(w: number, h: number): void {
+    this.ink.clearRect(0, 0, w, h);
   }
 
   /** Marks are for whoever flies. */

@@ -84,6 +84,8 @@ export function Table({ room, nameOf }: { room: RoomView; nameOf: (id: number) =
   const together = room.setup.mode === RoomMode.Together;
   const rows = room.entries.filter((e) => !together || e.pilot !== RoomPilot.Bot)
     .sort((a, b) => total(b, together) - total(a, together) || a.lost - b.lost || a.id - b.id);
+  // A column more only once somebody has captured a ship: phones are narrow.
+  const captured = rows.some((e) => e.taken > 0);
   const cells = (texts: string[], bright: boolean) => texts.map((t, i) => (
     <Text key={i} style={[styles.cell, bright && styles.bright]}>{t}</Text>
   ));
@@ -91,7 +93,7 @@ export function Table({ room, nameOf }: { room: RoomView; nameOf: (id: number) =
     <View testID="room-table">
       <View style={styles.line}>
         <Text style={[styles.small, styles.grow]}>{together ? `Beste Runde: ${room.best} ${room.best === 1 ? "Welle" : "Wellen"}` : ""}</Text>
-        {cells(["Schiffe", ...(together ? ["Drohnen"] : []), "Verluste"], false)}
+        {cells(["Schiffe", ...(together ? ["Drohnen"] : []), ...(captured ? ["Gekapert"] : []), "Verluste"], false)}
       </View>
       {rows.map((e) => (
         <View key={e.id} style={styles.line}>
@@ -99,7 +101,7 @@ export function Table({ room, nameOf }: { room: RoomView; nameOf: (id: number) =
             {nameOf(e.id)}
             <Text style={styles.small}>{e.pilot === RoomPilot.Bot ? "  Computer" : e.pilot === RoomPilot.Away ? "  Verbindung weg" : ""}</Text>
           </Text>
-          {cells([e.ships, ...(together ? [e.drones] : []), e.lost].map(String), true)}
+          {cells([e.ships, ...(together ? [e.drones] : []), ...(captured ? [e.taken] : []), e.lost].map(String), true)}
         </View>
       ))}
     </View>

@@ -11,7 +11,8 @@
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
-  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen.
+  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach.
+  - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
   - *Einstieg:* geführter erster Flug in drei Minuten.
@@ -30,6 +31,8 @@
 
 | Frage | Paket |
 |---|---|
+| Entern: Kommst du ohne Erklärung hinüber und bis zur Brücke? Fühlen sich Laufen, Zielen und Schießen auf dem Handy gut an? Sind die Besatzungen zu leicht oder zu schwer? Sollen Computergegner auch dich entern? | AP-55, E-064 |
+| Menschen an Bord und auf den Stationen: Wirken sie lebendig, gehen sie dir gut aus dem Weg? | AP-55, E-064 |
 | Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? | AP-51, E-062 |
 | Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? | AP-50, E-061 |
 | PDCs auf den gewählten Feind, Ausrichten auf Feinde und andere Schiffe: Geht die Auswahl gut von der Hand, auch über die Pfeile am Bildrand? Trifft man aus der Ferne zu oft oder zu selten? | AP-54, E-060 |

@@ -14,8 +14,8 @@
 //! one of them, away from its walls; doors are narrow areas that reach into both rooms. That is all
 //! there is to walls: whoever leaves is put back to the nearest place, which slides along them.
 //!
-//! **Simplifications**: people do not bump into each other, the thrust of the ship does not throw
-//! anybody over, and one runs faster than soles that stick would allow.
+//! **Simplifications**: the thrust of the ship does not throw anybody over, one runs faster than
+//! soles that stick would allow, and everything that stands around is a box or a cylinder.
 
 use crate::class::Class;
 use crate::constants::PI;
@@ -26,12 +26,18 @@ use crate::vec3::Vec3;
 pub const LOCK_FLOOR: f64 = -1.0;
 /// Half the width of a person, m.
 pub const BODY: f64 = 0.25;
+/// Things this much higher than the soles are still stepped on, m.
+const EASY: f64 = 0.03;
 /// Most a person walks up without stairs, m.
 const STEP_UP: f64 = 0.35;
 /// How far a door reaches into the rooms on both sides, m.
 const REACH: f64 = 0.45;
 /// How far in front of a closed port one stops, m.
 const CLOSED: f64 = 0.6;
+/// Doors open for somebody who is this near, m.
+pub const DOOR_OPENS: f64 = 2.1;
+/// What one looks and shoots along is followed in steps of this length, m.
+const FEEL: f64 = 0.07;
 
 /// What an area is for; decides how it looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +112,24 @@ pub enum What {
     Fixed,
 }
 
+impl What {
+    /// How high it is, m: whoever is higher gets over it, and it stops shots below. As in
+    /// `app/src/probe3d/inside/furniture.ts`.
+    #[must_use]
+    pub const fn tall(self) -> f64 {
+        match self {
+            Self::Bench => 0.46,
+            Self::Planter => 0.9,
+            Self::Counter | Self::Globe => 1.0,
+            Self::Table => 1.06,
+            Self::Fixed => 1.1,
+            Self::Console => 1.25,
+            Self::Crate => 1.45,
+            Self::Suits | Self::Bunk => 2.2,
+        }
+    }
+}
+
 /// A thing that stands on the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thing {
@@ -137,6 +161,17 @@ pub struct Helm {
     pub beside: Vec3,
 }
 
+/// Where boarders burn their way in (E-064): a free piece of wall.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Breach {
+    /// On the floor, at the wall.
+    pub at: Vec3,
+    /// 1: on the right side of the ship, -1: on the left.
+    pub side: f64,
+    /// The same place on the outside of the hull, m.
+    pub skin: Vec3,
+}
+
 /// Everything one has to know about the inside of a ship or station.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
@@ -148,6 +183,8 @@ pub struct Plan {
     pub lift: Option<Lift>,
     /// On ships only.
     pub helm: Option<Helm>,
+    /// Left and right; on ships only.
+    pub breaches: &'static [Breach],
     /// The plan is the same this many times around the y axis; it shows the part around x.
     pub ways: u8,
     /// Distance of the port from the origin, m.
@@ -204,6 +241,14 @@ const fn gap(x: (f64, f64), y: f64, half: f64, high: f64) -> Area {
     along(Kind::Gap, x, y, 0.0, half, high)
 }
 
+const fn breach(x: f64, y: f64, z: f64, skin: Vec3) -> Breach {
+    Breach {
+        at: v(x, y, z),
+        side: if z < 0.0 { -1.0 } else { 1.0 },
+        skin,
+    }
+}
+
 const fn thing(what: What, x: f64, y: f64, z: f64, half: (f64, f64)) -> Thing {
     Thing {
         what,
@@ -240,6 +285,10 @@ const KESTREL: Plan = Plan {
         at: v(24.6, 2.3, 0.0),
         beside: v(23.5, 2.3, 0.0),
     }),
+    breaches: &[
+        breach(17.4, -1.0, -2.5, v(17.4, 0.0, -4.05)),
+        breach(17.4, -1.0, 2.5, v(17.4, 0.0, 4.05)),
+    ],
     ways: 1,
     port: 28.2,
 };
@@ -302,6 +351,10 @@ const HERON: Plan = Plan {
         at: v(23.4, 9.0, 0.0),
         beside: v(22.4, 9.0, 0.0),
     }),
+    breaches: &[
+        breach(12.1, 2.9, -4.6, v(9.2, 3.4, -16.9)),
+        breach(10.4, 2.9, 4.6, v(9.2, 3.4, 16.9)),
+    ],
     ways: 1,
     port: 70.0,
 };
@@ -345,8 +398,8 @@ const ALBATROSS: Plan = Plan {
             half: 0.6,
             high: 4.3,
         },
-        along(Kind::Gap, (51.7, 52.1), 26.6, 4.6, 0.58, 4.3),
-        along(Kind::Gap, (51.7, 52.1), 26.6, -4.6, 0.58, 4.3),
+        along(Kind::Gap, (51.7, 51.9), 26.6, 4.6, 0.58, 4.3),
+        along(Kind::Gap, (51.7, 51.9), 26.6, -4.6, 0.58, 4.3),
         along(Kind::Gap, (53.1, 53.5), 25.75, 4.6, 0.58, 4.3),
         along(Kind::Gap, (53.1, 53.5), 25.75, -4.6, 0.58, 4.3),
         along(Kind::Bridge, (53.2, 54.9), 25.73, 0.0, 5.6, 4.9),
@@ -391,6 +444,10 @@ const ALBATROSS: Plan = Plan {
         at: v(50.0, 26.7, 0.0),
         beside: v(49.4, 26.7, 0.0),
     }),
+    breaches: &[
+        breach(73.6, -1.0, -4.5, v(73.6, 0.0, -8.7)),
+        breach(73.6, -1.0, 4.5, v(73.6, 0.0, 8.7)),
+    ],
     ways: 1,
     port: 108.2,
 };
@@ -424,6 +481,7 @@ const CARILLON: Plan = Plan {
     ],
     lift: None,
     helm: None,
+    breaches: &[],
     ways: 8,
     port: 172.0,
 };
@@ -462,6 +520,7 @@ const HIGHWATCH: Plan = Plan {
     ],
     lift: None,
     helm: None,
+    breaches: &[],
     ways: 1,
     port: 114.6,
 };
@@ -484,6 +543,7 @@ const LONGSHORE: Plan = Plan {
     ],
     lift: None,
     helm: None,
+    breaches: &[],
     ways: 1,
     port: 36.6,
 };
@@ -552,10 +612,57 @@ impl Area {
     }
 }
 
+impl Area {
+    /// The middle of its floor.
+    #[must_use]
+    pub fn mid(&self) -> Vec3 {
+        (self.from + self.to) / 2.0
+    }
+
+    /// Whether `p` is in the air of the area, from wall to wall.
+    fn holds(&self, p: Vec3) -> bool {
+        let line = self.to - self.from;
+        let long = flat(line);
+        let d = p - self.from;
+        if long == 0.0 {
+            return flat(d) < self.half && d.y > 0.0 && d.y < self.high;
+        }
+        let way = Vec3::new(line.x / long, 0.0, line.z / long);
+        let t = d.x * way.x + d.z * way.z;
+        let s = d.z * way.x - d.x * way.z;
+        // Neighbours touch each other exactly.
+        let y = d.y - line.y * (t / long).clamp(0.0, 1.0);
+        t > -0.01 && t < long + 0.01 && s.abs() < self.half && y > 0.0 && y < self.high
+    }
+}
+
 impl Thing {
+    /// Whether `p` is above its foot, `room` wider all around.
+    fn under(&self, p: Vec3, room: f64) -> bool {
+        let d = p - self.at;
+        let (hx, hz) = self.half;
+        if hz == 0.0 {
+            flat(d) < hx + room
+        } else {
+            d.x.abs() < hx + room && d.z.abs() < hz + room
+        }
+    }
+
+    /// Whether the straight way from `a` to `b` leads over its foot, `room` wider all around.
+    fn crosses(&self, a: Vec3, b: Vec3, room: f64) -> bool {
+        let way = b - a;
+        let long = flat(way);
+        let near = flat(self.at - a) < long + self.half.0 + self.half.1 + 2.0;
+        // 5 cm at a time is less than any thing is wide.
+        let n = (long / 0.05).ceil().max(1.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A few hundred
+        let steps = n as u32;
+        near && (0..=steps).any(|k| self.under(a + way * (f64::from(k) / n), room - 0.01))
+    }
+
     /// Where somebody at `p` stands who must not stand inside of it.
     fn push(&self, p: Vec3) -> Vec3 {
-        if (p.y - self.at.y).abs() > 1.0 {
+        if (p.y - self.at.y).abs() > 0.6 {
             return p;
         }
         let d = p - self.at;
@@ -620,16 +727,382 @@ impl Plan {
     /// height. `open`: one can go through the port of way n.
     #[must_use]
     pub fn stand(&self, p: Vec3, open: impl Fn(u8) -> bool) -> Vec3 {
+        self.stand_over(p, 0.0, open)
+    }
+
+    /// The same for somebody whose soles are `up` above the floor: over whatever is lower.
+    #[must_use]
+    pub fn stand_over(&self, p: Vec3, up: f64, open: impl Fn(u8) -> bool) -> Vec3 {
         let (n, mut q) = self.fold(p);
         let open = open(n);
         // Twice: out of a thing, back from the wall behind it.
         for _ in 0..2 {
             q = self.floor(q, open);
-            for t in self.things {
+            for t in self.things.iter().filter(|t| t.what.tall() > up + EASY) {
                 q = t.push(q);
             }
         }
         turned(self.floor(q, open), self.angle(n))
+    }
+
+    /// How high above the floor the soles of somebody at `p` can come down who is `up` above it:
+    /// on the floor, or on a thing.
+    #[must_use]
+    pub fn top(&self, p: Vec3, up: f64) -> f64 {
+        let (_, q) = self.fold(p);
+        let under = |t: &&Thing| {
+            (q.y - t.at.y).abs() < 0.6 && t.what.tall() <= up + EASY && t.under(q, 0.0)
+        };
+        let all = self.things.iter().filter(under);
+        all.map(|t| t.what.tall()).fold(0.0, f64::max)
+    }
+
+    /// Height of the ceiling above the floor at `p`.
+    #[must_use]
+    pub fn ceiling(&self, p: Vec3) -> f64 {
+        let (_, q) = self.fold(p);
+        let q = q + v(0.0, 0.1, 0.0);
+        let over = self.areas.iter().filter(|a| a.holds(q));
+        // Within a sill the lowest counts.
+        over.map(|a| a.high).reduce(f64::min).unwrap_or(2.0)
+    }
+
+    /// How far one sees or shoots from `from` along `dir` (length 1), at most `far`. `shut` says of
+    /// a door, by the middle of its floor, whether it is closed.
+    #[must_use]
+    pub fn reach(&self, from: Vec3, dir: Vec3, far: f64, shut: impl Fn(Vec3) -> bool) -> f64 {
+        let (mut last, mut gone) = (0, 0.0);
+        while gone < far {
+            let (n, q) = self.fold(from + dir * gone);
+            if !self.areas.get(last).is_some_and(|a| a.holds(q)) {
+                let Some(k) = self.areas.iter().position(|a| a.holds(q)) else {
+                    return gone;
+                };
+                last = k;
+            }
+            let a = &self.areas[last];
+            if a.kind == Kind::Door && shut(turned(a.mid(), self.angle(n))) {
+                return gone;
+            }
+            let hit = |t: &Thing| {
+                let y = q.y - t.at.y;
+                y > 0.0 && y < t.what.tall() && t.under(q, 0.0)
+            };
+            if self.things.iter().any(hit) {
+                return gone;
+            }
+            gone += FEEL;
+        }
+        far
+    }
+
+    /// Whether somebody can stand exactly at `p`.
+    #[must_use]
+    pub fn free(&self, p: Vec3) -> bool {
+        (self.stand(p, |_| false) - p).norm() < 0.05
+    }
+
+    /// Area `k` of way `n`: the nearest place in it, as in [`Area::nearest`], in the axes of the
+    /// whole place.
+    fn in_area(&self, (n, k): (u8, usize), p: Vec3) -> Vec3 {
+        let angle = self.angle(n);
+        turned(self.areas[k].nearest(turned(p, -angle), false), angle)
+    }
+
+    /// Where one gets from one area into another, near `p`; `None` if they do not touch.
+    fn crossing(&self, a: (u8, usize), b: (u8, usize), p: Vec3) -> Option<Vec3> {
+        let (one, two) = (&self.areas[a.1], &self.areas[b.1]);
+        let apart = flat(turned(one.mid(), self.angle(a.0)) - turned(two.mid(), self.angle(b.0)));
+        let size = |x: &Area| flat(x.to - x.from) / 2.0 + x.half + REACH;
+        if apart > size(one) + size(two) {
+            return None;
+        }
+        // Back and forth between two convex areas ends in a place that both have, if there is one.
+        // On stairs that may be too high above the other one, or something stands there: then again
+        // from its middle.
+        let starts = [p, turned(two.mid(), self.angle(b.0))];
+        let find = |start: Vec3| {
+            let mut q = start;
+            for _ in 0..16 {
+                q = self.in_area(b, q);
+                q = self.in_area(a, q);
+            }
+            let there = self.in_area(b, q);
+            let fits = flat(there - q) < 0.05 && (there.y - q.y).abs() < STEP_UP;
+            fits.then_some(q)
+        };
+        let first = find(starts[0]);
+        if first.is_some_and(|q| self.free(q)) {
+            return first;
+        }
+        let other = find(starts[1]);
+        let (Some(one), Some(other)) = (first, other) else {
+            return first.or(other);
+        };
+        // What lies between two places that both areas have both have, too.
+        let between = (1..=12).map(|k| one + (other - one) * (f64::from(k) / 12.0));
+        between.into_iter().find(|&q| self.free(q)).or(first)
+    }
+
+    /// The first thing to do on the way on foot from `a` to `b`, both on the floor: the shortest
+    /// way from area to area (Dijkstra), around whatever stands in it. `None`: no way leads there.
+    #[must_use]
+    pub fn way(&self, a: Vec3, b: Vec3) -> Option<Leg> {
+        struct Node {
+            area: (u8, usize),
+            at: Vec3,
+            cost: f64,
+            /// What to do first to get here.
+            first: Option<Leg>,
+            done: bool,
+        }
+        // The hall in the middle belongs to all ways.
+        let all = |n: u8, k: usize| {
+            (
+                if flat(self.areas[k].mid()) == 0.0 {
+                    0
+                } else {
+                    n
+                },
+                k,
+            )
+        };
+        let on = |area, p: Vec3| {
+            let q = self.in_area(area, p);
+            flat(q - p) < 0.3 && (q.y - p.y).abs() < STEP_UP
+        };
+        let (from, to) = (self.fold(a).0, self.fold(b).0);
+        let mut nodes: Vec<Node> = (0..self.areas.len())
+            .map(|k| all(from, k))
+            .filter(|&area| on(area, a))
+            .map(|area| Node {
+                area,
+                at: a,
+                cost: 0.0,
+                first: None,
+                done: false,
+            })
+            .collect();
+        loop {
+            let open = (nodes.iter().enumerate()).filter(|(_, n)| !n.done);
+            let (i, _) = open.min_by(|x, y| x.1.cost.total_cmp(&y.1.cost))?;
+            nodes[i].done = true;
+            let Node {
+                area,
+                at,
+                cost,
+                first,
+                ..
+            } = nodes[i];
+            if on(area, b) {
+                return Some(match first {
+                    None => Leg::Walk(self.aside(a, b)),
+                    Some(Leg::Walk(p)) => Leg::Walk(self.aside(a, p)),
+                    ride => ride?,
+                });
+            }
+            let middle = flat(self.areas[area.1].mid()) == 0.0;
+            let ways = if middle && self.ways > 1 {
+                [from, to]
+            } else {
+                [area.0; 2]
+            };
+            let mut next = Vec::new();
+            for (j, &n) in ways.iter().enumerate() {
+                if j == 1 && ways[0] == ways[1] {
+                    continue;
+                }
+                for k in (0..self.areas.len()).filter(|&k| k != area.1) {
+                    let b = all(n, k);
+                    if nodes.iter().any(|x| x.done && x.area == b) {
+                        continue;
+                    }
+                    if let Some(q) = self.crossing(area, b, at) {
+                        let leg = if flat(q - a) > 0.15 {
+                            Some(Leg::Walk(q))
+                        } else {
+                            None
+                        };
+                        next.push((b, q, flat(q - at), leg));
+                    }
+                }
+            }
+            if let Some(l) = self.lift {
+                let stop = |k: usize, y: f64| {
+                    let q = self.areas[k].nearest(v(l.at.x, y, l.at.z), false);
+                    flat(q - l.at) < 0.3 && (q.y - y).abs() < 0.1
+                };
+                let here = l.stops.iter().copied().find(|&y| stop(area.1, y));
+                for &y in here.iter().flat_map(|_| l.stops) {
+                    let floor = here.unwrap_or(y);
+                    if y == floor {
+                        continue;
+                    }
+                    let up = v(l.at.x, y, l.at.z);
+                    for k in (0..self.areas.len()).filter(|&k| stop(k, y)) {
+                        let to_lift = flat(l.at - at);
+                        let leg = if flat(l.at - a) > l.radius * 0.5 {
+                            Leg::Walk(v(l.at.x, floor, l.at.z))
+                        } else {
+                            Leg::Ride(y > floor)
+                        };
+                        next.push(((0, k), up, to_lift + 3.0 + (y - floor).abs(), Some(leg)));
+                    }
+                }
+            }
+            for (area, q, more, leg) in next {
+                let cost = cost + more;
+                let first = first.or(leg);
+                match nodes.iter_mut().find(|x| x.area == area) {
+                    Some(x) if x.cost <= cost => {}
+                    Some(x) => (x.at, x.cost, x.first) = (q, cost, first),
+                    None => nodes.push(Node {
+                        area,
+                        at: q,
+                        cost,
+                        first,
+                        done: false,
+                    }),
+                }
+            }
+        }
+    }
+
+    /// Whether one gets from `a` straight to `b` without running into a thing.
+    fn straight(&self, a: Vec3, b: Vec3) -> bool {
+        (0..self.ways).all(|n| {
+            let (a, b) = (turned(a, -self.angle(n)), turned(b, -self.angle(n)));
+            let near = |t: &&Thing| (t.at.y - a.y).abs() < 0.6;
+            let mut things = self.things.iter().filter(near);
+            !things.any(|t| t.crosses(a, b, BODY * 0.8))
+        })
+    }
+
+    /// Where to walk to from `a` to get to `b` in the same room: straight, or around what stands
+    /// in between (A* on a grid, for some metres).
+    fn aside(&self, a: Vec3, b: Vec3) -> Vec3 {
+        const GRID: f64 = 0.2;
+        const MOST: usize = 900;
+        struct Cell {
+            key: (i32, i32),
+            at: Vec3,
+            gone: f64,
+            from: usize,
+            done: bool,
+        }
+        if self.straight(a, b) {
+            return b;
+        }
+        let mut cells = vec![Cell {
+            key: (0, 0),
+            at: a,
+            gone: 0.0,
+            from: 0,
+            done: false,
+        }];
+        let mut best = 0;
+        while cells.len() < MOST {
+            let open = cells.iter().enumerate().filter(|(_, c)| !c.done);
+            let cost = |c: &Cell| c.gone + flat(b - c.at);
+            let Some((i, _)) = open.min_by(|x, y| cost(x.1).total_cmp(&cost(y.1))) else {
+                break;
+            };
+            cells[i].done = true;
+            let Cell { key, at, gone, .. } = cells[i];
+            if flat(b - at) < flat(b - cells[best].at) {
+                best = i;
+            }
+            if flat(b - at) < GRID {
+                break;
+            }
+            for (x, z) in [
+                (1, 0),
+                (-1, 0),
+                (0, 1),
+                (0, -1),
+                (1, 1),
+                (1, -1),
+                (-1, 1),
+                (-1, -1),
+            ] {
+                let k = (key.0 + x, key.1 + z);
+                let to = v(
+                    a.x + f64::from(k.0) * GRID,
+                    at.y,
+                    a.z + f64::from(k.1) * GRID,
+                );
+                let gone = gone + GRID * f64::from(x * x + z * z).sqrt();
+                if let Some(old) = cells.iter_mut().find(|c| c.key == k) {
+                    if !old.done && gone < old.gone {
+                        (old.gone, old.from) = (gone, i);
+                    }
+                    continue;
+                }
+                let real = self.stand(to, |_| false);
+                if flat(real - to) < 0.03 {
+                    cells.push(Cell {
+                        key: k,
+                        at: real,
+                        gone,
+                        from: i,
+                        done: false,
+                    });
+                }
+            }
+        }
+        // Back along the way to the last place one can see from here.
+        let mut i = best;
+        while cells[i].from != 0 && !self.straight(a, cells[i].at) {
+            i = cells[i].from;
+        }
+        if i == 0 { b } else { cells[i].at }
+    }
+
+    /// Where there is something to do: beside everything that stands around, and what one does
+    /// there.
+    #[must_use]
+    pub fn spots(&self) -> Vec<Spot> {
+        let mut all = Vec::new();
+        for n in 0..self.ways {
+            for t in self.things {
+                let (hx, hz) = t.half;
+                let round = hz == 0.0;
+                let hz = if round { hx } else { hz };
+                // One for every metre along the sides, but not in corners.
+                for (dx, dz, long) in [
+                    (0.0, 1.0, hx),
+                    (0.0, -1.0, hx),
+                    (1.0, 0.0, hz),
+                    (-1.0, 0.0, hz),
+                ] {
+                    let count = if round {
+                        1.0
+                    } else {
+                        libm::floor(long * 2.0 / 0.9).max(1.0)
+                    };
+                    let gap = if t.what == What::Bench { -0.05 } else { 0.12 };
+                    let (ax, az) = (hx + BODY + gap, hz + BODY + gap);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // A few
+                    for k in 0..count as u32 {
+                        let s = ((f64::from(k) + 0.5) / count - 0.5) * 2.0 * long;
+                        let at = t.at + v(dx * ax + dz * s, 0.0, dz * az + dx * s);
+                        let to = if t.what == What::Bench { 1.0 } else { -1.0 };
+                        let looks = libm::atan2(-to * dz, to * dx) + self.angle(n);
+                        let spot = Spot {
+                            at: turned(at, self.angle(n)),
+                            looks,
+                            what: t.what,
+                        };
+                        let reach = if t.what == What::Bench { 0.12 } else { 0.05 };
+                        let at = self.stand(spot.at, |_| false);
+                        if (at - spot.at).norm() < reach {
+                            all.push(Spot { at, ..spot });
+                        }
+                    }
+                }
+            }
+        }
+        all
     }
 
     fn floor(&self, p: Vec3, open: bool) -> Vec3 {
@@ -671,6 +1144,26 @@ impl Plan {
     }
 }
 
+/// The next thing to do on a way, see [`Plan::way`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Leg {
+    /// Straight there.
+    Walk(Vec3),
+    /// With the lift one is standing on, `true` for up.
+    Ride(bool),
+}
+
+/// A place beside a thing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+    /// Where one stands or sits, on the floor.
+    pub at: Vec3,
+    /// Where one looks there, rad as in [`spoke`].
+    pub looks: f64,
+    /// What one is beside of.
+    pub what: What,
+}
+
 /// How a docked ship lies against its station: a turn about y and where the port is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Joint {
@@ -705,131 +1198,5 @@ impl Joint {
     #[must_use]
     pub fn back(&self, p: Vec3) -> Vec3 {
         turned(p - self.at, -self.angle) + v(self.nose, 0.0, 0.0)
-    }
-}
-
-/// Somebody who lives or works in a station.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Local {
-    /// Tells them apart; also how they look.
-    pub number: u8,
-    /// Where they stand, hall axes.
-    pub r: Vec3,
-    /// Where they look, rad as in [`spoke`].
-    pub heading: f64,
-    /// How fast they walk, m/s.
-    pub pace: f64,
-}
-
-/// Walks to and fro between two places and stops for a while at each.
-struct Beat {
-    from: Vec3,
-    to: Vec3,
-    /// How long at each end, s.
-    pause: f64,
-    /// Where they look there.
-    looks: (f64, f64),
-}
-
-const fn beat(from: (f64, f64), to: (f64, f64), pause: f64, looks: (f64, f64)) -> Beat {
-    Beat {
-        from: v(from.0, LOCK_FLOOR, from.1),
-        to: v(to.0, LOCK_FLOOR, to.1),
-        pause,
-        looks,
-    }
-}
-
-/// Somebody who stays where they are.
-const fn stay(at: (f64, f64), looks: f64) -> Beat {
-    beat(at, at, 1.0, (looks, looks))
-}
-
-/// Walking pace of the locals, m/s.
-const PACE: f64 = 1.15;
-
-const CARILLON_PEOPLE: [Beat; 12] = [
-    // In the hall: around the tables and the globe
-    stay((23.6, 5.3), 2.4),
-    stay((21.7, 5.4), 0.6),
-    stay((-16.3, 13.6), 1.0),
-    beat((10.0, 14.0), (-12.0, 16.0), 9.0, (1.8, 1.2)),
-    beat((-14.0, -4.0), (-1.0, -24.0), 14.0, (0.3, 1.4)),
-    beat((7.5, -3.0), (25.0, -10.5), 11.0, (2.9, 5.6)),
-    beat((-8.0, 5.0), (-24.0, 10.0), 16.0, (0.4, 3.0)),
-    // On the arms where players dock first
-    beat((38.0, -1.6), (150.0, -1.6), 12.0, (PI, 0.0)),
-    stay((46.0, 1.9), 1.57),
-    beat((-40.0, 1.5), (-120.0, 1.5), 18.0, (0.0, PI)),
-    stay((-160.0, 1.6), 0.0),
-    beat((-153.0, -1.2), (-86.0, -1.2), 10.0, (PI, 0.0)),
-];
-
-const HIGHWATCH_PEOPLE: [Beat; 7] = [
-    stay((98.0, 0.9), 0.2),
-    beat((88.0, -1.2), (52.0, -1.2), 9.0, (1.57, 4.7)),
-    stay((34.0, 9.0), 1.57),
-    stay((34.0, -9.0), 4.71),
-    beat((36.6, 16.0), (36.6, -16.0), 8.0, (4.7, 1.57)),
-    stay((33.3, 26.2), 3.8),
-    beat((31.2, -14.0), (31.2, -24.0), 12.0, (PI, PI)),
-];
-
-const LONGSHORE_PEOPLE: [Beat; 3] = [
-    stay((19.0, -2.0), 1.57),
-    stay((22.0, 1.3), 5.4),
-    beat((30.6, -0.1), (25.0, 0.1), 15.0, (0.2, 3.0)),
-];
-
-/// Everybody who can be met in a station after `time`: always the same for everybody.
-#[must_use]
-pub fn locals(place: Station, time: f64) -> Vec<Local> {
-    let beats: &[Beat] = match place {
-        Station::Carillon => &CARILLON_PEOPLE,
-        Station::Highwatch => &HIGHWATCH_PEOPLE,
-        Station::Longshore => &LONGSHORE_PEOPLE,
-    };
-    let all = beats.iter().enumerate();
-    #[allow(clippy::cast_possible_truncation)] // a dozen
-    all.map(|(i, b)| b.at(i as u8, time)).collect()
-}
-
-impl Beat {
-    fn at(&self, number: u8, time: f64) -> Local {
-        let line = self.to - self.from;
-        let long = flat(line);
-        let stay = |r, heading| Local {
-            number,
-            r,
-            heading,
-            pace: 0.0,
-        };
-        if long == 0.0 {
-            return stay(self.from, self.looks.0);
-        }
-        let walk = long / PACE;
-        let round = 2.0 * (walk + self.pause);
-        // Everybody starts somewhere else.
-        let t = libm::fmod(time + 7.3 * f64::from(number), round);
-        let way = libm::atan2(-line.z, line.x);
-        let (from, heading, t) = if t < walk + self.pause {
-            (self.from, way, t)
-        } else {
-            (self.to, way + PI, t - walk - self.pause)
-        };
-        if t >= walk {
-            let there = from == self.from;
-            return if there {
-                stay(self.to, self.looks.1)
-            } else {
-                stay(self.from, self.looks.0)
-            };
-        }
-        Local {
-            number,
-            r: from + spoke(heading) * (PACE * t),
-            heading,
-            pace: PACE,
-        }
     }
 }

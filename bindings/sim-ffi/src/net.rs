@@ -281,6 +281,8 @@ pub struct RoomEntry {
     pub ships: u32,
     /// Drones shot down.
     pub drones: u32,
+    /// Ships taken.
+    pub taken: u32,
     /// Ships lost.
     pub lost: u32,
     /// What the player looks like, see [`RoomClient::look_like`].
@@ -457,6 +459,11 @@ impl RoomClient {
         open(&self.0).order(Order::Launch(target));
     }
 
+    /// Goes over to another ship, in a pod with some of the crew or alone in a suit.
+    pub fn go_over(&self, target: u32, pod: bool) {
+        open(&self.0).order(Order::GoOver(target, pod));
+    }
+
     /// Tells the crew what to wear.
     pub fn dress(&self, gear: CrewGear) {
         open(&self.0).order(Order::Dress(gear.into()));
@@ -517,7 +524,8 @@ impl RoomClient {
         let me = s.fight.index(s.own)?;
         s.fight.happenings = c.events();
         let events = sortie::events_of(&s, me).collect();
-        Some(sortie::view(&s, me, events))
+        let shots = c.shots();
+        Some(sortie::view(&s, me, events, &shots))
     }
 
     /// The orbit of the own ship as `points` + 1 places.
@@ -573,6 +581,7 @@ impl RoomClient {
                     },
                     ships: e.ships,
                     drones: e.drones,
+                    taken: e.taken,
                     lost: e.lost,
                     look: e.look,
                 })

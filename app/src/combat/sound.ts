@@ -1,5 +1,6 @@
 // Sounds of the fight, made on the spot. Space is silent: this is what comes through the hull.
 import { type CombatEvent, CombatHappening, type CombatView } from "@/core/combat";
+import type { FootView, GunShot } from "@/core/sortie";
 
 const G = 9.80665;
 
@@ -10,6 +11,8 @@ export class CombatSound {
   private readonly rumble: GainNode;
   private readonly rumbleTone: BiquadFilterNode;
   private readonly guns: GainNode;
+  private readonly cutter: GainNode;
+  private loading = false;
   private warnAt = 0;
   private creakAt = 0;
   private tubes = 0;
@@ -26,6 +29,7 @@ export class CombatSound {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     [this.rumble, this.rumbleTone] = this.loop("lowpass", 90);
     [this.guns] = this.loop("bandpass", 420);
+    [this.cutter] = this.loop("highpass", 3200);
     // The point defence rattles: chop its noise 28 times a second.
     const chop = this.ctx.createOscillator();
     chop.type = "square";
@@ -212,6 +216,27 @@ export class CombatSound {
       case CombatHappening.Struck:
         if (byUs) this.beep(1500, 0.03, 0.08);
         break;
+      case CombatHappening.Boarding:
+        // The pod leaves its hangar.
+        if (byUs) {
+          this.thud(0.9, 90, 0.4);
+          this.burst(1.2, 1100, 0.4);
+        } else if (ours) this.beep(560, 0.4, 0.2);
+        break;
+      case CombatHappening.Latched:
+        if (!ours && !byUs) break;
+        this.thud(1.2, 75, 0.6);
+        this.groan(0.35, 0.1);
+        break;
+      case CombatHappening.BrokenIn:
+        if (!ours && !byUs) break;
+        this.burst(1.1, 1800, 1.1);
+        this.thud(1.2, 110, 0.5);
+        this.patter(10, 0.7, 0.6);
+        break;
+      case CombatHappening.Taken:
+        for (const [i, hz] of (ours ? [520, 390, 260] : [660, 880, 1320]).entries()) if (ours || byUs) this.beep(hz, 0.22, 0.2, 0.16 * i);
+        break;
       case CombatHappening.MissilesLaunched:
         if (ours) this.beep(620, 0.3, 0.2);
         break;
@@ -247,6 +272,29 @@ export class CombatSound {
       this.beep(first < 3 ? 1150 : 880, 0.07, 0.16);
       this.warnAt = t + Math.max(0.1, first * 0.11);
     }
+  }
+
+  /** Handguns near by, by how far away, and the cutter that eats itself through a hull. */
+  onFoot(foot: FootView, shots: readonly GunShot[], cutting: boolean): void {
+    const t = this.ctx.currentTime;
+    for (const s of shots) {
+      const far = s.mine ? 0 : Math.hypot(s.start.x - foot.at.x, s.start.y - foot.at.y, s.start.z - foot.at.z);
+      const loud = 1 / (1 + far / 7);
+      this.burst(0.16, 3800, 0.9 * loud);
+      this.thud(0.8 * loud, 210, 0.09);
+      if (s.hitMe) {
+        this.thud(1.1, 120, 0.18);
+        this.beep(240, 0.12, 0.2);
+      } else if (s.mine && s.hit) this.beep(s.down || s.head ? 1760 : 1320, 0.05, 0.14, 0.03);
+      else if (!s.hit && far < 14) this.patter(1, 0.02, 0.5 * loud);
+    }
+    // A click as the magazine goes out, one as it goes in
+    const loading = foot.loading !== undefined;
+    if (loading !== this.loading) {
+      this.patter(2, 0.05, 0.6);
+      this.loading = loading;
+    }
+    this.cutter.gain.setTargetAtTime(cutting ? 0.3 : 0, t, 0.05);
   }
 
   setOn(on: boolean): void {

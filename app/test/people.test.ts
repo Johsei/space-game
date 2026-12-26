@@ -9,6 +9,8 @@ import { before, describe, it } from "node:test";
 import { FILES, SKIN } from "../src/probe3d/people/files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "../src/probe3d/people/pack";
 import { KEYS, LAP, UPRIGHT } from "../src/probe3d/people/places";
+import { stance } from "../src/probe3d/inside/poses";
+import { PersonDoing } from "../src/core/sortie";
 import { DEEP, helmetGeometry, suitGeometry } from "../src/probe3d/people/suit";
 import { about, held, type Quat, Rig, turn, type Vec } from "../src/probe3d/people/rig";
 
@@ -136,6 +138,31 @@ describe("people: the skeleton", () => {
         rig.reach(side, [0, 1, 3], 1);
         const reach = far(rig.joint(`${side} Hand`), shoulder);
         assert.ok(reach > long[0] + long[1] - 0.01 && reach < long[0] + long[1]);
+      }
+    }
+  });
+
+  it("whoever aims has both hands at the gun and the feet on the floor, also when ducked", () => {
+    for (const sex of SEXES) {
+      for (const low of [0, 0.5, 1]) {
+        for (const pitch of [-0.4, 0, 0.4]) {
+          const rig = new Rig(frames[sex]);
+          rig.play(moves[sex].stand, 1);
+          const doing = stance({ doing: PersonDoing.Aim, sex, pitch, low, loading: false, speed: 0, time: 1 });
+          assert.equal(doing.holds, "gun");
+          if (doing.lean) rig.lean(...doing.lean);
+          rig.solve();
+          const feet = [rig.joint("L Foot"), rig.joint("R Foot")];
+          const eyes = rig.eyes()[1];
+          rig.crouch(doing.low ?? 0);
+          near(rig.joint("L Foot"), feet[0], 0.01);
+          near(rig.joint("R Foot"), feet[1], 0.01);
+          assert.ok(eyes - rig.eyes()[1] >= 0.4 * low, `${sex} ${low}: eyes down by ${eyes - rig.eyes()[1]}`);
+          for (const [side, h] of [["L", doing.left!], ["R", doing.right!]] as const) {
+            rig.reach(side, h.at, h.share, h.hold);
+            near(rig.joint(`${side} Hand`), h.at, 0.03, `${sex} ${side} low ${low} pitch ${pitch}`);
+          }
+        }
       }
     }
   });

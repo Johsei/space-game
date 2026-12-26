@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 
 use sim::Et;
 use sim::arena::{Arena, Mode, Order, Pilot, SEATS, Setup};
+use sim::person::Walk;
 use sim::sortie::{Input, Phase};
 use sim::universe::{Whereabouts, is_near};
 
@@ -380,8 +381,10 @@ impl Host {
     /// Twenty times a second: the world goes on, everybody hears about it.
     pub fn tick(&mut self) {
         let mut news = Vec::new();
+        let mut shots = Vec::new();
         for _ in 0..STEPS_PER_TICK {
             self.step();
+            shots.extend_from_slice(&self.arena.world.shots);
             self.gather(&mut news);
         }
         self.say_goodbye();
@@ -409,7 +412,7 @@ impl Host {
             };
             self.letters.push(Letter {
                 line,
-                bytes: snapshot(&self.arena, i, progress, &news),
+                bytes: snapshot(&self.arena, i, progress, (&news, &shots)),
                 last: false,
             });
         }
@@ -450,7 +453,12 @@ impl Host {
                     self.arena.hand_over(g.id, Pilot::Computer);
                 } else if g.silent >= HOLD {
                     g.input.controls = Default::default();
-                    (g.input.walk.ahead, g.input.walk.aside) = (0.0, 0.0);
+                    g.input.walk = Walk {
+                        facing: g.input.walk.facing,
+                        pitch: g.input.walk.pitch,
+                        armed: g.input.walk.armed,
+                        ..Walk::default()
+                    };
                 }
             }
             // Before the first word nobody is at the sticks.
@@ -509,6 +517,7 @@ impl Host {
                 ships: c.tally.ships_down,
                 drones: c.tally.drones_down,
                 lost: s.lost,
+                taken: c.tally.ships_taken,
                 look: guest.map_or(0, |g| g.look),
             }
         });

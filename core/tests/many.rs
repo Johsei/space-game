@@ -47,6 +47,14 @@ const IDLE: Input = Input {
         ahead: 0.0,
         aside: 0.0,
         facing: 0.0,
+        pitch: 0.0,
+        sprint: false,
+        jump: false,
+        duck: false,
+        armed: false,
+        aim: false,
+        fire: false,
+        load: false,
     },
 };
 

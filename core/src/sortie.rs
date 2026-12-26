@@ -19,6 +19,7 @@
 //! In the universe ([`State::universe`]) the flight takes place at a date, and what happens to a
 //! ship stays: [`State::record`] and [`State::resume`] carry it over, see [`crate::universe`].
 
+use crate::boarding::Boat;
 use crate::bots;
 use crate::civil::{self, Vessel};
 use crate::class::Class;
@@ -26,10 +27,12 @@ pub use crate::combat::TUBES;
 use crate::combat::{self, Controls, LAUNCH_RANGE};
 use crate::condition::{self, Crew, Gear};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
+use crate::folk::{Crowd, Folk};
 use crate::helm::{self, Around, Beam, Near, Rules, Steering};
-use crate::person::{Person, Walk};
+use crate::person::{Person, Place, Shot, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::region::HIGHWATCH_ALTITUDE;
+use crate::rng::Rng;
 use crate::sight::{self, Danger, Passing};
 use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Radians, Seconds};
 use crate::universe::{self, Record, Whereabouts};
@@ -304,6 +307,12 @@ pub struct Flight {
     pub leaving: Option<Port>,
     /// The one who flies it: at the helm or on foot.
     pub person: Person,
+    /// Nobody's: a computer opponent flies it, and there is only its crew on board.
+    pub bot: bool,
+    /// Seconds until the next pod or suit is ready.
+    pub hangar: f64,
+    /// Seconds they have held the bridge of another ship, see [`crate::boarding::TAKING`].
+    pub holding: f64,
 }
 
 impl Flight {
@@ -322,6 +331,9 @@ impl Flight {
             origin: Vec3::ZERO,
             leaving: None,
             person: Person::at_helm(id),
+            bot: false,
+            hangar: 0.0,
+            holding: 0.0,
         }
     }
 }
@@ -387,6 +399,19 @@ pub struct State {
     pub universe: Option<Et>,
     /// Ships of other teams are out to fight, see [`State::pressed`].
     pub war: bool,
+    /// Everybody who is no player, where a player could meet them (E-064).
+    pub folk: Vec<Folk>,
+    /// Where they are.
+    pub crowds: Vec<Crowd>,
+    /// What holds on to hulls to get somebody inside, and the holes that are left.
+    pub boats: Vec<Boat>,
+    /// Shots with handguns in the last step.
+    pub shots: Vec<Shot>,
+    /// How good the crews of other ships are on foot.
+    pub guards: bots::Skill,
+    pub(crate) next_folk: u32,
+    /// For everything on foot; the fight in space has dice of its own.
+    pub(crate) dice: Rng,
 }
 
 /// Radius of the station's orbit.
@@ -457,6 +482,13 @@ impl State {
             own: 0,
             universe: None,
             war: false,
+            folk: Vec::new(),
+            crowds: Vec::new(),
+            boats: Vec::new(),
+            shots: Vec::new(),
+            guards: bots::Skill::Medium,
+            next_folk: 0,
+            dice: Rng::new(u64::from(seed), &[0xF007]),
         }
     }
 
@@ -504,7 +536,10 @@ impl State {
     pub fn begin(&mut self, i: usize, start: Start) {
         let id = self.fight.crafts[i].id;
         self.clear_out(id);
-        self.flights[i] = Flight::new(id, Phase::Free);
+        self.flights[i] = Flight {
+            bot: self.flights[i].bot,
+            ..Flight::new(id, Phase::Free)
+        };
         let craft = &mut self.fight.crafts[i];
         craft.renew();
         if start == Start::Raid {
@@ -863,6 +898,7 @@ impl State {
     /// Takes a ship out.
     pub fn leave(&mut self, id: u32) {
         if let Some(i) = self.fight.index(id) {
+            self.clear_out(id);
             self.fight.leave(id);
             self.flights.remove(i);
         }
@@ -1191,6 +1227,7 @@ impl State {
     /// without one is left alone.
     pub fn step(&mut self, inputs: &[Input]) {
         self.fight.happenings.clear();
+        self.shots.clear();
         // What the ship's own pilots do they decide before anybody has moved.
         let inputs: Vec<Input> = (0..self.flights.len())
             .map(|i| self.decide(i, inputs.get(i).copied().unwrap_or_default()))
@@ -1225,6 +1262,8 @@ impl State {
             let known = !self.fight.mirror || self.fight.crafts[i].id == self.own;
             self.tread(i, known.then_some(&x.walk));
         }
+        self.live();
+        self.board_ships();
     }
 
     /// Puts the ship's own pilot in the player's place where the player wants it.
@@ -1293,8 +1332,12 @@ impl State {
             x.controls.halt = !x.orders.autopilot && !universe::is_safe(&self.orbit(i, 1));
         } else {
             x.controls.halt = true;
-            // Where nobody can harm it the ship waits; outside it fights or goes there.
-            x.orders.autopilot = !self.fight.crafts[i].shelter;
+            // Where nobody can harm it the ship waits; outside it fights or goes there. It does
+            // not leave its player behind on another ship.
+            let me = &self.flights[i].person;
+            let away = me.place != Place::Ship(self.fight.crafts[i].id);
+            let abroad = away && !matches!(me.place, Place::Station(_));
+            x.orders.autopilot = !self.fight.crafts[i].shelter && (!abroad || self.pressed(i));
         }
         x
     }

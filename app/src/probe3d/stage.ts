@@ -464,6 +464,10 @@ export abstract class View implements Bench {
       r.now = false;
       for (const o of parts) o.visible = true;
       next.forEach((o, i) => (o.frustumCulled = culled[i]));
+      // The next parts have to come into the shadows as well, and whoever goes in wants to see those of all.
+      r.inner.scene.traverse((o) => {
+        if (o instanceof THREE.DirectionalLight && o.shadow) o.shadow.needsUpdate = true;
+      });
     };
   }
 

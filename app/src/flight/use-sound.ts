@@ -42,6 +42,13 @@ export function useFlightSound(visible: boolean): FlightSound {
       setOn(!on);
       audio.current?.setOn(!on);
     },
-    update: (session, events) => audio.current?.update(session.view, events, session.running && session.warp === 1),
+    update: (session, events) => {
+      const sound = audio.current;
+      if (!sound) return;
+      sound.update(session.view, events, session.running && session.warp === 1);
+      const { foot, boats } = session.now;
+      const here = foot.ride?.on ?? foot.places[0]?.ship;
+      sound.onFoot(foot, session.shots, session.running && boats.some((b) => b.on === here && b.burnt < 1));
+    },
   };
 }

@@ -2,7 +2,7 @@
 
 use sim::arena::{Order, obey};
 use sim::class::Class;
-use sim::inside::{Joint, Kind, LOCK_FLOOR, Plan, locals, ship, station, turned};
+use sim::inside::{Joint, Kind, LOCK_FLOOR, Leg, Plan, ship, station, turned};
 use sim::person::{Place, RUN, Walk};
 use sim::pilot::{Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
@@ -136,6 +136,7 @@ fn run_to(s: &mut State, i: usize, to: Vec3, most: u32) {
             ahead: (far / 0.5).min(1.0),
             aside: 0.0,
             facing: libm::atan2(-d.z, d.x) - me.turned,
+            ..Walk::default()
         };
         s.step(&inputs);
         let v = s.flights[i].person.v.norm();
@@ -246,22 +247,146 @@ fn whoever_is_on_foot_does_not_steer() {
     assert_eq!(s.flights[0].phase, Phase::Free);
 }
 
+/// How far somebody stands from where the floor would have them, m.
+fn off_the_floor(s: &State, place: Place, r: Vec3) -> f64 {
+    s.plan(place)
+        .map_or(0.0, |p| (p.stand(r, |_| true) - r).norm())
+}
+
 #[test]
-fn the_people_of_a_station_keep_to_its_floor() {
-    for place in Station::ALL {
-        let plan = station(place);
-        for n in 0..4_000 {
-            for who in locals(place, f64::from(n) * 0.5) {
-                let stands = plan.stand(who.r, |_| false);
-                assert!(
-                    near(stands, who.r, 0.02),
-                    "{place:?} {who:?} would stand at {stands:?}"
-                );
+fn from_every_thing_to_every_other_there_is_a_way() {
+    for (name, plan) in plans() {
+        let spots = plan.spots();
+        assert!(spots.len() > 3, "{name}: {}", spots.len());
+        for (k, s) in spots.iter().enumerate() {
+            assert!(plan.free(s.at), "{name}: {s:?} is not free");
+            let to = spots[(k * 7 + 3) % spots.len()].at;
+            let mut at = s.at;
+            for n in 0.. {
+                assert!(n < 80, "{name}: {:?} to {to:?} hangs at {at:?}", s.at);
+                if (at - to).norm() < 0.3 {
+                    break;
+                }
+                match plan.way(at, to) {
+                    Some(Leg::Walk(p)) => {
+                        // In steps, as somebody walks who does not see the walls.
+                        for _ in 0..2_000 {
+                            let d = Vec3::new(p.x - at.x, 0.0, p.z - at.z);
+                            if d.norm() < 0.1 {
+                                break;
+                            }
+                            at = plan.stand(at + d / d.norm() * 0.08, |_| false);
+                        }
+                    }
+                    Some(Leg::Ride(up)) => at.y = plan.stop(at, up).expect("a lift"),
+                    None => panic!("{name}: no way from {at:?} to {to:?}"),
+                }
             }
         }
-        // They move no faster than they walk.
-        for (a, b) in locals(place, 100.0).iter().zip(locals(place, 100.1)) {
-            assert!((a.r - b.r).norm() < 0.12);
+    }
+}
+
+#[test]
+fn the_people_of_a_station_do_things_and_walk_through_nobody() {
+    let mut s = harbour();
+    go_ashore(&mut s);
+    // In the middle of the way
+    run_to(&mut s, 0, Vec3::new(27.0, -1.0, 0.0), 9_000);
+    wait(&mut s, 60);
+    assert!(s.folk.len() >= 10, "{} people", s.folk.len());
+    let start: Vec<Vec3> = s.folk.iter().map(|f| f.me.r).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut moved = vec![0.0_f64; s.folk.len()];
+    for n in 0..60 * 180 {
+        wait(&mut s, 1);
+        let me = s.flights[0].person;
+        for (k, f) in s.folk.iter().enumerate() {
+            seen.insert(format!("{:?}", f.doing));
+            moved[k] = moved[k].max((f.me.r - start[k]).norm());
+            if f.me.lift.is_none() {
+                assert!(off_the_floor(&s, f.me.place, f.me.r) < 0.05, "{n}: {f:?}");
+            }
+            assert!(f.me.v.norm() < 2.6, "{f:?}");
+            let gap = (f.me.r - me.r).norm();
+            assert!(gap > 0.4, "{n}: {gap} m from {f:?}");
         }
+    }
+    let walked = moved.iter().filter(|m| **m > 5.0).count();
+    assert!(walked * 3 > moved.len() * 2, "{moved:?}");
+    assert!(seen.len() >= 5, "{seen:?}");
+}
+
+#[test]
+fn one_jumps_ducks_and_runs() {
+    let mut s = harbour();
+    go_ashore(&mut s);
+    run_to(&mut s, 0, Vec3::new(27.0, -1.0, 0.0), 9_000);
+    let with = |walk: Walk| Input {
+        walk,
+        ..Input::default()
+    };
+    let facing = s.flights[0].person.heading;
+    let mut top = 0.0_f64;
+    let mut air = 0;
+    let jump = Walk {
+        jump: true,
+        facing,
+        ..Walk::default()
+    };
+    s.step(&[with(jump)]);
+    for _ in 0..120 {
+        s.step(&[with(Walk {
+            facing,
+            ..Walk::default()
+        })]);
+        top = top.max(s.flights[0].person.up);
+        air += u32::from(s.flights[0].person.up > 0.0);
+    }
+    // v²/2a and 2v/a with 3.1 m/s and 6 m/s²
+    assert!((top - 0.80).abs() < 0.05, "{top} m");
+    assert!((56..66).contains(&air), "{air} steps in the air");
+    let speed = |s: &mut State, walk: Walk| {
+        for _ in 0..60 {
+            s.step(&[with(Walk {
+                ahead: 1.0,
+                facing,
+                ..walk
+            })]);
+        }
+        s.flights[0].person
+    };
+    let fast = speed(
+        &mut s,
+        Walk {
+            sprint: true,
+            ..Walk::default()
+        },
+    );
+    assert!(fast.v.norm() > 5.8, "{} m/s", fast.v.norm());
+    let low = speed(
+        &mut s,
+        Walk {
+            duck: true,
+            sprint: true,
+            ..Walk::default()
+        },
+    );
+    assert!(low.v.norm() < 2.0 && low.tall() < 1.2, "{low:?}");
+}
+
+#[test]
+fn a_shot_ends_at_walls_and_closed_doors() {
+    // The bridge of the Kestrel: a cockpit with the lift behind.
+    let plan = ship(Class::Kestrel);
+    let from = plan.helm.unwrap().beside + Vec3::new(0.0, 1.6, 0.0);
+    for n in 0..64 {
+        let a = f64::from(n) * 0.1;
+        let dir = Vec3::new(libm::cos(a), 0.0, libm::sin(a));
+        let open = plan.reach(from, dir, 60.0, |_| false);
+        let shut = plan.reach(from, dir, 60.0, |_| true);
+        assert!(shut <= open + 1e-9 && open < 40.0, "{n}: {shut} {open}");
+        // Just before the end it is still inside.
+        let at = from + dir * (shut - 0.4).max(0.0);
+        assert!(plan.ceiling(at).is_finite());
     }
 }
