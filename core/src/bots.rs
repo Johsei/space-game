@@ -13,7 +13,7 @@ fn unit(v: Vec3) -> Vec3 {
 }
 
 /// Stick towards a direction.
-fn turn_to(c: &mut Controls, s: &State, i: usize, dir: Vec3) {
+pub(crate) fn turn_to(c: &mut Controls, s: &State, i: usize, dir: Vec3) {
     let craft = &s.crafts[i];
     let (up, right) = level(craft.ship.attitude, craft.around.up);
     let ahead = dir.dot(craft.ship.attitude.nose());
@@ -153,6 +153,18 @@ const LEASH: f64 = 9_000.0;
 /// what to send a missile after.
 #[must_use]
 pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
+    duel_near(s, i, skill, s.meeting(), LEASH)
+}
+
+/// The same, but it turns back when it is farther than `leash` from `middle`, both in m.
+#[must_use]
+pub fn duel_near(
+    s: &sortie::State,
+    i: usize,
+    skill: Skill,
+    middle: Vec3,
+    leash: f64,
+) -> (Input, Option<u32>) {
     let fight = &s.fight;
     let craft = &fight.crafts[i];
     let ship = &craft.ship;
@@ -170,7 +182,7 @@ pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
         .map(|(id, r)| (id, r - ship.r))
         .min_by(|a, b| a.1.norm().total_cmp(&b.1.norm()));
 
-    let home = s.meeting() - ship.r;
+    let home = middle - ship.r;
     let coming = threats(fight, i);
     let within = |t: f64| coming.iter().filter(|x| x.0 < t).count();
     // One missile alone is the business of the point defence, as long as that is not too hot.
@@ -194,7 +206,7 @@ pub fn duel(s: &sortie::State, i: usize, skill: Skill) -> (Input, Option<u32>) {
             .filter(|a| (a.r - ship.r).norm() < skill.guns());
         let way = match prey {
             // Nobody fights in a harbour.
-            _ if home.norm() > LEASH || craft.shelter => home,
+            _ if home.norm() > leash || craft.shelter => home,
             // Past it on one side rather than into it.
             Some((_, to)) if to.norm() < skill.room() => {
                 nose - to * (nose.dot(to) / to.dot(to)) + up * 0.05

@@ -1,11 +1,9 @@
 //! Bindings of the trial fight (AP-15). Translation only. A [`Combat`] never changes; advancing
 //! it gives a new one.
 
-use std::sync::Arc;
-
 use sim::arsenal::{Shot, layout};
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
-use sim::condition::{Crew, Gear};
+use sim::condition::Gear;
 use sim::helm::{self, Jets, Rules, Steering};
 
 use crate::pilot::{Quaternion, Vector};
@@ -559,69 +557,6 @@ pub fn combat_scene() -> CombatScene {
         suit_time_s: sim::condition::SUIT_TIME,
         suit_load_g: sim::condition::SUIT_LOAD,
         stim_time_s: sim::condition::STIM_TIME,
-    }
-}
-
-/// A fight at one moment.
-#[derive(uniffi::Object)]
-pub struct Combat {
-    state: State,
-    events: Vec<CombatEvent>,
-}
-
-impl Combat {
-    pub(crate) fn of(state: State) -> Arc<Self> {
-        Arc::new(Self {
-            state,
-            events: Vec::new(),
-        })
-    }
-}
-
-#[uniffi::export]
-impl Combat {
-    /// A new fight; the seed decides from where the attacks come. Under way, or standing
-    /// still against the orbit.
-    #[uniffi::constructor]
-    #[must_use]
-    pub fn start(seed: u32, moving: bool) -> Arc<Self> {
-        let mut state = if moving {
-            State::new(seed)
-        } else {
-            State::at_rest(seed)
-        };
-        // The crew knows what is coming.
-        state.crafts[0].ship.crew = Crew::ready(Gear::Suit);
-        Self::of(state)
-    }
-
-    /// The fight `steps` steps later, with the same input all the while.
-    #[must_use]
-    pub fn advance(&self, controls: CombatControls, rules: HelmRules, steps: u32) -> Arc<Self> {
-        let mut state = self.state.clone();
-        let rules = Rules::from(rules);
-        state.crafts[0].rules = if controls.autopilot {
-            rules.for_autopilot()
-        } else {
-            rules
-        };
-        let mut events = Vec::new();
-        for _ in 0..steps {
-            let c = if controls.autopilot {
-                sim::bots::instinct(&state, 0)
-            } else {
-                controls.into()
-            };
-            state.step(&[c]);
-            events.extend(events_of(&state));
-        }
-        Arc::new(Self { state, events })
-    }
-
-    /// Everything there is to show.
-    #[must_use]
-    pub fn view(&self) -> CombatView {
-        view(&self.state, 0, self.events.clone())
     }
 }
 

@@ -40,7 +40,7 @@ pub mod school;
 pub mod sight;
 pub mod sortie;
 pub mod station;
-pub mod tactics;
+pub mod stealth;
 pub mod time;
 pub mod traffic;
 pub mod trial;

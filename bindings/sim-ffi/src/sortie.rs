@@ -10,6 +10,7 @@ use sim::class::Class;
 use sim::pilot::{self, Port, STEP, Station};
 use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
+use sim::stealth::{self, Level, Mood, Stealth};
 use sim::trial;
 use sim::units::Seconds;
 
@@ -31,6 +32,67 @@ pub enum SortieStart {
     Raid,
     /// Docked at Highwatch with a Kestrel, for the guided first flight, see [`Sortie::lesson`].
     School,
+}
+
+/// How hard the stealth practice is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum HuntLevel {
+    /// Two hunters, not very good at shooting.
+    Calm,
+    /// Three.
+    Alert,
+    /// Four good ones.
+    Alarm,
+}
+
+/// What a hunter is up to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum HunterMood {
+    /// On its round.
+    Calm,
+    /// It looks for something it has noticed.
+    Curious,
+    /// It attacks the ship.
+    Hunting,
+}
+
+/// A hunter of the stealth practice; its ship is the one with the same number in
+/// [`SortieView::ships`].
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct Hunter {
+    /// Its number.
+    pub id: u32,
+    /// What it is up to.
+    pub mood: HunterMood,
+    /// How sure it is that somebody is there, 0 to 1.
+    pub notice: f64,
+    /// It sees the ship now.
+    pub sees: bool,
+    /// The ship as it is now would be seen from here, m.
+    pub sight_m: f64,
+    /// How far away it is, m.
+    pub distance_m: f64,
+    /// Where it thinks the ship is, from the ship, m.
+    pub guess: Option<Vector>,
+}
+
+/// How the stealth practice stands.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Hunt {
+    /// How hard it is.
+    pub level: HuntLevel,
+    /// The hunters that are left.
+    pub hunters: Vec<Hunter>,
+    /// How often the ship was found.
+    pub found: u32,
+    /// The time it took, s, once the ship is safe.
+    pub done_s: Option<f64>,
+    /// The way to the edge of the harbour, m; negative inside.
+    pub way_m: f64,
+    /// Size of the harbour, m.
+    pub harbour_m: f64,
+    /// It has to be slower than this there, m/s.
+    pub limit_m_per_s: f64,
 }
 
 /// What a pupil is to do now, in this order.
@@ -693,6 +755,7 @@ pub fn sortie_scene() -> SortieScene {
 pub struct Sortie {
     state: State,
     school: Option<School>,
+    hunt: Option<Stealth>,
     /// What the player does in the docking task: only that decides what happens.
     tape: Option<Tape>,
     events: Vec<CombatEvent>,
@@ -708,6 +771,7 @@ impl Sortie {
         Arc::new(Self {
             state,
             school: self.school,
+            hunt: self.hunt.clone(),
             tape: self.tape.clone(),
             events: Vec::new(),
         })
@@ -731,6 +795,7 @@ impl Sortie {
                 SortieStart::Raid => State::alone(seed, model.into(), Some(core::Start::Raid)),
             },
             school: (start == SortieStart::School).then(School::default),
+            hunt: None,
             tape: None,
             events: Vec::new(),
         })
@@ -743,7 +808,30 @@ impl Sortie {
         Arc::new(Self {
             state: trial::task(day),
             school: None,
+            hunt: None,
             tape: Some(Tape::default()),
+            events: Vec::new(),
+        })
+    }
+
+    /// The stealth practice: unseen past hunters into the harbour of Carillon.
+    #[uniffi::constructor]
+    #[must_use]
+    pub fn sneak(seed: u32, model: ShipModel, level: HuntLevel) -> Arc<Self> {
+        let (state, hunt) = Stealth::begin(
+            seed,
+            model.into(),
+            match level {
+                HuntLevel::Calm => Level::Calm,
+                HuntLevel::Alert => Level::Alert,
+                HuntLevel::Alarm => Level::Alarm,
+            },
+        );
+        Arc::new(Self {
+            state,
+            school: None,
+            hunt: Some(hunt),
+            tape: None,
             events: Vec::new(),
         })
     }
@@ -772,6 +860,7 @@ impl Sortie {
     ) -> Arc<Self> {
         let mut state = self.state.clone();
         let mut school = self.school;
+        let mut hunt = self.hunt.clone();
         let mut tape = self.tape.clone();
         let mut events = Vec::new();
         let input = core::Input {
@@ -790,7 +879,10 @@ impl Sortie {
             };
             if !over {
                 let input = tape.as_mut().map_or(input, |t| t.record(input));
-                state.step(&[input]);
+                match &mut hunt {
+                    Some(h) => h.step(&mut state, input),
+                    None => state.step(&[input]),
+                }
                 events.extend(events_of(&state, 0));
                 if let Some(s) = &mut school {
                     s.follow(&mut state, input.rules.steering);
@@ -800,6 +892,7 @@ impl Sortie {
         Arc::new(Self {
             state,
             school,
+            hunt,
             tape,
             events,
         })
@@ -913,10 +1006,49 @@ impl Sortie {
         })
     }
 
+    /// How the stealth practice stands; nothing in any other flight.
+    #[must_use]
+    pub fn hunt(&self) -> Option<Hunt> {
+        self.hunt.as_ref().map(|h| hunt_view(&self.state, h))
+    }
+
     /// Everything there is to show.
     #[must_use]
     pub fn view(&self) -> SortieView {
         view(&self.state, 0, self.events.clone())
+    }
+}
+
+fn hunt_view(s: &State, h: &Stealth) -> Hunt {
+    let own = s.fight.crafts[0].ship.r;
+    let hunters = h.watches.iter().filter_map(|w| {
+        let craft = s.fight.crafts.iter().find(|c| c.id == w.id && c.alive())?;
+        Some(Hunter {
+            id: w.id,
+            mood: match w.mood {
+                Mood::Calm => HunterMood::Calm,
+                Mood::Curious => HunterMood::Curious,
+                Mood::Hunting => HunterMood::Hunting,
+            },
+            notice: w.notice,
+            sees: w.sees,
+            sight_m: w.sight.0,
+            distance_m: (craft.ship.r - own).norm(),
+            guess: w.hint.map(|x| (s.by_wheel(x.r, x.v).0 - own).into()),
+        })
+    });
+    Hunt {
+        level: match h.level {
+            Level::Calm => HuntLevel::Calm,
+            Level::Alert => HuntLevel::Alert,
+            Level::Alarm => HuntLevel::Alarm,
+        },
+        hunters: hunters.collect(),
+        found: h.found,
+        done_s: h.done.map(|t| t.0),
+        way_m: (s.station(Station::Carillon).0 - own).norm() - core::HARBOUR.0,
+        harbour_m: core::HARBOUR.0,
+        limit_m_per_s: stealth::HARBOUR_SPEED.0,
     }
 }
 
