@@ -35,7 +35,7 @@ const wounded = (page) => page.evaluate(() => {
 const isLost = (page) => page.evaluate(() => {
   if (S.running && S.now.targets.length === 0 && S.now.timeS - (window.called ?? -99) > 20) {
     window.called = S.now.timeS;
-    S.call(2);
+    (S.call(0), S.call(1));
   }
   return S.view.hull <= 0;
 });
@@ -47,7 +47,7 @@ const WAYS = {
   "lost-Heron": lost("Heron"),
   "lost-Albatross": lost("Albatross"),
   "lost-bridge": lost("Heron", "bridge"),
-  fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => S.call(2)), s: 40 },
+  fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => (S.call(0), S.call(1))), s: 40 },
   // Out of the light of the Sun and back, at a hundred times the pace.
   night: { ship: "Kestrel", start: "flight-start", act: quick, s: 60, end: (page) => page.evaluate(() => {
     if (R.sun.intensity === 0) window.wasDark = true;

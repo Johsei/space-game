@@ -5,5 +5,5 @@ export {
   RoomKind, shipPlan, stationPlan,
   pathOf, replayTrial, type Lesson, LessonStep, type ParkedShip, type PortScene, type ShipFacts, shipFacts, ShipModel, Sortie, type SortieApproach,
   SortieAttack, SortieClearance, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene, type SortieShip,
-  SortieStart, SortieStation, type SortieVessel, type SortieView, SortieWarning, sortieScene, type TrialScene, trialScene, VesselKind,
+  SortieStart, SortieStation, type SortieVessel, type SortieView, SortieWarning, sortieScene, type TrialScene, trialScene, VesselKind, type Waves,
 } from "./generated/index";

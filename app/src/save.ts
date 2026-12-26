@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 
 import { type Repaired, repairSave, type SaveGame } from "./core/game";
+import type { RoomSkill } from "./core/room";
 import type { ShipModel } from "./core/sortie";
 import type { HelmSetup } from "./flight/setup";
 import type { Held, QualityKey } from "./probe3d/quality";
@@ -127,6 +128,8 @@ export interface Settings {
   scope?: "off" | "small" | "large";
   /** The guided first flight has been flown to its end. */
   schooled?: boolean;
+  /** How good the attackers in the fight alone are. */
+  raiders?: RoomSkill;
   /** The class of ship flown last. */
   ship?: ShipModel;
   /** How the ship is flown and what the screen shows; missing parts have their defaults. */

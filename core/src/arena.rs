@@ -17,6 +17,8 @@ use crate::sortie::{Input, Parked, Phase, Pointing, Start, State};
 use crate::time::et_to_unix;
 use crate::units::{Et, Seconds};
 use crate::universe::{Record, Whereabouts};
+use crate::vec3::Vec3;
+use crate::waves::{self, MENDED};
 
 /// Most players in one room.
 pub const SEATS: usize = 8;
@@ -24,17 +26,14 @@ pub const SEATS: usize = 8;
 pub const MOST_BOTS: u32 = 5;
 /// How long a lost ship stays out.
 pub const BACK_AFTER: Seconds = Seconds(10.0);
-/// Time to load a guided missile or a decoy.
-pub const RELOAD: Seconds = Seconds(12.0);
-/// Time between two waves.
-pub const BREAK: Seconds = Seconds(12.0);
+pub use crate::waves::{BREAK, RELOAD};
 /// In the universe at least so many of Carillon's berths stay free of ships whose players are
 /// away.
 const OPEN_BERTHS: usize = 3;
 /// After this time the civil traffic of the universe is the same again: a week.
 const TIMETABLE: f64 = 7.0 * 86_400.0;
-/// Most enemy ships in a wave.
-const MOST_ENEMIES: u32 = 4;
+/// Most ships in a room; the server's time is counted for so many.
+const MOST_SHIPS: usize = SEATS + MOST_BOTS as usize;
 /// Teams of [`Mode::Together`].
 const PLAYERS: u32 = 1;
 const ENEMIES: u32 = 2;
@@ -402,6 +401,7 @@ impl Arena {
     /// One step. A player without an input lets go of everything.
     pub fn step(&mut self, given: &[(u32, Input)]) {
         let mut inputs = Vec::with_capacity(self.seats.len());
+        let middle = self.middle().0;
         let mut shots = Vec::new();
         for (i, s) in self.seats.iter().enumerate() {
             inputs.push(match s.pilot {
@@ -411,7 +411,11 @@ impl Arena {
                 }
                 Pilot::Computer => fair(alone(&self.world, i)),
                 Pilot::Bot(skill) => {
-                    let (x, shot) = duel(&self.world, i, skill);
+                    let (x, shot) = if self.setup.mode == Mode::Together {
+                        waves::attack(&self.world, i, skill, middle)
+                    } else {
+                        duel(&self.world, i, skill)
+                    };
                     shots.extend(shot.map(|target| (i, target)));
                     x
                 }
@@ -455,13 +459,22 @@ impl Arena {
         }
     }
 
-    /// Whether anything hostile is left in [`Mode::Together`].
-    fn quiet(&self) -> bool {
-        let f = &self.world.fight;
-        f.drones.is_empty()
-            && !f.expected()
-            && !f.missiles.iter().any(|m| m.team != PLAYERS)
-            && !f.crafts.iter().any(|c| c.team == ENEMIES && c.alive())
+    /// Where the players fight and how that moves: the middle of those who are out, or else the
+    /// meeting place.
+    fn middle(&self) -> (Vec3, Vec3) {
+        let mut sum = (Vec3::ZERO, Vec3::ZERO);
+        let mut n = 0.0;
+        for c in &self.world.fight.crafts {
+            if c.team == PLAYERS && c.alive() && !c.shelter {
+                sum = (sum.0 + c.ship.r, sum.1 + c.ship.v);
+                n += 1.0;
+            }
+        }
+        if n > 0.0 {
+            (sum.0 / n, sum.1 / n)
+        } else {
+            (self.world.meeting(), Vec3::ZERO)
+        }
     }
 
     fn players(&self) -> impl Iterator<Item = &Seat> {
@@ -490,9 +503,14 @@ impl Arena {
                 for id in enemies {
                     self.leave(id);
                 }
-            } else if self.quiet() {
+            } else if waves::quiet(&self.world, PLAYERS) {
                 self.best = self.best.max(self.wave);
                 self.pause = BREAK.0;
+                for c in &mut self.world.fight.crafts {
+                    if c.team == PLAYERS && c.alive() {
+                        c.mend(MENDED.0, MENDED.1);
+                    }
+                }
             }
             return;
         }
@@ -510,33 +528,19 @@ impl Arena {
             return;
         }
         self.wave += 1;
-        let n = self.wave;
-        let harder = match self.setup.skill {
-            Skill::Easy => 0,
-            Skill::Medium => 1,
-            Skill::Hard => 2,
-        };
+        let players = u32::try_from(targets.len()).unwrap_or(1);
+        let next = waves::wave(self.wave, players, self.setup.skill);
         for &id in &targets {
-            let missiles = (n / 2 + harder).min(5);
-            let drones = (1 + n / 2).min(4);
             self.world
                 .fight
-                .attack(id, &[(0.5, 0, drones), (9.0, missiles, 0)]);
+                .attack(id, &[(0.5, 0, next.drones), (5.0, next.missiles, 0)]);
         }
-        // From the third wave on also ships, one more every other wave and with every second
-        // player.
-        let players = u32::try_from(targets.len()).unwrap_or(1);
-        if n >= 3 {
-            // The first ones fly a class worse: good pilots who dodge everything make a wave
-            // drag on for minutes.
-            let skill = match self.setup.skill {
-                Skill::Hard if n < 6 => Skill::Medium,
-                Skill::Medium if n < 6 => Skill::Easy,
-                skill => skill,
-            };
-            for _ in 0..((n - 1) / 2 + (players - 1) / 2).min(MOST_ENEMIES) {
-                self.enter(Pilot::Bot(skill), self.some_class());
-            }
+        let at = self.middle();
+        let first = self.seats.len();
+        for &(class, skill) in next.ships.iter().take(MOST_SHIPS.saturating_sub(first)) {
+            self.enter(Pilot::Bot(skill), class);
         }
+        let new: Vec<usize> = (first..self.seats.len()).collect();
+        waves::arrive(&mut self.world, &new, at, self.wave, &next);
     }
 }

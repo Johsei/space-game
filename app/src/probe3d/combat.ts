@@ -263,8 +263,11 @@ export class CombatRenderer extends Stage {
     this.drawMissiles(view, rel, here, live);
     this.drawDrones(view, rel);
     for (const r of view.rounds) {
-      // The rounds of the point defence are drawn as streams, splinters not at all.
-      if (!r.shell) continue;
+      // The rounds of a ship's point defence are drawn as streams, splinters not at all. Drones have only one light turret.
+      if (!r.shell) {
+        if (r.by === 0) this.streaks.line(rel(r), vec(r.velocity).sub(v).multiplyScalar(1 / 60), 0.2, RED, 5);
+        continue;
+      }
       // As seen from the moving ship: a streak along its way of the last 1/40 s.
       const p = rel(r);
       const way = vec(r.velocity).sub(v).multiplyScalar(1 / 40);

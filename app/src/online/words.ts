@@ -61,14 +61,21 @@ export function shotDown(events: readonly CombatEvent[], me: number | undefined,
   return { text: by === "" ? `${victim} ist verloren` : `${by} hat ${victim} abgeschossen`, bad: false };
 }
 
+/** How the waves stand. */
+export function waveLine(wave: number, pauseS: number): string {
+  // The core holds the last moment before a wave until somebody can be attacked.
+  if (pauseS > 0 && pauseS < 0.1) return `Welle ${wave + 1} wartet vor der Schutzzone`;
+  if (pauseS <= 0) return `Welle ${wave}`;
+  return `Welle ${wave + 1} in ${Math.ceil(pauseS)} s`;
+}
+
+/** A wave begins, with so many ships. */
+export const waveNews = (wave: number, ships: number): string =>
+  `Welle ${wave}: ${ships === 0 ? "Drohnen" : ships === 1 ? "ein Kriegsschiff" : `${ships} Kriegsschiffe`}`;
+
 /** One line under the speed: how it stands. */
 export function standing(r: RoomView): string {
-  if (r.setup.mode === RoomMode.Together) {
-    // The core holds the last moment before a wave until somebody can be attacked.
-    if (r.pauseS > 0 && r.pauseS < 0.1) return `Welle ${r.wave + 1} wartet vor der Schutzzone`;
-    if (r.wave === 0) return "Gleich kommt Welle 1";
-    return r.pauseS > 0 ? `Welle ${r.wave} geschafft` : `Welle ${r.wave}`;
-  }
+  if (r.setup.mode === RoomMode.Together) return waveLine(r.wave, r.pauseS);
   const me = r.entries.find((e) => e.id === r.me);
   return `${me?.ships ?? 0} : ${me?.lost ?? 0}`;
 }

@@ -7,9 +7,11 @@ import { initCore } from "../src/core";
 import { gearLine, sketch, stimLine } from "../src/combat/damage";
 import { CrewGear, HelmMode } from "../src/core/combat";
 import { CONTROLS, DEFAULT_SETUP, rulesOf, withControl } from "../src/flight/setup";
+import { RoomSkill } from "../src/core/room";
 import { LessonStep, replayTrial, SortieAttack, SortieClearance, SortieMark, SortiePhase, SortiePointing, shipFacts, ShipModel, SortieStart, SortieStation, SortieWarning, trialScene, VesselKind } from "../src/core/sortie";
 import { hailed, markOf, stationKey } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
+import { waveLine, waveNews } from "../src/online/words";
 import { coach, LESSONS } from "../src/flight/lesson";
 import { alarm, clearance, dockHint, duration, metres, pace, shipFactsLine, stopwatch, VESSEL_KIND } from "../src/flight/words";
 import { CORE } from "./core-file";
@@ -181,6 +183,7 @@ describe("one flight", () => {
   it("weapons work only when unlocked; marked drones get the missiles", () => {
     const s = new SortieSession(5, SortieStart.Raid);
     assert.ok(s.armed);
+    s.call(SortieAttack.Drones);
     wait(s, 60, () => s.now.targets.length > 0 || !s.running);
     s.armed = false;
     s.setInput("keys", { ...IDLE, missile: true });
@@ -193,6 +196,19 @@ describe("one flight", () => {
     assert.equal(s.view.tubesLeft, s.place.tubes - 1);
     assert.equal(s.marked.size, 0);
     assert.equal(s.view.own.length, 1);
+  });
+});
+
+describe("waves of attackers", () => {
+  it("drones first, then a warship with a name; the crew counts what it has held out", () => {
+    const s = SortieSession.raid(2, ShipModel.Heron, RoomSkill.Easy);
+    assert.equal(waveLine(s.waves!.wave, s.waves!.pauseS), "Welle 1 in 3 s");
+    s.order({ autopilot: true });
+    wait(s, 240, () => s.waves!.wave === 2);
+    assert.equal(s.waves!.held, 1);
+    assert.equal(s.now.ships.length, 1);
+    assert.ok(s.nameOf(s.now.ships[0].id).length > 2 && s.nameOf(s.view.id) === "");
+    assert.equal(waveNews(2, 1), "Welle 2: ein Kriegsschiff");
   });
 });
 
@@ -459,7 +475,9 @@ describe("the docking task of the day", () => {
     assert.ok(!s.alone);
     const before = s.now;
     s.aimFor(before.goal === SortieStation.Longshore ? SortieStation.Highwatch : SortieStation.Longshore);
-    s.call(SortieAttack.Raid);
+    s.call(SortieAttack.Drones);
+    s.assail(RoomSkill.Easy);
+    assert.equal(s.waves, undefined);
     assert.deepEqual([s.now.goal, s.now.threatened, s.now.timeS], [before.goal, false, before.timeS]);
     assert.equal(new SortieSession(1, SortieStart.Docked).tape().byteLength, 0);
   });

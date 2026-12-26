@@ -93,6 +93,12 @@ const DRONE_REACH: f64 = 40_000.0;
 /// Rounds of a point defence that finish a drone.
 const DRONE_ARMOUR: f64 = 12.0;
 const DRONE_ROUND_SPEED: f64 = 850.0;
+/// A drone has a turret of its own against missiles: it reaches this far, m, …
+const DRONE_GUARD: f64 = 450.0;
+/// … fires so many rounds every [`GUN_BEAT`] steps, …
+const DRONE_ROUNDS: u32 = 2;
+/// … and is laid this badly, one standard deviation, rad. It is a light one without a gunner.
+const DRONE_LAY: f64 = 0.006;
 /// Radius of the disc one has to hit, m.
 const DRONE_RADIUS: f64 = 3.0;
 /// Guided missiles a new ship of a class stands; the next one is the end.
@@ -325,7 +331,7 @@ pub struct Drone {
     pub away: f64,
     /// Where it turns away to.
     pub aside: Vec3,
-    /// Counts down through burst and pause, s.
+    /// Counts down through burst and pause, s; without end for one that never shoots.
     pub gun: f64,
     /// Place and velocity at the start of the step.
     pub was: (Vec3, Vec3),
@@ -569,6 +575,27 @@ impl Craft {
             ..Crew::default()
         };
         self.tubes = TUBES;
+    }
+
+    /// What the crew can do without a station: a share of the hull, the holes in the cabin, so
+    /// many broken parts, engines first, and everything loaded. Whoever is hurt stays so.
+    pub(crate) fn mend(&mut self, hull: f64, parts: u32) {
+        let ship = &mut self.ship;
+        ship.hull = (ship.hull + hull).min(1.0);
+        let d = &mut ship.damage;
+        (d.holes, d.air, d.leak) = (0.0, 1.0, 0.0);
+        for _ in 0..parts {
+            for bits in [&mut d.engines, &mut d.jets, &mut d.mounts, &mut d.launchers] {
+                if *bits != 0 {
+                    // The lowest bit that is set.
+                    *bits &= *bits - 1;
+                    break;
+                }
+            }
+        }
+        self.ship.decoys = DECOYS;
+        self.tubes = self.tubes_whole().min(TUBES);
+        self.loading = (0.0, 0.0);
     }
 
     /// Takes over what another ship has left.
@@ -865,8 +892,10 @@ impl State {
         self.load();
         self.raise_waves();
         self.drop_decoys(inputs, field);
-        let fired = self.fly_drones(field);
+        let mut fired = self.fly_drones(field);
         self.fly_missiles(field);
+        // Once both have moved: a step at 7.7 km/s is 128 m.
+        self.guard_drones(&mut fired);
         self.fly_rounds(field);
         self.rounds.extend(fired);
         if self.mirror {
@@ -1361,8 +1390,8 @@ impl State {
         }
         let d = &mut self.drones[0];
         (d.r, d.v) = (r, v);
-        // Always in the pause between two bursts
-        d.gun = 3.0;
+        // Never done with the pause between two bursts.
+        d.gun = f64::INFINITY;
     }
 
     /// Whether an attack is still to come.
@@ -1549,6 +1578,39 @@ impl State {
         });
         self.drones = all;
         fired
+    }
+
+    /// The turrets of the drones, against the missile that is nearest to them of those that follow
+    /// them; adds the rounds they fire.
+    fn guard_drones(&mut self, fired: &mut Vec<Round>) {
+        if self.mirror {
+            return;
+        }
+        for d in &self.drones {
+            if d.gun.is_infinite() || !(self.steps + 5 * d.id).is_multiple_of(GUN_BEAT) {
+                continue;
+            }
+            let far = |m: &&Missile| (m.r - d.r).norm();
+            let next = (self.missiles.iter())
+                .filter(|m| m.lock == Lock::Drone(d.id) && far(m) < DRONE_GUARD)
+                .min_by(|a, b| far(a).total_cmp(&far(b)));
+            let Some((way, t)) = next.and_then(|m| lead(m.r - d.r, m.v - d.v, GUN_SPEED)) else {
+                continue;
+            };
+            let mut off = || self.rng.gauss() * DRONE_LAY;
+            let way = unit(unit(way) + Vec3::new(off(), off(), off()));
+            fired.push(Round {
+                by: 0,
+                team: 0,
+                shot: Shot::Slug,
+                many: DRONE_ROUNDS,
+                r: d.r,
+                v: d.v + way * GUN_SPEED,
+                grow: GUN_SPREAD * GUN_SPEED,
+                age: 0.0,
+                left: t + 0.3,
+            });
+        }
     }
 
     /// What ship `i`'s point defence should fire at by itself, in this order: number, place,
@@ -1837,7 +1899,7 @@ impl State {
                 self.note(Happening::RoundHit, at, c.id, p.by);
             }
         }
-        if p.team != 0 && !self.mirror {
+        if (p.team != 0 || p.shot == Shot::Slug) && !self.mirror {
             self.graze(p, sigma, passes);
         }
         p.many > 0 && p.left > 0.0
@@ -1856,7 +1918,7 @@ impl State {
                 .filter(|_| rng.next_f64() < one)
                 .count() as u32
         };
-        for k in (0..self.drones.len()).rev() {
+        for k in (0..self.drones.len()).rev().filter(|_| p.team != 0) {
             let d = self.drones[k];
             let Some((off, _)) = passes(d.was.0, d.r) else {
                 continue;

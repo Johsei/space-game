@@ -5,7 +5,7 @@ import { before, describe, it } from "node:test";
 import { etToDate, initCore } from "../src/core";
 import { Danger } from "../src/core/combat";
 import { type NearSnapshot, sceneAt, type Vec } from "../src/core/scene";
-import { SortieStart, SortieStation } from "../src/core/sortie";
+import { SortieAttack, SortieStart, SortieStation } from "../src/core/sortie";
 import { FlightChart, SUN_HEIGHT } from "../src/flight/chart";
 import { contactOf, stationOf } from "../src/flight/contacts";
 import { SortieSession } from "../src/flight/sortie";
@@ -106,6 +106,8 @@ describe("a flight on the map", () => {
 
   it("shows who attacks, where to, and what the ship knows of them", () => {
     const s = new SortieSession(3, SortieStart.Raid);
+    s.call(SortieAttack.Missiles);
+    s.call(SortieAttack.Drones);
     for (let i = 0; i < 80; i++) s.advance(0.05);
     const chart = new FlightChart(s, "day", NOON);
     const { near } = chart.now();

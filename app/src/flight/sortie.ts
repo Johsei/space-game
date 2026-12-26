@@ -2,7 +2,10 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent, CrewGear } from "@/core/combat";
-import { type HuntLevel, LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView } from "@/core/sortie";
+import { type HuntLevel, LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Waves } from "@/core/sortie";
+
+import type { RoomSkill } from "@/core/room";
+import { botName } from "@/online/words";
 
 import { blend, turn } from "./blend";
 import { Flight, surroundings } from "./flight";
@@ -16,6 +19,8 @@ export class SortieSession extends Flight {
   private flight: Handle;
   private before: SortieView;
   private rest = 0;
+  /** How the waves of attackers stand, once there are some (E-063). */
+  waves?: Waves;
 
   override readonly alone: boolean;
   override readonly pilot: boolean;
@@ -32,6 +37,13 @@ export class SortieSession extends Flight {
     this.lesson = this.flight.lesson();
     this.hunt = this.flight.hunt();
     this.armed = start === SortieStart.Raid || level !== undefined;
+  }
+
+  /** A fight against wave after wave of real ships. */
+  static raid(seed: number, model: ShipModel, skill: RoomSkill): SortieSession {
+    const s = new SortieSession(seed, SortieStart.Raid, model);
+    s.assail(skill, 3);
+    return s;
   }
 
   /** Unseen past hunters into the harbour of Carillon (AP-50). */
@@ -78,6 +90,19 @@ export class SortieSession extends Flight {
     this.armed = true;
     this.warp = 1;
     this.become(this.flight.call(attack));
+  }
+
+  /** From now on waves of attackers come, the first after `firstS`. */
+  assail(skill: RoomSkill, firstS = 8): void {
+    this.armed = true;
+    this.warp = 1;
+    this.become(this.flight.assail(skill, firstS));
+    this.waves = this.flight.waves();
+  }
+
+  /** The attackers have call signs, as in the rooms. */
+  override nameOf(id: number): string {
+    return this.waves && id !== this.view.id ? botName(id) : "";
   }
 
   dressCrew(gear: CrewGear): void {
@@ -159,6 +184,7 @@ export class SortieSession extends Flight {
     this.before = smooth ? this.now : view;
     this.now = view;
     if (this.hunt) this.hunt = next.hunt();
+    if (this.waves) this.waves = next.waves();
     if (this.lesson) {
       const step = this.lesson.step;
       this.lesson = next.lesson();

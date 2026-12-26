@@ -1,6 +1,6 @@
 // The scenes in which the speed of the pictures is measured, on phones (page "Messflug") and in the lab
 // (`tools/dev/perf.mjs`): always the same places, so numbers can be compared (docs/LEISTUNG.md).
-import { ShipModel, SortieStart } from "@/core/sortie";
+import { ShipModel, SortieAttack, SortieStart } from "@/core/sortie";
 import { SortieSession } from "@/flight/sortie";
 import type { CameraKey } from "@/probe3d/sortie";
 
@@ -48,7 +48,12 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   port: { name: "Vor der Station", camera: "chase", begin: () => pass(new SortieSession(SEED, SortieStart.Approach), 1) },
-  fight: { name: "Gefecht", camera: "chase", moving: true, begin: () => pass(new SortieSession(SEED, SortieStart.Raid), 6) },
+  fight: { name: "Gefecht", camera: "chase", moving: true, begin: () => {
+    // Always the same: a few missiles on their way, no wave that depends on the rules.
+    const s = new SortieSession(SEED, SortieStart.Raid);
+    s.call(SortieAttack.Missiles);
+    return pass(s, 3);
+  } },
   bridge: {
     name: "Brücke", camera: "bridge",
     begin: () => {
