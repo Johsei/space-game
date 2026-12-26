@@ -19,8 +19,12 @@ export interface Site extends Pick<Block, "key" | "a" | "way" | "slope" | "low" 
   colors: THREE.Color[];
   /** Number of the colour that shines, and the colour of its light: all lamps one sees in the rooms. */
   shines?: { made: number; light: string };
-  /** Points of light, as somebody set them for a bridge. */
+  /** Points of light, as somebody set them for a bridge or a dome. */
   lamps: Room["lamps"];
+  /** Light that is everywhere, with bridges: displays, lines of light, buttons. */
+  plain: number;
+  /** Of a round hall: from this height on, m over the floor, there is only its dome, a shell that looks outwards. */
+  dome?: number;
 }
 
 /** Pictures and signs give no light here, only their plates count. */
@@ -75,6 +79,13 @@ function shut(l: Layout, c: Cell, s: Shape): void {
   }
 }
 
+/** The line of light around the dome of a round hall lights the dome and the wall below it. */
+const cove = (c: Cell): Site["lamps"] => Array.from({ length: 48 }, (_, i) => {
+  const a = (i * Math.PI) / 24;
+  const r = c.half - 1.6;
+  return { at: [c.a[0] + r * Math.sin(a), c.a[1] + 8.9, c.a[2] + r * Math.cos(a)], color: "#dcebff", power: 0.45, reach: 16 };
+});
+
 /** Changes with everything the light hangs on, but not with the last digits of a sine. */
 function fingerprint(s: Shape, lamps: Site["lamps"], box: unknown): string {
   let sum = 0;
@@ -88,7 +99,7 @@ function fingerprint(s: Shape, lamps: Site["lamps"], box: unknown): string {
 
 export function sites(): Site[] {
   const all: Site[] = [];
-  const add = (key: string, s: Shape, lamps: Site["lamps"], box: Pick<Site, "a" | "way" | "slope" | "low" | "size">) => all.push({ key, ...s, lamps, ...box, of: fingerprint(s, lamps, box) });
+  const add = (key: string, s: Shape, lamps: Site["lamps"], plain: number, dome: number | undefined, box: Pick<Site, "a" | "way" | "slope" | "low" | "size">) => all.push({ key, ...s, lamps, plain, dome, ...box, of: fingerprint(s, lamps, [plain, box]) });
   const ships = [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map((m) => ({ key: `ship-${m}`, plan: shipPlan(m), taste: { ...TASTES[m], ...STYLES[m] } }));
   const stations = [SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => ({ key: `station-${s}`, plan: stationPlan(s), taste: STATIONS[s] }));
   for (const { key, plan, taste } of [...ships, ...stations]) {
@@ -102,7 +113,7 @@ export function sites(): Site[] {
       const s = shape(buildRoom(l, c, taste, PLATES, mats, () => "").group, lines, { mat: mats.white, light: lampColor(c, taste) });
       shut(l, c, s);
       const R = c.half;
-      add(`${key}/${c.index}`, s, [], c.long === 0 ? { a: c.a, way: c.way, slope: 0, low: [-R, 0, -R], size: [2 * R, c.high, 2 * R] }
+      add(`${key}/${c.index}`, s, c.long === 0 ? cove(c) : [], 0, c.long === 0 ? 8.8 : undefined, c.long === 0 ? { a: c.a, way: c.way, slope: 0, low: [-R, 0, -R], size: [2 * R, c.high, 2 * R] }
         : { a: c.a, way: c.way, slope: (c.b[1] - c.a[1]) / c.long, low: [-R, 0, 0], size: [2 * R, c.high, c.long] });
     }
   }
@@ -113,7 +124,7 @@ export function sites(): Site[] {
     const box = new THREE.Box3().setFromArray(s.corners);
     // Along the ship's nose, which is the room's -z
     const [w, h, d] = box.getSize(new THREE.Vector3()).toArray();
-    add(`bridge-${m}`, s, room.lamps, { a: [(box.min.x + box.max.x) / 2, box.min.y, box.max.z], way: [0, -1], slope: 0, low: [-w / 2, 0, 0], size: [w, h, d] });
+    add(`bridge-${m}`, s, room.lamps, room.ambient, undefined, { a: [(box.min.x + box.max.x) / 2, box.min.y, box.max.z], way: [0, -1], slope: 0, low: [-w / 2, 0, 0], size: [w, h, d] });
   }
   return all;
 }

@@ -48,7 +48,7 @@ window.start = async (o) => {
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   document.body.append(gl.domElement);
   await gl.init();
-  const bridge = new Bridge(gl, o.graphics);
+  const bridge = new Bridge(o.graphics);
   gl.toneMappingExposure = bridge.exposure;
   bridge.scene.background = new THREE.Color("#0a1830");
   const sun = new THREE.DirectionalLight("#fff4e6", 3);

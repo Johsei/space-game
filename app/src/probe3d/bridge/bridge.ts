@@ -7,7 +7,7 @@ import * as THREE from "three/webgpu";
 import { ShipModel } from "@/core/sortie";
 import type { BridgeData } from "@/flight/bridge-data";
 
-import { buildCabinMaterials, type CabinMat, cabinReflections, cabinSurfaces } from "../cabin";
+import { buildCabinMaterials, type CabinMat, cabinSurfaces } from "../cabin";
 import { Display } from "../display";
 import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
@@ -105,7 +105,6 @@ export class Bridge implements Inner {
   /** All lamps of all rooms, worked out beforehand. */
   private readonly lamps = new RoomLight();
   private readonly glow: Glow = { power: 1, red: 0 };
-  private readonly reflections: THREE.RenderTarget;
   private readonly people: People;
   private readonly surfaces: ReturnType<typeof cabinSurfaces>;
   private readonly interior: Interior;
@@ -134,14 +133,12 @@ export class Bridge implements Inner {
     return [...this.interior.persons, ...[...this.rooms.values(), ...this.theirCrews].map((r) => r.crew.group)];
   }
 
-  constructor(gl: THREE.WebGPURenderer, private readonly quality: QualityKey) {
-    this.reflections = cabinReflections(gl);
+  constructor(private readonly quality: QualityKey) {
     this.people = new People(qualityOf(quality).texels);
     this.surfaces = cabinSurfaces(qualityOf(quality).texels);
     this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
       () => (this.sun.shadow.needsUpdate = true), this.glow);
     this.scene.add(this.interior.group);
-    this.scene.environment = this.reflections.texture;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(quality === "low" ? 1024 : 2048);
     this.sun.shadow.autoUpdate = false;
@@ -249,8 +246,7 @@ export class Bridge implements Inner {
     const own = this.aboard(model);
     for (const [key, r] of this.rooms) r.group.visible = key === model;
     this.now = { ...own, model };
-    const { ambient, half } = own.room;
-    this.scene.environmentIntensity = ambient;
+    const { half } = own.room;
     this.shadowBox(half);
     this.sunWas.set(0, 0, 0);
     this.drawn.clear();
@@ -361,7 +357,6 @@ export class Bridge implements Inner {
     const { seated } = w.foot;
     const half = seated || this.interior.bridge ? room.half : 20;
     if (half !== this.half) this.shadowBox(half);
-    this.scene.environmentIntensity += ((seated || this.interior.bridge ? room.ambient : 0.5) - this.scene.environmentIntensity) * (1 - Math.exp(-dt * 3));
   }
 
   /** One display in a picture, the one that has waited longest. */
@@ -418,7 +413,6 @@ export class Bridge implements Inner {
       free();
       for (const d of displays.values()) d.dispose();
     }
-    this.reflections.dispose();
     this.lamps.dispose();
     this.sun.dispose();
   }

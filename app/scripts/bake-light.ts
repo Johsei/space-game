@@ -33,6 +33,8 @@ const USED = 0.85;
 const NEAR = 0.6;
 /** More of it than there really would be: the ceilings and lower walls are nearly black. */
 const THROWN = 1.8;
+/** Colour of the light that is everywhere on a bridge, for a `Room` with `ambient` 1. */
+const PLAIN = [0.24, 0.28, 0.32];
 /** Fall-off of the lamps, as with three.js' `PointLight`. */
 const DECAY = 1.8;
 const MOST = [30, 9, 48];
@@ -197,7 +199,7 @@ function trace(site: Site): Lit3 {
       const [dx, dy, dz] = [ux * c + uz * s, uy, uz * c - ux * s];
       const o = 3 * (i * RAYS + j);
       if (!tri.cast(x, y, z, dx, dy, dz, 200)) continue;
-      if (tri.behind) behind++;
+      if (tri.behind && (tri.t < 0.5 || y + dy * tri.t < a[1] + (site.dome ?? Infinity))) behind++;
       const { hit, t } = tri;
       const side = tri.normal[3 * hit] * dx + tri.normal[3 * hit + 1] * dy + tri.normal[3 * hit + 2] * dz > 0 ? -1 : 1;
       const nx = side * tri.normal[3 * hit], ny = side * tri.normal[3 * hit + 1], nz = side * tri.normal[3 * hit + 2];
@@ -223,7 +225,7 @@ function trace(site: Site): Lit3 {
       cell.set(back(p), o);
       up.set([nx, ny, nz], o);
     }
-    if (behind > 0.4 * RAYS) blind[i] = 1;
+    if (behind > 0.4 * RAYS || (site.dome && !tri.cast(x, y, z, 0, 1, 0, 200))) blind[i] = 1;
   }
 
   // A blind point gets the mean of those around it that see, ring by ring
@@ -311,7 +313,7 @@ function trace(site: Site): Lit3 {
   fill(direct);
   const [mean, from] = [new Float64Array(3 * count), new Float64Array(3 * count)];
   for (let i = 0; i < count; i++) {
-    const v = [0, 1, 2].map((k) => direct.mean[3 * i + k] + THROWN * bounced.mean[3 * i + k]);
+    const v = [0, 1, 2].map((k) => direct.mean[3 * i + k] + THROWN * bounced.mean[3 * i + k] + site.plain * PLAIN[k]);
     const l = lum(v[0], v[1], v[2]) || 1e-9;
     for (let k = 0; k < 3; k++) {
       mean[3 * i + k] = v[k];
