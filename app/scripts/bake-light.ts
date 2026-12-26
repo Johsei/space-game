@@ -320,6 +320,16 @@ function trace(site: Site): Lit3 {
       from[3 * i + k] = (direct.from[3 * i + k] + THROWN * bounced.from[3 * i + k]) / l;
     }
   }
+  // Its lamps run along the dome, closer to some points than to others by chance: as seen from below that makes blots.
+  if (site.dome) for (let round = 0; round < 2; round++) for (const v of [mean, from]) {
+    const was = v.slice();
+    for (let i = 0; i < count; i++) {
+      const [x, y, z] = [i % n[0], Math.floor(i / n[0]) % n[1], Math.floor(i / n[0] / n[1])];
+      if (place(x, y, z)[1] < a[1] + site.dome) continue;
+      const near = [[-1, 0], [1, 0], [0, -1], [0, 1], [0, 0]].map(([dx, dz]) => Math.min(n[0] - 1, Math.max(0, x + dx)) + n[0] * (y + n[1] * Math.min(n[2] - 1, Math.max(0, z + dz))));
+      for (let k = 0; k < 3; k++) v[3 * i + k] = near.reduce((sum, j) => sum + was[3 * j + k], 0) / near.length;
+    }
+  }
   const dark = blind.reduce((x, q) => x + q, 0);
   const all = Array.from({ length: count }, (_, i) => i).filter((i) => !blind[i]).map((i) => lum(mean[3 * i], mean[3 * i + 1], mean[3 * i + 2])).sort((p, q) => p - q);
   const many = all.length;
