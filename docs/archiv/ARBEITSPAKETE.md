@@ -665,3 +665,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** `yaw_does_not_roll_the_ship`, `bench.mjs` tippt dreimal
 
 **Abnahme:** 🧑 im Flug.
+
+## AP-53 Wellen mit echten Schiffen `[x]` (Wunsch von Jojo, 26.12.2026, E-063)
+
+- **Kern:** `waves.rs` stellt die Wellen zusammen und lässt sie anfliegen, für den Flug allein (`Assault`) und für Räume (`arena.rs`). `bots.rs`: gemeinsame Salven, Auffächern, Rollen je Klasse, Deckung, Ausweichen vor Zusammenstößen, höchstens zwei Raketen je Drohne. `combat.rs`: Turm der Drohnen, Flicken in der Pause. Der Bordcomputer kämpft jetzt auch gegen Schiffe
+- **App:** Karte vor dem Gefecht mit Schiff und Stufe, Stand der Wellen unter dem Tempo, Ansagen, Rufnamen der Gegner, überstandene Wellen am Ende. Im freien Flug lassen sich Wellen unter „Gegner rufen“ starten
+- **Tests:** `core/tests/waves.rs`: Schiffe werden mehr, Hafen hält sie auf, Salven aus 2,6 bis 4,8 km treffen binnen 2,5 s ein, niemand rammt, eine Lenkwaffe reicht für eine Drohne nicht sicher
+- **Ohne Ruckler:** Schiffe jeder Klasse und ihr Bild aus der Ferne werden gebaut, solange die Karte vor dem Gefecht zu sehen ist (`Fleet.prepare`). Vorher stand das Bild beim ersten Gegner einer Klasse 128 ms, hier im Container gemessen, jetzt 24 ms. `hitch.mjs` prüft das jede Nacht (`waves`)
+- **Erkenntnis:** Ohne Ausweichen rammten sich Computerpiloten bei 400 m/s ständig, das kostete die Albatross fast jedes Gefecht
+
+**Grenzen:** Angreifer erscheinen plötzlich in 9 km. Die Messszene „Gefecht“ hat jetzt drei Lenkwaffen im Anflug statt zwei, Zahlen von früher sind nur ungefähr vergleichbar.
+
+**Abnahme:** 🧑 Stufen, Länge und Gefühl.

@@ -62,11 +62,17 @@ impl From<RoomSetup> for Setup {
                 RoomMode::Universe => Mode::Universe,
             },
             bots: s.bots,
-            skill: match s.skill {
-                RoomSkill::Easy => Skill::Easy,
-                RoomSkill::Medium => Skill::Medium,
-                RoomSkill::Hard => Skill::Hard,
-            },
+            skill: s.skill.into(),
+        }
+    }
+}
+
+impl From<RoomSkill> for Skill {
+    fn from(s: RoomSkill) -> Self {
+        match s {
+            RoomSkill::Easy => Self::Easy,
+            RoomSkill::Medium => Self::Medium,
+            RoomSkill::Hard => Self::Hard,
         }
     }
 }

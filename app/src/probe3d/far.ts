@@ -91,6 +91,16 @@ export class Afar {
     } else if (!model.userData.far && (model.userData.farReady || !this.busy)) this.swap(model, true);
   }
 
+  /** Puts together what a model is from afar, before anybody sees one. */
+  prepare(model: THREE.Object3D): void {
+    model.userData.farReady = true;
+    model.updateMatrixWorld(true);
+    this.merge(model);
+    model.traverse((o) => {
+      if (o.userData.afar) o.visible = false;
+    });
+  }
+
   private first(model: THREE.Object3D): boolean {
     const n = (model.userData.pictures as number | undefined) ?? 0;
     if (n > FIRST) return false;

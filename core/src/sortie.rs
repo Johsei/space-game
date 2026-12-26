@@ -23,7 +23,7 @@ use crate::bots;
 use crate::civil::{self, Vessel};
 use crate::class::Class;
 pub use crate::combat::TUBES;
-use crate::combat::{self, Controls};
+use crate::combat::{self, Controls, LAUNCH_RANGE};
 use crate::condition::{self, Crew, Gear};
 use crate::constants::{GM_EARTH, PI, R_EARTH};
 use crate::helm::{self, Around, Beam, Near, Rules, Steering};
@@ -133,7 +133,7 @@ pub enum Start {
     Docked(Port),
     /// In front of Highwatch's port, standing still.
     Approach,
-    /// At the [`MEETING`] place, with an attack on its way.
+    /// At the [`MEETING`] place, the crew in suits, ready for [`crate::waves`].
     Raid,
     /// Round the [`MEETING`] place, nose towards it. The number spreads several ships around.
     Meeting(u32),
@@ -249,8 +249,6 @@ pub enum Attack {
     Missiles,
     /// Two drones.
     Drones,
-    /// Both in several waves.
-    Raid,
 }
 
 impl Attack {
@@ -258,7 +256,6 @@ impl Attack {
         match self {
             Self::Missiles => &[(1.0, 3, 0)],
             Self::Drones => &[(1.0, 0, 2)],
-            Self::Raid => &[(4.0, 2, 0), (18.0, 0, 2), (42.0, 3, 0), (60.0, 2, 2)],
         }
     }
 }
@@ -388,6 +385,8 @@ pub struct State {
     /// fills it up or mends it unless told to ([`State::refit`]). Weapons stay locked, and ships
     /// that touch push each other without harm.
     pub universe: Option<Et>,
+    /// Ships of other teams are out to fight, see [`State::pressed`].
+    pub war: bool,
 }
 
 /// Radius of the station's orbit.
@@ -457,6 +456,7 @@ impl State {
             vessels: Vec::new(),
             own: 0,
             universe: None,
+            war: false,
         }
     }
 
@@ -526,7 +526,6 @@ impl State {
             Start::Raid => {
                 p.r = Vec3::new(MEETING.0, 0.0, 0.0);
                 p.attitude = Attitude::facing(Vec3::new(1.0, 0.0, 0.0));
-                self.call(i, Attack::Raid);
             }
             Start::Harbour(n) => {
                 let a = f64::from(n) * 2.399_963_229_728_653;
@@ -851,6 +850,16 @@ impl State {
         c.was = (c.ship.r, c.ship.v);
     }
 
+    /// Puts ship `i` at `r` with `v`, both from the middle of the Earth, wherever that is.
+    pub(crate) fn appear(&mut self, i: usize, r: Vec3, v: Vec3, attitude: Attitude) {
+        self.flights[i].phase = Phase::Free;
+        let ship = &mut self.fight.crafts[i].ship;
+        (ship.r, ship.v, ship.attitude) = (r, v, attitude);
+        ship.rate = Vec3::ZERO;
+        let p = self.local(i);
+        self.put(i, &p);
+    }
+
     /// Takes a ship out.
     pub fn leave(&mut self, id: u32) {
         if let Some(i) = self.fight.index(id) {
@@ -1081,12 +1090,23 @@ impl State {
                 .any(|(k, f)| k != i && f.phase == Phase::Docked(port))
     }
 
+    /// Whether somebody is after ship `i`: missiles or drones, and where there is
+    /// [`State::war`] also ships that could send some.
+    #[must_use]
+    pub fn pressed(&self, i: usize) -> bool {
+        let f = &self.fight;
+        let near = |k: usize| {
+            f.foe(i, k) && (f.crafts[k].ship.r - f.crafts[i].ship.r).norm() < LAUNCH_RANGE
+        };
+        f.threatened(i) || (self.war && !f.crafts[i].shelter && (0..f.crafts.len()).any(near))
+    }
+
     /// Whether the docking computer can take over: near a free port, slow, nobody attacks.
     #[must_use]
     pub fn can_berth(&self, i: usize) -> bool {
         self.flights[i].clearance == Clearance::Granted
             && self.port_within(i, BERTH_RANGE, BERTH_SPEED)
-            && !self.fight.threatened(i)
+            && !self.pressed(i)
     }
 
     /// Whether ship `i` flies slower than `speed` within `range` of its goal, and that is free.
@@ -1103,8 +1123,7 @@ impl State {
     #[must_use]
     pub fn can_autopilot(&self, i: usize) -> bool {
         self.flights[i].phase == Phase::Free
-            && (self.fight.threatened(i)
-                || self.port_within(i, AUTODOCK_RANGE, MetersPerSecond(80.0)))
+            && (self.pressed(i) || self.port_within(i, AUTODOCK_RANGE, MetersPerSecond(80.0)))
     }
 
     /// Whether time may run faster: alone, nothing near, nobody attacks, no air.
@@ -1112,7 +1131,7 @@ impl State {
     pub fn can_warp(&self) -> bool {
         self.flights.len() == 1
             && self.flights[0].phase == Phase::Free
-            && !self.fight.threatened(0)
+            && !self.pressed(0)
             && self.height(0).0 > WARP_FLOOR.0
             && self.station_distance(0).0 > WARP_ROOM.0
     }
@@ -1223,14 +1242,24 @@ impl State {
         }
         if self.flights[i].phase != Phase::Free
             || !x.orders.autopilot
-            || !self.fight.threatened(i)
+            || !self.pressed(i)
             || (x.orders.berth && self.can_berth(i))
         {
             return x;
         }
         x.rules = x.rules.for_autopilot();
-        x.controls = bots::instinct(&self.fight, i);
         x.orders.pointing = Pointing::Free;
+        if self.war && self.fight.drones.is_empty() {
+            // Against ships it needs more than quick reactions.
+            let middle = self.fight.crafts[i].ship.r;
+            let (fly, shot) = bots::duel_near(self, i, bots::Skill::Hard, middle, f64::INFINITY);
+            x.controls = fly.controls;
+            if let Some(target) = shot {
+                self.fight.launch(i, target);
+            }
+            return x;
+        }
+        x.controls = bots::instinct(&self.fight, i);
         // One guided missile for every drone.
         let me = self.fight.crafts[i].id;
         let next = self.fight.drones.iter().map(|d| d.id).find(|&id| {
@@ -1318,7 +1347,7 @@ impl State {
         if goal.station.berths() > 1 && self.occupied(i, goal) {
             self.aim_for(i, goal.station);
         }
-        let threatened = self.fight.threatened(i);
+        let threatened = self.pressed(i);
         // The ship's own pilot asks by itself.
         let silent = matches!(self.flights[i].clearance, Clearance::None | Clearance::Full);
         if x.orders.autopilot
@@ -1478,7 +1507,7 @@ impl State {
         {
             around.guard = self.watch(i, c, &p, Meters(gap), out, v);
         }
-        if !self.fight.threatened(i) && self.by_station(i, orders.reference) {
+        if !self.pressed(i) && self.by_station(i, orders.reference) {
             around.near = Some(self.next_to(i, room));
         }
         let craft = &mut self.fight.crafts[i];

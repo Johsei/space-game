@@ -13,12 +13,14 @@ use sim::sortie::{self as core, State};
 use sim::stealth::{self, Level, Mood, Stealth};
 use sim::trial;
 use sim::units::Seconds;
+use sim::waves::Assault;
 
 use crate::combat::{
     self, CombatControls, CombatEvent, CombatView, CrewGear, DamageView, GunView, HelmRules,
     Passing,
 };
 use crate::foot::{self, FootView, FootWalk};
+use crate::net::RoomSkill;
 use crate::pilot::{Quaternion, Vector};
 
 /// Where a flight begins.
@@ -32,6 +34,19 @@ pub enum SortieStart {
     Raid,
     /// Docked at Highwatch with a Kestrel, for the guided first flight, see [`Sortie::lesson`].
     School,
+}
+
+/// How the waves of attackers stand (E-063).
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Waves {
+    /// How good the attackers are.
+    pub skill: RoomSkill,
+    /// The wave that is on or was last, from 1; 0 before the first.
+    pub wave: u32,
+    /// Waves held out.
+    pub held: u32,
+    /// Seconds until the next one, 0 while one is on.
+    pub pause_s: f64,
 }
 
 /// How hard the stealth practice is.
@@ -235,8 +250,6 @@ pub enum SortieAttack {
     Missiles,
     /// Two drones.
     Drones,
-    /// Both in several waves.
-    Raid,
 }
 
 /// One of the three stations.
@@ -437,7 +450,6 @@ impl From<SortieAttack> for core::Attack {
         match a {
             SortieAttack::Missiles => Self::Missiles,
             SortieAttack::Drones => Self::Drones,
-            SortieAttack::Raid => Self::Raid,
         }
     }
 }
@@ -758,6 +770,7 @@ pub struct Sortie {
     state: State,
     school: Option<School>,
     hunt: Option<Stealth>,
+    assault: Option<Assault>,
     /// What the player does in the docking task: only that decides what happens.
     tape: Option<Tape>,
     events: Vec<CombatEvent>,
@@ -774,6 +787,7 @@ impl Sortie {
             state,
             school: self.school,
             hunt: self.hunt.clone(),
+            assault: self.assault.clone(),
             tape: self.tape.clone(),
             events: Vec::new(),
         })
@@ -798,6 +812,7 @@ impl Sortie {
             },
             school: (start == SortieStart::School).then(School::default),
             hunt: None,
+            assault: None,
             tape: None,
             events: Vec::new(),
         })
@@ -811,6 +826,7 @@ impl Sortie {
             state: trial::task(day),
             school: None,
             hunt: None,
+            assault: None,
             tape: Some(Tape::default()),
             events: Vec::new(),
         })
@@ -833,8 +849,41 @@ impl Sortie {
             state,
             school: None,
             hunt: Some(hunt),
+            assault: None,
             tape: None,
             events: Vec::new(),
+        })
+    }
+
+    /// The same flight with waves of attackers from now on, the first after `first_s` seconds.
+    /// Nothing changes in the first flight, the docking task and the stealth practice.
+    #[must_use]
+    pub fn assail(&self, skill: RoomSkill, first_s: f64) -> Arc<Self> {
+        let mut state = self.state.clone();
+        let other = self.school.is_some() || self.hunt.is_some() || self.tape.is_some();
+        let assault = if other || self.assault.is_some() {
+            self.assault.clone()
+        } else {
+            Some(Assault::begin(&mut state, skill.into(), Seconds(first_s)))
+        };
+        Arc::new(Self {
+            state,
+            school: self.school,
+            hunt: self.hunt.clone(),
+            assault,
+            tape: self.tape.clone(),
+            events: Vec::new(),
+        })
+    }
+
+    /// How the waves stand; nothing where there are none.
+    #[must_use]
+    pub fn waves(&self) -> Option<Waves> {
+        self.assault.as_ref().map(|a| Waves {
+            skill: a.skill.into(),
+            wave: a.wave,
+            held: a.held,
+            pause_s: a.pause.max(0.0),
         })
     }
 
@@ -863,6 +912,7 @@ impl Sortie {
         let mut state = self.state.clone();
         let mut school = self.school;
         let mut hunt = self.hunt.clone();
+        let mut assault = self.assault.clone();
         let mut tape = self.tape.clone();
         let mut events = Vec::new();
         let input = core::Input {
@@ -881,9 +931,10 @@ impl Sortie {
             };
             if !over {
                 let input = tape.as_mut().map_or(input, |t| t.record(input));
-                match &mut hunt {
-                    Some(h) => h.step(&mut state, input),
-                    None => state.step(&[input]),
+                match (&mut hunt, &mut assault) {
+                    (Some(h), _) => h.step(&mut state, input),
+                    (_, Some(a)) => a.step(&mut state, input),
+                    _ => state.step(&[input]),
                 }
                 events.extend(events_of(&state, 0));
                 if let Some(s) = &mut school {
@@ -895,6 +946,7 @@ impl Sortie {
             state,
             school,
             hunt,
+            assault,
             tape,
             events,
         })

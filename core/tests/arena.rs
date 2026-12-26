@@ -198,7 +198,7 @@ fn waves_come_one_after_the_other_and_grow() {
         }
         let ships = a.seats.iter().filter(|s| s.id != me).count();
         let drones = a.world.fight.drones.len();
-        assert!(ships >= most.0 && drones > 0);
+        assert!(ships >= most.0 && ships + drones > 0);
         most = (ships, drones);
         a.world.fight.drones.clear();
         a.world.fight.missiles.clear();

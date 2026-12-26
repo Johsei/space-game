@@ -67,6 +67,8 @@ export class Fleet {
   private readonly ships = new Map<number, Hull>();
   private readonly parked = new Map<ShipModel, THREE.Group>();
   private readonly flames: Flames[];
+  /** One of each class that may come. Nobody sees them, but as long as they are there nothing has to be made for the next. */
+  private readonly patterns = new Map<ShipModel, THREE.Group>();
 
   constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, private readonly afar: Afar, look: ShipLook, private readonly quality: Quality) {
     this.flames = Array.from({ length: WITH_GAS }, () => new Flames(look));
@@ -83,6 +85,18 @@ export class Fleet {
     return this.flames.map((f) => f.group);
   }
 
+  /** Builds a ship of this class, better before the first one comes. Answers what is new, to be drawn once. */
+  prepare(look: ShipLook): THREE.Object3D[] {
+    if (this.patterns.has(look.model)) return [];
+    const g = this.yard.hull(look);
+    this.afar.prepare(g);
+    this.patterns.set(look.model, g);
+    const both = [g, this.yard.wounds(look).clone()];
+    for (const o of both) o.visible = false;
+    this.scene.add(...both);
+    return both;
+  }
+
   /** Something hit ship `id` at this place, seen from its middle. */
   hit(id: number, at: THREE.Vector3): void {
     const h = this.ships.get(id);
@@ -90,7 +104,9 @@ export class Fleet {
   }
 
   private hull(id: number, look: ShipLook): Hull {
-    const h: Hull = { group: this.yard.hull(look), look, wounds: new Wounds(look, this.yard.wounds(look)), turn: new THREE.Quaternion() };
+    const group = this.patterns.get(look.model)?.clone() ?? this.yard.hull(look);
+    group.visible = true;
+    const h: Hull = { group, look, wounds: new Wounds(look, this.yard.wounds(look)), turn: new THREE.Quaternion() };
     h.wounds.group.userData.apart = true;
     h.group.add(h.wounds.group);
     this.ships.set(id, h);

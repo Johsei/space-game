@@ -63,6 +63,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-058](entscheidungen/E-058.md) Leistung: im Container zählen, auf dem Handy messen (Messflug), nachts gegen Grenzen prüfen
 - [E-059](entscheidungen/E-059.md) Gröber zeichnen und an den Kanten entlang hochrechnen, volle Auflösung auf Wunsch 🧑
 - [E-062](entscheidungen/E-062.md) Licht in den Räumen wird vorher ausgerechnet und liegt als Datei bei
+- [E-063](entscheidungen/E-063.md) Wellen mit echten Schiffen, die zusammenarbeiten; Drohnen haben PDCs (Zahlen vorgeschlagen 🧑)
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 

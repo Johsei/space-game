@@ -10,6 +10,7 @@
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
+  - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
@@ -31,6 +32,7 @@
 |---|---|
 | Licht an Bord: Gefallen Räume, Halle und Brücken? Zu hell, zu dunkel, zu kühl? | AP-51, E-062 |
 | Schleichfahrt, neu: Versteht man ohne Erklärung, was zu tun ist und warum man entdeckt wird? Ist sie zu leicht oder zu schwer, zu kurz oder zu lang? | AP-50, E-061 |
+| Wellen mit echten Schiffen: Welche Stufe passt, wie weit kommst du? Merkt man, dass die Gegner zusammenarbeiten? Ist die Pause von 15 s lang genug? | AP-53, E-063 |
 | Gefecht mit neuer Physik: Sieht man, woher Raketen kommen und wohin die PDCs schießen? Sind Raketen zu leicht oder zu schwer abzuwehren? Lohnt es sich, mit den PDCs selbst auf Schiffe zu schießen? | AP-48, E-060 |
 | Gefechtsstand (Helm-Symbol): Versteht man Anzüge, Helme, Stim und Schadensbild? Gefallen die Anzüge? | AP-48 |
 | Gieren weit weg von Stationen: Bleibt das Schiff jetzt gerade, auch mit der Nase schräg nach oben oder unten? | AP-52 |

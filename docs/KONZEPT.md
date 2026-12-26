@@ -355,7 +355,7 @@ Ein Gefecht hat zwei Teile (E-031):
 1. **Lagebild:** Es beginnt über tausende Kilometer. Lenkflugkörper sind Minuten bis Stunden unterwegs, wer zuerst sieht und später gesehen wird, ist im Vorteil. Kurse, Ausweichmuster und Feuerfreigabe gibt der Spieler als Plan vor, auch am Handy (Designregel 10).
 2. **Die entscheidenden Minuten von Hand:** Kommen Lenkwaffen oder Drohnen nahe, kann der Spieler selbst fliegen. Das Schiff schaltet auf Gefechtsleistung: viel mehr Schub und schnelles Drehen, bezahlt mit Reaktionsmasse und der Belastung der Crew. Die Nahabwehr schießt selbst auf Raketen und Drohnen, auf Schiffe richtet sie der Spieler. Wer nicht da ist oder nicht will, wird vom Bordcomputer nach Dauerbefehl vertreten.
 
-Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah heran kommen Lenkwaffen und unbemannte Drohnen. Aus Teil 1 gibt es das Sehen und Gesehenwerden als Übung „Schleichfahrt“, selbst geflogen und im Kleinen (siehe unten). Das große Lagebild mit Befehlen auf einer Karte (AP-18) ist damit abgelöst. Teil 2 gibt es im freien Flug (AP-21, E-036), vorläufige Startwerte mit dem Assistenten: 2,5 g Dauerschub, 5,1 g Vollschub für rund neun Sekunden, dann braucht die Crew eine Pause.
+Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen Schiff gibt es im Simulator, gegen Freunde und gegen Wellen (siehe unten). Aus Teil 1 gibt es das Sehen und Gesehenwerden als Übung „Schleichfahrt“, selbst geflogen und im Kleinen (siehe unten). Das große Lagebild mit Befehlen auf einer Karte (AP-18) ist damit abgelöst. Teil 2 gibt es im freien Flug (AP-21, E-036), vorläufige Startwerte mit dem Assistenten: 2,5 g Dauerschub, 5,1 g Vollschub für rund neun Sekunden, dann braucht die Crew eine Pause.
 
 **Steuerung (E-035):** Geflogen wird nach Newton: Ein Schubhebel stellt das Haupttriebwerk, kleine Düsen schieben in alle Richtungen, das Tempo bleibt. „Stopp“ dreht das Schiff gegen die Fahrt und bringt es mit 3,6 g zum Stehen. Der Hebel fährt dabei mit und glüht, je stärker das Triebwerk brennt, und wer ihn anfasst, übernimmt (E-053, Aussehen: `GESTALTUNG.md`). Wie streng echt es sein soll (Drehung ohne Hilfe, schwache Düsen, echter Verbrauch), stellt der Spieler ein. Zwischen reinem Newton und einem Assistenten, bei dem das Schiff der Nase nach fliegt, gibt es zwei halbautomatische Arten (E-038): Der Kurs folgt der Nase, oder der Hebel stellt das Tempo. An Stationen gilt die Feinsteuerung (E-039): Näher als 400 Meter und langsamer als 20 m/s stellen die Sticks das Tempo, und Loslassen heißt stehen bleiben.
 
@@ -372,6 +372,13 @@ Bemannte Schiffe, die sich in Sichtweite umkurven, gibt es weiterhin nicht. Nah 
 - *PDCs* sind die Hauptabwehr: 4, 6 oder 8 Türme, je 25 Schuss pro Sekunde mit 1.400 m/s. Die Schüsse streuen als Glockenkurve, die Trefferchance fällt mit dem Quadrat der Entfernung. Grenze ist die Hitze.
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
 - *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
+
+**Wellen (E-063):** Im Simulator kommen Angreifer in Wellen, allein und in Räumen nach denselben Regeln. Vorläufige Startwerte 🧑:
+
+- Welle 1 sind Drohnen und Lenkwaffen, ab Welle 2 kommen Schiffe, alle drei Wellen eines mehr, höchstens sechs. Sie starten 9 km entfernt.
+- Die Schiffe arbeiten zusammen: Raketen kommen gleichzeitig an, sie nähern sich von mehreren Seiten, große bleiben zurück, angeschlagene gehen in Deckung.
+- Drohnen wehren Lenkwaffen ab 450 m mit einem leichten Turm ab.
+- In den 15 s Pause flickt die Crew die halbe Hülle und lädt nach.
 
 **Um die Erde (E-036):** Der freie Flug beginnt an Carillon in 400 km Höhe auf einer echten Umlaufbahn. Bremsen senkt die andere Seite der Bahn, Schub in Flugrichtung hebt sie. Rund 90 m/s Bremsen reichen, um die Luft zu berühren, unter etwa 98 km verglüht das Schiff. Langsam an Wände treibende Schiffe fängt der Kollisionsschutz ab.
 

@@ -179,13 +179,13 @@ function Simulator() {
   const { schooled } = loadSettings();
   const tiles = useMemo((): Tile[] => side === "together" ? [
     { icon: "duel", title: "Gegeneinander", hint: "Gefecht mit Freunden und Computergegnern", testID: "open-duel", go: () => router.navigate({ pathname: "/raum", params: { art: "duell" } }) },
-    { icon: "waves", title: "Gegen Wellen", hint: "Gemeinsam gegen immer mehr Drohnen", testID: "open-waves", go: () => router.navigate({ pathname: "/raum", params: { art: "wellen" } }) },
+    { icon: "waves", title: "Gegen Wellen", hint: "Gemeinsam gegen immer mehr Schiffe", testID: "open-waves", go: () => router.navigate({ pathname: "/raum", params: { art: "wellen" } }) },
     { icon: "door", title: "Raum beitreten", hint: "Mit einem Code von Freunden", testID: "open-room", go: () => router.navigate({ pathname: "/raum", params: { art: "beitreten" } }) },
   ] : [
     { icon: "learn", title: "Einstieg", hint: "In drei Minuten fliegen lernen", testID: "open-lesson", bright: !schooled, go: () => router.navigate({ pathname: "/flug", params: { einstieg: "1" } }) },
     { icon: "free", title: "Freier Flug", hint: "Ablegen, Umlaufbahn ändern, ausprobieren", testID: "open-flight", go: () => router.navigate("/flug") },
     { icon: "dock", title: "Andocken", hint: "Kurz vor dem Liegeplatz, mit oder ohne Hilfe", testID: "open-docking", go: () => router.navigate({ pathname: "/flug", params: { start: "andocken" } }) },
-    { icon: "fight", title: "Gefecht", hint: "Drohnen und Lenkwaffen in Wellen", testID: "open-fight", go: () => router.navigate({ pathname: "/flug", params: { start: "gefecht" } }) },
+    { icon: "fight", title: "Gefecht", hint: "Gegen immer mehr Schiffe, Welle um Welle", testID: "open-fight", go: () => router.navigate({ pathname: "/flug", params: { start: "gefecht" } }) },
     { icon: "trophy", title: "Aufgabe des Tages", hint: "Andocken auf Zeit, mit Bestenliste", testID: "open-trial", go: () => router.navigate("/aufgabe") },
     { icon: "radar", title: "Schleichfahrt", hint: "Ungesehen an Jägern vorbei in den Hafen", testID: "open-stealth", go: () => router.navigate("/schleichfahrt") },
     { icon: "route", title: "Reiseplaner", hint: "Reisen zwischen den Planeten durchrechnen", testID: "open-planner", go: () => router.navigate("/planer") },

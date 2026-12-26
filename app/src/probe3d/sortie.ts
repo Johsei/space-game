@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { HunterMood, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { ShipModel, HunterMood, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { passingStation, stationKey } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import type { SignShape } from "@/flight/signs";
@@ -113,6 +113,11 @@ export class SortieRenderer extends CombatRenderer {
   private contacts: { key: string; mark: HudMark }[] = [];
   private aboard = false;
   private prepared = false;
+  /** What is still to be built of the ships that may come. */
+  private readonly classes = [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map(lookOf).flatMap((look) => [
+    () => this.soon.add(...this.fleet.prepare(look)),
+    () => this.expect(look),
+  ]);
   /** The orbit on its displays, and when it was last worked out. */
   private route?: { at: number; path: SortieOrbit; picture: BridgeData["orbit"] };
   /** Beside this the docked or lost ship is shown; the last one while the picture moves back. */
@@ -368,6 +373,7 @@ export class SortieRenderer extends CombatRenderer {
     this.fleet.draw(now.ships, rel, put, this.glows, this.camera, this.time, live);
     this.fleet.berths(now.parked.map((s, i) => ({ ...s, position: around.parked[i] })), put);
     this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
+    if (session.armed || session.expecting) this.prepareClass();
     for (const s of now.ships) {
       this.expect(lookOf(s.model));
       if (s.phase !== SortiePhase.Free && s.phase !== SortiePhase.Docked) continue;
@@ -377,6 +383,11 @@ export class SortieRenderer extends CombatRenderer {
       }, live);
     }
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
+  }
+
+  /** Where there is fighting, ships of any class may come. One at a time: each takes a moment to build. */
+  private prepareClass(): void {
+    if (this.soon.done) this.classes.shift()?.();
   }
 
   protected override other(id: number): Body | undefined {
