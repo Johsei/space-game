@@ -8,6 +8,7 @@
     "sync-core": "node scripts/sync-core.mjs",
     "start": "expo start --web",
     "export:web": "expo export -p web",
+    "light": "node --import tsx scripts/bake-light.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts"
   },

@@ -17,11 +17,12 @@ import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
 import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, toRoom, turnedAbout, type V3 } from "./layout";
-import { buildRoom, type Built, hasWindows, type Lamp, lampsOf, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
+import { type Glow, Lit } from "./light";
+import { buildRoom, type Built, hasWindows, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
 import { OwnBody, type Seat, type Someone, Walkers } from "./walkers";
 
 /** How the rooms of a ship or station look. */
-interface Style extends Taste {
+export interface Style extends Taste {
   tint: Partial<Record<CabinMat, string>>;
   ink: Ink;
 }
@@ -33,13 +34,13 @@ const HULL: Partial<Record<SortieStation, readonly (readonly [number, number])[]
   [SortieStation.Longshore]: [[16, 4.4], [31.6, 4.4]],
 };
 
-const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] }> = {
+export const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] }> = {
   [SortieStation.Carillon]: {
-    wall: "pale", low: "base", floor: "black", deck: "#a9adb0", base: "#5f6a76", cool: "#e8f3ff", warm: "#ffe0b8", tint: { panel: "#8c97a5", pale: "#d2d1cb", strip: "#6fd2ff", leather: "#7a4a2c" },
+    wall: "pale", low: "base", floor: "black", deck: "#a9adb0", base: "#5f6a76", cool: "#f0f4fa", warm: "#ffe0b8", tint: { panel: "#8c97a5", pale: "#d2d1cb", strip: "#6fd2ff", leather: "#7a4a2c" },
     ink: { top: "#0a2233", back: "#05101a", line: "#2f6d8c", dim: "#8ab8cc", text: "#eefaff", accent: "#7fdcff" }, cloth: ["#2f4a66", "#5b4a3a", "#3f5a4c", "#6a3b34", "#4a4d55"],
   },
   [SortieStation.Highwatch]: {
-    wall: "pale", low: "base", floor: "leather", deck: "#9ba4a8", base: "#51605f", cool: "#eaf2ff", warm: "#ffe6c4", tint: { panel: "#808b97", pale: "#c2c6ca", strip: "#8fe3c0", leather: "#33404a" },
+    wall: "pale", low: "base", floor: "leather", deck: "#9ba4a8", base: "#51605f", cool: "#eff4fa", warm: "#ffe6c4", tint: { panel: "#808b97", pale: "#c2c6ca", strip: "#8fe3c0", leather: "#33404a" },
     ink: { top: "#08241e", back: "#03110d", line: "#2b7a62", dim: "#7fbfa8", text: "#eafff6", accent: "#7dffc4" }, cloth: ["#26564a", "#3a4656", "#26564a", "#55504a"],
   },
   [SortieStation.Longshore]: {
@@ -48,10 +49,10 @@ const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] }> = {
   },
 };
 
-const TASTES: Record<ShipModel, Taste> = {
-  [ShipModel.Kestrel]: { wall: "pale", low: "base", floor: "black", deck: "#7f8790", base: "#3d4753", cool: "#dcecff", warm: "#ffdcb0" },
+export const TASTES: Record<ShipModel, Taste> = {
+  [ShipModel.Kestrel]: { wall: "pale", low: "base", floor: "black", deck: "#7f8790", base: "#3d4753", cool: "#e8f0fa", warm: "#ffdcb0" },
   [ShipModel.Heron]: { wall: "panel", low: "base", floor: "black", deck: "#6d6a66", base: "#34383d", cool: "#ffe6c8", warm: "#ffc98a" },
-  [ShipModel.Albatross]: { wall: "pale", low: "base", floor: "leather", deck: "#a7adb3", base: "#5a6876", cool: "#e6f4ff", warm: "#ffe2bd" },
+  [ShipModel.Albatross]: { wall: "pale", low: "base", floor: "leather", deck: "#a7adb3", base: "#5a6876", cool: "#eef4fa", warm: "#ffe2bd" },
 };
 
 /** What a ship's class brings along from its bridge (bridge.ts). */
@@ -66,7 +67,6 @@ export interface BridgePlace {
   /** Origin of the bridge's room in the plan's room axes. */
   at: V3;
   seat: Seat;
-  lamps: readonly Lamp[];
 }
 
 /** What the rooms need to know besides the core's view. */
@@ -113,7 +113,10 @@ interface Place {
   discs: THREE.Object3D[];
   angle: number;
   at: V3;
-  lamps: Lamp[][];
+  /** The player's ship: its lamps turn red when somebody shoots. */
+  own: boolean;
+  /** Light of every room, as soon as something in it needs it. */
+  lits: Lit[];
 }
 
 /** Doors open for somebody at this distance, m, and take so long, s. */
@@ -137,8 +140,6 @@ export class Interior {
   readonly home = new THREE.Matrix4();
   /** Of the scene from the axes of the place where the player is, m. */
   readonly offset = new THREE.Vector3();
-  /** Lamps near the player and how much each of them counts, 0..1. */
-  readonly lamps: (Lamp & { share: number })[] = [];
   private readonly kinds = new Map<string, Kind>();
   private readonly places = new Map<string, Place>();
   private readonly walkers: Walkers;
@@ -150,11 +151,10 @@ export class Interior {
   private readonly globes: THREE.Object3D[] = [];
   private cell = -1;
   private here = "";
-  private readonly slots: (string | undefined)[] = [undefined, undefined, undefined, undefined, undefined];
 
   constructor(people: People, private readonly quality: QualityKey, private readonly surfaces: ReturnType<typeof cabinSurfaces>,
     private readonly classes: Record<ShipModel, ClassStyle>, private readonly bridges: (m: ShipModel) => BridgePlace,
-    private readonly furnish: (m: ShipModel, board: Board) => THREE.Object3D, stirred: () => void) {
+    private readonly furnish: (m: ShipModel, board: Board) => THREE.Object3D, stirred: () => void, private readonly glow: Glow) {
     this.walkers = new Walkers(people, quality);
     this.body = new OwnBody(people, quality, stirred);
     this.land = new THREE.TextureLoader().load("/textures/earth-land.png");
@@ -237,7 +237,7 @@ export class Interior {
     return g;
   }
 
-  private place(near: NearPlace): Place {
+  private place(near: NearPlace, own: boolean): Place {
     const key = near.station !== undefined ? `station-${near.station}` : `ship-${near.ship}-${near.model}`;
     let p = this.places.get(key);
     if (!p) {
@@ -263,7 +263,14 @@ export class Interior {
       });
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
-      p = { key, kind, model: near.model, root, cells: [], doors, discs, angle: 0, at: [0, 0, 0], lamps: l.cells.map((c) => (c.kind === RoomKind.Bridge ? this.bridgeLamps(near.model!) : lampsOf(c, kind.taste))) };
+      p = { key, kind, model: near.model, root, cells: [], doors, discs, angle: 0, at: [0, 0, 0], own, lits: [] };
+      for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
+      const stops = l.cells.filter((c) => c.lift);
+      discs.forEach((o, i) => {
+        const y = l.lift!.stops[i] ?? 0;
+        const c = stops.reduce((a, b) => (Math.abs(b.a[1] - y) < Math.abs(a.a[1] - y) ? b : a));
+        o.userData.lit = this.lit(p!, c.index);
+      });
       this.places.set(key, p);
       this.group.add(root);
     }
@@ -272,9 +279,18 @@ export class Interior {
     return p;
   }
 
-  private bridgeLamps(m: ShipModel): Lamp[] {
-    const b = this.bridges(m);
-    return b.lamps.map((l) => ({ ...l, at: [l.at[0] + b.at[0], l.at[1] + b.at[1], l.at[2] + b.at[2]] }));
+  /** The light of a room, in the axes in which it was worked out. */
+  private lit(p: Place, index: number): Lit {
+    let lit = p.lits[index];
+    if (lit) return lit;
+    const c = p.kind.layout.cells[index];
+    const frame = new THREE.Object3D();
+    frame.rotation.y = c.angle;
+    if (c.kind === RoomKind.Bridge) frame.position.set(...this.bridges(p.model!).at);
+    p.root.add(frame);
+    frame.updateWorldMatrix(true, false);
+    const key = c.kind === RoomKind.Bridge ? `bridge-${p.model}` : `${p.model === undefined ? p.key : `ship-${p.model}`}/${c.like}`;
+    return (p.lits[index] = new Lit(key, frame, p.own ? this.glow : undefined));
   }
 
   /** Platform at every stop, and the shaft between them. */
@@ -340,6 +356,7 @@ export class Interior {
       o.traverse((x) => x.name === "globe" && this.globes.push(x));
       o.rotation.y = c.angle;
     }
+    o.userData.lit = this.lit(p, index);
     p.cells[index] = o;
     p.root.add(o);
     return o;
@@ -360,7 +377,7 @@ export class Interior {
     const { foot } = w;
     const near = foot.places.length > 0 ? foot.places : [{ ship: w.ship, model: w.model, angleRad: 0, at: { x: 0, y: 0, z: 0 } }];
     const own = this.bridges(w.model);
-    const places = near.map((n) => this.place(n));
+    const places = near.map((n) => this.place(n, n.ship === w.ship));
     const [here] = places;
     for (const p of this.places.values()) p.root.visible = places.includes(p);
     const home = places.find((p) => p.key === `ship-${w.ship}-${w.model}`);
@@ -404,7 +421,6 @@ export class Interior {
     const room = here.kind.layout.cells[this.cell];
     this.sunny = !room || room.kind === RoomKind.Bridge || hasWindows(room);
     const reach = FINE * qualityOf(this.quality).detail;
-    const lamps: { key: string; lamp: Lamp; far: number }[] = [];
     for (const p of places) {
       const now = shown.get(p) ?? new Set<number>();
       const { cells } = p.kind.layout;
@@ -417,12 +433,6 @@ export class Interior {
         if (o) {
           o.visible = on;
           if (on) detail(o, this.far(c, this.inside(p, looks)) < reach);
-        }
-        if (on) {
-          p.lamps[c.index].forEach((l, i) => {
-            const at = this.outside(p, l.at);
-            lamps.push({ key: `${p.key} ${c.index} ${i}`, lamp: { ...l, at: [at[0] + this.offset.x, at[1] + this.offset.y, at[2] + this.offset.z] }, far: Math.hypot(at[0] - looks[0], at[1] - looks[1], at[2] - looks[2]) / Math.sqrt(l.reach) });
-          });
         }
       }
       for (const d of p.doors) d.group.visible = d.portal.cells.some((n) => n !== undefined && now.has(n));
@@ -438,17 +448,19 @@ export class Interior {
         });
       }
     }
-    this.light(lamps);
     // The next room is made ready while nobody waits for it.
     if (!foot.seated) this.prepare(places);
     for (const g of this.globes) g.rotation.y += dt * 0.05;
 
     // Everybody else, nearest first
     const list = people.map(({ x, at }) => ({ x, at, far: Math.hypot(at[0] - me[0], (at[1] - me[1]) * 3, at[2] - me[2]) }))
-      .filter(({ at }) => places.some((p) => {
-        const n = cellAt(p.kind.layout, this.inside(p, [at[0], at[1] + 0.05, at[2]]));
-        return n !== undefined && shown.get(p)?.has(n);
-      })).sort((a, b) => a.far - b.far).map(({ x, at }) => this.someone(x, at, near, w));
+      .flatMap((q) => {
+        for (const p of places) {
+          const n = cellAt(p.kind.layout, this.inside(p, [q.at[0], q.at[1] + 0.05, q.at[2]]));
+          if (n !== undefined && shown.get(p)?.has(n)) return [{ ...q, lit: this.lit(p, n) }];
+        }
+        return [];
+      }).sort((a, b) => a.far - b.far).map(({ x, at, lit }) => ({ ...this.someone(x, at, near, w), lit }));
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     // They live in the axes of the place, like the rooms.
     view.planes.forEach((q) => q.translate(this.offset.clone().negate()));
@@ -457,11 +469,12 @@ export class Interior {
 
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
+    if (this.cell >= 0) this.body.group.userData.lit = this.lit(here, this.cell);
     this.body.update(dt, seat ? new THREE.Vector3(...own.at).add(new THREE.Vector3(...seat.at)) : new THREE.Vector3(...me), seat ? 0 : yaw,
       Math.hypot(foot.velocity.x, foot.velocity.z), seat, seat ? yaw : 0, this.dressed);
   }
 
-  private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Someone {
+  private someone(x: NearPerson, at: V3, near: readonly NearPlace[], w: Afoot): Omit<Someone, "lit"> {
     const speed = Math.hypot(x.velocity.x, x.velocity.z);
     const station = near.find((n) => n.station !== undefined)?.station;
     if (x.local) {
@@ -509,24 +522,6 @@ export class Interior {
         d.leaves[1].position.x = -x;
       }
     }
-  }
-
-  /** The nearest lamps light what is around the player; each fades out before another takes its place. */
-  private light(all: { key: string; lamp: Lamp; far: number }[]): void {
-    all.sort((a, b) => a.far - b.far);
-    const n = this.slots.length;
-    const edge = all[n]?.far ?? Infinity;
-    const now = all.slice(0, n);
-    this.slots.forEach((k, i) => {
-      if (!now.some((l) => l.key === k)) this.slots[i] = undefined;
-    });
-    for (const l of now) if (!this.slots.includes(l.key)) this.slots[this.slots.indexOf(undefined)] = l.key;
-    this.lamps.length = 0;
-    this.slots.forEach((k) => {
-      const l = now.find((x) => x.key === k);
-      if (l) this.lamps.push({ ...l.lamp, share: edge === Infinity ? 1 : THREE.MathUtils.smoothstep(1 - l.far / edge, 0, 0.25) });
-      else this.lamps.push({ at: [0, 0, 0], color: "#fff", power: 0, reach: 1, share: 0 });
-    });
   }
 
   private prepare(places: readonly Place[]): void {

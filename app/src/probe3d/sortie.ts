@@ -643,7 +643,7 @@ export class SortieRenderer extends CombatRenderer {
 
   /** The room as it is now, whether anybody looks at it or not. */
   private roomAround(view: CombatView, thrust: THREE.Vector3, dt: number): void {
-    if (!this.bridge) this.bridge = new Bridge(this.gl, this.opt.quality);
+    if (!this.bridge) this.bridge = new Bridge(this.opt.quality);
     const { bridge, camera, gaze, look } = this;
     bridge.board(look);
     const { session } = this.opt;

@@ -41,7 +41,7 @@ window.start = async (o) => {
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   document.body.append(gl.domElement);
   await gl.init();
-  const bridge = new Bridge(gl, o.graphics);
+  const bridge = new Bridge(o.graphics);
   gl.toneMappingExposure = bridge.exposure;
   bridge.scene.background = new THREE.Color("#0a1830");
   const model = ShipModel[cap(o.ship)];
@@ -93,6 +93,7 @@ const core = fs.readdirSync(path.join(here, "app/public")).find((f) => /^sim_ffi
 const server = http.createServer((q, r) => {
   const send = (file) => fs.createReadStream(file).on("error", () => r.writeHead(404).end()).pipe(r);
   if (q.url.startsWith("/people/")) return send(path.join(here, "app/public/people", path.basename(q.url)));
+  if (q.url.startsWith("/light/")) return send(path.join(here, "app/public/light", path.basename(q.url)));
   if (q.url.startsWith("/textures/")) return send(path.join(here, "app/public/textures", path.basename(q.url)));
   if (q.url === "/core.wasm") {
     r.setHeader("content-type", "application/wasm");
