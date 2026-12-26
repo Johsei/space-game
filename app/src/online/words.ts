@@ -62,7 +62,8 @@ export function shotDown(events: readonly CombatEvent[], me: number | undefined,
 }
 
 /** How the waves stand. */
-export function waveLine(wave: number, pauseS: number): string {
+export function waveLine(wave: number, pauseS: number, raid = false): string {
+  if (raid) return pauseS > 0 ? "Beute in Sicht" : `Beute ${wave}`;
   // The core holds the last moment before a wave until somebody can be attacked.
   if (pauseS > 0 && pauseS < 0.1) return `Welle ${wave + 1} wartet vor der Schutzzone`;
   if (pauseS <= 0) return `Welle ${wave}`;

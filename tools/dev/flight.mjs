@@ -12,6 +12,9 @@
 //         frames:20                    a second of flight with everything that moves, but no picture of it
 //         lose                         guns off until the ship is shot down (after `fight`)
 //         hold:{"right":1,"yaw":0.5}   sticks and lever, until the next hold
+//         prey                         the flight in which one boards ships (E-064), before anybody has come
+//         when:S.prey                  runs on until this holds, for two minutes at most
+//         storm:21,0;25,0              to these places like `stroll`, and shoots at everybody of the other side on the way
 //         touch                        two real thumbs: a stick whose end of touch the browser swallows must come
 //                                      free, and "Stopp" must bring the ship to rest until a stick is touched
 //         gas                          jets of the side engines must not darken what is behind them (needs --graphics high)
@@ -469,6 +472,35 @@ const stroll = (way) => page.evaluate((way) => {
   const { at, atHome, places } = S.now.foot;
   return { x: +at.x.toFixed(2), y: +at.y.toFixed(2), z: +at.z.toFixed(2), atHome, station: places[0].station, places: places.length };
 }, way);
+const storm = (way) => page.evaluate((way) => {
+  const eye = 1.5;
+  let shots = 0;
+  for (const [x, z] of way) {
+    for (let i = 0; i < 3000 && S.now.foot.outS <= 0; i++) {
+      const { at, turnedRad, people, rounds } = S.now.foot;
+      const [dx, dz] = [x - at.x, z - at.z];
+      if (Math.hypot(dx, dz) < 0.35) break;
+      const foe = people.filter((p) => p.foe && p.health > 0 && Math.abs(p.at.y - at.y) < 1 && Math.hypot(p.at.x - at.x, p.at.z - at.z) < 9)
+        .sort((a, b) => Math.hypot(a.at.x - at.x, a.at.z - at.z) - Math.hypot(b.at.x - at.x, b.at.z - at.z))[0];
+      const to = foe ? [foe.at.x - at.x, foe.at.z - at.z] : [dx, dz];
+      const yaw = Math.atan2(-to[1], to[0]) - turnedRad;
+      const pitch = foe ? Math.atan2((foe.low ? 0.8 : 1.25) - eye, Math.hypot(...to)) : 0;
+      Object.assign(R.stroll, { yaw, pitch });
+      Object.assign(S.walk, { facingRad: yaw, pitchRad: pitch });
+      const angle = Math.atan2(-dz, dx) - turnedRad - yaw;
+      Object.assign(S.walk, { ahead: Math.cos(angle) * (foe ? 0.4 : 1), aside: -Math.sin(angle) * (foe ? 0.4 : 1) });
+      S.grip("aim", !!foe);
+      S.grip("load", rounds === 0);
+      S.grip("fire", !!foe && i % 20 < 10);
+      if (foe && i % 20 === 0) shots++;
+      S.advance(1 / 60);
+    }
+  }
+  for (const g of ["aim", "load", "fire"]) S.grip(g, false);
+  Object.assign(S.walk, { ahead: 0, aside: 0 });
+  const { at, health, outS, rounds, people } = S.now.foot;
+  return { x: +at.x.toFixed(2), z: +at.z.toFixed(2), health, outS, rounds, shots, down: people.filter((p) => p.health <= 0).length, foes: people.filter((p) => p.foe).length };
+}, way);
 /** Once the picture came back only after the page had been loaded again. */
 async function chip() {
   await page.evaluate(() => {
@@ -658,6 +690,20 @@ try {
       await page.getByTestId("stealth-start").click();
       await flown();
     }
+    else if (what === "prey") {
+      await page.goto(`${origin}/flug?start=entern`);
+      await page.getByTestId("fight-intro").waitFor({ timeout: 60_000 });
+      await shoot("prey");
+      await page.getByTestId("flight-start-fight").click();
+      await flown();
+    } else if (what === "when") {
+      const held = await page.evaluate((e) => {
+        const end = S.now.timeS + 120;
+        while (S.running && S.now.timeS < end && !(0, eval)(e)) S.advance(1 / 60);
+        return !!(0, eval)(e);
+      }, arg);
+      if (!held) throw new Error(`never: ${arg}`);
+    } else if (what === "storm") console.log(`storm: ${JSON.stringify(await storm(arg.split(";").map((p) => p.split(",").map(Number))))}`);
     else if (what === "touch") await touch();
     else if (what === "gas") await gas();
     else if (what === "bridge") await bridge();
@@ -703,7 +749,8 @@ try {
       }, arg);
     } else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
     else if (what === "tap") {
-      if (!await page.getByTestId(arg).count()) await page.getByTestId("flight-menu").click();
+      // What just became possible gets its button only with the next picture, and that takes a while here.
+      if (!await page.getByTestId(arg).waitFor({ timeout: 2500 }).then(() => true, () => false)) await page.getByTestId("flight-menu").click();
       await page.getByTestId(arg).click();
     } else if (what === "frames") {
       await page.evaluate((n) => { for (let i = 0; i < n; i++) { R.time += 0.05; R.frame(0.05); } }, Number(arg));

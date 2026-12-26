@@ -99,6 +99,8 @@ function ahead(v: SortieView): string {
 export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: string; bad: boolean; calm?: boolean } | undefined {
   if (v.phase !== SortiePhase.Free) return undefined;
   if (v.warning === SortieWarning.Collision) return { text: "KOLLISION – ausweichen!", bad: true };
+  if (v.intruders && v.foot.seated) return { text: "Enterer an Bord – steh auf und wehr dich!", bad: true };
+  if (v.boats.some((b) => b.on === v.fight.id && b.burnt < 1)) return { text: "Enterer brennen sich durch die Hülle!", bad: true };
   if (v.warning === SortieWarning.Brake) return { text: `${ahead(v)} voraus: jetzt bremsen`, bad: false };
   if (v.warning === SortieWarning.Avoiding) return { text: "Kollisionsschutz hält Abstand", bad: false };
   if (v.heat > 0.6) return { text: "Das Schiff verglüht – hochziehen!", bad: true };

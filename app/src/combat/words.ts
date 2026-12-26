@@ -8,6 +8,11 @@ const LINES: Line[] = [
   [CombatHappening.MissileHit, "Treffer!", "Getroffen!"],
   [CombatHappening.Rammed, "Zusammenstoß!"],
   [CombatHappening.ShipDown, "Schiff verloren", "Schiff abgeschossen", "Schiff abgeschossen"],
+  [CombatHappening.Taken, "Das Schiff ist gekapert worden", "Schiff gekapert!", "Ein Schiff ist gekapert"],
+  [CombatHappening.BrokenIn, "Enterer an Bord!", "Durch die Hülle!"],
+  [CombatHappening.Latched, "Enterer an der Hülle!", "Angelegt, der Schneidring brennt"],
+  [CombatHappening.TurnedBack, "Entern abgebrochen"],
+  [CombatHappening.Boarding, "Enterer im Anflug!", "Entern läuft"],
   [CombatHappening.ReactorHit, "Reaktortreffer!", "Reaktor getroffen!"],
   [CombatHappening.CrewOut, "Niemand mehr handlungsfähig", "Gegnerische Crew ausgefallen"],
   [CombatHappening.Breach, "Druckverlust!", "Kabine durchschlagen"],
@@ -29,6 +34,7 @@ const LINES: Line[] = [
 const BAD = [
   CombatHappening.MissileHit, CombatHappening.Rammed, CombatHappening.ShipDown, CombatHappening.MissilesLaunched,
   CombatHappening.ReactorHit, CombatHappening.CrewOut, CombatHappening.Breach, CombatHappening.CrewHit, CombatHappening.EngineOut,
+  CombatHappening.Taken, CombatHappening.BrokenIn, CombatHappening.Latched, CombatHappening.Boarding,
   CombatHappening.TankHit, CombatHappening.GunOut, CombatHappening.TubeOut, CombatHappening.JetOut, CombatHappening.Found,
 ];
 

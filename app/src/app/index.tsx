@@ -186,6 +186,7 @@ function Simulator() {
     { icon: "free", title: "Freier Flug", hint: "Ablegen, Umlaufbahn ändern, ausprobieren", testID: "open-flight", go: () => router.navigate("/flug") },
     { icon: "dock", title: "Andocken", hint: "Kurz vor dem Liegeplatz, mit oder ohne Hilfe", testID: "open-docking", go: () => router.navigate({ pathname: "/flug", params: { start: "andocken" } }) },
     { icon: "fight", title: "Gefecht", hint: "Gegen immer mehr Schiffe, Welle um Welle", testID: "open-fight", go: () => router.navigate({ pathname: "/flug", params: { start: "gefecht" } }) },
+    { icon: "pod", title: "Entern", hint: "Hinüber auf ein feindliches Schiff, durch die Hülle, zur Brücke", testID: "open-boarding", go: () => router.navigate({ pathname: "/flug", params: { start: "entern" } }) },
     { icon: "trophy", title: "Aufgabe des Tages", hint: "Andocken auf Zeit, mit Bestenliste", testID: "open-trial", go: () => router.navigate("/aufgabe") },
     { icon: "radar", title: "Schleichfahrt", hint: "Ungesehen an Jägern vorbei in den Hafen", testID: "open-stealth", go: () => router.navigate("/schleichfahrt") },
     { icon: "route", title: "Reiseplaner", hint: "Reisen zwischen den Planeten durchrechnen", testID: "open-planner", go: () => router.navigate("/planer") },

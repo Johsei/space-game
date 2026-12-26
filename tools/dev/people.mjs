@@ -2,6 +2,7 @@
 //
 //   node tools/dev/people.mjs f1,m1 [face,bust,seat,side,behind,full] [--move rest] [--at 3.2] [--fine 1] [--tex 1024]
 //                             [--wear 0..2: 1 suit, 2 helmet] [--size 700x700] [--cloth "#33455c"] [--mark "#ff9a3c"] [--light bridge|studio] [--files DIR] [--look x,y,z]
+//                             [--pose Aim,Guard:1,Yield: what they do (PersonDoing), after the colon how far they duck]
 //
 // Names are the keys of tools/make_people.py. Pictures go to target/shots/people-<name>-<view>.png.
 import fs from "node:fs";
@@ -23,6 +24,7 @@ const o = {
   width, height, fine: option("fine", "1") === "1", texels: Number(option("tex", "1024")), cloth: option("cloth", "#33455c"), mark: option("mark", "#ff9a3c"),
   light: option("light", "bridge"), move: option("move", "rest"), at: Number(option("at", "1")), wear: Number(option("wear", "0")), look: option("look")?.split(",").map(Number),
 };
+const poses = option("pose")?.split(",") ?? [undefined];
 const names = (args[0] ?? "f1,m1").split(",");
 const views = (args[1] ?? "face,seat").split(",");
 
@@ -30,6 +32,9 @@ const page = `
 import * as THREE from "three/webgpu";
 import { cabinReflections } from "@/probe3d/cabin";
 import { People } from "@/probe3d/people/person";
+import { Things } from "@/probe3d/people/things";
+import { stance } from "@/probe3d/inside/poses";
+import { PersonDoing } from "@/core/sortie";
 // Where the camera stands and what it looks at, m, and the angle of its view.
 const VIEWS = {
   face: { from: [0.16, 0.03, 0.62], to: [0, -0.015, 0], fov: 26, head: true }, eye: { from: [0.05, 0.02, 0.3], to: [0.02, 0, 0], fov: 20, head: true },
@@ -63,6 +68,16 @@ window.start = async (o) => {
   scene.add(key, key.target, rim, glow);
   const people = new People(o.texels);
   let person;
+  const things = new Things();
+  const held = { gun: things.make("gun"), cup: things.make("cup") };
+  window.pose = (pose) => {
+    const [doing, low = "0"] = pose.split(":");
+    const { holds, ...act } = stance({ doing: PersonDoing[doing], sex: person.sex, pitch: 0, low: Number(low), loading: false, speed: 0, time: o.at });
+    person.take(holds && held[holds]);
+    person.play(doing === "Sit" ? "rest" : o.move === "rest" ? "stand" : o.move, 0, 0);
+    person.update(0.8, act);
+    person.wear(o.wear);
+  };
   window.person = async (name) => {
     person?.group.removeFromParent();
     person = await people.person(name, { cloth: o.cloth, mark: o.mark }, { fine: o.fine, texels: o.texels });
@@ -109,11 +124,12 @@ try {
   await tab.evaluate((x) => window.start(x), o);
   for (const name of names) {
     console.log(JSON.stringify(await tab.evaluate((n) => window.person(n), name)));
-    for (const view of views) {
+    for (const pose of poses) for (const view of views) {
+      if (pose) await tab.evaluate((p) => window.pose(p), pose);
       await tab.evaluate((v) => window.look(v), view);
       await tab.waitForTimeout(200);
       await tab.evaluate((v) => window.look(v), view);
-      const file = path.join(shots, `people-${name}-${view}.png`);
+      const file = path.join(shots, `people-${name}-${pose ? `${pose.replace(":", "")}-` : ""}${view}.png`);
       await tab.screenshot({ path: file });
       console.log(file);
     }

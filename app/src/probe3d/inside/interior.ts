@@ -90,8 +90,8 @@ export interface Afoot {
   weapon?: Weapon;
 }
 
-/** What enemies wear, and how their suits are marked. */
-const FOE = { cloth: "#4a2024", mark: "#d0342c" };
+/** What enemies wear: dark, also their suits, so that nobody takes them for friends. */
+const FOE = { cloth: "#4a2024", mark: "#d0342c", suitCloth: "#3a3b41" };
 
 /** All of one kind share their rooms. */
 interface Kind {

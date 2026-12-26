@@ -17,6 +17,7 @@ export interface Someone {
   figure: PersonKey;
   cloth: string;
   mark: string;
+  suitCloth?: string;
   at: THREE.Vector3;
   /** Turn about y: 0 looks along -z, positive to the left. */
   yaw: number;
@@ -127,7 +128,7 @@ export class Walkers {
         };
         s = made;
         this.all.set(p.key, made);
-        this.people.person(p.figure, { cloth: p.cloth, mark: p.mark }, { fine: this.quality === "ultra", texels: this.quality === "low" ? 256 : 512 }).then((person) => {
+        this.people.person(p.figure, { cloth: p.cloth, mark: p.mark, suit: p.suitCloth }, { fine: this.quality === "ultra", texels: this.quality === "low" ? 256 : 512 }).then((person) => {
           if (this.gone) return;
           made.person = person;
           person.play("stand", 0, 0);
@@ -216,8 +217,8 @@ export interface Weapon {
 
 /** From the eyes to the right wrist, m: along the view, up, to the left; with the gun ready and before the eye. The
  *  sights stand 8 cm over the wrist and 3.4 cm beside it. */
-const READY: Vec = [0.31, -0.2, -0.1];
-const SIGHT: Vec = [0.33, -0.083, -0.034];
+const READY: Vec = [0.35, -0.2, -0.11];
+const SIGHT: Vec = [0.42, -0.083, -0.034];
 
 /** How wide around the neck, and how far below it, the own body is left out, m. */
 const COLLAR = [0.15, 0.02] as const;
@@ -301,7 +302,7 @@ export class OwnBody {
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 10));
     this.drawn = THREE.MathUtils.clamp(this.drawn + (weapon ? dt : -dt) / 0.3, 0, 1);
     // The arms reach further forward when the body comes along.
-    const back = seat ? seat.back : 0.19 - 0.13 * this.drawn;
+    const back = seat ? seat.back : 0.19 - 0.13 * this.drawn - 0.07 * (weapon?.aimed ?? 0);
     person.group.position.set(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     person.group.rotation.y = yaw + Math.PI;
     const act: Doing = { low: 0.6 * low };

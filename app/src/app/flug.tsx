@@ -27,14 +27,14 @@ const ATTACKS: [SortieAttack, string][] = [
 ];
 
 /** What the start page may ask for in the address. */
-const STARTS: Record<string, SortieStart | undefined> = { andocken: SortieStart.Approach, gefecht: SortieStart.Raid };
+const STARTS: Record<string, SortieStart | undefined> = { andocken: SortieStart.Approach, gefecht: SortieStart.Raid, entern: SortieStart.Raid };
 
 const raiders = () => loadSettings().raiders ?? RoomSkill.Easy;
 
 /** Any number will do as a seed; the core turns it into the course of the attacks. */
-const newFlight = (start: SortieStart) => {
+const newFlight = (start: SortieStart, boarding = false) => {
   const seed = Math.floor(Math.random() * 2 ** 31);
-  return start === SortieStart.Raid ? SortieSession.raid(seed, lastShip() ?? ShipModel.Kestrel, raiders())
+  return boarding ? SortieSession.prey(seed, lastShip() ?? ShipModel.Kestrel, raiders()) : start === SortieStart.Raid ? SortieSession.raid(seed, lastShip() ?? ShipModel.Kestrel, raiders())
     : new SortieSession(seed, start, start === SortieStart.School ? undefined : lastShip());
 };
 
@@ -49,6 +49,8 @@ export default function FlightScreen() {
   const graphics = useQuality(begun && (session.running || session.onFoot));
   const [tuning, setTuning] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  /** The fight is about boarding ships (E-064). */
+  const [boarding, setBoarding] = useState(false);
   const [skill, setSkill] = useState(raiders);
   const [schooled, setSchooled] = useState(() => loadSettings().schooled ?? false);
   const [, redraw] = useState(0);
@@ -79,6 +81,7 @@ export default function FlightScreen() {
     s.expecting = fight;
     setSession(s);
     setChoosing(fight);
+    setBoarding(params.start === "entern");
     setBegun(!fight);
     router.setParams({ start: undefined });
   }, [params.start]);
@@ -94,13 +97,14 @@ export default function FlightScreen() {
     storeSettings({ ...loadSettings(), schooled: true });
     setSchooled(true);
   }, [done]);
-  const begin = (start: SortieStart) => {
+  const begin = (start: SortieStart, prey = false) => {
     sound.wake();
     setBegun(true);
     setChoosing(false);
     // Where the ship lies docked anyway, the flight goes on.
     if (docked && !lesson && start === SortieStart.Docked) return session.undock();
-    const s = newFlight(start);
+    setBoarding(prey);
+    const s = newFlight(start, prey);
     if (start === SortieStart.Docked || start === SortieStart.School) s.undock();
     setSession(s);
   };
@@ -165,8 +169,8 @@ export default function FlightScreen() {
     if (!w) return undefined;
     const last = announced.current?.session === session ? announced.current : { wave: 0, held: 0 };
     announced.current = { session, wave: w.wave, held: w.held };
-    if (w.held > last.held) return { text: `Welle ${w.held} geschafft`, bad: false };
-    if (w.wave > last.wave) return { text: waveNews(w.wave, session.now.ships.length), bad: true };
+    if (w.held > last.held) return { text: w.raid ? "Geschafft" : `Welle ${w.held} geschafft`, bad: false };
+    if (w.wave > last.wave) return w.raid ? { text: "Ein feindliches Schiff treibt vor dir", bad: false } : { text: waveNews(w.wave, session.now.ships.length), bad: true };
     return shotDown(events, session.view.id, (id) => session.nameOf(id));
   };
 
@@ -192,9 +196,10 @@ export default function FlightScreen() {
         </>
       ) : choosing ? (
         <>
-          <Text style={styles.title}>Gefecht</Text>
+          <Text style={styles.title}>{boarding ? "Entern" : "Gefecht"}</Text>
           <Text style={styles.body} testID="fight-intro">
-            Erst kommen Drohnen, dann Kriegsschiffe, immer mehr und immer bessere. Nach jeder Welle flickt die Crew das Schiff und lädt nach.
+            {boarding ? "Ein feindliches Schiff treibt ohne Antrieb vor dir. Flieg heran und setz über: in der Enterkapsel mit Begleitern oder allein im Anzug. Drinnen räumst du die Brücke und hältst sie, bis das Schiff dir gehört."
+              : "Erst kommen Drohnen, dann Kriegsschiffe, immer mehr und immer bessere. Nach jeder Welle flickt die Crew das Schiff und lädt nach."}
           </Text>
           <ShipPicker model={now.model} onPick={(m) => session.board(m)} />
           {levels}
@@ -245,7 +250,7 @@ export default function FlightScreen() {
         {!lesson && !schooled && (
           <TouchButton label="Einstieg, 3 Minuten" testID="flight-lesson" height={48} main={!raid} onTap={() => begin(SortieStart.School)} />
         )}
-        {raid && <TouchButton label={raid} testID="flight-start-fight" height={48} main onTap={() => begin(SortieStart.Raid)} />}
+        {raid && <TouchButton label={raid} testID="flight-start-fight" height={48} main onTap={() => begin(SortieStart.Raid, boarding)} />}
         {/* Who has come for a fight needs nothing else. */}
         {!choosing && <>
           <TouchButton label={docked ? "Ablegen" : "Neu ab Carillon"} testID="flight-start" height={48} main={!done && !raid && (schooled || begun)}
@@ -274,7 +279,7 @@ export default function FlightScreen() {
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
       card={card} berth={() => <TouchButton label="Ablegen" testID="flight-undock" height={48} main onTap={() => begin(SortieStart.Docked)} />}
-      notes={waves && !docked ? [waveLine(waves.wave, waves.pauseS), ...(now.sheltered ? ["Schutzzone"] : [])] : undefined}
+      notes={waves && !docked ? [waveLine(waves.wave, waves.pauseS, waves.raid), ...(now.sheltered ? ["Schutzzone"] : [])] : undefined}
       tell={tell} onFrame={onFrame} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
       items={(open) => lesson ? [{ icon: "close", label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         icon: "fight", label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {

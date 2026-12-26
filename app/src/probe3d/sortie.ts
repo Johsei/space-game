@@ -140,6 +140,8 @@ export class SortieRenderer extends CombatRenderer {
   private readonly aim = new AimMarks();
   /** Of the pod in which the player rides. */
   private cabin!: THREE.Group;
+  /** The glowing cut in the hull right before it. */
+  private readonly cut = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 48), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   private readonly breaches = new Map<ShipModel, readonly PlanBreach[]>();
   private inked = 0;
   private rode = false;
@@ -193,8 +195,8 @@ export class SortieRenderer extends CombatRenderer {
     super.build();
     this.cabin = buildCabin(m);
     this.cabin.visible = false;
-    this.scene.add(this.cabin);
-    this.soon.add(this.cabin);
+    this.scene.add(this.cabin, this.cut);
+    this.soon.add(this.cabin, this.cut);
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
     this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
@@ -437,6 +439,7 @@ export class SortieRenderer extends CombatRenderer {
   /** Pods and suits at the hulls of ships, and the light of their cutters. */
   private boarders(q: THREE.Quaternion): void {
     const { now, view } = this.opt.session;
+    this.cut.visible = false;
     for (const b of now.boats) {
       const ship = b.on === view.id ? undefined : now.ships.find((s) => s.id === b.on);
       if (!ship && b.on !== view.id) continue;
@@ -449,20 +452,30 @@ export class SortieRenderer extends CombatRenderer {
       const middle = ship ? vec(ship.position).sub(vec(view.position)) : new THREE.Vector3();
       const out = new THREE.Vector3(0, 0, Math.sign(skin.z)).applyQuaternion(turn);
       const at = skin.applyQuaternion(turn).add(middle);
+      const seen = b.id === this.riding;
       const g = this.model(b.id, b.pod ? this.podModel : this.suitModel);
       this.place(g, at.clone().addScaledVector(out, b.pod ? POD_BOW - 0.1 : 1.15));
       g.quaternion.setFromUnitVectors(X, out.clone().negate());
       // Whoever came in a suit has gone in and left nothing outside but the ring.
-      if (b.id === this.riding || (!b.pod && b.burnt >= 1)) g.scale.setScalar(1e-5);
+      if (seen || (!b.pod && b.burnt >= 1)) g.scale.setScalar(1e-5);
       if (b.burnt >= 1) continue;
-      const r = b.pod ? 1 : 0.55;
-      for (let i = 0; i < 9; i++) {
-        const a = 2 * Math.PI * (i / 9 + 0.07 * this.time);
-        const edge = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(r).applyQuaternion(turn).add(at);
-        this.glows.dot(edge, 0.5 + 0.35 * Math.random(), CUT, 5, this.camera);
-        if (Math.random() < 0.35) {
+      // From inside the pod the ring is just out of sight behind the frame of its window.
+      if (seen) {
+        this.cut.visible = true;
+        this.cut.position.copy(at).addScaledVector(out, 0.03);
+        this.cut.quaternion.copy(turn);
+        this.cut.scale.setScalar(b.pod ? 1 : 0.72);
+        this.cut.material.color.set("#ff5a14").multiplyScalar((0.5 + 5 * b.burnt) * (0.85 + 0.3 * Math.random()));
+      }
+      const r = b.pod ? (seen ? 0.6 : 1) : seen ? 0.42 : 0.55;
+      const dots = seen ? 40 : 9;
+      for (let i = 0; i < dots; i++) {
+        const a = 2 * Math.PI * (i / dots + 0.07 * this.time);
+        const edge = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar(r).applyQuaternion(turn).addScaledVector(out, seen ? 0.04 : 0.12).add(at);
+        this.glows.dot(edge, seen ? 0.12 + 0.1 * Math.random() : 0.5 + 0.35 * Math.random(), CUT, seen ? 0.8 + 1.6 * b.burnt : 5, this.camera);
+        if (Math.random() < (seen ? 0.2 : 0.35)) {
           const v = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).applyQuaternion(turn).multiplyScalar(1 + 2 * Math.random()).addScaledVector(out, 1.5 * Math.random());
-          this.streaks.line(edge, v, 0.03, CUT, 3);
+          this.streaks.line(edge, seen ? v.multiplyScalar(0.12) : v, seen ? 0.005 : 0.03, CUT, 3);
         }
       }
     }
@@ -473,7 +486,10 @@ export class SortieRenderer extends CombatRenderer {
     const { foot } = session.now;
     const dt = Math.min(0.1, this.time - this.inked);
     this.inked = this.time;
-    this.aim.draw(this.ink, w, h, dt, { foot, shots: session.shots, fov: THREE.MathUtils.degToRad(this.camera.fov), yaw: this.stroll.yaw + foot.turnedRad });
+    const { ride } = foot;
+    const ship = ride && ride.burnt === undefined && ride.distanceM > 40 ? session.now.ships.find((s) => s.id === ride.on) : undefined;
+    const goal = ship && { mark: this.mark(vec(ship.position).sub(vec(session.view.position))), name: session.nameOf(ship.id) };
+    this.aim.draw(this.ink, w, h, dt, { foot, shots: session.shots, goal, fov: THREE.MathUtils.degToRad(this.camera.fov), yaw: this.stroll.yaw + foot.turnedRad });
   }
 
   /** Where there is fighting, ships of any class may come. One at a time: each takes a moment to build. */

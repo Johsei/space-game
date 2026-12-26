@@ -1,6 +1,8 @@
 // What lies over the picture of somebody on foot with a gun (E-064): where a shot goes and how far it may be off, that
 // it has hit, and that one is hit oneself. Flat shapes on the canvas of the marks.
+import type { HudMark } from "@/combat/hud";
 import type { FootView, GunShot } from "@/core/sortie";
+import { typeface } from "@/theme";
 
 const LINE = "rgba(236, 243, 255, 0.92)";
 const HIT = "#ffffff";
@@ -15,6 +17,8 @@ export interface AimPicture {
   fov: number;
   /** Where the player looks in this place, rad. */
   yaw: number;
+  /** The ship that somebody in a pod flies to. */
+  goal?: { mark: HudMark; name: string };
 }
 
 export class AimMarks {
@@ -50,6 +54,25 @@ export class AimMarks {
       c.fillStyle = "rgba(4, 6, 12, 0.45)";
       c.fillRect(0, 0, w, h);
       return;
+    }
+    if (p.goal?.mark.inside) {
+      const { mark: { x, y }, name } = p.goal;
+      c.save();
+      c.strokeStyle = c.fillStyle = "#ffb347";
+      c.lineWidth = 1.8;
+      c.shadowColor = "rgba(0, 0, 0, 0.85)";
+      c.shadowBlur = 3;
+      c.beginPath();
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        c.moveTo(x + sx * 20, y + sy * 12);
+        c.lineTo(x + sx * 20, y + sy * 20);
+        c.lineTo(x + sx * 12, y + sy * 20);
+      }
+      c.stroke();
+      c.font = `600 12px ${typeface}`;
+      c.textAlign = "center";
+      c.fillText(name, x, y - 28);
+      c.restore();
     }
     const [x, y] = [w / 2, h / 2];
     c.save();
