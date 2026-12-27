@@ -7,12 +7,12 @@ import * as THREE from "three";
 import { gunRing, silos } from "./arms";
 import type { WoundPlace } from "./damage";
 import { Kit, type V3 } from "./kit";
-import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
+import { country, foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
 export type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
   | "nozzle" | "window" | "lamp" | "red" | "green"
-  | "shell" | "bay" | "panel" | "garden" | "ember" | "glass" | "armor" | "gun";
+  | "shell" | "bay" | "panel" | "garden" | "ember" | "glass" | "armor" | "gun" | "meadow" | "pane";
 
 export type Materials = Record<Mat, THREE.MeshStandardMaterial>;
 
@@ -44,6 +44,10 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   bay.emissiveMap = hull.map;
   bay.emissiveIntensity = 0.42;
   bay.side = THREE.DoubleSide;
+  // Lit by the tube in the axis of the cylinder, which is no lamp of the scene.
+  const land = country(5, size / 2);
+  const meadow = new THREE.MeshStandardMaterial({ map: land, roughness: 0.95, metalness: 0, emissive: "#fff3df", emissiveMap: land, emissiveIntensity: 0.6 });
+  const pane = new THREE.MeshStandardMaterial({ color: "#8fb0c8", roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
   const materials: Materials = {
     hull: painted(hull, "#e9eaec"),
     dark: painted(hull, "#565b63"),
@@ -68,12 +72,15 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
     gun: painted(calm, "#3a3f46", 0.6),
     glass: new THREE.MeshStandardMaterial({ color: "#101c2b", roughness: 0.06, metalness: 0.9 }),
     ember: glow("#ff5a1a", 2.2, "#120904"),
+    meadow,
+    pane,
   };
   // Thin panels: with the default (back faces cast) light would leak through them.
   for (const m of Object.values(materials)) m.shadowSide = THREE.FrontSide;
   return {
     materials,
     dispose: () => {
+      land.dispose();
       for (const s of [hull, calm, foilMaps, cells]) for (const t of Object.values(s)) t.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },

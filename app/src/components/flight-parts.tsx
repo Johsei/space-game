@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { frame, LOOKS } from "@/components/frame";
 import { TouchButton } from "@/components/touch-controls";
-import type { SortieOrbit } from "@/core/sortie";
+import { SortieBody, type SortieOrbit } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { duration, metres, pace } from "@/flight/words";
 import { colors, space, typeface } from "@/theme";
@@ -18,10 +18,11 @@ export function Row({ title, children }: { title: string; children: ReactNode })
   );
 }
 
-export function OrbitTable({ orbit }: { orbit: SortieOrbit }) {
+export function OrbitTable({ orbit, body }: { orbit: SortieOrbit; body: SortieBody }) {
+  const moon = body === SortieBody.Moon;
   const lines: [string, string][] = [
-    ["Höchster Punkt", orbit.highM === undefined ? "keiner: verlässt die Erde" : metres(orbit.highM)],
-    ["Tiefster Punkt", orbit.lowM < 0 ? "in der Erde" : metres(orbit.lowM)],
+    ["Höchster Punkt", orbit.highM === undefined ? `keiner: verlässt ${moon ? "den Mond" : "die Erde"}` : metres(orbit.highM)],
+    ["Tiefster Punkt", orbit.lowM < 0 ? `in ${moon ? "dem Mond" : "der Erde"}` : metres(orbit.lowM)],
     ...(orbit.periodS === undefined ? [] : [["Ein Umlauf", duration(orbit.periodS).replace("in ", "")] as [string, string]]),
   ];
   return (

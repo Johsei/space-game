@@ -5,14 +5,17 @@ use std::sync::Arc;
 
 use net::trial::Tape;
 use sim::arsenal;
+use sim::body::Body;
 use sim::civil::{self, Kind};
 use sim::class::Class;
 use sim::pilot::{self, Port, STEP, Station};
 use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
 use sim::stealth::{self, Level, Mood, Stealth};
+use sim::time::unix_to_et;
 use sim::trial;
 use sim::units::Seconds;
+use sim::units::UnixTime;
 use sim::waves::Assault;
 
 use crate::combat::{
@@ -256,7 +259,34 @@ pub enum SortieAttack {
     Drones,
 }
 
-/// One of the three stations.
+/// What a ship flies round: the axes of a flight have their middle there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SortieBody {
+    /// The Earth.
+    Earth,
+    /// The Moon.
+    Moon,
+}
+
+impl From<Body> for SortieBody {
+    fn from(b: Body) -> Self {
+        match b {
+            Body::Earth => Self::Earth,
+            Body::Moon => Self::Moon,
+        }
+    }
+}
+
+impl From<SortieBody> for Body {
+    fn from(b: SortieBody) -> Self {
+        match b {
+            SortieBody::Earth => Self::Earth,
+            SortieBody::Moon => Self::Moon,
+        }
+    }
+}
+
+/// One of the stations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum SortieStation {
     /// The main station with eight docks.
@@ -265,6 +295,8 @@ pub enum SortieStation {
     Highwatch,
     /// The freight depot three kilometres farther on.
     Longshore,
+    /// The big one at the Moon.
+    Tidewater,
 }
 
 impl From<SortieStation> for Station {
@@ -273,6 +305,7 @@ impl From<SortieStation> for Station {
             SortieStation::Carillon => Self::Carillon,
             SortieStation::Highwatch => Self::Highwatch,
             SortieStation::Longshore => Self::Longshore,
+            SortieStation::Tidewater => Self::Tidewater,
         }
     }
 }
@@ -485,6 +518,7 @@ impl From<Station> for SortieStation {
             Station::Carillon => Self::Carillon,
             Station::Highwatch => Self::Highwatch,
             Station::Longshore => Self::Longshore,
+            Station::Tidewater => Self::Tidewater,
         }
     }
 }
@@ -620,9 +654,11 @@ pub struct SortieView {
     pub berth: u32,
     /// Where the ship is docked.
     pub docked_at: Option<SortieStation>,
-    /// Ship from the centre of the Earth, m.
+    /// What the ship flies round; stations, ships and traffic are those there.
+    pub body: SortieBody,
+    /// Ship from the centre of that body, m.
     pub position: Vector,
-    /// Velocity round the Earth, m/s.
+    /// Velocity round it, m/s.
     pub velocity: Vector,
     /// Velocity against what stands still where the ship is, m/s: everything that turns round the
     /// Earth with the stations if they are near, else a circle at the ship's height.
@@ -633,19 +669,26 @@ pub struct SortieView {
     pub highwatch: Vector,
     /// Centre of Longshore from the ship, m.
     pub longshore: Vector,
-    /// How Carillon, Highwatch and Longshore move against the ship.
+    /// Centre of Tidewater from the ship, m.
+    pub tidewater: Vector,
+    /// How Carillon, Highwatch, Longshore and Tidewater move against the ship.
     pub passing_stations: Vec<Passing>,
     /// How the port to dock at moves against the ship.
     pub passing_goal: Passing,
-    /// Turn from the station frame (x along the flight, y away from the Earth) to this one.
+    /// Turn from the station frame (at the Earth x along the flight, y away from the ground; at the
+    /// Moon y to the north of the ecliptic) to this one.
     pub station_attitude: Quaternion,
     /// Angle of Highwatch's ring, rad.
     pub ring_rad: f64,
     /// Angles of Carillon's levels from top to bottom, rad.
     pub levels_rad: Vec<f64>,
+    /// Angle of Tidewater's cylinder about its long axis, rad.
+    pub cylinder_rad: f64,
+    /// Angle about the same axis that turns its solar fields to the Sun, rad.
+    pub fields_rad: f64,
     /// The automatic reference is the station here, not the orbit.
     pub near_station: bool,
-    /// Height above the round Earth, m.
+    /// Height above the round body, m.
     pub height_m: f64,
     /// Heat flow as a share of what the hull bears.
     pub heat: f64,
@@ -730,10 +773,14 @@ pub struct SortieScene {
     pub step_s: f64,
     /// Radius of the Earth, m.
     pub earth_radius_m: f64,
+    /// Radius of the Moon, m.
+    pub moon_radius_m: f64,
     /// Radius of the station's orbit, m.
     pub orbit_radius_m: f64,
     /// Below this height there is no time-lapse, m.
     pub warp_floor_m: f64,
+    /// The same at the Moon.
+    pub moon_warp_floor_m: f64,
     /// An orbit that comes lower than this ends in the air, m.
     pub burn_height_m: f64,
     /// Largest offset for docking, m.
@@ -742,6 +789,21 @@ pub struct SortieScene {
     pub ports: Vec<PortScene>,
     /// The small piers for the traffic.
     pub piers: Vec<PortScene>,
+    /// The chambers of Tidewater's yard.
+    pub yard: Vec<YardChamber>,
+}
+
+/// A chamber of the yard: an open box of struts, from the middle of the station, m.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct YardChamber {
+    /// Middle.
+    pub at: Vector,
+    /// Half its size along each axis.
+    pub half: Vector,
+    /// What is built there; its nose points along x.
+    pub model: Option<ShipModel>,
+    /// How far that is, 0 to 1.
+    pub done: f64,
 }
 
 /// Somewhere to make fast.
@@ -762,8 +824,10 @@ pub fn sortie_scene() -> SortieScene {
     SortieScene {
         step_s: pilot::STEP.0,
         earth_radius_m: sim::constants::R_EARTH,
-        orbit_radius_m: core::orbit_radius().0,
-        warp_floor_m: core::WARP_FLOOR.0,
+        moon_radius_m: sim::constants::R_MOON,
+        orbit_radius_m: Body::Earth.orbit().0,
+        warp_floor_m: Body::Earth.warp_floor().0,
+        moon_warp_floor_m: Body::Moon.warp_floor().0,
         burn_height_m: core::BURN_HEIGHT.0,
         offset_limit_m: core::CLAMP_OFFSET.0,
         ports: Port::all()
@@ -781,6 +845,15 @@ pub fn sortie_scene() -> SortieScene {
                     at: (pier.at - station.centre()).into(),
                     out: pier.out.into(),
                 }
+            })
+            .collect(),
+        yard: sim::station::YARD
+            .iter()
+            .map(|c| YardChamber {
+                at: c.centre.into(),
+                half: c.half.into(),
+                model: c.work.map(|w| w.0.into()),
+                done: c.work.map_or(0.0, |w| w.1),
             })
             .collect(),
     }
@@ -1015,6 +1088,24 @@ impl Sortie {
         self.after(|s| s.aim_for(0, station.into()))
     }
 
+    /// The same flight on a real date: it tells where Sun, Earth and Moon stand.
+    #[must_use]
+    pub fn dated(&self, unix_s: f64) -> Arc<Self> {
+        self.after(|s| s.date = unix_to_et(UnixTime(unix_s)))
+    }
+
+    /// Sun, stars and ground as they stand where the ship is.
+    #[must_use]
+    pub fn sky(&self) -> Option<crate::net::RoomSky> {
+        crate::net::sky(self.state.body(0), self.state.date, self.state.time)
+    }
+
+    /// Brings the ship to a station at once, for testing.
+    #[must_use]
+    pub fn travel(&self, station: SortieStation) -> Arc<Self> {
+        self.after(|s| s.travel(0, station.into()))
+    }
+
     /// Asks a station for a port and heads for it.
     #[must_use]
     pub fn ask(&self, station: SortieStation) -> Arc<Self> {
@@ -1136,7 +1227,9 @@ fn hunt_view(s: &State, h: &Stealth) -> Hunt {
             sees: w.sees,
             sight_m: w.sight.0,
             distance_m: (craft.ship.r - own).norm(),
-            guess: w.hint.map(|x| (s.by_wheel(x.r, x.v).0 - own).into()),
+            guess: w
+                .hint
+                .map(|x| (s.by_wheel(Body::Earth, x.r, x.v).0 - own).into()),
         })
     });
     Hunt {
@@ -1157,18 +1250,19 @@ fn hunt_view(s: &State, h: &Stealth) -> Hunt {
 
 /// The orbit of ship `i`.
 pub(crate) fn orbit(s: &State, i: usize, points: u32) -> SortieOrbit {
-    orbit_view(s.orbit(i, points))
+    orbit_view(s.body(i), s.orbit(i, points))
 }
 
-/// The path of anything through a place with a velocity, both from the centre of the Earth and in
+/// The path of anything through a place with a velocity, both from the centre of a body and in
 /// axes that do not turn, as `points` + 1 places.
 #[uniffi::export]
 #[must_use]
-pub fn path_of(position: Vector, velocity: Vector, points: u32) -> SortieOrbit {
-    orbit_view(core::Orbit::of(position.into(), velocity.into(), points))
+pub fn path_of(body: SortieBody, position: Vector, velocity: Vector, points: u32) -> SortieOrbit {
+    let path = core::Orbit::of(body.into(), position.into(), velocity.into(), points);
+    orbit_view(body.into(), path)
 }
 
-pub(crate) fn orbit_view(o: core::Orbit) -> SortieOrbit {
+pub(crate) fn orbit_view(body: Body, o: core::Orbit) -> SortieOrbit {
     SortieOrbit {
         low_m: o.low.0,
         high_m: o.high.map(|x| x.0),
@@ -1179,7 +1273,7 @@ pub(crate) fn orbit_view(o: core::Orbit) -> SortieOrbit {
         high_at: o.high_at.map(Into::into),
         points: o.points.into_iter().map(Into::into).collect(),
         // An escaping ship past its lowest point does not come back.
-        burns: o.low.0 < core::BURN_HEIGHT.0 && (o.high.is_some() || o.to_low.0 > 0.0),
+        burns: o.low.0 < body.orbit_floor().0 && (o.high.is_some() || o.to_low.0 > 0.0),
     }
 }
 
@@ -1205,7 +1299,9 @@ pub(crate) fn view(
     let seen = s.seen(i);
     let a = pilot::approach(&s.local(i), flight.goal);
     let past = |at, half| Passing::from(s.sees(i, at, sim::Meters(half)));
-    let ships = (0..seen.crafts.len()).filter(|&k| k != i).map(|k| {
+    let body = s.body(i);
+    let others = (0..seen.crafts.len()).filter(|&k| k != i && s.body(k) == body);
+    let ships = others.map(|k| {
         let c = &seen.crafts[k];
         let there = &s.fight.crafts[k].ship;
         SortieShip {
@@ -1230,10 +1326,11 @@ pub(crate) fn view(
             can_board: s.can_board(i, c.id),
         }
     });
-    let station = s.station(Station::Highwatch).0 - ship.r;
-    let turn = s.station_attitude();
-    let place = |r: sim::Vec3| (station + turn.apply(r)).into();
-    let parked = s.parked.iter().map(|p| {
+    let station = |x: Station| (s.station(x).0 - ship.r).into();
+    let turn = s.station_attitude(body);
+    let place = |r: sim::Vec3| (s.by_wheel(body, r, sim::Vec3::ZERO).0 - ship.r).into();
+    let parked = s.parked.iter().filter(|p| p.port.station.body() == body);
+    let parked = parked.map(|p| {
         let there = pilot::State::docked(p.class, p.port);
         ParkedShip {
             model: p.class.into(),
@@ -1241,7 +1338,8 @@ pub(crate) fn view(
             attitude: turn.times(there.attitude).into(),
         }
     });
-    let traffic = s.vessels.iter().map(|x| SortieVessel {
+    let traffic = s.vessels.iter().filter(|x| x.body == body);
+    let traffic = traffic.map(|x| SortieVessel {
         number: x.number.into(),
         kind: x.kind.into(),
         name: x.name.to_owned(),
@@ -1252,7 +1350,7 @@ pub(crate) fn view(
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
         docked: x.docked,
-        passing: past(s.by_wheel(x.r, x.v), x.kind.length() / 2.0),
+        passing: past(s.by_wheel(body, x.r, x.v), x.kind.length() / 2.0),
     });
     SortieView {
         model: ship.class.into(),
@@ -1269,25 +1367,36 @@ pub(crate) fn view(
             core::Phase::Docked(port) => Some(port.station.into()),
             _ => None,
         },
-        position: ship.r.into(),
+        body: body.into(),
+        position: (ship.r - body.centre()).into(),
         velocity: ship.v.into(),
         drift: s.drift(i, i, core::Reference::Auto).into(),
-        carillon: (s.station(Station::Carillon).0 - ship.r).into(),
-        highwatch: station.into(),
-        longshore: (s.station(Station::Longshore).0 - ship.r).into(),
-        passing_stations: [Station::Carillon, Station::Highwatch, Station::Longshore]
+        carillon: station(Station::Carillon),
+        highwatch: station(Station::Highwatch),
+        longshore: station(Station::Longshore),
+        tidewater: station(Station::Tidewater),
+        passing_stations: Station::ALL
             .map(|x| Passing::from(s.sees_station(i, x)))
             .to_vec(),
         // Its port lies at its walls: there is danger as long as there is from the station.
         passing_goal: Passing {
             danger: Passing::from(s.sees_station(i, flight.goal.station)).danger,
-            ..past(s.by_wheel(flight.goal.place(), sim::Vec3::ZERO), 0.0)
+            ..past(
+                s.by_wheel(
+                    flight.goal.station.body(),
+                    flight.goal.place(),
+                    sim::Vec3::ZERO,
+                ),
+                0.0,
+            )
         },
         station_attitude: turn.into(),
         ring_rad: sim::station::ring_angle(s.ring_steps()).0,
         levels_rad: (0..sim::station::LEVELS.len())
             .map(|i| sim::station::level_angle(i, s.ring_steps()).0)
             .collect(),
+        cylinder_rad: sim::station::cylinder_angle(s.ring_steps()).0,
+        fields_rad: sim::station::field_angle(s.site(Body::Moon).sun).0,
         near_station: s.by_station(i, core::Reference::Auto),
         height_m: s.height(i).0,
         heat: flight.heat,

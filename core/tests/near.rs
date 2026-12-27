@@ -63,7 +63,7 @@ fn passing(at: f64, side: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
     s.flights[0].goal = Port::LONGSHORE;
     let (centre, moving) = s.station(Station::Longshore);
-    let turn = s.station_attitude();
+    let turn = s.station_attitude(sim::body::Body::Earth);
     let x = turn.apply(Vec3::new(1.0, 0.0, 0.0));
     let z = turn.apply(Vec3::new(0.0, 0.0, 1.0));
     s.fight.crafts[0].ship.r = centre + x * at + z * side;

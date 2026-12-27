@@ -1,13 +1,17 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
 import {
-  type ShipFacts, ShipModel, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
+  type ShipFacts, ShipModel, SortieBody, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
 import { Danger, type Passing } from "@/core/combat";
 import { distance } from "@/format";
 
 export const STATION_NAME: Record<SortieStation, string> = {
   [SortieStation.Carillon]: "Carillon", [SortieStation.Highwatch]: "Highwatch", [SortieStation.Longshore]: "Longshore",
+  [SortieStation.Tidewater]: "Tidewater",
 };
+
+/** What a ship flies round. */
+export const BODY_NAME: Record<SortieBody, string> = { [SortieBody.Earth]: "Erde", [SortieBody.Moon]: "Mond" };
 
 export const SHIP_NAME: Record<ShipModel, string> = {
   [ShipModel.Kestrel]: "Kestrel", [ShipModel.Heron]: "Heron", [ShipModel.Albatross]: "Albatross",
@@ -31,9 +35,10 @@ export function shipFactsLine(f: ShipFacts): string {
 }
 
 /** Where the computer can hold the nose. */
-export const POINTINGS: [SortiePointing, string][] = [
+export const pointings = (body: SortieBody): [SortiePointing, string][] => [
+ 
   [SortiePointing.Free, "Frei"], [SortiePointing.Ahead, "Voraus"], [SortiePointing.Back, "Zurück"],
-  [SortiePointing.Out, "Außen"], [SortiePointing.In, "Erde"], [SortiePointing.Against, "Bremsen"], [SortiePointing.Goal, "Dock"],
+  [SortiePointing.Out, "Außen"], [SortiePointing.In, BODY_NAME[body]], [SortiePointing.Against, "Bremsen"], [SortiePointing.Goal, "Dock"],
 ];
 
 /** Metres with as many digits as help while docking. */
@@ -92,7 +97,7 @@ export function duration(s: number): string {
 /** The station the ship comes close to first. */
 function ahead(v: SortieView): string {
   const [i] = v.passingStations.map((p, i) => [i, p.distanceM] as const).sort((a, b) => a[1] - b[1])[0];
-  return STATION_NAME[[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore][i]];
+  return STATION_NAME[[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore, SortieStation.Tidewater][i]];
 }
 
 /** What the player must know now; `bad` in red, `calm` only by the way. */
@@ -121,13 +126,13 @@ export function clearance(v: SortieView): { text: string; tone: "wait" | "good" 
   if (v.phase !== SortiePhase.Free) return undefined;
   if (v.clearance === SortieClearance.Asked) return { text: `${station}: Anfrage läuft …`, tone: "wait" };
   if (v.clearance === SortieClearance.Full) return { text: `${station}: kein Platz frei`, tone: "bad" };
-  if (v.clearance === SortieClearance.Granted) return { text: `${station}: Andocken frei${v.goal === SortieStation.Carillon ? `, Platz ${v.berth + 1}` : ""}`, tone: "good" };
+  if (v.clearance === SortieClearance.Granted) return { text: `${station}: Andocken frei${v.goal === SortieStation.Carillon || v.goal === SortieStation.Tidewater ? `, Platz ${v.berth + 1}` : ""}`, tone: "good" };
   return undefined;
 }
 
 export const ENDS: Partial<Record<SortiePhase, [title: string, text: string]>> = {
   [SortiePhase.BurntUp]: ["Verglüht", "Zu tief in die Atmosphäre. Unter 100 Kilometern Höhe heizt die Luft das Schiff bei diesem Tempo auf über 1000 Grad."],
-  [SortiePhase.Ground]: ["Aufgeschlagen", "Das Schiff ist auf die Erde gestürzt."],
+  [SortiePhase.Ground]: ["Aufgeschlagen", "Das Schiff ist auf den Boden gestürzt."],
   [SortiePhase.Crash]: ["Zerschellt", "Zu schnell in die Station geflogen. Der Kollisionsschutz hält nur, was er noch bremsen kann."],
   [SortiePhase.CrewLost]: ["Crew verloren", "Das Schiff fliegt noch, aber an Bord kann niemand mehr handeln. Mit Anzug und geschlossenem Helm übersteht die Crew auch ein Leck."],
   [SortiePhase.Taken]: ["Gekapert", "Enterer haben deine Brücke übernommen. Tippe Enterkapseln früh an, dann feuern alle PDC darauf, und verteidige die Brücke zu Fuß."],

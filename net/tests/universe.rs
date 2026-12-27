@@ -167,6 +167,7 @@ impl Server {
                 stock: 0,
                 decoys: 5,
                 place: Whereabouts::Free {
+                    body: sim::body::Body::Earth,
                     r,
                     v,
                     attitude: Attitude::about(Vec3::new(0.6, 0.0, 0.8), 1.1),
@@ -258,7 +259,7 @@ fn a_ship_is_found_just_as_it_was_left() {
     assert!(dv.norm() < 0.1);
 
     // At a port nothing changes in a year.
-    s.players[a].0.order(Order::Home);
+    s.players[a].0.order(Order::Travel(Station::Carillon));
     s.run(1.0);
     let left = s.ship(a);
     assert_eq!(state(&left), state(&found), "coming home mends nothing");
@@ -529,7 +530,7 @@ fn testing_is_easy_and_nobody_harms_anybody() {
     assert_eq!(full(&s.ship(a)), (true, 1.0, 6, DECOYS));
     s.run(20.0);
     assert_eq!(full(&s.kept("Ada").ship), (true, 1.0, 6, DECOYS));
-    s.players[a].0.order(Order::Home);
+    s.players[a].0.order(Order::Travel(Station::Carillon));
     s.run(0.5);
     assert_eq!(docked(&s.ship(a)).station, Station::Carillon);
     assert_ne!(docked(&s.ship(a)), docked(&s.ship(b)));
@@ -566,9 +567,13 @@ fn a_room_is_no_universe_and_a_universe_has_no_captain() {
     let mut host = Host::new(1);
     let mut c = Client::new("secret-Ada", "Ada", Class::Heron, universe);
     c.connected();
-    for (n, order) in [None, Some(Order::Home), Some(Order::Refit)]
-        .into_iter()
-        .enumerate()
+    for (n, order) in [
+        None,
+        Some(Order::Travel(Station::Carillon)),
+        Some(Order::Refit),
+    ]
+    .into_iter()
+    .enumerate()
     {
         if let Some(order) = order {
             c.order(order);
@@ -610,7 +615,7 @@ fn the_picture_of_the_own_ship_needs_no_correction() {
         Order::Undock,
         Order::Refit,
         Order::AimFor(Station::Longshore),
-        Order::Home,
+        Order::Travel(Station::Carillon),
         Order::Board(Class::Albatross),
         Order::Undock,
     ];
@@ -739,6 +744,7 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
             decoys: 1,
             lost: 4,
             place: Whereabouts::Free {
+                body: sim::body::Body::Earth,
                 r: Vec3::new(1.0 / 7.0, -2e5, 3e-9),
                 v: Vec3::new(0.1, 0.2, -0.3),
                 attitude: Attitude::about(Vec3::new(0.0, 0.6, 0.8), 0.7),
@@ -918,4 +924,49 @@ fn a_visit_on_foot_to_the_ship_of_another_player() {
     s.run(200.0);
     assert!(!s.sees(a).fight.crafts.iter().any(|c| c.id == ben));
     assert!(me(&s, a).seated);
+}
+
+/// One player at the Earth, one at the Moon (AP-62): each finds the other where they really are,
+/// and the ship at the Moon is kept there.
+#[test]
+fn a_player_at_the_moon_and_one_at_the_earth_know_of_each_other() {
+    use sim::body::Body;
+    let mut s = Server::new();
+    let (a, b) = (
+        s.join("Ada", Class::Kestrel, true),
+        s.join("Bo", Class::Heron, false),
+    );
+    s.players[b].0.order(Order::Travel(Station::Tidewater));
+    s.run(1.0);
+    s.players[b].0.order(Order::Undock);
+    s.run(30.0);
+    for me in [a, b] {
+        let w = s.sees(me).clone();
+        let real = &s.host().arena().world;
+        assert_eq!(w.date, real.date);
+        for (i, c) in w.fight.crafts.iter().enumerate() {
+            let k = real.fight.index(c.id).unwrap();
+            let gap = (c.ship.r - real.fight.crafts[k].ship.r).norm();
+            // A tick or two of travel at the speed of the orbit.
+            assert!(gap < 1_600.0, "{me} sees {i} {gap} m off");
+            assert_eq!(w.body(i), real.body(k));
+            assert_eq!(w.flights[i].phase, real.flights[k].phase);
+        }
+        assert_eq!(w.fight.crafts.len(), 2);
+    }
+    let left = s.ship(b);
+    assert!(matches!(
+        left.place,
+        Whereabouts::Free {
+            body: Body::Moon,
+            ..
+        }
+    ));
+    s.cut(b);
+    s.run(2.0 * HOUR);
+    s.connect(b);
+    let found = s.ship(b);
+    // So close to a station the ship's computer brings it in.
+    let docked = matches!(found.place, Whereabouts::Docked(p) if p.station == Station::Tidewater);
+    assert!(docked, "{found:?}");
 }

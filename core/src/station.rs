@@ -1,5 +1,6 @@
-//! The three stations near each other on one orbit, 400 km above the Earth (E-048): where they
-//! are, where their ports are, and what they are made of for contact.
+//! The three stations near each other on one orbit, 400 km above the Earth (E-048), and
+//! Tidewater, 3,000 km above the Moon (E-066): where they are, where their ports are, and what
+//! they are made of for contact.
 //!
 //! **Frame.** The *station frame* of [`crate::pilot`]: origin in the middle of Highwatch, x along
 //! the flight, y away from the Earth, z = x × y.
@@ -10,10 +11,15 @@
 //! it, with one port each. Besides these ports every station has a few small piers for the
 //! traffic of [`crate::civil`].
 //!
+//! Tidewater is on its own at the Moon ([`crate::body`]): the frame has its origin in the middle
+//! of the station, y along its axis. From the top: solar fields that follow the Sun, the turning
+//! cylinder people live in, four dock tubes across the axis with twelve ports each, the yard.
+//!
 //! **Simplifications**: the houses of the levels are three-sided prisms, masts and dishes are
 //! rounded; a wall that turns pushes the ship out of its way but adds no speed of its own.
 
-use crate::class::Ball;
+use crate::body::Body;
+use crate::class::{Ball, Class};
 use crate::constants::PI;
 use crate::units::{Meters, Radians};
 use crate::vec3::Vec3;
@@ -41,6 +47,105 @@ const ARMS: (f64, f64) = (172.0, -606.0);
 /// Its piers: distance from the axis and height, m.
 const CARILLON_PIERS: (f64, f64) = (62.0, -488.0);
 
+/// Tidewater's cylinder: lower and upper end and radius, m.
+pub const CYLINDER: (f64, f64, f64) = (550.0, 1_550.0, 400.0);
+/// Turning rate of the cylinder, rad/s: Earth's weight on the floor of its shell, 1.5 turns a
+/// minute.
+pub const CYLINDER_RATE: f64 = 0.156_6;
+/// Heights of the four dock tubes, m. Two of the biggest ships fit nose to tail in between.
+pub const TUBES: [f64; 4] = [150.0, -350.0, -850.0, -1_350.0];
+/// Half the length of a tube and its radius, m.
+pub const TUBE: (f64, f64) = (345.0, 9.0);
+/// Where its ports are along a tube, on both sides of it, m: the nearest to the axis first.
+pub const BERTHS: [f64; 6] = [75.0, -75.0, 190.0, -190.0, 305.0, -305.0];
+/// Distance of the ports from the middle of their tube, m.
+const TUBE_PORT: f64 = 16.0;
+/// The strut that holds docks and yard: from, to, radius, m.
+pub const STRUT: (f64, f64, f64) = (-2_420.0, 550.0, 14.0);
+/// Heights of the three rows of solar fields, m.
+pub const FIELDS: [f64; 3] = [1_730.0, 2_000.0, 2_270.0];
+/// A solar field: where it begins and ends beside the axis, half its height, m.
+pub const FIELD: (f64, f64, f64) = (24.0, 570.0, 120.0);
+
+/// An open chamber of the yard: a frame of girders around what is built in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chamber {
+    /// Its middle in the station frame, m.
+    pub centre: Vec3,
+    /// Half its size, m.
+    pub half: Vec3,
+    /// What is built in it, lying along x with the bow away from the axis, and how far along that
+    /// is, from 0 to 1.
+    pub work: Option<(Class, f64)>,
+}
+
+const fn chamber(
+    side: f64,
+    (y, high): (f64, f64),
+    (long, deep): (f64, f64),
+    work: Option<(Class, f64)>,
+) -> Chamber {
+    Chamber {
+        centre: Vec3::new(side * (32.0 + long), y, 0.0),
+        half: Vec3::new(long, high, deep),
+        work,
+    }
+}
+
+/// The yard, from the docks down.
+pub const YARD: [Chamber; 10] = [
+    chamber(
+        1.0,
+        (-1_735.0, 80.0),
+        (130.0, 70.0),
+        Some((Class::Albatross, 0.85)),
+    ),
+    chamber(
+        -1.0,
+        (-1_735.0, 80.0),
+        (130.0, 70.0),
+        Some((Class::Albatross, 0.35)),
+    ),
+    chamber(
+        1.0,
+        (-1_895.0, 60.0),
+        (95.0, 55.0),
+        Some((Class::Heron, 0.55)),
+    ),
+    chamber(
+        -1.0,
+        (-1_895.0, 60.0),
+        (95.0, 55.0),
+        Some((Class::Heron, 0.95)),
+    ),
+    chamber(
+        1.0,
+        (-2_010.0, 40.0),
+        (55.0, 40.0),
+        Some((Class::Kestrel, 0.7)),
+    ),
+    chamber(
+        -1.0,
+        (-2_010.0, 40.0),
+        (55.0, 40.0),
+        Some((Class::Kestrel, 0.25)),
+    ),
+    chamber(1.0, (-2_105.0, 40.0), (55.0, 40.0), None),
+    chamber(
+        -1.0,
+        (-2_105.0, 40.0),
+        (55.0, 40.0),
+        Some((Class::Kestrel, 0.9)),
+    ),
+    chamber(
+        1.0,
+        (-2_270.0, 110.0),
+        (150.0, 90.0),
+        Some((Class::Albatross, 0.6)),
+    ),
+    chamber(-1.0, (-2_270.0, 110.0), (150.0, 90.0), None),
+];
+
 /// A station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Station {
@@ -50,20 +155,49 @@ pub enum Station {
     Highwatch,
     /// The freight depot behind it.
     Longshore,
+    /// The gateway at the Moon, 4.8 km long.
+    Tidewater,
 }
 
 impl Station {
     /// All of them.
-    pub const ALL: [Self; 3] = [Self::Carillon, Self::Highwatch, Self::Longshore];
+    pub const ALL: [Self; 4] = [
+        Self::Carillon,
+        Self::Highwatch,
+        Self::Longshore,
+        Self::Tidewater,
+    ];
+
+    /// What it flies round.
+    #[must_use]
+    pub const fn body(self) -> Body {
+        match self {
+            Self::Tidewater => Body::Moon,
+            _ => Body::Earth,
+        }
+    }
+
+    /// Whether ships fly round it as round a tower, whatever their height: everything that sticks
+    /// out does so to the sides.
+    #[must_use]
+    pub const fn upright(self) -> bool {
+        matches!(self, Self::Carillon | Self::Tidewater)
+    }
 
     /// Centre in the station frame.
     #[must_use]
     pub const fn centre(self) -> Vec3 {
         match self {
             Self::Carillon => Vec3::new(CARILLON_DISTANCE.0, 0.0, 0.0),
-            Self::Highwatch => Vec3::ZERO,
+            Self::Highwatch | Self::Tidewater => Vec3::ZERO,
             Self::Longshore => Vec3::new(-LONGSHORE_DISTANCE.0, 0.0, 0.0),
         }
+    }
+
+    /// Whether one can walk into it from a docked ship. The inside of Tidewater comes later (AP-64).
+    #[must_use]
+    pub const fn is_open(self) -> bool {
+        !matches!(self, Self::Tidewater)
     }
 
     /// Number of docking ports.
@@ -71,6 +205,7 @@ impl Station {
     pub const fn berths(self) -> u8 {
         match self {
             Self::Carillon => 8,
+            Self::Tidewater => 48,
             Self::Highwatch | Self::Longshore => 1,
         }
     }
@@ -90,6 +225,7 @@ impl Station {
             Self::Carillon => Self::Highwatch,
             Self::Highwatch => Self::Longshore,
             Self::Longshore => Self::Carillon,
+            Self::Tidewater => Self::Tidewater,
         }
     }
 
@@ -100,6 +236,7 @@ impl Station {
             Self::Carillon => 710.0,
             Self::Highwatch => 205.0,
             Self::Longshore => 65.0,
+            Self::Tidewater => 2_470.0,
         }
     }
 
@@ -110,6 +247,7 @@ impl Station {
         match self {
             Self::Carillon => (Vec3::new(CARILLON_DISTANCE.0, ARMS.1, 0.0), 0.0),
             Self::Highwatch => (Vec3::ZERO, PI),
+            Self::Tidewater => (Vec3::ZERO, 0.0),
             Self::Longshore => (Vec3::new(-LONGSHORE_DISTANCE.0, 0.0, 0.0), 0.0),
         }
     }
@@ -119,7 +257,7 @@ impl Station {
     fn local(self, p: Vec3) -> Vec3 {
         let d = p - self.centre();
         match self {
-            Self::Carillon => d,
+            Self::Carillon | Self::Tidewater => d,
             Self::Highwatch => Vec3::new(d.y, -d.x, d.z),
             Self::Longshore => Vec3::new(-d.y, d.x, d.z),
         }
@@ -128,7 +266,7 @@ impl Station {
     /// Direction from the station's own axes back to the station frame.
     fn global(self, d: Vec3) -> Vec3 {
         match self {
-            Self::Carillon => d,
+            Self::Carillon | Self::Tidewater => d,
             Self::Highwatch => Vec3::new(-d.y, d.x, d.z),
             Self::Longshore => Vec3::new(d.y, -d.x, d.z),
         }
@@ -153,6 +291,15 @@ impl Station {
             Self::Longshore => {
                 let out = spoke(n * PI / 2.0);
                 (out * 17.0 + Vec3::new(0.0, 20.0, 0.0), out)
+            }
+            Self::Tidewater => {
+                // The ends of the tubes.
+                let side = if n as u32 % 2 == 0 { 1.0 } else { -1.0 };
+                let y = TUBES[(n as usize / 2) % TUBES.len()];
+                (
+                    Vec3::new(side * (TUBE.0 + 10.0), y, 0.0),
+                    Vec3::new(side, 0.0, 0.0),
+                )
             }
         };
         Pier {
@@ -261,6 +408,26 @@ impl Port {
             Station::Carillon => spoke(f64::from(self.berth) * PI / 4.0),
             Station::Highwatch => Vec3::new(-1.0, 0.0, 0.0),
             Station::Longshore => Vec3::new(1.0, 0.0, 0.0),
+            Station::Tidewater => Vec3::new(0.0, self.above(), 0.0),
+        }
+    }
+
+    /// Of Tidewater's ports: 1 on the upper side of the tube, −1 on the lower. Twelve belong to a
+    /// tube, the upper six first.
+    fn above(self) -> f64 {
+        if self.berth / 6 % 2 == 0 { 1.0 } else { -1.0 }
+    }
+
+    /// Where the middle of a ship waits that wants to this port and finds it taken, in the station
+    /// frame: well clear of everything.
+    #[must_use]
+    pub fn roads(self, class: Class) -> Vec3 {
+        match self.station {
+            // In front of the port lies the next tube.
+            Station::Tidewater => {
+                self.place() + self.axis() * class.port() + Vec3::new(0.0, 0.0, 900.0)
+            }
+            _ => self.place() + self.axis() * (class.port() + 450.0),
         }
     }
 
@@ -270,6 +437,11 @@ impl Port {
         let arm = match self.station {
             Station::Carillon => {
                 return Vec3::new(CARILLON_DISTANCE.0, ARMS.1, 0.0) + self.axis() * ARMS.0;
+            }
+            Station::Tidewater => {
+                let n = usize::from(self.berth);
+                let tube = Vec3::new(BERTHS[n % 6], TUBES[n / 12 % 4], 0.0);
+                return tube + self.axis() * TUBE_PORT;
             }
             Station::Highwatch => HIGHWATCH_PORT,
             Station::Longshore => LONGSHORE_PORT,
@@ -477,12 +649,121 @@ fn arm(way: Vec3, y: f64, from: f64, to: f64, radius: f64) -> Solid {
 
 /// Outline of a station; the sizes follow the models in `app/src/probe3d`.
 #[must_use]
-pub fn solids(station: Station, steps: u32) -> Vec<Solid> {
+pub fn solids(station: Station, steps: u32, sun: Vec3) -> Vec<Solid> {
     match station {
         Station::Carillon => carillon(steps),
         Station::Highwatch => highwatch(steps),
         Station::Longshore => longshore(),
+        Station::Tidewater => tidewater(sun),
     }
+}
+
+/// Angle of Tidewater's cylinder about its long axis at the same time.
+#[must_use]
+pub fn cylinder_angle(steps: u32) -> Radians {
+    let round = 2.0 * crate::constants::PI;
+    Radians((CYLINDER_RATE * f64::from(steps) * crate::pilot::STEP.0) % round)
+}
+
+/// Angle about the long axis (y) that turns Tidewater's solar fields, which lie along x and y,
+/// across the light of the Sun: `sun` is the direction to it.
+#[must_use]
+pub fn field_angle(sun: Vec3) -> Radians {
+    // Their normal, z before, points along (sun.x, 0, sun.z) after.
+    Radians(libm::atan2(sun.x, sun.z))
+}
+
+/// `sun`: direction to it. The cylinder is round, so its turning does not matter.
+fn tidewater(sun: Vec3) -> Vec<Solid> {
+    let mut all = vec![
+        drum(CYLINDER.0, CYLINDER.1, CYLINDER.2),
+        along(STRUT.0, STRUT.1 + 10.0, STRUT.2),
+        along(CYLINDER.1 - 10.0, 2_420.0, 10.0),
+    ];
+    for y in TUBES {
+        let (long, radius) = TUBE;
+        let end = Vec3::new(long - radius, 0.0, 0.0);
+        let mid = Vec3::new(0.0, y, 0.0);
+        all.push(Solid::Capsule {
+            a: mid - end,
+            b: mid + end,
+            radius,
+        });
+        for (x, side) in BERTHS.into_iter().flat_map(|x| [(x, 1.0), (x, -1.0)]) {
+            let out = Vec3::new(0.0, side, 0.0);
+            let foot = Vec3::new(x, y, 0.0);
+            all.push(Solid::Capsule {
+                a: foot + out * radius,
+                b: foot + out * (TUBE_PORT - 1.7),
+                radius: 1.6,
+            });
+        }
+        for side in [1.0, -1.0] {
+            all.push(Solid::Capsule {
+                a: mid + Vec3::new(side * (long - 5.0), 0.0, 0.0),
+                b: mid + Vec3::new(side * (long + 7.4), 0.0, 0.0),
+                radius: 2.5,
+            });
+        }
+    }
+    // The fields stand across the light.
+    let flat = (sun.x * sun.x + sun.z * sun.z).sqrt().max(1e-9);
+    let turn = (sun.z / flat, sun.x / flat);
+    let (from, to, high) = FIELD;
+    for (y, side) in FIELDS.into_iter().flat_map(|y| [(y, 1.0), (y, -1.0)]) {
+        all.push(Solid::Slab {
+            turn,
+            centre: Vec3::new(side * (from + to) / 2.0, y, 0.0),
+            half: Vec3::new((to - from) / 2.0, high, 0.6),
+        });
+    }
+    for c in YARD {
+        all.extend(girders(&c));
+        if let Some((class, _)) = c.work {
+            let half = class.length() / 2.0 - class.length() * 0.12;
+            all.push(Solid::Capsule {
+                a: c.centre - Vec3::new(half, 0.0, 0.0),
+                b: c.centre + Vec3::new(half, 0.0, 0.0),
+                radius: class.length() * 0.12,
+            });
+        }
+        let foot = Vec3::new(0.0, c.centre.y, 0.0);
+        let side = c.centre.x.signum();
+        all.push(Solid::Capsule {
+            a: foot,
+            b: foot + Vec3::new(side * 32.0, 0.0, 0.0),
+            radius: 3.0,
+        });
+    }
+    all
+}
+
+/// The twelve edges of a chamber.
+fn girders(c: &Chamber) -> impl Iterator<Item = Solid> {
+    let (m, h) = (c.centre, c.half);
+    let edge = move |a: Vec3, b: Vec3| Solid::Capsule {
+        a: m + a,
+        b: m + b,
+        radius: 2.5,
+    };
+    [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+        .into_iter()
+        .flat_map(move |(p, q)| {
+            [
+                edge(
+                    Vec3::new(-h.x, p * h.y, q * h.z),
+                    Vec3::new(h.x, p * h.y, q * h.z),
+                ),
+                edge(
+                    Vec3::new(p * h.x, -h.y, q * h.z),
+                    Vec3::new(p * h.x, h.y, q * h.z),
+                ),
+                edge(
+                    Vec3::new(p * h.x, q * h.y, -h.z),
+                    Vec3::new(p * h.x, q * h.y, h.z),
+                ),
+            ]
+        })
 }
 
 fn highwatch(steps: u32) -> Vec<Solid> {

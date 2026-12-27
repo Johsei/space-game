@@ -19,17 +19,18 @@ type Modules = {
   vessels: typeof import("../src/probe3d/vessels");
   models: typeof import("../src/probe3d/models");
   carillon: typeof import("../src/probe3d/carillon");
+  tidewater: typeof import("../src/probe3d/tidewater");
 };
 let m: Modules;
 let materials: import("../src/probe3d/models").Materials;
 
 before(async () => {
   await initCore(CORE);
-  const [three, ships, vessels, models, carillon] = await Promise.all([import("three/webgpu"), import("../src/probe3d/ships"),
-    import("../src/probe3d/vessels"), import("../src/probe3d/models"), import("../src/probe3d/carillon")]);
-  m = { three, ships, vessels, models, carillon };
+  const [three, ships, vessels, models, carillon, tidewater] = await Promise.all([import("three/webgpu"), import("../src/probe3d/ships"),
+    import("../src/probe3d/vessels"), import("../src/probe3d/models"), import("../src/probe3d/carillon"), import("../src/probe3d/tidewater")]);
+  m = { three, ships, vessels, models, carillon, tidewater };
   const names = ["hull", "dark", "steel", "orange", "blue", "sand", "foil", "gold", "radiator", "solar", "nozzle", "window", "lamp", "red",
-    "green", "shell", "bay", "panel", "garden", "ember", "glass", "armor", "gun"] as const satisfies (keyof typeof materials)[];
+    "green", "shell", "bay", "panel", "garden", "ember", "glass", "armor", "gun", "meadow", "pane"] as const satisfies (keyof typeof materials)[];
   materials = Object.fromEntries(names.map((n) => [n, new three.MeshStandardMaterial()])) as typeof materials;
 });
 
@@ -111,8 +112,9 @@ describe("the stations", () => {
     longshore.rotation.z = -Math.PI / 2;
     const all = {
       [SortieStation.Carillon]: m.carillon.buildCarillon(materials).group, [SortieStation.Highwatch]: highwatch, [SortieStation.Longshore]: longshore,
+      [SortieStation.Tidewater]: m.tidewater.buildTidewater(materials, sortieScene().yard).group,
     };
-    assert.equal(ports.length, 10);
+    assert.equal(ports.length, 58);
     const { Vector3 } = m.three;
     for (const { station, at, out } of ports) {
       const model = all[station];
@@ -126,6 +128,8 @@ describe("the stations", () => {
   });
 
   it("stay light enough for a phone", () => {
+    const tide = cost(m.tidewater.buildTidewater(materials, sortieScene().yard).group);
+    console.log(tide);
     const { triangles } = cost(m.carillon.buildCarillon(materials).group);
     assert.ok(triangles < 200_000, String(triangles));
   });

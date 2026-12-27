@@ -13,7 +13,7 @@ import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
-import { SortiePhase } from "@/core/sortie";
+import { SortiePhase, SortieStation } from "@/core/sortie";
 import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, SHIP_NAME, STATION_NAME } from "@/flight/words";
@@ -136,7 +136,11 @@ function OnBoard({ session, visible, sound, onLeave }: {
               close();
             }} />
             <TouchButton label="Zurück nach Carillon" testID="universe-home" height={44} onTap={() => {
-              session.home();
+              session.travel(SortieStation.Carillon);
+              close();
+            }} />
+            <TouchButton label="Zum Mond: Tidewater" testID="universe-moon" height={44} onTap={() => {
+              session.travel(SortieStation.Tidewater);
               close();
             }} />
           </View>

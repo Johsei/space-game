@@ -2,9 +2,9 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent, CrewGear } from "@/core/combat";
-import { type HuntLevel, LessonStep, ShipModel, Sortie, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Waves } from "@/core/sortie";
+import { type HuntLevel, LessonStep, ShipModel, Sortie, SortieBody, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Waves } from "@/core/sortie";
 
-import type { RoomSkill } from "@/core/room";
+import type { RoomSkill, RoomSky } from "@/core/room";
 import { botName } from "@/online/words";
 
 import { blend, turn } from "./blend";
@@ -31,7 +31,7 @@ export class SortieSession extends Flight {
     super();
     this.pilot = this.alone = start !== undefined;
     this.flight = level !== undefined ? Sortie.sneak(seed, model, level)
-      : start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start, model);
+      : start === undefined ? Sortie.trial(seed) : Sortie.start(seed, start, model).dated(Date.now() / 1000);
     this.now = this.before = this.flight.view();
     this.around = surroundings(this.now, this.now, 1);
     this.lesson = this.flight.lesson();
@@ -68,6 +68,18 @@ export class SortieSession extends Flight {
 
   override order(o: Partial<SortieOrders>): void {
     super.order(this.pilot ? o : { ...o, autopilot: false });
+  }
+
+  /** At the Moon there is only the real sky, or one could not tell where the Earth is. */
+  override get sky(): RoomSky | undefined {
+    return this.now.body === SortieBody.Moon ? this.flight.sky() : undefined;
+  }
+
+  /** To a berth of a station at the Earth or the Moon, for testing. */
+  travel(station: SortieStation): void {
+    this.jumps++;
+    this.become(this.flight.travel(station));
+    this.arrive();
   }
 
   undock(): void {

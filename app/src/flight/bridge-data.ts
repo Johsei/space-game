@@ -1,9 +1,9 @@
 // What the displays on a bridge say (AP-33). Everything comes from the core's view of the flight;
 // this only picks, sorts and words it. The same state feeds the gauges outside, so both agree.
 import type { Quaternion, Vector } from "@/core/pilot";
-import { factsOf, type ShipModel, type SortieOrbit, SortiePhase, SortieReference, SortieStation } from "@/core/sortie";
+import { factsOf, type ShipModel, type SortieOrbit, SortiePhase, SortieReference } from "@/core/sortie";
 
-import { boardersOf } from "./contacts";
+import { boardersOf, STATIONS_AT } from "./contacts";
 import type { Flight } from "./flight";
 import { alarm, metres, pace, SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
 
@@ -58,7 +58,7 @@ export interface BridgeData {
   near: { name: string; note: string; kind: BlipKind }[];
   orbit?: {
     low: string; high: string; period: string;
-    /** Outline in the plane of the orbit, 1 = radius of the Earth, and where the ship is. */
+    /** Outline in the plane of the orbit, 1 = radius of the Earth or the Moon, and where the ship is. */
     path: [number, number][];
     ship: [number, number];
     burns: boolean;
@@ -81,17 +81,17 @@ const size = (v: Vector) => Math.hypot(v.x, v.y, v.z);
 const RANGES = [2_000, 5_000, 20_000, 100_000, 1_000_000];
 
 /** The orbit seen from above its plane, with the ship at the right. Points come from the core. */
-export function orbitPicture(o: SortieOrbit, position: Vector, velocity: Vector, earthM: number): BridgeData["orbit"] {
+export function orbitPicture(o: SortieOrbit, position: Vector, velocity: Vector, bodyM: number, name: string): BridgeData["orbit"] {
   const r = size(position);
   const ex = { x: position.x / r, y: position.y / r, z: position.z / r };
   const along = (velocity.x * ex.x + velocity.y * ex.y + velocity.z * ex.z);
   const side = { x: velocity.x - along * ex.x, y: velocity.y - along * ex.y, z: velocity.z - along * ex.z };
   const n = size(side) || 1;
   const flat = (p: Vector): [number, number] => [
-    (p.x * ex.x + p.y * ex.y + p.z * ex.z) / earthM, (p.x * side.x + p.y * side.y + p.z * side.z) / n / earthM,
+    (p.x * ex.x + p.y * ex.y + p.z * ex.z) / bodyM, (p.x * side.x + p.y * side.y + p.z * side.z) / n / bodyM,
   ];
   return {
-    low: o.lowM < 0 ? "in der Erde" : metres(o.lowM), high: o.highM === undefined ? "keiner" : metres(o.highM),
+    low: o.lowM < 0 ? `in ${name}` : metres(o.lowM), high: o.highM === undefined ? "keiner" : metres(o.highM),
     period: o.periodS === undefined ? "–" : `${Math.round(o.periodS / 60)} min`,
     path: o.points.map(flat), ship: flat(position), burns: o.burns,
   };
@@ -105,7 +105,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
   const missiles = view.missiles.filter((m) => m.flag && !m.pod && !m.suit);
   const ships = now.ships.filter((s) => s.phase === SortiePhase.Free);
   const things: { kind: BlipKind; at: Vector }[] = [
-    ...[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => ({
+    ...STATIONS_AT[now.body].map((s) => ({
       kind: s === now.goal ? "goal" as const : "station" as const, at: around.stations[s],
     })),
     ...around.traffic.map((at) => ({ kind: "vessel" as const, at })),

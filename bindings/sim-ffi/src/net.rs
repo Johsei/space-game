@@ -9,6 +9,7 @@ use net::client::Client;
 use net::host::Host;
 use net::message::Refusal;
 use sim::arena::{self, Mode, Order, Pilot, SEATS, Setup};
+use sim::body::Body;
 use sim::bots::Skill;
 use sim::sortie::Input;
 use sim::time::{et_to_unix, unix_to_et};
@@ -314,15 +315,21 @@ pub struct RoomSky {
     /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator) to the
     /// flight.
     pub ground: Quaternion,
+    /// From the middle of the Earth to that of the Moon, m; at the Moon the other way round.
+    pub other: Vector,
+    /// How that one is turned, like `ground`.
+    pub other_ground: Quaternion,
 }
 
-fn sky(began: Et, time: Seconds) -> Option<RoomSky> {
-    let sky = Sky::at(began, time).ok()?;
+pub(crate) fn sky(body: Body, began: Et, time: Seconds) -> Option<RoomSky> {
+    let sky = Sky::seen(body, began, time).ok()?;
     Some(RoomSky {
         unix_s: et_to_unix(began + time).0,
         sun: sky.sun.into(),
         stars: sky.stars.into(),
         ground: sky.ground.into(),
+        other: sky.other.into(),
+        other_ground: sky.other_ground.into(),
     })
 }
 
@@ -333,7 +340,7 @@ fn sky(began: Et, time: Seconds) -> Option<RoomSky> {
 #[must_use]
 pub fn sky_for_light(unix_s: f64, sun_height_rad: f64) -> Option<RoomSky> {
     let began = lit(unix_to_et(UnixTime(unix_s)), Radians(sun_height_rad)).ok()?;
-    sky(began, Seconds::ZERO)
+    sky(Body::Earth, began, Seconds::ZERO)
 }
 
 /// How it stands in the room.
@@ -479,9 +486,9 @@ impl RoomClient {
         open(&self.0).order(Order::Refit);
     }
 
-    /// Brings the ship to Carillon, for testing; in a universe only.
-    pub fn home(&self) {
-        open(&self.0).order(Order::Home);
+    /// Brings the ship to a station, for testing; in a universe only.
+    pub fn travel(&self, station: SortieStation) {
+        open(&self.0).order(Order::Travel(station.into()));
     }
 
     /// Gets up from the helm.
@@ -542,7 +549,7 @@ impl RoomClient {
         let c = open(&self.0);
         let s = c.world()?;
         let began = s.universe?;
-        sky(began, s.time)
+        sky(s.body(s.fight.index(s.own)?), began, s.time)
     }
 
     /// The own ship as the server is going to tell it to those outside, for

@@ -6,6 +6,7 @@ mod common;
 
 use common::{assert_near, et_utc};
 use sim::arena::{Arena, BACK_AFTER, Order, Pilot, alone};
+use sim::body::Body;
 use sim::class::Class;
 use sim::combat::{Controls, DECOYS, magazine, tubes};
 use sim::constants::{GM_EARTH, PI, RAD_TO_DEG};
@@ -13,7 +14,7 @@ use sim::ephemeris::equatorial_to_ecliptic;
 use sim::helm::TANK;
 use sim::pilot::{Attitude, Port, Station};
 use sim::region::Place;
-use sim::sortie::{Input, Orbit, Phase, Start, State, orbit_radius};
+use sim::sortie::{Input, Orbit, Phase, Start, State};
 use sim::units::{Kilograms, Radians};
 use sim::universe::{BREAK, Record, Sky, Whereabouts, axes, drift, is_safe, lit, station_on_map};
 use sim::{Et, Seconds, Vec3};
@@ -81,7 +82,7 @@ fn sun_over_highwatch(et: Et) -> f64 {
 /// looking out of Highwatch every ten seconds for one turn round the Earth.
 #[test]
 fn a_chosen_light_has_a_date() {
-    let a = orbit_radius().0;
+    let a = Body::Earth.orbit().0;
     let turn = 2.0 * PI * (a * a * a / GM_EARTH).sqrt();
     for after in [now(), et_utc(2027, 6, 1, 3, 0, 0.0)] {
         let day: Vec<(f64, f64)> = (0..)
@@ -209,15 +210,15 @@ fn fall(mut r: Vec3, mut v: Vec3, seconds: u32) -> (Vec3, Vec3) {
 
 #[test]
 fn an_orbit_goes_on_by_itself() {
-    let circle = (GM_EARTH / orbit_radius().0).sqrt();
-    let near = Vec3::new(0.0, orbit_radius().0, 0.0);
+    let circle = (GM_EARTH / Body::Earth.orbit().0).sqrt();
+    let near = Vec3::new(0.0, Body::Earth.orbit().0, 0.0);
     for (r, v, seconds) in [
         // Round, long and backwards, on the way up from the middle of a long one.
         (near, Vec3::new(circle, 0.0, 0.0), 700),
         (near, Vec3::new(1.3 * circle, 0.0, 900.0), 9_000),
         (near * 1.5, Vec3::new(-0.8 * circle, 900.0, 300.0), 12_345),
     ] {
-        let far = drift(r, v, Seconds(f64::from(seconds))).expect("a safe orbit");
+        let far = drift(Body::Earth, r, v, Seconds(f64::from(seconds))).expect("a safe orbit");
         let near = fall(r, v, seconds);
         assert!((far.0 - near.0).norm() < 5.0, "{}", (far.0 - near.0).norm());
         assert!((far.1 - near.1).norm() < 0.01);
@@ -225,7 +226,7 @@ fn an_orbit_goes_on_by_itself() {
         let a = 1.0 / (2.0 / r.norm() - v.dot(v) / GM_EARTH);
         let round = 2.0 * PI * (a * a * a / GM_EARTH).sqrt();
         for times in [1.0, 1_000.0] {
-            let again = drift(r, v, Seconds(times * round)).unwrap();
+            let again = drift(Body::Earth, r, v, Seconds(times * round)).unwrap();
             assert!((again.0 - r).norm() < 0.1 * times.max(10.0) / 10.0);
         }
     }
@@ -233,9 +234,14 @@ fn an_orbit_goes_on_by_itself() {
 
 #[test]
 fn an_orbit_through_the_air_or_away_from_the_earth_is_not_safe() {
-    let r = Vec3::new(0.0, orbit_radius().0, 0.0);
+    let r = Vec3::new(0.0, Body::Earth.orbit().0, 0.0);
     let circle = (GM_EARTH / r.norm()).sqrt();
-    let safe = |share: f64| is_safe(&Orbit::of(r, Vec3::new(circle * share, 0.0, 0.0), 1));
+    let safe = |share: f64| {
+        is_safe(
+            Body::Earth,
+            &Orbit::of(Body::Earth, r, Vec3::new(circle * share, 0.0, 0.0), 1),
+        )
+    };
     // The other end of the orbit from the energy: r / (2 / share² − 1). For 0.995 it is 266 km
     // high, for 0.99 only 136 km, and for 1.3 it lies at 30,500 km.
     assert!(safe(1.0) && safe(0.995) && safe(1.3));
@@ -252,6 +258,7 @@ fn free(r: Vec3, v: Vec3) -> Record {
         decoys: 1,
         lost: 3,
         place: Whereabouts::Free {
+            body: Body::Earth,
             r,
             v,
             attitude: Attitude::about(Vec3::new(0.0, 0.6, 0.8), 1.0),
@@ -363,12 +370,14 @@ fn what_is_kept_comes_back_unchanged() {
         match (again.place, kept.place) {
             (
                 Whereabouts::Free {
+                    body: Body::Earth,
                     r,
                     v,
                     attitude,
                     goal,
                 },
                 Whereabouts::Free {
+                    body: Body::Earth,
                     r: r0,
                     v: v0,
                     attitude: a0,
@@ -548,7 +557,7 @@ fn for_testing_a_ship_can_be_brought_home_from_anywhere() {
         free(Vec3::new(300e3, 60e3, 20e3), Vec3::ZERO),
         Record::new(Class::Kestrel, now()),
     ]);
-    a.obey(ids[0], Order::Home);
+    a.obey(ids[0], Order::Travel(Station::Carillon));
     let there = a.world.flights[0].phase;
     assert!(matches!(there, Phase::Docked(p) if p.station == Station::Carillon));
     assert_ne!(there, a.world.flights[1].phase);
@@ -560,7 +569,7 @@ fn for_testing_a_ship_can_be_brought_home_from_anywhere() {
     room.world.fight.crafts[0].ship.hull = 0.4;
     let before = room.world.clone();
     room.obey(me, Order::Refit);
-    room.obey(me, Order::Home);
+    room.obey(me, Order::Travel(Station::Carillon));
     assert_eq!(room.world, before);
 }
 
@@ -660,7 +669,7 @@ fn without_a_player_the_ship_docks_or_stays_on_its_orbit() {
     }
     let orbit = |a: &Arena, i: usize| a.world.orbit(i, 1);
     let before = orbit(&a, 1);
-    assert!(!is_safe(&orbit(&a, 2)));
+    assert!(!is_safe(Body::Earth, &orbit(&a, 2)));
     let mut docked = None;
     for t in 0..60 * 600 {
         a.step(&[]);
@@ -675,7 +684,11 @@ fn without_a_player_the_ship_docks_or_stays_on_its_orbit() {
     assert_near(after.low.0, before.low.0, 10.0);
     assert_near(after.high.unwrap().0, before.high.unwrap().0, 10.0);
     // This one would have ended in the air.
-    assert!(is_safe(&orbit(&a, 2)), "{:?}", orbit(&a, 2).low);
+    assert!(
+        is_safe(Body::Earth, &orbit(&a, 2)),
+        "{:?}",
+        orbit(&a, 2).low
+    );
     assert_near(a.world.fight.crafts[2].ship.hull, 0.4, 0.0);
 }
 

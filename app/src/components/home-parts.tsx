@@ -10,7 +10,8 @@ import { Icon, type IconName } from "@/components/icon";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { SolarSystem3D } from "@/components/solar-system-3d";
 import { roomScene, type ShipGlance } from "@/core/room";
-import { factsOf, type ShipModel } from "@/core/sortie";
+import { STATION_LABELS } from "@/core/scene";
+import { factsOf, type ShipModel, SortieBody } from "@/core/sortie";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { distance, duration, num, speed } from "@/format";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -44,7 +45,7 @@ export function IconButton({ icon, label, onPress, testID }: { icon: IconName; l
 /** Where the ship is, in words. */
 export function whereabouts(s: ShipGlance): string {
   if (s.dockedAt !== undefined) return `Angedockt an ${STATION_NAME[s.dockedAt]}, Liegeplatz ${s.berth + 1}`;
-  return s.there ? "Im Flug, jemand ist an Bord" : "Zieht allein seine Bahn um die Erde";
+  return s.there ? "Im Flug, jemand ist an Bord" : `Zieht allein seine Bahn um ${s.place.body === SortieBody.Moon ? "den Mond" : "die Erde"}`;
 }
 
 const whole = (x: number) => `${num(100 * x)} %`;
@@ -75,7 +76,7 @@ function OrbitLine({ ship }: { ship: ShipGlance }) {
     <View style={styles.facts}>
       <Text style={styles.fact} testID="state-height">Höhe {distance(ship.heightM)}</Text>
       <Text style={styles.small}>{orbitWords(ship)}</Text>
-      <Text style={styles.small}>über {degrees(ship.latitudeRad, "N", "S")}, {degrees(ship.longitudeRad, "O", "W")}</Text>
+      <Text style={styles.small}>über {ship.place.body === SortieBody.Moon ? "dem Mond, " : ""}{degrees(ship.latitudeRad, "N", "S")}, {degrees(ship.longitudeRad, "O", "W")}</Text>
     </View>
   );
 }
@@ -95,8 +96,8 @@ export function ShipPicture({ ship, active, onOpen, tall = false }: { ship?: Shi
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const focus: FocusKey = view === "orbit" ? "earth" : ship ? "own" : "carillon";
-  const names = { ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship ? SHIP_NAME[ship.model] : "", carillon: "Carillon", longshore: "Longshore" };
+  const focus: FocusKey = view === "orbit" ? (ship?.place.body === SortieBody.Moon ? "moon" : "earth") : ship ? "own" : "carillon";
+  const names = { ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship ? SHIP_NAME[ship.model] : "", ...STATION_LABELS };
   return (
     <View ref={box} style={[styles.picture, tall && styles.tall]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onOpen} testID="open-map" accessibilityRole="button" accessibilityLabel="Karte öffnen">

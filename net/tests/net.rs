@@ -678,7 +678,7 @@ fn ships_and_traffic_are_the_same_for_everybody() {
     let (a, b) = (&net.players[0].client, &net.players[1].client);
     let (a, b) = (a.world().unwrap(), b.world().unwrap());
     assert!(a.vessels.len() >= 10);
-    let at = sim::civil::vessels(a.traffic.unwrap() + a.time);
+    let at = sim::civil::vessels(sim::body::Body::Earth, a.traffic.unwrap() + a.time);
     assert_eq!(a.vessels, at);
     assert_eq!(a.traffic, b.traffic);
     assert_eq!(a.traffic, net.host.arena().world.traffic);

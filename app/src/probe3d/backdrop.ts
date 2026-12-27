@@ -14,13 +14,16 @@ import * as THREE from "three/webgpu";
 
 import { CLOUD_TOP, EarthMaps, triplanar } from "./earth-maps";
 import { starsFor } from "./heavens";
+import { FarEarth, MoonGlobe } from "./moon-globe";
 import { KEEP_NORMALS } from "./normals";
 import { AIR, AIR_H, ALONG, nightHaze, nightRim, VEIL } from "./night-air";
 import type { Quality } from "./quality";
 import { Stars } from "./stars";
 
-const EARTH_R = 6371;
+/** Of the ball below, km. The Moon is drawn just as big from accordingly farther away: that looks the same. */
+export const EARTH_R = 6371;
 const ORBIT_R = EARTH_R + 400;
+const MOON_R = 1737.4;
 /** Radiance of the sunlit white surface; the scene's sunlight uses the same value. */
 export const SUN_LIGHT = 5.5;
 /** Stretches of a ray that grazes the air: km from its lowest point, share of the air it meets there, and the share
@@ -37,11 +40,13 @@ const EARTH_TURN = 7.292e-5;
 /** Mean motion on a circular orbit at 400 km, rad/s (one turn in about 92.5 minutes). */
 const TURN_RATE = 0.00113;
 
-/** A place round the Earth in axes that stay fixed against the stars. */
+/** A place round the Earth or the Moon in axes that stay fixed against the stars. */
 export interface Place {
-  /** Away from the Earth's centre, length 1. */
+  /** It is the Moon; then there is a `sky`. */
+  moon: boolean;
+  /** Away from the body's centre, length 1. */
   up: THREE.Vector3;
-  /** Height above the ground, km. */
+  /** Height above the ground, km, if the body were as big as the Earth. */
   height: number;
   /** Seconds since the start: the Earth turns below. */
   seconds: number;
@@ -57,6 +62,9 @@ export interface Sky {
   stars: THREE.Quaternion;
   /** Turn from the ground: z to the North Pole, x to longitude 0 on the equator. */
   ground: THREE.Quaternion;
+  /** The other one of Earth and Moon: where it stands from the middle of this one, km, and how it is turned. */
+  other: THREE.Vector3;
+  otherGround: THREE.Quaternion;
 }
 
 /** From the ball with the map on it (y to the North Pole, x to longitude 0) to the axes of the ground. */
@@ -82,6 +90,9 @@ export class Backdrop {
   private readonly start = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
   private readonly disc: THREE.Mesh;
+  private readonly rim: THREE.Mesh;
+  private readonly moon: MoonGlobe;
+  private readonly farEarth: FarEarth;
   private readonly sunAtStart = new THREE.Vector3(0, 1, 0);
   private readonly starsAtStart = new THREE.Quaternion();
   private readonly stars: Stars;
@@ -89,7 +100,7 @@ export class Backdrop {
 
   /** The maps of the ground are there and as they should be. */
   get settled(): boolean {
-    return this.maps.settled;
+    return this.maps.settled || this.place?.moon === true;
   }
 
   constructor(textures: string, q: Quality["earth"], onError: (what: string) => void) {
@@ -230,7 +241,10 @@ export class Backdrop {
       });
       return shown;
     })();
-    const rim = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
+    const rim = this.rim = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R + 130, 160, 80), airMat);
+    this.moon = new MoonGlobe(textures, EARTH_R, SUN_LIGHT, onError);
+    this.farEarth = new FarEarth(textures, EARTH_R, SUN_LIGHT, onError);
+    this.trash.push(this.moon, this.farEarth);
 
     const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
     discMat.colorNode = Fn(() => {
@@ -243,7 +257,10 @@ export class Backdrop {
     this.disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), discMat);
     this.disc.scale.setScalar(2 * 8000 * Math.tan((0.265 * Math.PI) / 180) / 0.044);
 
-    this.group.add(this.disc, rim, this.earth);
+    this.group.add(this.disc, rim, this.earth, this.farEarth.mesh, this.moon.mesh);
+    // Behind everything near.
+    this.farEarth.mesh.renderOrder = -36;
+    this.moon.mesh.renderOrder = -35;
     rim.renderOrder = -30;
     // Mostly glare in the lens, which no air dims.
     this.disc.renderOrder = -20;
@@ -298,14 +315,41 @@ export class Backdrop {
     this.eye.value.copy(this.down.value).negate().applyQuaternion(back);
     this.globeSun.value.copy(this.sun.value).applyQuaternion(back);
     const far = this.eye.value.length();
-    this.maps.update(gl, this.over.copy(this.eye.value).divideScalar(far), far - EARTH_R, this.globeSun.value, t, spare);
+    // Nobody sees the ground of the Earth from the Moon.
+    if (!place?.moon) this.maps.update(gl, this.over.copy(this.eye.value).divideScalar(far), far - EARTH_R, this.globeSun.value, t, spare);
     this.group.position.copy(camera.position);
-    for (const ball of [this.earth, this.group.children[1]]) {
+    this.earth.visible = this.rim.visible = !place?.moon;
+    this.others(place);
+    for (const ball of [this.earth, this.rim]) {
       ball.position.copy(this.down.value).multiplyScalar(this.scale);
       ball.scale.setScalar(this.scale);
     }
     this.disc.position.copy(this.sun.value).multiplyScalar(8000);
     this.disc.quaternion.copy(camera.quaternion);
+  }
+
+  /** The Moon, near or far, and the Earth when it is far. */
+  private others(place: Place | undefined): void {
+    const { moon, farEarth } = this;
+    const sun = this.sun.value;
+    const sky = place?.sky;
+    if (!sky) {
+      moon.away();
+      farEarth.away();
+      return;
+    }
+    const far = sky.other.length();
+    /** Behind everything near, but before the stars. */
+    const at = this.over.copy(sky.other).multiplyScalar(7000 / far);
+    const turn = this.turn.copy(sky.otherGround).multiply(BALL);
+    if (place.moon) farEarth.place(at, 7000 / far, turn, sun);
+    else {
+      farEarth.away();
+      moon.place(at, (7000 / far) * (MOON_R / EARTH_R), turn, sun);
+      return;
+    }
+    const down = this.over.copy(this.down.value).multiplyScalar(this.scale);
+    moon.place(down, this.scale, this.turn.copy(sky.ground).multiply(BALL), sun);
   }
 
   dispose(): void {

@@ -1,20 +1,20 @@
 // The picture of the one flight near the Earth (AP-20, AP-21, AP-32): the fight's picture plus the
-// three stations with their traffic, the Earth at its true place below, and hot air when the ship is too low.
+// stations with their traffic, the Earth at its true place below, and hot air when the ship is too low.
 // Everything is drawn relative to the ship. Positions come from the core.
 import * as THREE from "three/webgpu";
 
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
-import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
-import { boatName, passingStation, stationKey } from "@/flight/contacts";
+import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieBody, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
+import { boatName, passingStation, stationKey, STATIONS_AT } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { BOARDERS, type SignShape } from "@/flight/signs";
 import { hunted, MOOD_COLOR, MOOD_NAME } from "@/flight/stealth";
 import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/flight/words";
 import { type BridgeData, bridgeData, orbitPicture } from "@/flight/bridge-data";
 
-import type { Sky } from "./backdrop";
+import { EARTH_R, type Sky } from "./backdrop";
 import { buildCabin } from "./boarders";
 import { buildCut, Sparks } from "./breach";
 import { Bridge, ROOM_TURN } from "./bridge/bridge";
@@ -31,6 +31,7 @@ import { qualityOf } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
 import { type Inset, type Light, type LightKey, LIGHTS, sunHeight, View } from "./stage";
+import { buildTidewater, type Tidewater } from "./tidewater";
 import { buildPiers, Traffic } from "./traffic";
 
 /** Share of the side engines' gas one sees from the bridge. */
@@ -72,16 +73,19 @@ const X = new THREE.Vector3(1, 0, 0);
 const BACKWARDS = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
 const turnOf = (q: Quaternion) => new THREE.Quaternion(q.x, q.y, q.z, q.w);
 const Y = new THREE.Vector3(0, 1, 0);
-/** Beyond this a station is a dot of light. */
-const SEEN = 60_000;
-const { Carillon: MAIN, Highwatch: WATCH, Longshore: SHORE } = SortieStation;
-const STATIONS = [MAIN, WATCH, SHORE] as const;
+const { Carillon: MAIN, Highwatch: WATCH, Longshore: SHORE, Tidewater: TIDE } = SortieStation;
+/** Beyond this, m, a station is a dot of light. */
+const SEEN: Record<SortieStation, number> = { [MAIN]: 60_000, [WATCH]: 60_000, [SHORE]: 60_000, [TIDE]: 400_000 };
 /** From here on, m, the small parts of a station are left out. */
-const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000 };
+const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000, [TIDE]: 5200 };
 /** Names of civil vessels are shown from the one distance to the other, m, and how many. */
 const NAMED: readonly [number, number, number] = [70, 1800, 3];
 /** How far a station reaches around its middle, m; for where its name goes. */
-const STATION_M: Record<SortieStation, number> = { [MAIN]: 660, [WATCH]: 200, [SHORE]: 60 };
+const STATION_M: Record<SortieStation, number> = { [MAIN]: 660, [WATCH]: 200, [SHORE]: 60, [TIDE]: 2420 };
+/** How near its middle has to be for its ports and walls to matter, m. */
+const CLOSE: Record<SortieStation, number> = { [MAIN]: 1500, [WATCH]: 1500, [SHORE]: 1500, [TIDE]: 3200 };
+/** Parts of Tidewater's axis have shadows at a time, m: half as long as such a part. */
+const TIDE_PART = 480;
 /** What the camera must not get into at Carillon: drums about the axis, from, to and radius in m.
  *  Only for the picture; contacts are the core's (sim::station, `solids`). */
 const CARILLON_DRUMS: readonly (readonly [number, number, number])[] = [
@@ -91,6 +95,8 @@ const PLASMA = new THREE.Color(1, 0.42, 0.2);
 const WHITE_HOT = new THREE.Color(1, 0.8, 0.62);
 const BEACON = new THREE.Color(1, 0.92, 0.75);
 const GOAL = new THREE.Color("#ffd76a");
+const ARC = new THREE.Color(0.55, 0.78, 1);
+const ALL = [MAIN, WATCH, SHORE, TIDE] as const;
 const LINE = new THREE.Color("#7fc8ff");
 const CIVIL = new THREE.Color("#b9c6d8");
 const LOST = [SortiePhase.BurntUp, SortiePhase.Ground, SortiePhase.Crash, SortiePhase.Shot, SortiePhase.CrewLost, SortiePhase.Taken];
@@ -107,6 +113,15 @@ export function mixLight(height: number): Light {
   };
 }
 
+/** The same at the Moon: no air, so there is day or night and nothing between them, and its grey ground far below gives
+ *  only a little light. */
+export function moonLight(height: number): Light {
+  const day = THREE.MathUtils.smoothstep(height, -0.3, 0.4);
+  const [a, b] = [LIGHTS.night, LIGHTS.day];
+  const mix = (k: "stars" | "exposure" | "windows" | "lamps", most = 1) => a[k] + (b[k] - a[k]) * day * most;
+  return { sun: a.sun, below: a.below, earth: "#b8b2a8", stars: mix("stars"), exposure: mix("exposure"), earthPower: 0.07 + 0.13 * day, windows: mix("windows", 0.75), lamps: mix("lamps") };
+}
+
 const SHOW_FOV = 42;
 
 /** What a card hides at the right and at the bottom, px. */
@@ -118,10 +133,11 @@ export interface Cover {
 export class SortieRenderer extends CombatRenderer {
   private fleet!: Fleet;
   private traffic!: Traffic;
-  private station!: Station;
-  private carillon!: Carillon;
+  private station?: Station;
+  private carillon?: Carillon;
+  private tidewater?: Tidewater;
   /** The stations in the station frame's axes. */
-  private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group() };
+  private readonly near = { [MAIN]: new THREE.Group(), [WATCH]: new THREE.Group(), [SHORE]: new THREE.Group(), [TIDE]: new THREE.Group() };
   private readonly harbours: Harbour[] = [];
   private bow?: Inset;
   private cam: CameraKey = "chase";
@@ -194,20 +210,7 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override build(): void {
     const m = this.materials;
-    this.station = buildStation(m);
-    this.station.group.rotation.z = Math.PI / 2; // port along -x
-    const longshore = buildLongshore(m);
-    longshore.rotation.z = -Math.PI / 2; // port along +x
-    this.carillon = buildCarillon(m);
-    const models = { [MAIN]: this.carillon.group, [WATCH]: this.station.group, [SHORE]: longshore };
-    const { piers } = this.opt.session.place;
-    for (const s of STATIONS) {
-      const harbour = new Harbour(m, this.opt.session.place.ports, s);
-      this.harbours.push(harbour);
-      this.near[s].add(models[s], harbour.group, buildPiers(m, piers.filter((p) => p.station === s)));
-      this.scene.add(this.near[s]);
-      this.afar.cast(this.near[s]);
-    }
+    this.raise();
     // The first lamp is the floodlight at the port ahead, the second the headlight.
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
     this.addLamp(new THREE.Vector3(), new THREE.Vector3());
@@ -221,6 +224,38 @@ export class SortieRenderer extends CombatRenderer {
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.soon.add(...this.fleet.gas, ...this.traffic.gases.map((g) => g.mesh));
     this.lit(this.opt.light);
+  }
+
+  /** What the ship flies round, and so the stations one may see. */
+  private get stations(): readonly SortieStation[] {
+    return STATIONS_AT[this.opt.session.now.body];
+  }
+
+  /** Builds the stations at this body, once each: those of the other one nobody needs. */
+  private raise(): void {
+    const { place } = this.opt.session;
+    for (const s of this.stations) {
+      if (this.near[s].children.length > 0) continue;
+      const harbour = new Harbour(this.materials, place.ports, s);
+      this.harbours.push(harbour);
+      this.near[s].add(this.stationModel(s), harbour.group, buildPiers(this.materials, place.piers.filter((p) => p.station === s)));
+      this.scene.add(this.near[s]);
+      this.afar.cast(this.near[s]);
+    }
+  }
+
+  private stationModel(s: SortieStation): THREE.Group {
+    const m = this.materials;
+    if (s === MAIN) return (this.carillon = buildCarillon(m)).group;
+    if (s === TIDE) return (this.tidewater = buildTidewater(m, this.opt.session.place.yard)).group;
+    if (s === WATCH) {
+      this.station = buildStation(m);
+      this.station.group.rotation.z = Math.PI / 2; // port along -x
+      return this.station.group;
+    }
+    const longshore = buildLongshore(m);
+    longshore.rotation.z = -Math.PI / 2; // port along +x
+    return longshore;
   }
 
   /** The light of the start is there. Under a real sky it is the wrong one and gives way at once. */
@@ -407,7 +442,7 @@ export class SortieRenderer extends CombatRenderer {
     else {
       // Right before a station its name is gone, but the station itself is big enough to hit.
       const px = this.host.clientHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
-      const walls = STATIONS.map((s) => ({ key: stationKey(s), p: vec(session.around.stations[s]), r: STATION_M[s] }))
+      const walls = this.stations.map((s) => ({ key: stationKey(s), p: vec(session.around.stations[s]), r: STATION_M[s] }))
         .filter(({ p, r }) => p.length() < 4 * r).map(({ key, p, r }) => ({ key, mark: this.mark(p), r: (0.8 * r * px) / p.length() }));
       const other = nearest(this.contacts, 44) ?? walls.find(({ mark, r }) => mark.inside && Math.hypot(mark.x - x, mark.y - y) < Math.max(44, r));
       session.picked = session.picked === other?.key ? undefined : other?.key;
@@ -439,20 +474,23 @@ export class SortieRenderer extends CombatRenderer {
     const { now, around } = session;
     this.settle(vec(now.position), around.seconds);
     const turn = this.stationTurn();
-    for (const s of STATIONS) {
+    this.raise();
+    for (const s of ALL) if (!this.stations.includes(s)) this.near[s].visible = false;
+    for (const s of this.stations) {
       const g = this.near[s];
       const p = vec(around.stations[s]);
       const d = p.length();
-      g.visible = d < SEEN;
+      g.visible = d < SEEN[s];
       g.quaternion.copy(turn);
       this.place(g, p);
       this.afar.show(g, d, DETAIL[s] * qualityOf(this.opt.quality).detail);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
-    this.station.spin.rotation.y = now.ringRad;
-    this.carillon.levels.forEach((g, i) => {
+    if (this.station) this.station.spin.rotation.y = now.ringRad;
+    this.carillon?.levels.forEach((g, i) => {
       g.rotation.y = now.levelsRad[i];
     });
+    if (this.tidewater && this.near[TIDE].visible) this.atWork(this.tidewater, turn);
     this.shineLamps(q);
     this.workPorts(q, turn);
     const here = vec(session.view.position);
@@ -473,6 +511,30 @@ export class SortieRenderer extends CombatRenderer {
     this.shipTurn.copy(q);
     this.boarders(live);
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
+  }
+
+  /** Tidewater turns, and in its yard there is welding. */
+  private atWork({ living, fields, works }: Tidewater, turn: THREE.Quaternion): void {
+    const { now, around } = this.opt.session;
+    living.rotation.y = now.cylinderRad;
+    fields.rotation.y = now.fieldsRad;
+    const middle = vec(around.stations[TIDE]);
+    works.forEach(({ at, reach }, i) => {
+      const p = at.clone().applyQuaternion(turn).add(middle);
+      const d = p.length();
+      if (d > 9000) return;
+      for (let k = 0; k < 4; k++) {
+        // Each arc burns for some seconds at one place, then goes on at the next.
+        const t = this.time / 5.5 + i * 0.37 + k * 0.61;
+        const n = Math.floor(t) * 7.13 + i * 3.7 + k * 1.9;
+        const [a, b, c] = [n, n * 1.7, n * 2.3].map((x) => (Math.sin(x * 12.9898) * 43758.5453) % 1);
+        if (t % 1 > 0.55 + 0.4 * Math.abs(c)) continue;
+        const flicker = 0.35 + 0.65 * Math.abs(Math.sin(this.time * 47 + 9 * n) * Math.sin(this.time * 31 + n));
+        const spot = new THREE.Vector3(14 * b, reach * Math.cos(2 * Math.PI * a), reach * Math.sin(2 * Math.PI * a)).applyQuaternion(turn).add(p);
+        this.glows.dot(spot, Math.max(2.2, d * 0.0022) * (0.7 + 0.5 * flicker), ARC, 9 * flicker, this.camera);
+        this.glows.dot(spot, Math.max(11, d * 0.006), ARC, 0.5 * flicker, this.camera);
+      }
+    });
   }
 
   protected override get held(): readonly number[] {
@@ -593,7 +655,7 @@ export class SortieRenderer extends CombatRenderer {
     if (session.docked) lying.push(X.clone().applyQuaternion(q).multiplyScalar(this.look.port));
     for (const h of this.harbours) {
       const middle = vec(around.stations[h.station]);
-      if (middle.length() > 1500) continue;
+      if (!this.stations.includes(h.station) || middle.length() > CLOSE[h.station]) continue;
       const noses = lying.map((p) => p.clone().sub(middle).applyQuaternion(back));
       h.update((at, i) => (noses.some((p) => p.distanceTo(at) < 2) ? 1 : h.station === now.goal && i === now.berth && session.running ? now.clamps : 0));
     }
@@ -651,21 +713,24 @@ export class SortieRenderer extends CombatRenderer {
   /** The Earth below, and the light that belongs to this place on the orbit. */
   private settle(position: THREE.Vector3, seconds: number): void {
     const far = position.length();
-    const height = (far - this.opt.session.place.earthRadiusM) / 1000;
+    const { place, now } = this.opt.session;
+    const moon = now.body === SortieBody.Moon;
+    const height = moon ? (far / place.moonRadiusM - 1) * EARTH_R : (far - place.earthRadiusM) / 1000;
+    this.sky.air = !moon;
     this.sky.up.copy(position).divideScalar(far);
     this.sky.height = height;
     const real = this.realSky();
     const sun = real ? this.backdrop.sun.value.copy(real.sun) : this.backdrop.sun.value;
-    this.backdrop.place = { up: this.sky.up, height, seconds, sky: real };
+    this.backdrop.place = { moon, up: this.sky.up, height, seconds, sky: real };
     const way = vec(this.opt.session.now.velocity);
     const right = way.cross(this.sky.up).normalize();
     this.orbitAxes.setFromRotationMatrix(new THREE.Matrix4()
       .makeBasis(this.sky.up.clone().cross(right), this.sky.up, right));
-    const l = mixLight(sunHeight(sun, this.sky.up, height));
+    const l = (moon ? moonLight : mixLight)(sunHeight(sun, this.sky.up, height));
     this.shades(l);
     // What metal reflects is costly to build: only when it would look different.
     const moved = this.litUp.angleTo(this.sky.up) > 0.2 || this.litSun.angleTo(sun) > 0.2 || Math.abs(Math.log((height + 50) / (this.litHeight + 50))) > 0.25
-      || Math.abs(l.earthPower - this.litPower) > 0.12;
+      || Math.abs(l.earthPower - this.litPower) > (moon ? 0.06 : 0.12);
     if (moved && this.time - this.litAt > (this.opt.session.warp > 1 ? 4 : 0.5)) {
       this.litUp.copy(this.sky.up);
       this.litSun.copy(sun);
@@ -681,7 +746,9 @@ export class SortieRenderer extends CombatRenderer {
     const now = this.opt.session.sky;
     if (!now) return undefined;
     const turn = (q: Quaternion) => new THREE.Quaternion(q.x, q.y, q.z, q.w);
-    return { sun: vec(now.sun), stars: turn(now.stars), ground: turn(now.ground) };
+    return {
+      sun: vec(now.sun), stars: turn(now.stars), ground: turn(now.ground), other: vec(now.other).multiplyScalar(0.001), otherGround: turn(now.otherGround),
+    };
   }
 
   /** Air as hot as a flame: a cap before the ship and streaks along its flanks. */
@@ -887,7 +954,9 @@ export class SortieRenderer extends CombatRenderer {
     const { session } = this.opt;
     if (!this.route || this.time - this.route.at > 2) {
       const path = session.orbit(72);
-      this.route = { at: this.time, path, picture: orbitPicture(path, session.now.position, session.now.velocity, session.place.earthRadiusM) };
+      const { now, place } = session;
+      const moon = now.body === SortieBody.Moon;
+      this.route = { at: this.time, path, picture: orbitPicture(path, now.position, now.velocity, moon ? place.moonRadiusM : place.earthRadiusM, moon ? "dem Mond" : "der Erde") };
     }
     bridge.setData(bridgeData(session, look.enginePush, this.route.picture, this.route.path));
     const attitude = this.placeAttitude(view);
@@ -954,6 +1023,10 @@ export class SortieRenderer extends CombatRenderer {
       return (Math.abs(along) < 19 && Math.abs(off - RING_M) < 12) || HIGHWATCH_DRUMS.some(([from, to, r]) => along > from && along < to && off < r);
     }
     if (s === SHORE) return false;
+    if (s === TIDE) {
+      if ((p.y > 540 && p.y < 1560 && flat < 404) || (Math.abs(p.y) < 2420 && flat < 16)) return true;
+      return Math.abs(p.x) < 348 && [150, -350, -850, -1350].some((y) => Math.hypot(p.y - y, p.z) < 11);
+    }
     if (CARILLON_DRUMS.some(([from, to, r]) => p.y > from && p.y < to && flat < r)) return true;
     return CARILLON_LEVELS.some(({ y, r }, i) => {
       const high = 26 + 0.075 * r;
@@ -969,9 +1042,9 @@ export class SortieRenderer extends CombatRenderer {
   private keepOut(): void {
     const back = this.stationTurn().invert();
     const eye = this.camera.position;
-    for (const s of STATIONS) {
+    for (const s of this.stations) {
       const centre = vec(this.opt.session.around.stations[s]);
-      if (centre.length() > 1400) continue;
+      if (centre.length() > CLOSE[s]) continue;
       for (let i = 6; i <= 20; i++) {
         if (!this.inside(s, eye.clone().multiplyScalar(i / 20).sub(centre).applyQuaternion(back))) continue;
         eye.multiplyScalar((i - 1) / 20);
@@ -1096,11 +1169,11 @@ export class SortieRenderer extends CombatRenderer {
       add(`craft:vessel-${v.name}`, p, 25, v.passing, "vessel", `${v.name} · ${VESSEL_KIND[v.kind]}`, p.length() > from && p.length() < to);
     });
     const vessels = found.sort((a, b) => Number(b.first) - Number(a.first) || a.far - b.far).splice(0).slice(0, most);
-    for (const s of STATIONS) {
+    for (const s of this.stations) {
       // The port to dock at has a mark of its own.
       if (s === now.goal && session.running) continue;
       const p = vec(around.stations[s]);
-      add(stationKey(s), p, STATION_M[s], passingStation(session, s), "station", STATION_NAME[s], p.length() > 3 * STATION_M[s] && p.length() < SEEN);
+      add(stationKey(s), p, STATION_M[s], passingStation(session, s), "station", STATION_NAME[s], p.length() > 3 * STATION_M[s] && p.length() < SEEN[s]);
     }
     // Never one name over another
     const over = (a: HudMark, b: HudMark) => a.inside && b.inside && Math.abs(a.x - b.x) < 150 && Math.abs(a.y - b.y) < 50;
@@ -1132,7 +1205,7 @@ export class SortieRenderer extends CombatRenderer {
       }
     };
     const [ex, ey, ez] = [X, Y, new THREE.Vector3(0, 0, 1)].map((v) => v.clone().applyQuaternion(back));
-    for (const station of STATIONS) {
+    for (const station of this.stations) {
       const c = vec(around.stations[station]);
       if (c.length() > range * 1.02) continue;
       const color = station === now.goal ? GOAL : LINE;
@@ -1143,6 +1216,15 @@ export class SortieRenderer extends CombatRenderer {
         // Three corners each, like the houses of a level
         CARILLON_LEVELS.forEach(({ y, r }, i) => circle(c.clone().addScaledVector(ey, y), r, ex, ez.clone().negate(), now.levelsRad[i], color, 3));
         circle(c.clone().addScaledVector(ey, -606), 172, ex, ez, 0, color, 8);
+      } else if (station === TIDE) {
+        const spot = (x: number, y: number, z = 0) => map(c.clone().addScaledVector(ex, x).addScaledVector(ey, y).addScaledVector(ez, z));
+        s.rod(spot(0, -2420), spot(0, 2420), 0.014, color, 1.6);
+        for (const y of [550, 1050, 1550]) circle(c.clone().addScaledVector(ey, y), 400, ex, ez, 0, color, 16);
+        for (let k = 0; k < 6; k++) s.rod(spot(400 * Math.cos((k * Math.PI) / 3), 550, 400 * Math.sin((k * Math.PI) / 3)), spot(400 * Math.cos((k * Math.PI) / 3), 1550, 400 * Math.sin((k * Math.PI) / 3)), 0.006, color, 1.2);
+        for (const y of [150, -350, -850, -1350]) s.rod(spot(-345, y), spot(345, y), 0.012, color, 1.4);
+        const [sx, sz] = [Math.cos(now.fieldsRad), -Math.sin(now.fieldsRad)];
+        for (const y of [1730, 2000, 2270]) s.rod(spot(-570 * sx, y, -570 * sz), spot(570 * sx, y, 570 * sz), 0.03, color, 0.8);
+        for (const { at: m } of this.opt.session.place.yard) s.rod(spot(m.x * 0.3, m.y), spot(m.x * 1.7, m.y), 0.02, color, 0.8);
       } else if (station === WATCH) {
         s.rod(at, map(c.clone().addScaledVector(ex, -114)), 0.03, color, 1.6);
         circle(c, Math.max(RING_M, range * 0.03), ey, ez, now.ringRad, color);
@@ -1185,7 +1267,16 @@ export class SortieRenderer extends CombatRenderer {
   /** Of the next station as soon as one can see its shadows. */
   protected override wideArea() {
     const { stations } = this.opt.session.around;
-    const [next] = STATIONS.map((s) => ({ at: vec(stations[s]), half: 1.05 * STATION_M[s] })).sort((a, b) => a.at.length() - a.half - (b.at.length() - b.half));
+    if (this.opt.session.now.body === SortieBody.Moon) {
+      // Too long for one map: the part of its axis beside the ship, in steps.
+      const turn = this.stationTurn();
+      const middle = vec(stations[TIDE]);
+      const along = middle.clone().negate().applyQuaternion(turn.clone().invert()).y;
+      const y = THREE.MathUtils.clamp(Math.round(along / TIDE_PART) * TIDE_PART, -2240, 2240);
+      const at = new THREE.Vector3(0, y, 0).applyQuaternion(turn).add(middle);
+      return at.length() < 3500 ? { at, half: 1.35 * TIDE_PART } : super.wideArea();
+    }
+    const [next] = this.stations.map((s) => ({ at: vec(stations[s]), half: 1.05 * STATION_M[s] })).sort((a, b) => a.at.length() - a.half - (b.at.length() - b.half));
     return next.at.length() < next.half + 2500 ? next : super.wideArea();
   }
 

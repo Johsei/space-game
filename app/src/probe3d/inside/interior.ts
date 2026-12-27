@@ -51,6 +51,10 @@ export const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] 
     wall: "panel", low: "base", floor: "black", deck: "#8f8878", base: "#5c5342", cool: "#fff0d8", warm: "#ffd49a", tint: { panel: "#8f8574", pale: "#a39c8c", strip: "#ffb347", orange: "#d9861f" },
     ink: { top: "#251a05", back: "#110b02", line: "#80601f", dim: "#c7a462", text: "#fff0cf", accent: "#ffc04d" }, cloth: ["#7a5a24", "#4a4438", "#7a5a24"],
   },
+  [SortieStation.Tidewater]: {
+    wall: "pale", low: "base", floor: "black", deck: "#b4b2aa", base: "#6d6a60", cool: "#f3f6fa", warm: "#ffe4c0", tint: { panel: "#97958c", pale: "#dad7cd", strip: "#ffd48a", leather: "#6b4a2f" },
+    ink: { top: "#241c0c", back: "#0f0c06", line: "#7d6a3c", dim: "#c2b083", text: "#fff7e4", accent: "#ffdc8f" }, cloth: ["#3b5563", "#6a5a3c", "#4c5a42", "#5a3f3a", "#54565c"],
+  },
 };
 
 export const TASTES: Record<ShipModel, Taste> = {

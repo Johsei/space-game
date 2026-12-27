@@ -14,15 +14,17 @@
 //! **Simplifications**: nobody follows the way of a ship that its computer brings in while
 //! nobody looks: it is under way, and later it is there. Fuel for it is not counted.
 
+use crate::body::{self, Body, Frame};
 use crate::class::Class;
 use crate::combat::{DECOYS, magazine, tubes};
-use crate::constants::{OBLIQUITY_J2000, PI, R_EARTH};
+use crate::constants::{OBLIQUITY_J2000, PI};
 use crate::ephemeris::{EphemerisError, solve_kepler};
 use crate::helm::TANK;
+use crate::moon;
 use crate::pilot::Attitude;
 use crate::region::{Place, earth_rotation_angle};
 use crate::scene::earth_state;
-use crate::sortie::{AIR_TOP, Orbit, orbit_radius, station_rate, station_turn};
+use crate::sortie::{AIR_TOP, Orbit};
 use crate::station::{Port, Station};
 use crate::units::{Et, Kilograms, Meters, Radians, Seconds};
 use crate::vec3::Vec3;
@@ -33,6 +35,11 @@ pub const BREAK: Seconds = Seconds(120.0);
 pub const HOMING: Meters = Meters(20_000.0);
 /// Farther from the ground than this no ship is left alone: a quarter of the way to the Moon.
 pub const REACH: Meters = Meters(100_000e3);
+/// The same at the Moon, where the Earth pulls everything away that is farther out.
+pub const REACH_AT_MOON: Meters = Meters(30_000e3);
+/// Closer to the Moon's surface than this no ship is left alone either: the uneven gravity of the
+/// Moon brings low orbits down.
+pub const LOW_AT_MOON: Meters = Meters(50e3);
 
 /// Axes of a flight that began at `began`, against the stars (geocentric, equatorial,
 /// ICRF/J2000): x along the flight of Highwatch at that moment, y away from the Earth.
@@ -67,20 +74,25 @@ pub fn lit(after: Et, height: Radians) -> Result<Et, EphemerisError> {
         t - t.floor()
     };
     let way = turn(noon - wide).min(turn(noon + wide)) * 2.0 * PI;
-    Ok(after + Seconds(way / station_rate().norm()))
+    Ok(after + Seconds(way / Body::Earth.mean_motion()))
 }
 
-/// The sky as it stands in the axes of a flight, see [`crate::sortie`].
+/// The sky as it stands in the axes of a flight, see [`crate::body`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sky {
     /// Direction to the Sun, length 1.
     pub sun: Vec3,
+    /// From the middle of the Earth to that of the Moon, or the other way round at the Moon: where
+    /// the other one stands, m.
+    pub other: Vec3,
     /// Turn from the stars (ecliptic of J2000, as in the catalogue and on the map) to the
     /// flight.
     pub stars: Attitude,
-    /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator) to the
-    /// flight.
+    /// Turn from the ground (z to the North Pole, x to longitude 0 on the equator; at the Moon the
+    /// same, longitude 0 looks at the Earth) to the flight.
     pub ground: Attitude,
+    /// The same for the other body.
+    pub other_ground: Attitude,
 }
 
 impl Sky {
@@ -89,14 +101,34 @@ impl Sky {
     /// # Errors
     /// [`EphemerisError`] outside 1800–2050.
     pub fn at(began: Et, time: Seconds) -> Result<Self, EphemerisError> {
+        Self::seen(Body::Earth, began, time)
+    }
+
+    /// The same at either body.
+    ///
+    /// # Errors
+    /// [`EphemerisError`] outside 1800–2050.
+    pub fn seen(body: Body, began: Et, time: Seconds) -> Result<Self, EphemerisError> {
         let et = began + time;
-        let stars = axes(began).inverse().times(to_ecliptic().inverse());
+        let moon = to_ecliptic().apply(moon::geocentric_position(et));
         let sun = -earth_state(et)?.r;
-        let turned = Attitude::about(Vec3::new(0.0, 0.0, 1.0), earth_rotation_angle(et).0);
+        let away = match body {
+            Body::Earth => Body::Moon,
+            Body::Moon => Body::Earth,
+        };
+        let (stars, sun, other) = match body {
+            Body::Earth => {
+                let stars = axes(began).inverse().times(to_ecliptic().inverse());
+                (stars, sun, moon)
+            }
+            Body::Moon => (body::moon_axes().inverse(), sun - moon, -moon),
+        };
         Ok(Self {
             sun: stars.apply(sun / sun.norm()),
+            other: stars.apply(other),
             stars,
-            ground: axes(began).inverse().times(turned),
+            ground: stars.times(ground(body, et)),
+            other_ground: stars.times(ground(away, et)),
         })
     }
 }
@@ -108,6 +140,8 @@ pub enum Whereabouts {
     Docked(Port),
     /// Under way, as the stations see it.
     Free {
+        /// Whose station frame it is in.
+        body: Body,
         /// Place in the station frame, m.
         r: Vec3,
         /// Velocity in it, m/s.
@@ -122,6 +156,10 @@ pub enum Whereabouts {
 /// Something as the map has it: from the centre of the Earth, in the axes of [`crate::scene`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seen {
+    /// What it flies round.
+    pub body: Body,
+    /// Place from the middle of that, m.
+    pub near: Vec3,
     /// Place, m.
     pub r: Vec3,
     /// Velocity, m/s.
@@ -134,15 +172,14 @@ impl Seen {
     /// Height above the ground.
     #[must_use]
     pub fn height(&self) -> Meters {
-        Meters(self.r.norm() - R_EARTH)
+        Meters(self.near.norm() - self.body.radius().0)
     }
 
     /// The place on the ground below it at `now`: latitude and longitude, north and east are
     /// positive.
     #[must_use]
     pub fn below(&self, now: Et) -> (Radians, Radians) {
-        let turned = Attitude::about(Vec3::new(0.0, 0.0, 1.0), earth_rotation_angle(now).0);
-        let g = to_ecliptic().times(turned).inverse().apply(self.r);
+        let g = ground(self.body, now).inverse().apply(self.near);
         (
             Radians(libm::asin(g.z / g.norm())),
             Radians(libm::atan2(g.y, g.x)),
@@ -150,13 +187,44 @@ impl Seen {
     }
 }
 
+/// Turn from the ground of a body (z to its north pole, x to longitude 0) to the ecliptic.
+///
+/// The Moon turns once for each time round and always shows the same face. Its poles are taken for
+/// those of the ecliptic, 1.5 degrees off, and longitude 0 follows the Earth exactly: no libration.
+fn ground(body: Body, now: Et) -> Attitude {
+    let pole = Vec3::new(0.0, 0.0, 1.0);
+    match body {
+        Body::Earth => {
+            let turned = Attitude::about(pole, earth_rotation_angle(now).0);
+            to_ecliptic().times(turned)
+        }
+        Body::Moon => {
+            let earth = to_ecliptic().apply(-moon::geocentric_position(now));
+            let y = pole.cross(earth);
+            let y = y / y.norm();
+            Attitude::with_axes(y.cross(pole), y, pole)
+        }
+    }
+}
+
 /// Something in the station frame of `now` on the map.
-fn on_map(now: Et, (r, v): (Vec3, Vec3), attitude: Attitude) -> Seen {
-    let turn = to_ecliptic().times(axes(now));
-    let (r, v) = from_earth(r, v);
+fn on_map(now: Et, body: Body, (r, v): (Vec3, Vec3), attitude: Attitude) -> Seen {
+    let turn = match body {
+        Body::Earth => to_ecliptic().times(axes(now)),
+        Body::Moon => body::moon_axes(),
+    };
+    let (r, v) = from_middle(body, now, r, v);
+    let (near, v) = (turn.apply(r), turn.apply(v));
+    // The velocity stays the one against the body: that is the one its orbit follows from.
+    let r = match body {
+        Body::Earth => near,
+        Body::Moon => near + to_ecliptic().apply(moon::geocentric_position(now)),
+    };
     Seen {
-        r: turn.apply(r),
-        v: turn.apply(v),
+        body,
+        near,
+        r,
+        v,
         attitude: turn.times(attitude),
     }
 }
@@ -169,7 +237,8 @@ fn to_ecliptic() -> Attitude {
 /// The middle of a station at `now` on the map. Its axes are those of the station frame.
 #[must_use]
 pub fn station_on_map(station: Station, now: Et) -> Seen {
-    on_map(now, (station.centre(), Vec3::ZERO), Attitude::IDENTITY)
+    let at = (station.centre(), Vec3::ZERO);
+    on_map(now, station.body(), at, Attitude::IDENTITY)
 }
 
 /// The state of a ship: the only one there is, whoever looks at it and from where.
@@ -218,9 +287,20 @@ impl Record {
         match self.place {
             Whereabouts::Docked(port) => {
                 let there = port.place() + port.axis() * self.class.port();
-                on_map(self.at, (there, Vec3::ZERO), Attitude::facing(-port.axis()))
+                on_map(
+                    self.at,
+                    port.station.body(),
+                    (there, Vec3::ZERO),
+                    Attitude::facing(-port.axis()),
+                )
             }
-            Whereabouts::Free { r, v, attitude, .. } => on_map(self.at, (r, v), attitude),
+            Whereabouts::Free {
+                body,
+                r,
+                v,
+                attitude,
+                ..
+            } => on_map(self.at, body, (r, v), attitude),
         }
     }
 
@@ -230,15 +310,20 @@ impl Record {
     #[must_use]
     pub fn alone(self) -> Self {
         let place = match self.place {
-            Whereabouts::Free { r, goal, .. } if is_near(r) => {
+            Whereabouts::Free { body, r, goal, .. } if is_near(body, r) => {
+                let goal = if goal.body() == body {
+                    goal
+                } else {
+                    body.home()
+                };
                 Whereabouts::Docked(Port::first(goal))
             }
-            Whereabouts::Free { r, v, .. } => {
-                let (r, v) = from_earth(r, v);
-                if is_safe(&Orbit::of(r, v, 1)) {
+            Whereabouts::Free { body, r, v, .. } => {
+                let (r, v) = from_middle(body, self.at, r, v);
+                if is_safe(body, &Orbit::of(body, r, v, 1)) {
                     self.place
                 } else {
-                    Whereabouts::Docked(Port::first(Station::Carillon))
+                    Whereabouts::Docked(Port::first(body.home()))
                 }
             }
             docked => docked,
@@ -255,55 +340,60 @@ impl Record {
         }
         let mut s = self.alone();
         s.at = now;
-        if let Whereabouts::Free { r, v, attitude, .. } = &mut s.place {
-            let there = from_earth(*r, *v);
-            if let Some(there) = drift(there.0, there.1, away) {
+        if let Whereabouts::Free {
+            body,
+            r,
+            v,
+            attitude,
+            ..
+        } = &mut s.place
+        {
+            let there = from_middle(*body, self.at, *r, *v);
+            if let Some(there) = drift(*body, there.0, there.1, away) {
                 // Among the stars the station frame of then and the one of now are two.
-                let back = station_turn(away).inverse();
-                let arm = back.apply(there.0);
-                *r = arm - centre();
-                *v = back.apply(there.1) - station_rate().cross(arm);
-                *attitude = back.times(*attitude);
+                let frame = Frame::new(*body, self.at, away);
+                (*r, *v) = frame.back(there.0 + body.centre(), there.1);
+                *attitude = frame.turn.inverse().times(*attitude);
             }
         }
         s
     }
 }
 
-/// Place and velocity from the centre of the Earth, of something in the station frame.
-fn from_earth(r: Vec3, v: Vec3) -> (Vec3, Vec3) {
-    let arm = r + centre();
-    (arm, v + station_rate().cross(arm))
-}
-
-/// The middle of the station frame, seen from the centre of the Earth and turned with it.
-fn centre() -> Vec3 {
-    Vec3::new(0.0, orbit_radius().0, 0.0)
+/// Place and velocity from the middle of a body, of something in its station frame at `now`; the
+/// axes are those of a flight that begins at that moment.
+fn from_middle(body: Body, now: Et, r: Vec3, v: Vec3) -> (Vec3, Vec3) {
+    let (r, v) = Frame::new(body, now, Seconds::ZERO).out(r, v);
+    (r - body.centre(), v)
 }
 
 /// Whether a place in the station frame is so close to a station that the ship's computer docks.
 #[must_use]
-pub fn is_near(r: Vec3) -> bool {
-    let near = |s: Station| (r - s.centre()).norm() < HOMING.0;
-    Station::ALL.into_iter().any(near)
+pub fn is_near(body: Body, r: Vec3) -> bool {
+    let near = |s: &Station| (r - s.centre()).norm() < HOMING.0;
+    body.stations().iter().any(near)
 }
 
 /// Whether a ship on this orbit can be left alone: it stays out of the air and in reach.
 #[must_use]
-pub fn is_safe(orbit: &Orbit) -> bool {
-    orbit.low.0 > AIR_TOP.0 && orbit.high.is_some_and(|h| h.0 < REACH.0)
+pub fn is_safe(body: Body, orbit: &Orbit) -> bool {
+    let (low, high) = match body {
+        Body::Earth => (AIR_TOP, REACH),
+        Body::Moon => (LOW_AT_MOON, REACH_AT_MOON),
+    };
+    orbit.low.0 > low.0 && orbit.high.is_some_and(|h| h.0 < high.0)
 }
 
-/// Where a ship is on its orbit after `time` with all engines off, `None` if the orbit is not
+/// Where a ship is on its orbit round a body (from its middle) after `time` with all engines off, `None` if the orbit is not
 /// [safe](is_safe). By Kepler's equation, so that weeks cost no more than minutes.
 #[must_use]
-pub fn drift(r: Vec3, v: Vec3, time: Seconds) -> Option<(Vec3, Vec3)> {
-    use crate::constants::GM_EARTH as MU;
-    let orbit = Orbit::of(r, v, 1);
-    let period = orbit.period.filter(|_| is_safe(&orbit))?.0;
+pub fn drift(body: Body, r: Vec3, v: Vec3, time: Seconds) -> Option<(Vec3, Vec3)> {
+    let mu = body.gm();
+    let orbit = Orbit::of(body, r, v, 1);
+    let period = orbit.period.filter(|_| is_safe(body, &orbit))?.0;
     let e = orbit.eccentricity;
     let pace = 2.0 * PI / period;
-    let a = libm::cbrt(MU / (pace * pace));
+    let a = libm::cbrt(mu / (pace * pace));
     // Towards the lowest point, and at a right angle to it along the flight.
     let ahead = orbit.low_at / orbit.low_at.norm();
     let normal = r.cross(v);
@@ -314,7 +404,7 @@ pub fn drift(r: Vec3, v: Vec3, time: Seconds) -> Option<(Vec3, Vec3)> {
     let ecc = solve_kepler(Radians(mean), e).0;
     let (s, c) = (libm::sin(ecc), libm::cos(ecc));
     let flat = (1.0 - e * e).sqrt();
-    let fast = (MU / a).sqrt() / (1.0 - e * c);
+    let fast = (mu / a).sqrt() / (1.0 - e * c);
     Some((
         ahead * (a * (c - e)) + side * (a * flat * s),
         ahead * (-fast * s) + side * (fast * flat * c),

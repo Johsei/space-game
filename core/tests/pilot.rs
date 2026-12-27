@@ -306,7 +306,7 @@ fn autopilot_flies_every_class_from_every_port_and_docks_softly() {
     let mut slowest: f64 = 0.0;
     for (class, from) in everybody() {
         for station in Station::ALL {
-            if station == from.station {
+            if station == from.station || station.body() != from.station.body() {
                 continue;
             }
             // Carillon's ports take turns, so that each is flown to as well.

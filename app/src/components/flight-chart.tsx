@@ -7,8 +7,9 @@ import { SCENE_NAMES } from "@/bodies";
 import { Scroll } from "@/components/scroll";
 import type { Passing } from "@/core/combat";
 import { SortieClearance, SortiePointing } from "@/core/sortie";
+import { STATION_LABELS } from "@/core/scene";
 import type { FlightChart } from "@/flight/chart";
-import { contactOf, hailed, markOf, stationOf } from "@/flight/contacts";
+import { contactOf, hailed, markOf, stationOf, STATIONS_AT } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
@@ -31,7 +32,7 @@ export function scaleLine(plane: PlaneKey | undefined, rings: number | undefined
 }
 
 const PLACES: readonly { key: FixedKey | "overview"; label: string }[] = [
-  { key: "carillon", label: "Carillon" }, { key: "highwatch", label: "Highwatch" }, { key: "longshore", label: "Longshore" },
+  { key: "carillon", label: "Carillon" }, { key: "highwatch", label: "Highwatch" }, { key: "longshore", label: "Longshore" }, { key: "tidewater", label: "Tidewater" },
   { key: "earth", label: "Erde" }, { key: "moon", label: "Mond" }, { key: "sun", label: "Sonne" }, { key: "overview", label: "Planeten" },
 ];
 
@@ -67,7 +68,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
   const { session } = chart;
   const ship = SHIP_NAME[session.now.model];
   const names = useMemo((): Record<FixedKey, string> => ({
-    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, carillon: "Carillon", longshore: "Longshore",
+    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, ...STATION_LABELS,
   }), [ship]);
 
   const contact = picked && contactOf(session, picked);
@@ -147,7 +148,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
         )}
         <Text style={styles.scale} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>
         {!narrow && <Scroll horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
-          {[{ key: "own" as const, label: ship }, ...PLACES].map((c) => (
+          {[{ key: "own" as const, label: ship }, ...PLACES.filter(({ key }) => { const s = stationOf(key); return s === undefined || STATIONS_AT[session.now.body].includes(s); })].map((c) => (
             <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
           ))}
         </Scroll>}

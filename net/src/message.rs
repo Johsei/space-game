@@ -3,6 +3,7 @@
 use sim::arena::{Arena, MOST_BOTS, Mode, Order, Pilot, Setup};
 use sim::arsenal::{MOUNTS, Shot};
 use sim::boarding::Boat;
+use sim::body::Body;
 use sim::bots::Skill;
 use sim::class::Class;
 use sim::combat::{
@@ -135,8 +136,8 @@ pub struct Roster {
 pub enum Place {
     /// Next to a ship, m.
     Ship(u32, Vec3),
-    /// Seen from the station, m.
-    Station(Vec3),
+    /// In the station frame of a body, m.
+    Station(Body, Vec3),
 }
 
 /// Something that happened.
@@ -220,10 +221,10 @@ const WARNINGS: [Warning; 5] = [
     Warning::Brake,
     Warning::Collision,
 ];
-/// Marks follow [`POINTINGS`] in the same byte: three stations, a ship, then the vessels.
+/// Marks follow [`POINTINGS`] in the same byte: four stations, a ship, then the vessels.
 const MARKED_STATION: u8 = 7;
-const MARKED_SHIP: u8 = 10;
-const MARKED_VESSEL: u8 = 11;
+const MARKED_SHIP: u8 = 11;
+const MARKED_VESSEL: u8 = 12;
 const SKILLS: [Skill; 3] = [Skill::Easy, Skill::Medium, Skill::Hard];
 const MODES: [Mode; 3] = [Mode::Everyone, Mode::Together, Mode::Universe];
 const REFUSALS: [Refusal; 4] = [
@@ -286,7 +287,7 @@ fn pick<T: Copy>(list: &[T], n: u8) -> Option<T> {
     list.get(usize::from(n)).copied()
 }
 
-/// A port as a number below ten.
+/// A port as a number below sixty.
 fn write_port(p: Port) -> u8 {
     Port::all().position(|x| x == p).unwrap_or(0) as u8
 }
@@ -295,7 +296,7 @@ fn read_port(n: u8) -> Option<Port> {
     Port::all().nth(usize::from(n))
 }
 
-/// A phase as a number below sixteen: those without a port first.
+/// A phase as a byte: those without a port first.
 fn write_phase(p: Phase) -> u8 {
     match p {
         Phase::Docked(port) => PHASES.len() as u8 + write_port(port),
@@ -331,6 +332,11 @@ fn read_setup(r: &mut Reader) -> Option<Setup> {
     })
 }
 
+fn write_station(w: &mut Writer, order: u8, s: Station) {
+    w.byte(order);
+    w.byte(place(&Station::ALL, &s));
+}
+
 fn write_order(w: &mut Writer, o: Order) {
     match o {
         Order::Undock => w.byte(0),
@@ -338,15 +344,15 @@ fn write_order(w: &mut Writer, o: Order) {
             w.byte(1);
             w.count(id);
         }
-        Order::AimFor(s) => w.byte(2 + place(&Station::ALL, &s)),
+        Order::AimFor(s) => write_station(w, 2, s),
         Order::Board(c) => w.byte(5 + place(&Class::ALL, &c)),
         Order::Refit => w.byte(8),
-        Order::Home => w.byte(9),
+        Order::Travel(s) => write_station(w, 9, s),
         Order::GetUp => w.byte(10),
         Order::SitDown => w.byte(11),
         Order::ToHelm => w.byte(12),
         Order::Ride(up) => w.byte(13 + u8::from(up)),
-        Order::Ask(s) => w.byte(15 + place(&Station::ALL, &s)),
+        Order::Ask(s) => write_station(w, 15, s),
         Order::Dress(g) => w.byte(18 + place(&Gear::ALL, &g)),
         Order::Dose => w.byte(21),
         Order::GoOver(id, pod) => {
@@ -360,14 +366,14 @@ fn read_order(r: &mut Reader) -> Option<Order> {
     Some(match r.byte()? {
         0 => Order::Undock,
         1 => Order::Launch(r.count()?),
-        n @ 2..=4 => Order::AimFor(pick(&Station::ALL, n - 2)?),
+        2 => Order::AimFor(pick(&Station::ALL, r.byte()?)?),
         8 => Order::Refit,
-        9 => Order::Home,
+        9 => Order::Travel(pick(&Station::ALL, r.byte()?)?),
         10 => Order::GetUp,
         11 => Order::SitDown,
         12 => Order::ToHelm,
         n @ 13..=14 => Order::Ride(n == 14),
-        n @ 15..=17 => Order::Ask(pick(&Station::ALL, n - 15)?),
+        15 => Order::Ask(pick(&Station::ALL, r.byte()?)?),
         n @ 18..=20 => Order::Dress(pick(&Gear::ALL, n - 18)?),
         21 => Order::Dose,
         n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
@@ -921,7 +927,8 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
         f.berthing,
         f.fine,
     ]));
-    w.byte(write_phase(f.phase) | place(&Class::ALL, &s.class) << 4);
+    w.byte(write_phase(f.phase));
+    w.byte(place(&Class::ALL, &s.class));
     w.byte(write_port(f.goal));
     w.byte(f.leaving.map_or(0, |p| 1 + write_port(p)));
     w.byte(place(&WARNINGS, &f.warning));
@@ -1118,9 +1125,8 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     c.decoy_held = b & 16 != 0;
     f.berthing = b & 32 != 0;
     f.fine = b & 64 != 0;
-    let b = rd.byte()?;
-    f.phase = read_phase(b & 15)?;
-    s.class = pick(&Class::ALL, b >> 4)?;
+    f.phase = read_phase(rd.byte()?)?;
+    s.class = pick(&Class::ALL, rd.byte()?)?;
     if matches!(f.phase, Phase::Lost(_)) {
         c.outcome = Outcome::Lost;
     }
@@ -1164,17 +1170,28 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     Some((c, f))
 }
 
+/// From the middle of the body at `r` to that of the other one.
+fn across(r: Vec3) -> Vec3 {
+    let here = Body::at(r);
+    let there = Body::ALL.into_iter().find(|b| *b != here);
+    there.map_or(Vec3::ZERO, |b| b.centre() - here.centre())
+}
+
 fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     let s = &c.ship;
     w.count(c.id);
     w.count(c.team);
-    write_motion(w, from, s.r, s.v);
+    // From the middle of its own body, else the way to the Moon would not fit in.
+    let far = Body::at(s.r) != Body::at(from.0);
+    let shift = if far { across(from.0) } else { Vec3::ZERO };
+    w.byte(bits(&[c.shelter, far]) | place(&Class::ALL, &s.class) << 2);
+    write_motion(w, from, s.r - shift, s.v);
     w.attitude(s.attitude);
     w.short3(s.rate, TURN);
     w.short3(s.thrust, PUSH);
     w.short(s.engine, PUSH);
     w.short(s.hull, UNIT);
-    w.byte(write_phase(f.phase) | u8::from(c.shelter) << 4 | place(&Class::ALL, &s.class) << 5);
+    w.byte(write_phase(f.phase));
     write_outside(w, c);
     // Only whoever is thrown about on board has to know.
     let spins = c.boarded > 0 && s.spin != Vec3::ZERO;
@@ -1187,17 +1204,18 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
 
 fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     let (id, team) = (rd.count()?, rd.count()?);
+    let b = rd.byte()?;
     let (r, v) = read_motion(rd, from)?;
+    let r = if b & 2 != 0 { r + across(from.0) } else { r };
     let attitude = rd.attitude()?;
     let (rate, thrust) = (rd.short3(TURN)?, rd.short3(PUSH)?);
     let (engine, hull) = (rd.short(PUSH)?, rd.short(UNIT)?);
-    let b = rd.byte()?;
-    let phase = read_phase(b & 15)?;
+    let phase = read_phase(rd.byte()?)?;
     let mut c = craft(id, team, r, v, attitude, phase);
     let s = &mut c.ship;
     (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
-    s.class = pick(&Class::ALL, b >> 5)?;
-    c.shelter = b & 16 != 0;
+    s.class = pick(&Class::ALL, b >> 2)?;
+    c.shelter = b & 1 != 0;
     read_outside(rd, &mut c)?;
     let b = rd.byte()?;
     c.prize = b & 1 != 0;
@@ -1396,7 +1414,10 @@ pub fn snapshot(a: &Arena, me: usize, p: Progress, heard: (&[News], &[GunShot]))
                 w.count(id);
                 w.long3(r, LENGTH);
             }
-            Place::Station(r) => w.long3(r, LENGTH),
+            Place::Station(body, r) => {
+                w.byte(place(&Body::ALL, &body));
+                w.long3(r, LENGTH);
+            }
         }
     }
     w.0
@@ -1416,7 +1437,9 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
     world.fight.mirror = true;
     world.fight.reload = sim::arena::RELOAD;
     if rd.byte()? != 0 {
-        world.universe = Some(Et(rd.exact()?));
+        let began = Et(rd.exact()?);
+        world.universe = Some(began);
+        world.date = began;
         world.fight.reload = Seconds(f64::INFINITY);
     }
     for _ in 0..rd.count()? {
@@ -1450,7 +1473,7 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
         news.push(News {
             what: pick(&HAPPENINGS, b & 127)?,
             at: if b & 128 == 0 {
-                Place::Station(rd.long3(LENGTH)?)
+                Place::Station(pick(&Body::ALL, rd.byte()?)?, rd.long3(LENGTH)?)
             } else {
                 Place::Ship(rd.count()?, rd.long3(LENGTH)?)
             },

@@ -104,7 +104,7 @@ fn rooms_of_a_ship_lie_inside_its_hull() {
 #[test]
 fn a_docked_ship_fits_the_hall_as_it_does_the_station() {
     // The turn between ship and hall has to agree with where docking puts the ship.
-    for port in Port::all() {
+    for port in Port::all().filter(|p| p.station.is_open()) {
         for class in Class::ALL {
             let mut s = State::empty(1);
             let id = s.enter(1, class, Start::Docked(port));

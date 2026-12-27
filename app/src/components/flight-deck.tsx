@@ -20,9 +20,9 @@ import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieReference, SortieStation } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieBody, SortieReference } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
-import { hailed, stationOf } from "@/flight/contacts";
+import { hailed, stationOf, STATIONS_AT } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
@@ -30,7 +30,7 @@ import { advise, hunted } from "@/flight/stealth";
 import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
-import { alarm, clearance, dockHint, metres, pace, POINTINGS, STATION_NAME } from "@/flight/words";
+import { alarm, clearance, dockHint, metres, pace, pointings, STATION_NAME } from "@/flight/words";
 import { usePageSize } from "@/page-size";
 import type { SortieRenderer } from "@/probe3d/sortie";
 import type { LightKey } from "@/probe3d/stage";
@@ -330,7 +330,8 @@ export function FlightDeck({
   ];
 
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
-    : now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
+    : now.body === SortieBody.Earth && now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre."
+      : now.body === SortieBody.Moon && now.heightM < session.place.moonWarpFloorM ? "Kein Zeitraffer so dicht über dem Mond." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
   const chartRoom = {
     top: insets.top + space.s, right: insets.right + 10, left: insets.left + 10,
     bottom: (flying && helmOnMap ? mapBar : insets.bottom + 10),
@@ -343,12 +344,12 @@ export function FlightDeck({
     body: (close) => (
       <>
         {session.pilot && <Row title="Ziel">
-          {[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((p) => (
+          {STATIONS_AT[now.body].map((p) => (
             <TouchButton key={p} label={STATION_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
           ))}
         </Row>}
         {free && <Row title="Nase">
-          {POINTINGS.map(([p, name]) => (
+          {pointings(now.body).map(([p, name]) => (
             <TouchButton key={name} label={name} testID={`point-${p}`} height={40} active={session.orders.pointing === p}
               onTap={() => session.order({ pointing: p })} />
           ))}
@@ -481,11 +482,11 @@ export function FlightDeck({
                 {looked && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
               {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
-              {wide && map && orbit && !hunt && <OrbitTable orbit={orbit} />}
+              {wide && map && orbit && !hunt && <OrbitTable orbit={orbit} body={now.body} />}
             </View>
           </HudCorner>
         ) : !menu && <TouchButton icon="back" label="Zurück" testID="flight-back" onTap={leave.go} />}
-        {manned && map && orbit && !wide && !hunt && <OrbitTable orbit={orbit} />}
+        {manned && map && orbit && !wide && !hunt && <OrbitTable orbit={orbit} body={now.body} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
 
@@ -553,7 +554,7 @@ export function FlightDeck({
           </View>
           <View style={styles.mapSide} pointerEvents="box-none">
             <Row title="Nase">
-              {POINTINGS.slice(0, 5).map(([p, name]) => (
+              {pointings(now.body).slice(0, 5).map(([p, name]) => (
                 <TouchButton key={name} label={name} testID={`point-${p}`} height={40} active={session.orders.pointing === p}
                   onTap={() => session.order({ pointing: p })} />
               ))}

@@ -12,6 +12,7 @@
 //! in the way. The player always knows where the hunters are: their own engines give them away.
 //! All numbers are provisional.
 
+use crate::body::Body;
 use crate::bots::{self, Skill};
 use crate::class::Class;
 use crate::combat::{BOOST, Controls, SIDE, Ship};
@@ -255,7 +256,7 @@ impl Stealth {
         if let (Mood::Hunting, Some(h)) = (w.mood, w.hint) {
             // As long as it is on the trail; only what it sees gets a missile.
             if w.left > FORGET - TRAIL {
-                let place = world.by_wheel(h.r, h.v).0;
+                let place = world.by_wheel(Body::Earth, h.r, h.v).0;
                 let (x, shot) = bots::duel_near(world, i, self.level.hunters().1, place, 40_000.0);
                 return (x, shot.filter(|_| w.sees));
             }
@@ -264,7 +265,7 @@ impl Stealth {
         let (to, throttle) = w
             .hint
             .map_or_else(|| (w.round[usize::from(!w.back)], AMBLE), |h| (h.r, HURRY));
-        let way = world.station_attitude().apply(unit(to - r));
+        let way = world.station_attitude(Body::Earth).apply(unit(to - r));
         let mut c = Controls::default();
         bots::turn_to(&mut c, &world.fight, i, way);
         // Turn first, then go.
@@ -297,7 +298,6 @@ impl Stealth {
         }
         let shoots = own.firing.iter().any(|&f| f != 0);
         // The freshest light of a decoy that the player has dropped.
-        let back = world.station_attitude().inverse();
         let hunted = self.watches.iter().any(|w| w.mood == Mood::Hunting);
         let mut call = None;
         for w in &mut self.watches {
@@ -352,9 +352,8 @@ impl Stealth {
                 .iter()
                 .rfind(|d| d.by == own.id && d.left > 0.0 && (d.r - r).norm() < DECOY_SIGHT.0);
             if let Some(d) = lure {
-                let arm = back.apply(d.r) - Vec3::new(0.0, crate::sortie::orbit_radius().0, 0.0);
                 w.hint = Some(Hint {
-                    r: arm,
+                    r: world.frame(Body::Earth).back(d.r, d.v).0,
                     v: Vec3::ZERO,
                 });
                 (w.mood, w.left) = (Mood::Curious, SEARCH);
@@ -362,7 +361,7 @@ impl Stealth {
                 continue;
             }
             let empty = w.hint.is_none_or(|h| {
-                let place = world.by_wheel(h.r, h.v).0;
+                let place = world.by_wheel(Body::Earth, h.r, h.v).0;
                 (place - r).norm() < LOOKED || (h.r - harbour()).norm() < HARBOUR.0 + 500.0
             });
             match w.mood {

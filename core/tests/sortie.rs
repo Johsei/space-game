@@ -1,6 +1,7 @@
 //! One flight near the Earth (E-035). Expected values come from Kepler's laws, the vis-viva
 //! equation and the standard atmosphere.
 
+use sim::body::Body;
 use sim::class::Class;
 use sim::combat::Controls;
 use sim::constants::{GM_EARTH, PI, R_EARTH};
@@ -10,7 +11,7 @@ use sim::pilot::{self, Attitude, Port, STEP, Station, approach};
 use sim::sight::Danger;
 use sim::sortie::{
     AIR_TOP, Attack, Cause, Clearance, HEAT_LIMIT, Input, Mark, Orbit, Orders, Parked, Phase,
-    Pointing, Reference, Start, State, Warning, air_density, orbit_radius,
+    Pointing, Reference, Start, State, Warning, air_density,
 };
 use sim::station;
 use sim::{Meters, Seconds, Vec3};
@@ -57,7 +58,7 @@ fn run(s: &mut State, c: &Controls, o: &Orders, seconds: f64) {
 /// Alone in the station's orbit, far from it, with `extra` m/s along the flight.
 fn in_orbit(extra: f64) -> State {
     let mut s = State::new(1, Start::Approach);
-    let a = orbit_radius().0;
+    let a = Body::Earth.orbit().0;
     s.fight.crafts[0].ship.r = Vec3::new(a, 0.0, 0.0);
     s.fight.crafts[0].ship.v = Vec3::new(0.0, -(GM_EARTH / a).sqrt() - extra, 0.0);
     s
@@ -70,7 +71,7 @@ fn a_docked_ship_goes_round_with_the_station() {
     run(&mut s, &Controls::default(), &ORDERS, 60.0);
     assert!((s.local(0).r - before.r).norm() < 1e-6);
     // Half a degree in 7.7 s: 460 km in a minute.
-    let v = (GM_EARTH / orbit_radius().0).sqrt();
+    let v = (GM_EARTH / Body::Earth.orbit().0).sqrt();
     assert!((s.fight.crafts[0].ship.v.norm() - v).abs() < 0.1);
     assert!((s.fight.crafts[0].ship.r.x - 60.0 * v).abs() < 1_000.0);
 }
@@ -104,7 +105,7 @@ fn small_steps_and_time_lapse_agree() {
 
 #[test]
 fn braking_lowers_the_far_side_and_speeding_up_raises_it() {
-    let a0 = orbit_radius().0;
+    let a0 = Body::Earth.orbit().0;
     let v0 = (GM_EARTH / a0).sqrt();
     for extra in [-90.0, 100.0] {
         let s = in_orbit(extra);
@@ -152,7 +153,7 @@ fn the_times_to_the_lowest_and_highest_point_are_right() {
 #[test]
 fn fast_enough_the_ship_leaves_the_earth() {
     // Escape takes √2 times the speed of the circle.
-    let v0 = (GM_EARTH / orbit_radius().0).sqrt();
+    let v0 = (GM_EARTH / Body::Earth.orbit().0).sqrt();
     assert!(in_orbit(0.414 * v0).orbit(0, 8).high.is_some());
     let mut s = in_orbit(0.5 * v0);
     let o = s.orbit(0, 32);
@@ -172,8 +173,8 @@ fn fast_enough_the_ship_leaves_the_earth() {
 
 #[test]
 fn straight_down_gives_a_path_too() {
-    let r = Vec3::new(0.0, orbit_radius().0, 0.0);
-    let o = Orbit::of(r, Vec3::ZERO, 16);
+    let r = Vec3::new(0.0, Body::Earth.orbit().0, 0.0);
+    let o = Orbit::of(Body::Earth, r, Vec3::ZERO, 16);
     assert!(o.low.0 < -6e6 && o.points.iter().all(|p| p.norm().is_finite()));
 }
 
@@ -318,7 +319,7 @@ fn the_docking_computer_takes_the_stick_as_a_speed() {
 /// beside the port, closing in.
 fn towards_the_ring(gap: f64, speed: f64) -> State {
     let mut s = State::new(1, Start::Approach);
-    let turn = s.station_attitude();
+    let turn = s.station_attitude(sim::body::Body::Earth);
     let (r, v) = s.station(Station::Highwatch);
     s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-gap, station::RING_RADIUS.0, 0.0));
     s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(speed, 0.0, 0.0));
@@ -415,7 +416,7 @@ fn speed_is_measured_against_what_is_near() {
     assert!((s.fight.crafts[0].ship.v - s.reference(0, Reference::Orbit)).norm() < 1e-6);
     // On the circle both agree, 10 km higher the wheel is 1.5 n Δr faster.
     assert!((s.reference(0, Reference::Station) - s.reference(0, Reference::Auto)).norm() < 1e-6);
-    s.fight.crafts[0].ship.r = Vec3::new(orbit_radius().0 + 10_000.0, 0.0, 0.0);
+    s.fight.crafts[0].ship.r = Vec3::new(Body::Earth.orbit().0 + 10_000.0, 0.0, 0.0);
     let d = (s.reference(0, Reference::Station) - s.reference(0, Reference::Orbit)).norm();
     assert!(
         (d - 1.5 * pilot::mean_motion() * 10_000.0).abs() < 0.05,
@@ -484,7 +485,7 @@ fn the_ring_gives_half_a_g() {
 fn the_open_hangar_is_as_solid_as_it_looks() {
     // Beside the neck, straight at the hangar's rim: the ship stops before it.
     let mut s = State::new(1, Start::Approach);
-    let turn = s.station_attitude();
+    let turn = s.station_attitude(sim::body::Body::Earth);
     let (r, v) = s.station(Station::Highwatch);
     s.fight.crafts[0].ship.r = r + turn.apply(Vec3::new(-260.0, 24.0, 0.0));
     s.fight.crafts[0].ship.v = v + turn.apply(Vec3::new(5.0, 0.0, 0.0));
@@ -509,7 +510,7 @@ fn what_lies_at_a_station_does_not_drift() {
     let (a, b) = (s.fight.index(a).unwrap(), s.fight.index(b).unwrap());
     let apart = (s.fight.crafts[a].ship.v - s.fight.crafts[b].ship.v).norm();
     let way = (s.fight.crafts[a].ship.r - s.fight.crafts[b].ship.r).norm();
-    let a0 = orbit_radius().0;
+    let a0 = Body::Earth.orbit().0;
     let pace = (GM_EARTH / (a0 * a0 * a0)).sqrt();
     assert!(
         (apart - pace * way).abs() < 1e-6 && way > 2_000.0,
@@ -569,8 +570,8 @@ fn before_the_port(ahead: f64, aside: f64, turned: f64) -> State {
     let reach = p.port();
     p.r = port.place() + port.axis() * ahead + Vec3::new(0.0, aside, 0.0) - reach;
     p.v = Vec3::ZERO;
-    let (r, v) = s.by_wheel(p.r, p.v);
-    let attitude = s.station_attitude().times(p.attitude);
+    let (r, v) = s.by_wheel(sim::body::Body::Earth, p.r, p.v);
+    let attitude = s.station_attitude(sim::body::Body::Earth).times(p.attitude);
     let ship = &mut s.fight.crafts[0].ship;
     (ship.r, ship.v, ship.attitude) = (r, v, attitude);
     s
@@ -644,6 +645,7 @@ fn the_stick_forward_is_enough_to_dock_from_the_right_place() {
         let port = Port::HIGHWATCH;
         let p = pilot::State::docked(class, port);
         let (r, v) = s.by_wheel(
+            sim::body::Body::Earth,
             p.r + port.axis() * 40.0 + Vec3::new(0.0, 0.7, 0.0),
             Vec3::ZERO,
         );
@@ -682,7 +684,10 @@ fn the_alarm_waits_until_it_is_nearly_too_late() {
     // 45 m/s straight at the ring, as in the report of 25.12.2026.
     let first = |room: f64| {
         let mut s = towards_the_ring(0.0, 45.0);
-        let (r, turn) = (s.fight.crafts[0].ship.r, s.station_attitude());
+        let (r, turn) = (
+            s.fight.crafts[0].ship.r,
+            s.station_attitude(sim::body::Body::Earth),
+        );
         let mut away = room;
         // The sensors count from hull to wall, not from the middles.
         for _ in 0..4 {
@@ -713,7 +718,10 @@ fn the_nose_goes_to_what_is_marked() {
         run(&mut s, &Controls::default(), &orders, 20.0);
         let there = match mark {
             Mark::Station(x) => s.station(x).0,
-            _ => s.by_wheel(s.vessels[0].r, s.vessels[0].v).0,
+            _ => {
+                s.by_wheel(sim::body::Body::Earth, s.vessels[0].r, s.vessels[0].v)
+                    .0
+            }
         };
         let way = there - s.fight.crafts[0].ship.r;
         let nose = s.fight.crafts[0].ship.attitude.nose();

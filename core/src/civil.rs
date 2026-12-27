@@ -1,4 +1,4 @@
-//! The civil traffic round the three stations (E-048): ferries, freight, tugs and boats that go
+//! The civil traffic round the stations (E-048): ferries, freight, tugs and boats that go
 //! about their business whether anybody watches or not.
 //!
 //! **A timetable, not a simulation.** Where everybody is follows from the time alone, so a
@@ -12,6 +12,7 @@
 //! the thrusters that hold the ship on its line against the tide of the orbit (below 0.1 m/s²)
 //! are not shown.
 
+use crate::body::Body;
 use crate::class::Ball;
 use crate::pilot::Attitude;
 use crate::station::Station;
@@ -158,6 +159,8 @@ pub struct Drive {
 /// One of them at a moment, in the station frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vessel {
+    /// Whose station frame that is.
+    pub body: Body,
     /// Its place in the timetable, the same at any time.
     pub number: u8,
     /// What it is.
@@ -200,6 +203,7 @@ struct Call {
 /// Calls one after another, over and over.
 #[derive(Clone, Copy, Debug)]
 struct Route {
+    body: Body,
     kind: Kind,
     name: &'static str,
     calls: &'static [Call],
@@ -229,7 +233,7 @@ const fn roads(place: Vec3, nose: Vec3, stay: f64, by: &'static [Vec3]) -> Call 
     }
 }
 
-use Station::{Carillon, Highwatch, Longshore};
+use Station::{Carillon, Highwatch, Longshore, Tidewater};
 
 /// Where the big ones wait, below and above the way between the stations, and their nose there.
 const LOWER_ROADS: Vec3 = at(5_900.0, -1_150.0, 1_900.0);
@@ -243,9 +247,14 @@ const LOWER_FAR: Vec3 = at(-24_000.0, -9_000.0, 38_000.0);
 const UPPER_FAR: Vec3 = at(-20_000.0, 14_000.0, -40_000.0);
 /// A round of a big one, s: every 38 minutes each of them comes and goes.
 const TIDE: f64 = 2_300.0;
+/// The same at the Moon.
+const MOON_ROADS: Vec3 = at(1_900.0, -1_000.0, 1_300.0);
+const MOON_SIDE: Vec3 = at(1_900.0, -1_000.0, 1_246.0);
+const MOON_FAR: Vec3 = at(26_000.0, 9_000.0, 38_000.0);
 
-const ROUTES: [Route; 12] = [
+const ROUTES: [Route; 23] = [
     Route {
+        body: Body::Earth,
         kind: Kind::Ferry,
         name: "Morning Line 1",
         calls: &[pier(Carillon, 2, 50.0, &[]), pier(Highwatch, 1, 50.0, &[])],
@@ -253,6 +262,7 @@ const ROUTES: [Route; 12] = [
         ahead: 40.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Ferry,
         name: "Morning Line 2",
         calls: &[pier(Carillon, 3, 50.0, &[]), pier(Highwatch, 3, 50.0, &[])],
@@ -260,6 +270,7 @@ const ROUTES: [Route; 12] = [
         ahead: 290.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Hauler,
         name: "Long Mary",
         calls: &[
@@ -270,6 +281,7 @@ const ROUTES: [Route; 12] = [
         ahead: 75.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Hauler,
         name: "East Wind",
         calls: &[
@@ -280,6 +292,7 @@ const ROUTES: [Route; 12] = [
         ahead: 420.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Tanker,
         name: "Three Birches",
         calls: &[
@@ -290,6 +303,7 @@ const ROUTES: [Route; 12] = [
         ahead: 130.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Freighter,
         name: "Cassiopeia",
         calls: &[
@@ -300,6 +314,7 @@ const ROUTES: [Route; 12] = [
         ahead: 260.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Tug,
         name: "Beaver",
         calls: &[
@@ -312,6 +327,7 @@ const ROUTES: [Route; 12] = [
         ahead: 260.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Freighter,
         name: "Halcyon",
         calls: &[
@@ -322,6 +338,7 @@ const ROUTES: [Route; 12] = [
         ahead: 1_410.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Tug,
         name: "Little Uncle",
         calls: &[
@@ -334,6 +351,7 @@ const ROUTES: [Route; 12] = [
         ahead: 1_410.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Pod,
         name: "Wren",
         // Round the windows of the head
@@ -351,6 +369,7 @@ const ROUTES: [Route; 12] = [
         ahead: 0.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Pod,
         name: "Finch",
         // Under the arms of the harbour, on the side of the player's own berths
@@ -363,6 +382,7 @@ const ROUTES: [Route; 12] = [
         ahead: 0.0,
     },
     Route {
+        body: Body::Earth,
         kind: Kind::Patrol,
         name: "Watch 7",
         calls: &[
@@ -372,6 +392,163 @@ const ROUTES: [Route; 12] = [
             roads(at(-3_900.0, 250.0, 0.0), at(-1.0, 0.0, 0.0), 30.0, &[]),
             roads(at(0.0, 520.0, -950.0), at(0.0, 0.0, 1.0), 25.0, &[]),
             roads(at(4_300.0, 1_000.0, -900.0), at(1.0, -0.5, 0.5), 20.0, &[]),
+        ],
+        round: None,
+        ahead: 0.0,
+    },
+    // At the Moon
+    Route {
+        body: Body::Moon,
+        kind: Kind::Ferry,
+        name: "Evening Line",
+        // From a base on the ground
+        calls: &[
+            pier(Tidewater, 0, 90.0, &[at(1_400.0, 700.0, 900.0)]),
+            roads(
+                at(9_000.0, 1_500.0, 6_000.0),
+                at(-1.0, 0.0, 0.0),
+                30.0,
+                &[at(1_400.0, 700.0, 900.0)],
+            ),
+        ],
+        round: None,
+        ahead: 0.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Hauler,
+        name: "Slow Anna",
+        calls: &[
+            pier(Tidewater, 4, 120.0, &[at(1_300.0, -850.0, -700.0)]),
+            roads(
+                at(3_000.0, -7_000.0, -5_000.0),
+                at(0.0, 1.0, 0.0),
+                60.0,
+                &[at(1_300.0, -850.0, -700.0)],
+            ),
+        ],
+        round: None,
+        ahead: 250.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Tanker,
+        name: "Quiet Water",
+        calls: &[
+            pier(Tidewater, 3, 200.0, &[at(-1_300.0, -350.0, 600.0)]),
+            roads(
+                at(-8_000.0, -4_000.0, 6_000.0),
+                at(1.0, 0.0, 0.0),
+                60.0,
+                &[at(-1_300.0, -350.0, 600.0)],
+            ),
+        ],
+        round: None,
+        ahead: 620.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Freighter,
+        name: "Long Harvest",
+        calls: &[
+            roads(MOON_ROADS, ALONG, 900.0, &[]),
+            roads(MOON_FAR, ALONG, 60.0, &[]),
+        ],
+        round: Some(TIDE),
+        ahead: 700.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Tug,
+        name: "Badger",
+        calls: &[
+            pier(Tidewater, 6, 40.0, &[]),
+            roads(MOON_SIDE, at(0.0, 0.0, 1.0), 70.0, &[]),
+            pier(Tidewater, 6, 40.0, &[]),
+            roads(MOON_SIDE, at(0.0, 0.0, 1.0), 70.0, &[]),
+        ],
+        round: Some(TIDE),
+        ahead: 700.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Tug,
+        name: "Otter",
+        // Between the last tube and the chambers of the yard
+        calls: &[
+            pier(Tidewater, 7, 60.0, &[]),
+            roads(at(-420.0, -1_895.0, 0.0), at(1.0, 0.0, 0.0), 120.0, &[]),
+            roads(at(-420.0, -2_270.0, 0.0), at(1.0, 0.0, 0.0), 120.0, &[]),
+        ],
+        round: None,
+        ahead: 0.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Pod,
+        name: "Siskin",
+        calls: &[
+            roads(at(120.0, -1_735.0, 100.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(200.0, -1_720.0, 100.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(160.0, -1_760.0, 104.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+        ],
+        round: None,
+        ahead: 0.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Pod,
+        name: "Linnet",
+        calls: &[
+            roads(at(-120.0, -1_735.0, 104.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(-220.0, -1_745.0, 100.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(-170.0, -1_700.0, 104.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+        ],
+        round: None,
+        ahead: 50.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Pod,
+        name: "Dunnock",
+        calls: &[
+            roads(at(150.0, -1_890.0, 84.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(90.0, -1_905.0, 88.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+        ],
+        round: None,
+        ahead: 20.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Pod,
+        name: "Plover",
+        calls: &[
+            roads(at(140.0, -2_270.0, 122.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(230.0, -2_250.0, 126.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+            roads(at(190.0, -2_300.0, 122.0), at(0.0, 0.0, -1.0), 60.0, &[]),
+        ],
+        round: None,
+        ahead: 10.0,
+    },
+    Route {
+        body: Body::Moon,
+        kind: Kind::Patrol,
+        name: "Watch 12",
+        calls: &[
+            roads(at(900.0, 2_700.0, -1_500.0), at(0.0, -1.0, 0.0), 30.0, &[]),
+            roads(at(-1_500.0, 900.0, -1_500.0), at(0.0, -1.0, 0.0), 20.0, &[]),
+            roads(
+                at(-1_500.0, -1_800.0, -1_500.0),
+                at(0.5, -1.0, 0.0),
+                25.0,
+                &[],
+            ),
+            roads(
+                at(1_700.0, -2_900.0, -1_500.0),
+                at(0.0, 1.0, 0.0),
+                30.0,
+                &[],
+            ),
         ],
         round: None,
         ahead: 0.0,
@@ -493,6 +670,7 @@ impl Piece {
         let drive = route.kind.drive();
         let mut out = Vessel {
             number: 0,
+            body: route.body,
             kind: route.kind,
             name: route.name,
             r: now.r,
@@ -635,12 +813,13 @@ impl Route {
     }
 }
 
-/// All of the traffic at a time of the timetable. Farther away than [`OUT_OF_SIGHT`] nobody is
-/// told of.
+/// All of the traffic round a body at a time of the timetable. Farther away than [`OUT_OF_SIGHT`]
+/// nobody is told of.
 #[must_use]
-pub fn vessels(time: Seconds) -> Vec<Vessel> {
+pub fn vessels(body: Body, time: Seconds) -> Vec<Vessel> {
     (0..)
         .zip(&ROUTES)
+        .filter(|(_, r)| r.body == body)
         .map(|(number, r)| Vessel {
             number,
             ..r.now(time.0)
@@ -649,7 +828,7 @@ pub fn vessels(time: Seconds) -> Vec<Vessel> {
         .collect()
 }
 
-/// Distance from Highwatch from which on nobody counts any more, m.
+/// Distance from the middle of the station frame from which on nobody counts any more, m.
 pub const OUT_OF_SIGHT: f64 = 40_000.0;
 
 /// What the timetable says at the start of a flight.

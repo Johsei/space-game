@@ -544,7 +544,8 @@ pub const fn station(station: Station) -> &'static Plan {
     match station {
         Station::Carillon => &CARILLON,
         Station::Highwatch => &HIGHWATCH,
-        Station::Longshore => &LONGSHORE,
+        // No door leads in yet (AP-64).
+        Station::Longshore | Station::Tidewater => &LONGSHORE,
     }
 }
 
