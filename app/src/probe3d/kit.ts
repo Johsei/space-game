@@ -44,16 +44,16 @@ interface Part {
 
 /** For the forms that have them: how to put together a coarse one, and what has been put together. All copies of a model
  *  share it. */
-const coarser = new WeakMap<THREE.BufferGeometry, { make: Maker; fine: number; made: Map<boolean, THREE.BufferGeometry> }>();
+const coarser = new WeakMap<THREE.BufferGeometry, { make: Maker; fine: number; made?: THREE.BufferGeometry }>();
 
 /** The form as it is enough from some way off, with half of the triangles, or as a dot in the distance (`rough`), with a
  *  fifth of them. The same one if there is nothing to save. */
 export function coarse(form: THREE.BufferGeometry, rough = false): THREE.BufferGeometry {
   const of = coarser.get(form);
   if (!of) return form;
-  let made = of.made.get(rough);
-  if (!made) of.made.set(rough, made = of.make((rough ? ROUGH : COARSE) * of.fine));
-  return made;
+  // Those as dots only go into a model that is put together once (far.ts).
+  if (rough) return of.make(ROUGH * of.fine);
+  return (of.made ??= of.make(COARSE * of.fine));
 }
 
 export class Kit<M extends string> {
@@ -290,7 +290,7 @@ export class Kit<M extends string> {
     this.round(material, make, at, rot);
   }
 
-  /** One mesh for every material. Parts smaller than `fine` m across go into meshes of their own,
+  /** One mesh for every material; the kit is empty afterwards. Parts smaller than `fine` m across go into meshes of their own,
    *  which cast no shadow and which [`detail`] can hide from afar. */
   build(materials: Record<M, THREE.Material>, shadows = true, fine = 0): THREE.Group {
     const group = new THREE.Group();
@@ -314,7 +314,7 @@ export class Kit<M extends string> {
             [corner, index] = [corner + cs, index + is];
             return (error: number) => (make ? placed(make(error), at) : cut(form, c, cs, i, is));
           });
-          coarser.set(form, { make: (error) => mergeGeometries(how.map((f) => f(error))), fine, made: new Map() });
+          coarser.set(form, { make: (error) => mergeGeometries(how.map((f) => f(error))), fine });
         }
         parts.forEach(({ flat }) => flat.dispose());
         const solid = !materials[name].transparent;
@@ -324,6 +324,8 @@ export class Kit<M extends string> {
         group.add(mesh);
       }
     }
+    // The makers of round parts remember the kit: with its parts it took 90 MB for all models.
+    this.parts.clear();
     return group;
   }
 }

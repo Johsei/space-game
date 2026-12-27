@@ -2,8 +2,8 @@
 // `Stage` adds the ship with its flames above the Earth, for flight mode, fight and graphics
 // probe; subclasses build their scene in `build` and move it in `frame`.
 import {
-  clamp, dot, exp, Fn, mix, normalize, pass, positionGeometry, positionWorld,
-  renderOutput, screenUV, smoothstep, step, texture, uniform, uv, vec3, vec4,
+  clamp, dot, exp, Fn, int, mix, normalize, pass, positionGeometry, positionWorld,
+  renderOutput, screenUV, smoothstep, step, texture, textureSize, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -402,7 +402,8 @@ export abstract class View implements Bench {
     const held = (x: THREE.Node<"vec4">) => vec4(clamp(x.rgb, 0, BRIGHTEST), x.a);
     // Always by way of a texture: drawn straight to the screen every surface would be compiled anew on the way to the bridge.
     const outside = held(this.scenePass.getTextureNode("output"));
-    let bright = outside;
+    const moved = (of: THREE.TextureNode, x: number, y: number) => held(of.sample(uv().add(vec2(x, y).div(vec2(textureSize(of, int(0)))))) as unknown as THREE.Node<"vec4">);
+    let bright = (x: number, y: number) => moved(this.scenePass!.getTextureNode("output"), x, y);
     let picture = outside;
     if (shadowed) picture = vec4(outside.rgb.mul(mix(this.contact(this.scenePass, this.camera, this.contactRadius, () => !this.inner), 1, within)), 1);
     if (room) {
@@ -410,14 +411,18 @@ export abstract class View implements Bench {
       const inside = held(room.pass.getTextureNode("output"));
       const walls = inside.a.mul(within);
       const own = inside.rgb.mul(this.innerPower).mul(within);
+      const behind = bright;
       const lit = shadowed ? own.mul(mix(1, this.contact(room.pass, room.of.camera, room.of.contactRadius, () => this.drawsRoom), inside.a)) : own;
       picture = vec4(lit.add(picture.rgb.mul(walls.oneMinus())), 1);
-      bright = vec4(own.add(outside.rgb.mul(walls.oneMinus())), 1);
+      bright = (x, y) => {
+        const here = moved(room.pass.getTextureNode("output"), x, y).toVar();
+        return vec4(here.rgb.mul(this.innerPower).mul(within).add(behind(x, y).rgb.mul(here.a.mul(within).oneMinus())), 1);
+      };
     }
     const pipeline = new THREE.RenderPipeline(this.gl);
     let sum: THREE.Node<"vec4"> = picture;
     if (bloom) {
-      const shine = this.own("glow", glow(bright, this.gl, 0.32, 0.55, 1.6));
+      const shine = this.own("glow", glow(bright, this.gl, 0.32, 1.6));
       sum = vec4(picture.rgb.add(shine.rgb), 1);
       if (fine) sum = cinema(sum, shine, this.finishing);
     }
