@@ -129,7 +129,7 @@ describe("the stations", () => {
 
   it("stay light enough for a phone", () => {
     const tide = cost(m.tidewater.buildTidewater(materials, sortieScene().yard).group);
-    console.log(tide);
+    assert.ok(tide.triangles < 360_000 && tide.calls < 260, `Tidewater: ${tide.triangles} triangles, ${tide.calls} calls`);
     const { triangles } = cost(m.carillon.buildCarillon(materials).group);
     assert.ok(triangles < 200_000, String(triangles));
   });

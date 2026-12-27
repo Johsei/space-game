@@ -56,14 +56,14 @@ function living(m: Materials): THREE.Group {
   for (let i = 0; i < 3; i++) {
     const [a, b] = [from + i * third + 7, from + (i + 1) * third - 7];
     k.lathe("shell", [[skin - 5, a], [skin, a + 5], [skin, b - 5], [skin - 5, b]], [0, 0, 0], [0, 0, 0], 96);
-    for (const y of [a + 46, a + 92, (a + b) / 2, b - 92, b - 46]) k.torus("armor", skin, 2.2, [0, y, 0], FLAT, 5, 96);
+    for (const y of [a + 46, a + 92, (a + b) / 2, b - 92, b - 46]) k.torus("armor", skin, 2.4, [0, y, 0], FLAT, 3, 96);
     // Rows of windows in the floors: from in there one looks down at the stars
     for (let row = 0; row < 14; row++) {
       const y = a + 24 + (row * (b - a - 48)) / 13;
       const n = 120;
       for (let j = 0; j < n; j++) {
         if (Math.floor(j / 6 + row * 0.7) % 3 === 0 || rnd() < 0.3) continue;
-        k.within([0, 0, 0], [0, (j * TAU) / n, 0], () => k.pane("window", 11, 3.4, [0, y, skin + 0.7]));
+        k.within([0, 0, 0], [0, (j * TAU) / n, 0], () => k.pane("window", 11, 3.4, [0, y, skin + 2]));
       }
     }
     // Houses that stand out of the skin, with gardens behind tall panes
@@ -71,12 +71,12 @@ function living(m: Materials): THREE.Group {
       const y = (a + b) / 2 + (j % 2 ? 42 : -42);
       k.box("armor", 78, 128, 26, [0, y, skin - 6], [0, 0, 0], 5);
       k.box("hull", 66, 116, 14, [0, y, skin + 2], [0, 0, 0], 2);
-      for (let u = 0; u < 5; u++) for (let v = 0; v < 9; v++) if (rnd() < 0.82) k.pane("window", 9.4, 8.2, [(u - 2) * 12.4, y + (v - 4) * 12.2, skin + 9.15]);
+      for (let u = 0; u < 5; u++) for (let v = 0; v < 9; v++) if (rnd() < 0.82) k.pane("window", 9.4, 8.2, [(u - 2) * 12.4, y + (v - 4) * 12.2, skin + 10.4]);
       for (const s of [-1, 1]) k.box("lamp", 2, 2, 1, [s * 36, y + 60, skin + 8.4]);
     }, i * 0.35);
     // Ducts, radiators flat on the skin
     around(k, 9, (j) => {
-      k.rod("steel", [30, a + 8, skin + 1.6], [30, b - 8, skin + 1.6], 1.6, 6);
+      k.rod("steel", [30, a + 8, skin + 1.4], [30, b - 8, skin + 1.4], 2.2, 6);
       if (j % 3 === 0) k.box("radiator", 34, b - a - 120, 1.6, [76, (a + b) / 2, skin - 0.5], [0, 0.19, 0]);
     }, 0.31);
   }
@@ -151,7 +151,7 @@ function docks(k: Kit<Mat>, tube: number): void {
   k.within([0, y0, 0], [0, 0, 0], () => {
     k.tube("hull", r - 0.6, r - 0.6, 2 * half, [0, 0, 0], LYING, 24);
     for (const s of [1, -1]) k.lathe("armor", [[r - 1, 0], [r, 2], [r, 14], [r - 3, 17], [0, 17]], [s * (half - 8), 0, 0], [0, 0, (-s * Math.PI) / 2], 24);
-    for (let x = -half + 16; x < half; x += 23) k.torus("dark", r - 0.3, 0.8, [x, 0, 0], [0, Math.PI / 2, 0], 6, 24);
+    for (let x = -half + 16; x < half; x += 23) k.torus("dark", r - 0.3, 0.8, [x, 0, 0], [0, Math.PI / 2, 0], 4, 24);
     for (const s of [1, -1]) for (let x = -half + 24; x < half; x += 7.7) if (Math.abs(x) > 22 && rnd() < 0.8) k.pane("window", 4.6, 1.5, [x, 1.4, s * (r - 0.4)], [0, s > 0 ? 0 : Math.PI, 0]);
     // The knot at the strut
     k.box("armor", 40, 34, 34, [0, 0, 0], [0, 0, 0], 4);
@@ -163,9 +163,9 @@ function docks(k: Kit<Mat>, tube: number): void {
     for (const x of BERTHS) for (const s of [1, -1]) {
       k.within([x, 0, 0], [s > 0 ? 0 : Math.PI, 0, 0], () => {
         k.box("armor", 15, 8, 15, [0, 8.6, 0], [0, 0, 0], 1.4);
-        k.lathe("steel", [[4.6, 11], [4.4, 12.6], [3.2, PORT - 2.2], [3.2, PORT - 0.2], [2.7, PORT], [2.2, PORT], [1.6, PORT - 1.2], [0, PORT - 1.2]], [0, 0, 0], [0, 0, 0], 28);
-        k.torus("orange", 5, 0.45, [0, 12.4, 0], FLAT, 6, 28);
-        k.torus("dark", 3.2, 0.24, [0, PORT - 0.3, 0], FLAT, 6, 28);
+        k.lathe("steel", [[4.6, 11], [4.4, 12.6], [3.2, PORT - 2.2], [3.2, PORT - 0.2], [2.7, PORT], [2.2, PORT], [1.6, PORT - 0.8], [0, PORT - 0.8]], [0, 0, 0], [0, 0, 0], 20);
+        k.torus("orange", 5, 0.45, [0, 12.4, 0], FLAT, 4, 24);
+        k.torus("dark", 3.2, 0.24, [0, PORT - 0.3, 0], FLAT, 4, 24);
         for (let i = 0; i < 8; i++) {
           const a = (i * TAU) / 8;
           k.box(i % 2 ? "lamp" : "green", 0.45, 0.3, 0.45, [4.1 * Math.cos(a), 13.2, 4.1 * Math.sin(a)]);
@@ -174,7 +174,7 @@ function docks(k: Kit<Mat>, tube: number): void {
         for (const e of [1, -1]) {
           k.rod("steel", [e * 7, 10, 6], [e * 13, 21, 8], 0.35, 6);
           k.box("lamp", 2.4, 1, 1, [e * 13, 21.2, 7.6]);
-          k.lathe(e > 0 ? "foil" : "hull", [[0, -9], [2.6, -8.2], [3.6, -5.6], [3.6, 5.6], [2.6, 8.2], [0, 9]], [e * 15, 7, -6], LYING, 16);
+          k.lathe(e > 0 ? "foil" : "hull", [[0, -9], [2.6, -8.2], [3.6, -5.6], [3.6, 5.6], [2.6, 8.2], [0, 9]], [e * 15, 7, -6], LYING, 12);
         }
       });
     }
@@ -183,7 +183,7 @@ function docks(k: Kit<Mat>, tube: number): void {
       k.box("gun", 58, 1, 14, [x, s * 9.4, 0]);
       for (let i = 0; i < 6; i++) for (const z of [-3.6, 3.6]) {
         const high = 1 + Math.floor(2.4 * rnd());
-        for (let j = 0; j < high; j++) k.box(paint[Math.floor(rnd() * paint.length)], 8.4, 3.6, 6.2, [x + (i - 2.5) * 9.4, s * (11.9 + 3.8 * j), z], [0, 0, 0], 0.2);
+        for (let j = 0; j < high; j++) k.box(paint[Math.floor(rnd() * paint.length)], 8.4, 3.6, 6.2, [x + (i - 2.5) * 9.4, s * (11.9 + 3.8 * j), z]);
       }
     }
   });
@@ -232,7 +232,8 @@ function fields(m: Materials): THREE.Group {
           k.rod("steel", [s * (x + w / 2), -half, -1.6], [s * (x + w / 2), half, -1.6], 0.9, 6);
           for (let j = 0; j < ny; j++) {
             const [cx, cy] = [s * x, (j - (ny - 1) / 2) * h];
-            k.box("gun", w - 3, h - 3, 0.8, [cx, cy, -0.6]);
+            // Only its back: from afar the chip could not tell which of two close walls is in front.
+            k.pane("gun", w - 3, h - 3, [cx, cy, -0.8], [0, Math.PI, 0]);
             k.pane("solar", w - 3.6, h - 3.6, [cx, cy, 0]);
           }
         }
@@ -294,6 +295,26 @@ function chamber(k: Kit<Mat>, { at, half, model }: YardChamber): void {
   for (const f of [1, -1]) k.rod("steel", [s * 9, at.y - hy, f * 9], [s * reach, at.y - hy, f * hz], 0.9, 6);
 }
 
+/** Whether every corner belongs to something large enough to be seen in a yard this wide. */
+function large(g: THREE.BufferGeometry, least: number): boolean[] {
+  const index = g.index!;
+  const p = g.getAttribute("position");
+  const root = Array.from({ length: p.count }, (_, i) => i);
+  const find = (i: number): number => {
+    while (root[i] !== i) i = root[i] = root[root[i]];
+    return i;
+  };
+  for (let i = 0; i < index.count; i += 3) for (const j of [1, 2]) root[find(index.getX(i + j))] = find(index.getX(i));
+  const boxes = new Map<number, THREE.Box3>();
+  const at = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const r = find(i);
+    if (!boxes.has(r)) boxes.set(r, new THREE.Box3());
+    boxes.get(r)!.expandByPoint(at.fromBufferAttribute(p, i));
+  }
+  return root.map((_, i) => boxes.get(find(i))!.getSize(at).length() > least);
+}
+
 /** What the yard has done of a ship: plates from the stern up to `done`, a ragged seam, then bare frames. */
 function halfBuilt(m: Materials, ship: THREE.Group, done: number, seed: number): THREE.Group {
   ship.updateMatrixWorld(true);
@@ -324,10 +345,11 @@ function halfBuilt(m: Materials, ship: THREE.Group, done: number, seed: number):
     const index = g.index!;
     const solid = [m.hull, m.armor, m.shell, m.dark].includes(material as THREE.MeshStandardMaterial);
     const kept: number[] = [];
+    const seen = large(g, solid && material !== m.dark ? 5 : 11);
     for (let i = 0; i < index.count; i += 3) {
       const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
       const mean = (f: (j: number) => number) => (f(a) + f(b) + f(c)) / 3;
-      if (ragged(mean((j) => p.getX(j)), mean((j) => p.getY(j)), mean((j) => p.getZ(j)))) kept.push(a, b, c);
+      if (seen[a] && ragged(mean((j) => p.getX(j)), mean((j) => p.getY(j)), mean((j) => p.getZ(j)))) kept.push(a, b, c);
       if (!solid) continue;
       // Long plates count for every slice they run through.
       const [lo, hi] = [Math.min(p.getY(a), p.getY(b), p.getY(c)), Math.max(p.getY(a), p.getY(b), p.getY(c))];
@@ -398,7 +420,8 @@ export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tide
   };
   part(spine);
   TUBES.forEach((_, i) => part((k) => docks(k, i)));
-  yard.forEach((c) => part((k) => chamber(k, c)));
+  // They hang on the strut in pairs.
+  for (let i = 0; i < yard.length; i += 2) part((k) => yard.slice(i, i + 2).forEach((c) => chamber(k, c)));
   const works: Work[] = [];
   yard.forEach(({ at, model, done }, i) => {
     if (model === undefined) return;

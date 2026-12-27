@@ -66,6 +66,10 @@ describe("one flight", () => {
   });
 
   it("does the same whatever the frame rate", () => {
+    // Both on the same day, or Earth and Moon stand a little farther on.
+    const { now } = Date;
+    const day = now();
+    Date.now = () => day;
     const fly = (dt: number) => {
       const s = new SortieSession(3, SortieStart.Approach);
       s.setInput("keys", combatKeys(new Set(["KeyT", "ArrowLeft"]), true));
@@ -73,6 +77,7 @@ describe("one flight", () => {
       return s.now;
     };
     assert.deepEqual(fly(1 / 60), fly(1 / 120));
+    Date.now = now;
   });
 
   it("the picture moves between two steps", () => {
