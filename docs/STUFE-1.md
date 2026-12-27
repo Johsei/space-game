@@ -56,10 +56,8 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 ## AP-58 bis AP-65 Schwere, Turm-Schiffe und Mondstation (E-066)
 
-AP-58 bis AP-61 sind fertig. Jetzt AP-62, dann AP-63 und AP-64 in einer ersten begehbaren Fassung, AP-65 zuletzt.
+AP-58 bis AP-63 sind fertig. Jetzt AP-64 in einer ersten begehbaren Fassung, AP-65 zuletzt.
 
-- **AP-62 Mond als Ort** `[ ]`: Flug unter Mondschwerkraft, Mond aus der Nähe, Schnellreise in der Karte.
-- **AP-63 Mondstation außen** `[ ]`: Werft mit halbfertigen Schiffen und Schweißlicht, Docks, Zylinder, Solarfelder, Verkehr.
 - **AP-64 Mondstation innen** `[ ]`: Docks, Kapselbahn, Nabe, Aufzüge, Grünfläche, Wohnebenen. Von der Werft zuerst nur Zugänge und Gänge. Die Kapseln kommen auch in die Arme von Carillon.
 - **AP-65 Weniger Arbeit pro Bild** `[ ]`: Kontaktschatten vorab ausgerechnet, sparsameres Leuchten, weniger Dreiecke.
 

@@ -83,16 +83,17 @@ const pictures = [];
 const shoot = async (what) => {
   const file = path.join(shots, `${name}-${what}.png`);
   // The browser takes a picture only between two of the app's, and those take seconds here: flight and
-  // map stand still for it.
+  // map stand still for it. A map that is told to rest would give its picture away.
   await page.evaluate(() => {
     if (globalThis.R) cancelAnimationFrame(R.raf);
     window.held = window.pictures().filter((r) => r.setPlane);
-    held.forEach((m) => m.setRunning(false));
+    held = held.filter((m) => m.running);
+    held.forEach((m) => cancelAnimationFrame(m.raf));
   });
   await page.screenshot({ path: file, timeout: 90_000 });
   await page.evaluate(() => {
     if (globalThis.R) R.raf = requestAnimationFrame(R.loop);
-    held.forEach((m) => m.setRunning(true));
+    held.forEach((m) => { m.raf = requestAnimationFrame(m.loop); });
   });
   pictures.push(file);
 };

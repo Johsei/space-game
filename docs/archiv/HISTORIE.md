@@ -77,3 +77,4 @@
 | 26.12.2026 | Gashebel ohne Höhe, iPhone 14 flüssiger | PR #75. Die App verlässt sich nicht mehr auf Safaris Angabe zur Fensterhöhe. Kommt ein Handy nicht mit, fallen zuerst die Kontaktschatten weg (AP-57) |
 | 26.12.2026 | Ruckeln beseitigt | PR #76. Festes Grafikprofil je Handy nach einem kurzen Test, Karte und Ansichten bleiben bereit, Ruckler werden aufgezeichnet (AP-58, E-066) |
 | 26.12.2026 | Schwerelosigkeit und Schiffe als Turm | PR #77. An Bord gilt echte Schwere aus Schub und Drehung, dazu Schweben, Griffe und Magnetschuhe. Alle drei Schiffe haben Decks quer zum Schub, Schacht mit Aufzug und Leiter, Brücken wie in einer Rakete (AP-59 bis AP-61, E-066) |
+| 27.12.2026 | Der Mond als Ort, Tidewater von außen | PR #78. Freier Flug um den Mond, große Mondstation mit Werft, 48 Liegeplätzen, drehendem Wohnzylinder und Solarfeldern, Schnellreise zum Testen (AP-62, AP-63, E-066) |

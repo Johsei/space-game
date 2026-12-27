@@ -746,3 +746,18 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Lose Gegenstände bleiben liegen. Kapseln für den langen Weg durch Carillon kommen mit AP-64. Niemand steigt sichtbar in den Sitz über sich, man wechselt in einer Kamerafahrt. Gemessen wurde ohne echtes Handy.
 
 **Abnahme:** 🧑 Man kommt ohne Anleitung schwerelos durch ein Schiff.
+
+## AP-62 und AP-63 Mond als Ort, Tidewater von außen `[x]` (Wunsch von Jojo, 26.12.2026, E-066)
+
+- **Mond (Kern, `body.rs`):** Ein Schiff fliegt um die Erde oder um den Mond, jeweils unter deren Schwerkraft. Der Mond steht dort, wo er wirklich ist, die Erde auch
+- **Tidewater (Kern, `station.rs`):** Umlaufbahn in 3.000 km Höhe, 30° geneigt, 8 h 08 min je Umlauf. Die Längsachse zeigt zum Nordpol der Ekliptik, so folgen die Solarfelder der Sonne mit einer einzigen Drehung. Vier Röhren mit je zwölf Liegeplätzen, Freigabe, Andockcomputer und Kollisionsschutz wie an den alten Stationen, zehn Schiffe Verkehr
+- **Mond von nahem (`moon-globe.ts`):** scharfe Schatten, kein Dunst, rückstrahlendes Mondgestein. Die Erde steht als kleine Scheibe am Himmel
+- **Tidewater im Bild (`tidewater.ts`):** Werft mit zehn Kammern und acht Schiffen in verschiedenen Baustufen (`halfBuilt` schneidet sie aus den fertigen Modellen und zieht Spanten durch den Rest), Schweißlicht, Docks mit Fracht, drehender Zylinder mit Glasenden und der Landschaft dahinter, drei Reihen Solarfelder
+- **Schnellreise:** in der Karte und im Universum unter „Zum Testen“, als Test gekennzeichnet. Nicht unter Beschuss
+- **Anzeigen:** Karte, Hologramm, Bordbildschirme, Bahndaten und Startseite kennen den Mond. Ziele sind nur die Stationen an dem Himmelskörper, um den man gerade fliegt
+- **Fehler gefunden:** Wer die Karte sofort nach dem Start öffnete, sah nur Beschriftungen ohne Bild (seit AP-58). Behoben
+- **Tests:** Umlaufzeit und Bahngeschwindigkeit nach Kepler nachgerechnet, jeder der 48 Ports frei erreichbar, Andocken mit dem Computer, zwei Spieler an Mond und Erde (Kern, Netz), Ports im Bild dort, wo der Kern sie hat. Angesehen hoch und quer: von allen Seiten, bei Tag und Nacht, von der Brücke, in der Karte
+
+**Grenzen:** Die Station ist 4,8 km lang statt der geplanten 4 km, weil die Solarfelder Abstand zum Zylinder brauchen. Hinein kommt man erst mit AP-64. Die Krater aus der Nähe sind zum Teil erfunden: Das Farbbild des Mondes ist echt, die Höhen sind daraus abgeleitet und mit Kratern ergänzt, weil die Höhenkarte der NASA von hier nicht erreichbar war. Von Hand von der Erde zum Mond fliegen geht nicht. Gemessen wurde ohne echtes Handy.
+
+**Abnahme:** 🧑 mit der Schnellreise nach Tidewater, einmal um die Station fliegen und andocken.

@@ -362,7 +362,7 @@ enum Moved {
     /// By thrust and gravity; `true`: something is near enough to touch.
     Free(bool),
     /// By the docking computer, which knows where it is.
-    Berthed(pilot::State),
+    Berthed(Box<pilot::State>),
     /// Not on its own.
     Held,
 }
@@ -1654,7 +1654,7 @@ impl State {
         ship.spent = p.spent;
         ship.strain = (ship.strain - 0.09 * STEP.0).max(0.0);
         self.flights[i].heat = 0.0;
-        Moved::Berthed(p)
+        Moved::Berthed(Box::new(p))
     }
 
     /// The way aside, length 1, if somebody of the civil traffic is about to come too close.

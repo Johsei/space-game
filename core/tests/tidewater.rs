@@ -244,7 +244,7 @@ fn a_ship_left_at_the_moon_is_found_where_its_orbit_has_taken_it() {
     let frame = sim::body::Frame::new(Body::Moon, NOW, Seconds::ZERO);
     let (mut r, mut v) = frame.out(Vec3::new(200e3, 0.0, 0.0), Vec3::ZERO);
     r = r - Body::Moon.centre();
-    let pull = |r: Vec3| r * (-GM_MOON / r.norm().powi(3));
+    let pull = |r: Vec3| r * (-GM_MOON / (r.norm() * r.norm() * r.norm()));
     for _ in 0..(7 * 3600) {
         let (r1, v1) = (v, pull(r));
         let (r2, v2) = (v + v1 * 0.5, pull(r + r1 * 0.5));

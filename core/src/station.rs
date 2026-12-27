@@ -294,7 +294,11 @@ impl Station {
             }
             Self::Tidewater => {
                 // The ends of the tubes.
-                let side = if n as u32 % 2 == 0 { 1.0 } else { -1.0 };
+                let side = if (n as u32).is_multiple_of(2) {
+                    1.0
+                } else {
+                    -1.0
+                };
                 let y = TUBES[(n as usize / 2) % TUBES.len()];
                 (
                     Vec3::new(side * (TUBE.0 + 10.0), y, 0.0),
@@ -415,7 +419,11 @@ impl Port {
     /// Of Tidewater's ports: 1 on the upper side of the tube, −1 on the lower. Twelve belong to a
     /// tube, the upper six first.
     fn above(self) -> f64 {
-        if self.berth / 6 % 2 == 0 { 1.0 } else { -1.0 }
+        if (self.berth / 6).is_multiple_of(2) {
+            1.0
+        } else {
+            -1.0
+        }
     }
 
     /// Where the middle of a ship waits that wants to this port and finds it taken, in the station
