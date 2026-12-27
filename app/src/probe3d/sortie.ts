@@ -261,14 +261,22 @@ export class SortieRenderer extends CombatRenderer {
   turnHead(dx: number, dy: number): void {
     const k = 0.006 * this.steady();
     this.stroll.yaw -= dx * k;
-    this.stroll.pitch = THREE.MathUtils.clamp(this.stroll.pitch - dy * k, -1.3, 1.3);
+    this.stroll.pitch -= dy * k;
+    this.levelHead();
+  }
+
+  /** Nobody on their feet looks right up or down; afloat nearly so. */
+  private levelHead(): void {
+    const { adrift, tippedRad } = this.opt.session.now.foot;
+    const most = adrift ? 1.48 : 1.3;
+    this.stroll.pitch = THREE.MathUtils.clamp(this.stroll.pitch + tippedRad, -most, most) - tippedRad;
   }
 
   /** How fast the head turns, share of the usual: slower with the gun before the eye, and where somebody can be hit. */
   private steady(): number {
     const { foot } = this.opt.session.now;
     if (!foot.armed) return 1;
-    const { pitch } = this.stroll;
+    const pitch = this.stroll.pitch + foot.tippedRad;
     const yaw = this.stroll.yaw + foot.turnedRad;
     const near = foot.people.some((p) => {
       if (!p.foe || p.doing === PersonDoing.Down || p.doing === PersonDoing.Yield) return false;
@@ -828,7 +836,8 @@ export class SortieRenderer extends CombatRenderer {
     const { session } = this.opt;
     if (session.onFoot !== this.strolling) {
       this.strolling = session.onFoot;
-      if (this.strolling) this.stroll = { yaw: this.gaze.yaw, pitch: 0, zoom: 1 };
+      // The seat lies on what is the floor now: whoever gets up has it before them.
+      if (this.strolling) this.stroll = { yaw: 0, pitch: 0, zoom: 1 };
       else this.resetLook();
     }
     if (!this.strolling) return;
@@ -839,6 +848,7 @@ export class SortieRenderer extends CombatRenderer {
     if (this.rides && !this.rode) this.stroll.yaw = 0;
     if (this.rides !== this.rode) this.stroll.pitch = 0;
     this.rode = this.rides;
+    this.levelHead();
     Object.assign(session.walk, { facingRad: this.stroll.yaw, pitchRad: this.stroll.pitch });
   }
 
@@ -849,9 +859,10 @@ export class SortieRenderer extends CombatRenderer {
     const bridge = this.bridge!;
     const attitude = this.placeAttitude(view);
     if (this.strolling) {
+      // The decks of the own ship lie across its axes, in which the scene of the bridge is.
       const p = bridge.eyeInPlace;
-      camera.position.set(-p.z, p.y, p.x).applyQuaternion(attitude);
-      if (!this.opt.session.now.foot.atHome) camera.position.add(vec(this.opt.session.around.feet.origin));
+      const { attitude: a, origin } = this.opt.session.around.feet;
+      camera.position.set(-p.z, p.y, p.x).applyQuaternion(new THREE.Quaternion(a.x, a.y, a.z, a.w)).add(vec(origin));
     } else camera.position.copy(look.seat).applyQuaternion(attitude);
     // Behind closed walls there is no need to draw the world outside.
     this.scene.visible = bridge.windows;
@@ -886,7 +897,7 @@ export class SortieRenderer extends CombatRenderer {
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
     }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect, {
       foot: now.foot, at: session.around.feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
-      yaw: this.stroll.yaw + now.foot.turnedRad, pitch: THREE.MathUtils.clamp(this.stroll.pitch, -1.25, 1.2),
+      yaw: this.stroll.yaw + now.foot.turnedRad, pitch: this.stroll.pitch + now.foot.tippedRad,
       enters: this.hole && !this.rides ? { ...this.hole, t: (this.time - this.hole.at) / ENTER_S } : undefined,
       shots: session.shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });

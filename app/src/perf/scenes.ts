@@ -38,6 +38,16 @@ export function stroll(s: SortieSession, way: readonly (readonly [number, number
   Object.assign(s.walk, { ahead: 0, aside: 0 });
 }
 
+/** Out of a docked ship, just out of the seat: across to the shaft, and up through the nose into the station. */
+export function aboard(s: SortieSession): void {
+  stroll(s, [[0, 0]]);
+  for (let i = 0; i < 1200 && s.now.foot.atHome; i++) {
+    if (!s.now.foot.riding) s.ride(true);
+    s.advance(0.05);
+  }
+  pass(s, 1);
+}
+
 export const SCENES: Record<string, Scene> = {
   free: {
     name: "Freier Flug", camera: "chase",
@@ -67,9 +77,8 @@ export const SCENES: Record<string, Scene> = {
     begin: () => {
       const s = new SortieSession(SEED, SortieStart.Docked);
       s.getUp();
-      s.ride(false);
-      pass(s, 20);
-      stroll(s, [[28.5, 0], [-160, 0], [-30, 0]]);
+      aboard(s);
+      stroll(s, [[-160, 0], [-30, 0]]);
       return s;
     },
   },

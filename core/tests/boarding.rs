@@ -365,9 +365,9 @@ fn a_player_whose_ship_is_taken_gets_a_new_one() {
         a.world.begin(i, Start::Meeting(i as u32));
         a.world.fight.crafts[i].shelter = false;
     }
-    // Two runs out of the pit to them
+    // Two is far below
     let helm = ship(Class::Heron).helm.unwrap().beside;
-    a.world.flights[1].person = Person::standing(Place::Ship(two), Vec3::new(43.0, 0.0, 0.0), 0.0);
+    a.world.flights[1].person = Person::standing(Place::Ship(two), Vec3::new(2.0, 8.2, 0.0), 0.0);
     a.world.flights[0].person = Person::standing(Place::Ship(two), helm, 0.0);
     for _ in 0..40 {
         a.step(&[]);

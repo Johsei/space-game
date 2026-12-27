@@ -1,12 +1,15 @@
 // Works out the light of all rooms (AP-51, E-062) and writes src/probe3d/inside/light.json and public/light/rooms.<hash>.bin.
-// Needed after every change to rooms, furniture, lamps or colours; the test `light` says so. About a minute:
+// Needed after every change to rooms, furniture, lamps or colours; the test `light` says so. All rooms take about three minutes
+// on four cores; what has been worked out before is kept in target/light, so that mostly a few rooms are left:
 //
 //   cd app && npm run light
 //
 // For every point of a room's grid: the lamps it sees (parts of them by lot, so that shadows have soft edges), and rays into all
 // directions to what the lamps light. What walls and floors throw back is taken from the grid itself, three times over.
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { DataUtils } from "three/webgpu";
@@ -354,10 +357,56 @@ function pack(lit: Lit3[]): { at: [number, number, number][]; size: [number, num
   return { at, size: [WIDE, y + high, Math.max(...lit.map((l) => l.n[2]))] };
 }
 
+/** Kept results: a room that has not changed under the same way to work it out has the same light. */
+const KEPT = path.join(import.meta.dirname, "../../target/light");
+const METHOD = createHash("sha256").update(["bake-light.ts", "rays.ts"].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), "utf8")).join()).digest("hex").slice(0, 12);
+const keptAt = (s: Site) => path.join(KEPT, `${METHOD}-${s.of}`);
+
+function keep(s: Site, { n, mean, from }: Lit3): void {
+  const at = keptAt(s);
+  fs.writeFileSync(`${at}.part`, Buffer.concat([new Float64Array(n), mean, from].map((x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength))));
+  fs.renameSync(`${at}.part`, at);
+}
+
+function kept(s: Site): Lit3 {
+  const bytes = fs.readFileSync(keptAt(s));
+  const all = new Float64Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const half = 3 + (all.length - 3) / 2;
+  return { n: [all[0], all[1], all[2]], mean: all.slice(3, half), from: all.slice(half) };
+}
+
+/** One of several at work: takes the next room that none of the others has taken; `claims` is a directory of this run. */
+function work(all: readonly Site[], claims: string): void {
+  for (const s of all) {
+    if (fs.existsSync(keptAt(s))) continue;
+    try {
+      fs.closeSync(fs.openSync(path.join(claims, s.of), "wx"));
+    } catch {
+      continue;
+    }
+    keep(s, trace(s));
+  }
+}
+
 async function main(): Promise<void> {
   await initCore(CORE);
   const all = sites();
-  const lit = all.map(trace);
+  const claims = process.argv[2];
+  // The big ones first, or in the end one works alone.
+  const big = [...all].sort((a, b) => b.made.length * b.size[0] * b.size[2] - a.made.length * a.size[0] * a.size[2]);
+  if (claims) return work(big, claims);
+  fs.mkdirSync(KEPT, { recursive: true });
+  const missing = new Set(all.filter((s) => !fs.existsSync(keptAt(s))).map((s) => s.of)).size;
+  console.log(`${missing} of ${all.length} rooms to work out`);
+  if (missing > 0) {
+    const run = fs.mkdtempSync(path.join(os.tmpdir(), "light-"));
+    const ends = await Promise.all(Array.from({ length: Math.min(missing, os.availableParallelism()) }, () => new Promise<number | null>((done) => {
+      spawn(process.execPath, ["--import", "tsx", process.argv[1], run], { stdio: "inherit" }).on("exit", done);
+    })));
+    fs.rmSync(run, { recursive: true });
+    if (ends.some((e) => e !== 0)) throw new Error("not all rooms have light");
+  }
+  const lit = all.map(kept);
   const { at, size } = pack(lit);
   const round = (x: number) => Math.round(x * 1e4) / 1e4;
   const blocks = all.map(({ key, a, way, slope, low, size: wide, of }, i): Block => ({

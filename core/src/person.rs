@@ -8,17 +8,30 @@
 //! Everybody has a handgun and two hands to use it (E-064): one runs, jumps and ducks behind what
 //! stands around, and whoever is hit too often wakes up at their own helm.
 //!
+//! **On their feet or adrift** (AP-60). What pulls at somebody says [`crate::weight`]. While the ship
+//! pushes there is a floor to stand on like at home. Without weight the soles hold: everybody has
+//! magnetic boots that switch themselves on where nothing else keeps one on the floor. They bear
+//! [`BOOTS`] and can be switched off. Whoever they cannot hold, or who jumps, is *adrift*: they
+//! float on until they reach a wall, pull themselves along whatever is in reach, push off, or use the
+//! small gas jet of their suit, so that nobody ever hangs in the middle of a hall. On a floor that is
+//! near enough the boots catch them again.
+//!
+//! **Simplifications**: whoever floats keeps their head towards the ceiling, only the body lies the way
+//! they look; hands bear any motion up to [`HANDS`]; the computer's people never let go of the floor
+//! and hold tight when the boots would not do ([`crate::folk::Doing::Brace`]).
+//!
 //! While nobody sits at the helm the ship's computer flies as if the player were away
 //! ([`State::unattended`]). Nobody is ever stranded: if the ship one is on is lost or leaves the
 //! world, one is back at one's own helm.
 
-use crate::constants::PI;
+use crate::constants::{G0, PI};
 use crate::folk::Doing;
-use crate::inside::{BODY, DOOR_OPENS, Joint, Plan, ship, station, turned};
+use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, LOCK_FLOOR, Plan, ship, station};
 use crate::pilot::{Attitude, Port, STEP, Station};
 use crate::sortie::{Phase, State};
 use crate::station::spoke;
 use crate::vec3::Vec3;
+use crate::weight::Motion;
 
 /// Speed with the stick at its end, m/s …
 pub const RUN: f64 = 4.2;
@@ -31,16 +44,48 @@ pub const AIMED: f64 = 2.3;
 /// How quickly the feet follow the wish, 1/s; in the air a tenth of that.
 const GRIP: f64 = 9.0;
 /// Speed of the lifts, m/s.
-pub const LIFT: f64 = 3.0;
+pub const LIFT: f64 = 5.0;
 /// People farther away than this are not in sight, m.
 const SIGHT: f64 = 60.0;
-/// From this far one can take the seat at the helm, m.
-pub const SEAT_REACH: f64 = 1.9;
+/// From this far one can take the seat at the helm, m: from where one stands after getting up, and
+/// for somebody adrift from the seat itself.
+pub const SEAT_REACH: (f64, f64) = (1.4, 2.2);
 
-/// Speed of a jump, m/s. Nobody weighs anything here: one lets go of the floor …
+/// Speed of a jump, m/s.
 const JUMP: f64 = 3.1;
-/// … and the soles pull one back, m/s². That makes 0.8 m and a second in the air.
-const PULL: f64 = 6.0;
+/// How fast somebody leaves the floor who jumps where nothing pulls them back, m/s.
+const LEAP: f64 = 1.8;
+/// Below this much weight nobody is held down by it, m/s².
+pub const HEAVY: f64 = 0.15 * G0;
+/// What magnetic boots bear, up and to the side, m/s²: standing, and walking, when only one sole
+/// holds at a time.
+pub const BOOTS: (f64, f64) = (0.5 * G0, 0.25 * G0);
+/// Friction of the soles for every bit of weight.
+const FRICTION: f64 = 0.6;
+/// With this they pull somebody down who has stepped off something, m/s².
+const TUG: f64 = 3.0;
+/// Speed on magnetic boots, m/s, and as fast as one can.
+pub const STRIDE: (f64, f64) = (2.6, 3.4);
+/// How fast one pulls oneself along, m/s, and as fast as one can.
+pub const PULLED: (f64, f64) = (3.5, 5.5);
+/// What hands on a handle bear, m/s²: enough to climb while the ship pushes with a g.
+pub const HANDS: f64 = 1.6 * G0;
+/// Whoever stands still in boots holds on with one hand; that bears so much more, m/s².
+const GRASP: f64 = G0;
+/// How quickly they bring one to the speed one wants, 1/s.
+const HAUL: f64 = 4.0;
+/// The gas jet of a suit, m/s², and how fast one gets with it, m/s.
+pub const GAS: (f64, f64) = (0.8, 2.0);
+/// Above this somebody who hits a wall is hurt, m/s, and this much more takes all of their health.
+const BLOW: (f64, f64) = (5.0, 14.0);
+/// Below this, m/s², nothing drags anybody anywhere: hatches are open, boots can catch.
+const CALM: f64 = 0.5;
+/// So long after letting go the boots do not catch, s.
+const LET_GO: f64 = 0.8;
+/// The boots of somebody whose middle is this near above a floor reach it, m.
+const CATCH: f64 = 1.15;
+/// Height of the middle of the body above the soles, m.
+pub const MIDDLE: Vec3 = Vec3::new(0.0, 1.0, 0.0);
 /// Height of somebody who stands and of somebody who has ducked, m.
 pub const TALL: (f64, f64) = (1.8, 1.15);
 /// Height of the eyes, the same way.
@@ -143,14 +188,17 @@ impl Gun {
 pub struct Person {
     /// The ship or station they are in.
     pub place: Place,
-    /// Where the feet are, on the floor below them, m.
+    /// Where the feet are, on the floor below them, m; of somebody adrift [`MIDDLE`] below the middle
+    /// of the body.
     pub r: Vec3,
     /// How they move, m/s.
     pub v: Vec3,
     /// Where they look, rad as in [`spoke`]: 0 to the nose, growing to the left.
     pub heading: f64,
-    /// What the ports they have gone through have turned them by: added to [`Walk::facing`].
+    /// What the ports they have gone through have turned them by: added to [`Walk::facing`] …
     pub turned: f64,
+    /// … and to [`Walk::pitch`].
+    pub tipped: f64,
     /// At the helm of their own ship.
     pub seated: bool,
     /// On the lift, to this height.
@@ -163,6 +211,12 @@ pub struct Person {
     pub rise: f64,
     /// How far they have ducked, 0 to 1.
     pub low: f64,
+    /// Nothing holds them: they float or fall.
+    pub adrift: bool,
+    /// Seconds since they have let go of the floor.
+    pub since: f64,
+    /// Their magnetic boots are switched off.
+    pub loose: bool,
     /// 1 to 0.
     pub health: f64,
     /// Seconds since they were hurt last.
@@ -189,8 +243,10 @@ pub struct Walk {
     pub sprint: bool,
     /// Off the floor.
     pub jump: bool,
-    /// Bent down.
+    /// Bent down; adrift: hold on to whatever is in reach.
     pub duck: bool,
+    /// The magnetic boots are switched off.
+    pub loose: bool,
     /// The gun is in the hand; only where one may use it, see [`State::may_shoot`].
     pub armed: bool,
     /// The gun is before the eye.
@@ -234,8 +290,8 @@ pub struct Shot {
 pub struct Neighbour {
     /// Which one.
     pub place: Place,
-    /// Something at `p` there is at `turned(p, angle) + at` here.
-    pub angle: f64,
+    /// Something at `p` there is at `turn.apply(p) + at` here.
+    pub turn: Attitude,
     /// Its origin.
     pub at: Vec3,
 }
@@ -249,8 +305,10 @@ pub struct Someone {
     pub team: u32,
     /// What they do.
     pub doing: Doing,
-    /// Everything about them, position and heading in the axes of the one who looks.
+    /// Everything about them; position and speed in the axes of the one who looks, …
     pub person: Person,
+    /// … heading and pitch in those of their own place, which lies like this here.
+    pub turn: Attitude,
 }
 
 /// An angle between -π and π.
@@ -290,12 +348,16 @@ impl Person {
             v: Vec3::ZERO,
             heading,
             turned: 0.0,
+            tipped: 0.0,
             seated: false,
             lift: None,
             pitch: 0.0,
             up: 0.0,
             rise: 0.0,
             low: 0.0,
+            adrift: false,
+            since: 0.0,
+            loose: false,
             health: 1.0,
             calm: 0.0,
             out: 0.0,
@@ -317,6 +379,10 @@ impl Person {
     #[must_use]
     pub fn eyes(&self) -> Vec3 {
         let high = EYES.0 + (EYES.1 - EYES.0) * self.low;
+        if self.adrift {
+            // The head goes ahead; nobody floats with it in the ceiling.
+            return self.r + MIDDLE + self.sight() * 0.2;
+        }
         self.r + Vec3::new(0.0, self.up + high, 0.0)
     }
 
@@ -335,7 +401,7 @@ impl Person {
             GUN_SPREAD.1
         };
         let shake = GUN_SHAKE.0 * self.v.norm() / RUN * if self.gun.aimed { 0.5 } else { 1.0 };
-        let air = if self.up > 0.0 && self.rise != 0.0 {
+        let air = if self.adrift || (self.up > 0.0 && self.rise != 0.0) {
             GUN_SHAKE.1
         } else {
             0.0
@@ -346,6 +412,15 @@ impl Person {
     /// How far along `dir` (length 1) from `from` a shot meets this person, and whether it is in
     /// the head: an upright cylinder.
     fn struck(&self, from: Vec3, dir: Vec3) -> Option<(f64, bool)> {
+        if self.adrift {
+            // Curled up: a ball.
+            let to = self.r + MIDDLE - from;
+            let along = to.dot(dir);
+            let past = to.dot(to) - along * along;
+            let size = 1.4 * GIRTH;
+            let hit = along > size && past < size * size;
+            return hit.then(|| (along - (size * size - past).sqrt(), false));
+        }
         let to = self.r - from;
         let flat = (dir.x * dir.x + dir.z * dir.z).max(1e-9);
         let near = (to.x * dir.x + to.z * dir.z) / flat;
@@ -367,14 +442,43 @@ impl Person {
         self.health <= 0.0
     }
 
-    /// One step on foot. `wish` is how they want to move, m/s, unset if nobody knows; `duck` and
-    /// `jump` what else they want.
+    /// What pulls at them, m/s².
+    fn felt(&self, motion: &Motion) -> Vec3 {
+        motion.felt(self.r + MIDDLE, self.v)
+    }
+
+    /// Whether somebody of the computer's people can use their hands for something else than to hold
+    /// on.
+    pub(crate) fn steady(&self, motion: &Motion) -> bool {
+        self.holds(self.felt(motion))
+    }
+
+    /// Whether weight and boots keep somebody on the floor whom `felt` pulls at.
+    fn holds(&self, felt: Vec3) -> bool {
+        let down = -felt.y;
+        let side = (felt.x * felt.x + felt.z * felt.z).sqrt();
+        let boots = match (self.loose, self.v.norm() > 0.3) {
+            (true, _) => 0.0,
+            (false, true) => BOOTS.1,
+            (false, false) => BOOTS.0,
+        };
+        let kept = if self.loose {
+            down > 0.03 * G0
+        } else {
+            down > -boots
+        };
+        kept && side <= boots + FRICTION * down.max(0.0)
+    }
+
+    /// One step. `wish`: what they want, unset if nobody knows. `motion` is that of the place.
+    /// Answers how much it hurts.
     pub(crate) fn go(
         &mut self,
         plan: &Plan,
-        wish: Option<(Vec3, bool, bool)>,
+        wish: Option<&Wish>,
+        motion: &Motion,
         open: impl Fn(u8) -> bool,
-    ) {
+    ) -> f64 {
         if let Some(stop) = self.lift {
             let way = LIFT * STEP.0;
             let left = stop - self.r.y;
@@ -385,22 +489,48 @@ impl Person {
             } else {
                 self.r.y += way.copysign(left);
             }
-            return;
+            return 0.0;
         }
-        if let Some((wish, duck, jump)) = wish {
+        if self.adrift {
+            return self.drift(plan, wish, motion, open);
+        }
+        let felt = self.felt(motion);
+        let ground = self.up <= plan.top(self.r, self.up) && self.rise <= 0.0;
+        if let Some(w) = wish {
             let step = STEP.0 / DUCKING;
+            // More than three g press anybody to their knees.
+            let duck = w.duck || -felt.y > 3.0 * G0;
             self.low = if duck {
                 self.low + step
             } else {
                 self.low - step
             }
             .clamp(0.0, 1.0);
-            let ground = self.up <= plan.top(self.r, self.up) && self.rise <= 0.0;
+            // Who stands still has a hand on something.
+            let still = !self.loose && w.way.norm() < 0.05 && felt.norm() < BOOTS.0 + GRASP;
+            let held = w.braced || still || self.holds(felt);
+            let leaps = w.jump && ground && self.low < 0.5;
+            if (ground && !held) || (leaps && -felt.y < HEAVY) {
+                let away = if leaps { LEAP } else { 0.15 };
+                self.v.y = self.rise + away;
+                (self.up, self.rise) = (0.0, 0.0);
+                (self.adrift, self.since) = (true, 0.0);
+                return self.drift(plan, wish, motion, open);
+            }
+            let way = if w.braced && !self.holds(felt) {
+                Vec3::ZERO
+            } else {
+                w.way
+            };
             let grip = if ground { GRIP } else { GRIP / 10.0 };
-            self.v = self.v + (wish - self.v) * (grip * STEP.0);
-            if jump && ground && self.low < 0.5 {
+            self.v = self.v + (way - self.v) * (grip * STEP.0);
+            self.v.y = 0.0;
+            if leaps {
                 self.rise = JUMP;
             }
+        }
+        if !ground {
+            self.v = self.v + Vec3::new(felt.x, 0.0, felt.z) * STEP.0;
         }
         let to = self.r + self.v * STEP.0;
         let got = plan.stand_over(to, self.up, open);
@@ -413,7 +543,8 @@ impl Person {
         self.r = got;
         let ground = plan.top(self.r, self.up);
         if self.up > ground || self.rise > 0.0 {
-            self.rise -= PULL * STEP.0;
+            let tug = if self.loose { 0.0 } else { TUG };
+            self.rise -= (tug - felt.y).max(CALM) * STEP.0;
             self.up += self.rise * STEP.0;
             let most = (plan.ceiling(self.r) - self.tall() - 0.05).max(ground);
             if self.up > most {
@@ -423,16 +554,142 @@ impl Person {
         if self.up <= ground {
             (self.up, self.rise) = (ground, 0.0);
         }
+        0.0
     }
 
-    /// Goes through a port that turns everything by `angle`.
-    fn cross(&mut self, place: Place, r: Vec3, angle: f64) {
-        self.place = place;
-        self.r = r;
-        self.v = turned(self.v, angle);
-        self.heading = wrapped(self.heading + angle);
-        self.turned = wrapped(self.turned + angle);
+    /// One step of somebody whom nothing holds.
+    fn drift(
+        &mut self,
+        plan: &Plan,
+        wish: Option<&Wish>,
+        motion: &Motion,
+        open: impl Fn(u8) -> bool,
+    ) -> f64 {
+        let dt = STEP.0;
+        let at = self.r + MIDDLE;
+        let felt = motion.felt(at, self.v);
+        let calm = felt.norm() < CALM;
+        self.v = self.v + felt * dt;
+        self.since += dt;
+        self.low = (self.low + dt / DUCKING / 2.0).min(1.0);
+        let shaft = plan.in_shaft(at);
+        let below = plan.floor_below(at);
+        let mut idle = false;
+        if let Some(w) = wish {
+            let reach = plan.in_reach(at);
+            let wants = w.way.norm();
+            // On a ladder nobody lets go while something pulls at them.
+            let hold = w.duck || (shaft && !calm);
+            idle = wants < 0.05 && !hold;
+            if reach && !idle {
+                let more = (w.way - self.v) * (HAUL * dt) - felt * dt;
+                let most = HANDS * dt;
+                self.v = self.v + more * (most / more.norm().max(most));
+            } else if wants > 0.05 {
+                let to = w.way / wants;
+                if self.v.dot(to) < GAS.1 {
+                    self.v = self.v + to * (GAS.0 * (wants / PULLED.0).min(1.0) * dt);
+                }
+            } else if calm && !self.loose && self.since > LET_GO && (below.is_some() || shaft) {
+                // Whoever wants nothing gets their feet back on the floor.
+                let more = (Vec3::new(0.0, -1.2, 0.0) - self.v) * (2.0 * dt);
+                self.v = self.v + more;
+            }
+            if w.jump && reach && self.since > LET_GO {
+                self.v = self.v + self.sight() * LEAP;
+                self.since = 0.0;
+            }
+        }
+        let to = at + self.v * dt;
+        let got = plan.float(to, open, calm);
+        let mut harm = 0.0;
+        if (got - to).norm() > 1e-6 {
+            // Only the speed into the wall is lost, and a little of it comes back.
+            let out = (got - to) / (got - to).norm();
+            let into = -self.v.dot(out);
+            harm = ((into - BLOW.0) / BLOW.1).max(0.0);
+            self.v = self.v + out * (into.max(0.0) * 1.15);
+            if !calm {
+                // Pressed against a wall nobody slides on for long.
+                self.v = self.v * (1.0 - 4.0 * dt);
+            }
+        }
+        self.r = got - MIDDLE;
+        if let Some(d) = below.map(|d| d + got.y - at.y).filter(|d| *d > 0.0) {
+            let climbs = wish.is_some_and(|w| w.way.norm() > 0.05 && (shaft || w.way.y > 1.5));
+            let caught = if calm {
+                let slow = self.v.norm() < STRIDE.1 + 0.5;
+                !self.loose && !climbs && slow && d < CATCH && self.since > LET_GO
+            } else {
+                d < MIDDLE.y && self.v.y < 0.5 && self.holds(felt)
+            };
+            let wants = wish.is_some_and(|w| !w.jump && (idle || !w.duck));
+            let feet = Vec3::new(got.x, got.y - d, got.z);
+            let stands = plan.stand(feet, |_| false);
+            if caught && wants && (stands - feet).norm() < 0.4 {
+                self.r = stands;
+                (self.up, self.rise) = ((d - MIDDLE.y).max(0.0), self.v.y.min(0.0));
+                self.low = ((MIDDLE.y - d) / (EYES.0 - EYES.1)).clamp(0.0, 1.0);
+                self.v.y = 0.0;
+                self.adrift = false;
+            }
+        }
+        harm
     }
+
+    /// Goes over into another place that lies turned by `turn`, without looking elsewhere: the way out
+    /// of a port for somebody adrift.
+    fn cross(&mut self, place: Place, r: Vec3, turn: Attitude) {
+        let sight = turn.apply(self.sight());
+        let flat = (sight.x * sight.x + sight.z * sight.z).sqrt();
+        // Straight up or down the top of the picture says where ahead is.
+        let up = turn.apply(
+            Vec3::new(0.0, libm::cos(self.pitch), 0.0)
+                - spoke(self.heading) * libm::sin(self.pitch),
+        );
+        let ahead = if flat > 0.05 {
+            sight
+        } else {
+            -up * sight.y.signum()
+        };
+        self.v = turn.apply(self.v);
+        self.look(libm::atan2(-ahead.z, ahead.x), libm::atan2(sight.y, flat));
+        (self.place, self.r) = (place, r);
+    }
+
+    /// From now on what they looked at straight ahead is there.
+    fn look(&mut self, heading: f64, pitch: f64) {
+        self.turned = wrapped(self.turned + heading - self.heading);
+        self.tipped += pitch - self.pitch;
+        (self.heading, self.pitch) = (wrapped(heading), pitch);
+    }
+}
+
+/// How fast somebody gets on on their feet, m/s: with their weight, or on their boots.
+fn stride(weight: f64, sprint: bool) -> f64 {
+    if weight < HEAVY {
+        return if sprint { STRIDE.1 } else { STRIDE.0 };
+    }
+    let g = weight / G0;
+    let share = if g > 1.2 {
+        1.0 / (1.0 + 1.2 * (g - 1.2))
+    } else {
+        1.0
+    };
+    share * if sprint { SPRINT } else { RUN }
+}
+
+/// What somebody wants to do with their body in a step.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Wish {
+    /// How they want to move, m/s; adrift in all directions.
+    pub way: Vec3,
+    /// Bend down; adrift: hold on.
+    pub duck: bool,
+    /// Off the floor or the wall.
+    pub jump: bool,
+    /// They never let go of the floor, but stand still if it takes both hands.
+    pub braced: bool,
 }
 
 impl State {
@@ -476,6 +733,37 @@ impl State {
         }
     }
 
+    /// How the walls of a place move.
+    #[must_use]
+    pub fn motion_of(&self, place: Place) -> Motion {
+        let Place::Ship(id) = place else {
+            return Motion::STILL;
+        };
+        let Some(i) = self.fight.index(id) else {
+            return Motion::STILL;
+        };
+        if !matches!(self.flights[i].phase, Phase::Free) {
+            return Motion::STILL;
+        }
+        let ship = &self.fight.crafts[i].ship;
+        let own = DECKS.inverse();
+        Motion {
+            push: own.apply(ship.thrust),
+            rate: own.apply(ship.rate),
+            spin: own.apply(ship.spin),
+            arm: Vec3::ZERO,
+        }
+    }
+
+    /// What pulls at player `i`, m/s², in the axes of the place they are in: to where a floor would
+    /// be if there was one.
+    #[must_use]
+    pub fn felt_by(&self, i: usize) -> Vec3 {
+        let me = self.whereabouts(i);
+        let v = if me.seated { Vec3::ZERO } else { me.v };
+        self.motion_of(me.place).felt(me.r + MIDDLE, v)
+    }
+
     /// Player `i` gets up from the helm.
     pub fn get_up(&mut self, i: usize) {
         let id = self.fight.crafts[i].id;
@@ -510,7 +798,9 @@ impl State {
         };
         let k = self.fight.index(id)?;
         let helm = ship(self.fight.crafts[k].ship.class).helm?;
-        let near = me.seated || (me.lift.is_none() && (helm.at - me.r).norm() < SEAT_REACH);
+        let near = me.seated
+            || (me.adrift && (helm.at - me.r - MIDDLE).norm() < SEAT_REACH.1)
+            || (me.lift.is_none() && (helm.beside - me.r).norm() < SEAT_REACH.0);
         near.then_some(k)
     }
 
@@ -566,14 +856,36 @@ impl State {
         self.boats.retain(|b| b.on != id);
     }
 
-    /// The lift under player `i` starts, if there is one with a stop that way.
+    /// The lift under player `i` starts, if there is one with a stop that way. While it is on its
+    /// way there it goes on to the stop after that.
     pub fn ride(&mut self, i: usize, up: bool) {
         let me = self.flights[i].person;
-        if me.seated || me.lift.is_some() || me.out > 0.0 || me.up > 0.0 {
+        if me.seated || me.adrift || me.out > 0.0 || me.up > 0.0 {
             return;
         }
-        let stop = self.plan(me.place).and_then(|p| p.stop(me.r, up));
-        self.flights[i].person.lift = stop;
+        if let Some(next) = self.next_stop(&me, up) {
+            self.flights[i].person.lift = Some(next);
+        }
+    }
+
+    /// Where the lift under somebody goes, if there is one with a stop that way. On a docked ship it
+    /// goes on from the highest deck to the port.
+    #[must_use]
+    pub fn next_stop(&self, me: &Person, up: bool) -> Option<f64> {
+        let plan = self.plan(me.place)?;
+        let mut me = *me;
+        if let Some(y) = me.lift {
+            if (y > me.r.y) != up {
+                return None;
+            }
+            me.r.y = y;
+        }
+        let out = up
+            && me.r.y < plan.port
+            && plan.tower
+            && plan.on_lift(me.r)
+            && self.passable(me.place, 0);
+        plan.stop(me.r, up).or(out.then_some(plan.port))
     }
 
     /// One step on foot for player `i`; without `walk` they go on as before.
@@ -610,14 +922,19 @@ impl State {
             if let Some(w) = walk.filter(|_| !me.seated) {
                 // On the way to another ship one can still look around.
                 (me.heading, me.pitch) = (wrapped(w.facing), w.pitch.clamp(-LOOK_UP, LOOK_UP));
+                (me.turned, me.tipped) = (0.0, 0.0);
             }
             self.flights[i].person = me;
             return;
         };
         let mut shot = false;
+        let motion = self.motion_of(me.place);
+        let weight = -me.felt(&motion).y;
         let wish = walk.map(|w| {
+            let most = if me.adrift { 1.5 } else { LOOK_UP };
             me.heading = wrapped(w.facing + me.turned);
-            me.pitch = w.pitch.clamp(-LOOK_UP, LOOK_UP);
+            me.pitch = (w.pitch + me.tipped).clamp(-most, most);
+            me.loose = w.loose;
             let armed = w.armed && self.may_shoot(i) && me.lift.is_none();
             // Nobody shoots while they run for their life.
             let sprint = w.sprint && w.ahead > 0.5 && !w.duck && !w.aim && !w.fire;
@@ -627,33 +944,42 @@ impl State {
             }
             me.gun.aimed = armed && w.aim && me.gun.loading <= 0.0;
             shot = me.gun.pass(w.fire && !sprint, w.load);
-            let most = if w.duck || me.low > 0.5 {
-                DUCKED
-            } else if me.gun.aimed {
-                AIMED
-            } else if sprint {
-                SPRINT
-            } else {
-                RUN
-            };
             let ahead = spoke(me.heading);
             let right = Vec3::new(-ahead.z, 0.0, ahead.x);
-            let wish = ahead * w.ahead + right * w.aside;
-            (wish / wish.norm().max(1.0) * most, w.duck, w.jump)
+            let (ahead, most) = if me.adrift {
+                (me.sight(), if sprint { PULLED.1 } else { PULLED.0 })
+            } else {
+                let most = stride(weight, sprint);
+                let most = if w.duck || me.low > 0.5 {
+                    DUCKED.min(most)
+                } else if me.gun.aimed {
+                    AIMED.min(most)
+                } else {
+                    most
+                };
+                (ahead, most)
+            };
+            let way = ahead * w.ahead + right * w.aside;
+            Wish {
+                way: way / way.norm().max(1.0) * most,
+                duck: w.duck,
+                jump: w.jump,
+                braced: false,
+            }
         });
         let place = me.place;
-        me.go(plan, wish, |n| self.passable(place, n));
+        let blow = me.go(plan, wish.as_ref(), &motion, |n| self.passable(place, n));
         if me.lift.is_none() {
             self.make_room(i, &mut me, plan);
         }
-        let (n, near) = plan.fold(me.r);
-        if near.x > plan.port {
-            self.pass(&mut me, n);
-        }
+        self.pass(&mut me, plan);
         self.flights[i].person = me;
         if shot && !self.fight.mirror {
             let team = self.fight.crafts[i].team;
             self.shoot(Who::Player(own), team, &me, me.spread());
+        }
+        if blow > 0.0 && !self.fight.mirror && self.flights[i].person.hurt(blow) {
+            self.knock_out(i);
         }
     }
 
@@ -680,7 +1006,12 @@ impl State {
         }
         if to != me.r {
             let place = me.place;
-            me.r = plan.stand_over(to, me.up, |n| self.passable(place, n));
+            let open = |n| self.passable(place, n);
+            me.r = if me.adrift {
+                plan.float(to + MIDDLE, open, true) - MIDDLE
+            } else {
+                plan.stand_over(to, me.up, open)
+            };
         }
     }
 
@@ -774,22 +1105,48 @@ impl State {
         self.flights[i].person = me;
     }
 
-    /// Over the sill of a port.
-    fn pass(&self, me: &mut Person, n: u8) {
+    /// Over the sill of a port, for whoever has just come to it. The decks of a ship lie across those of
+    /// a station: who comes on their feet is taken over by the lift, who floats just floats on.
+    fn pass(&self, me: &mut Person, plan: &Plan) {
         match me.place {
             Place::Ship(id) => {
+                let out = me.r.y + MIDDLE.y >= plan.port;
                 let joint = self.fight.index(id).and_then(|k| self.joint(k));
-                if let Some((port, j)) = joint {
-                    me.cross(Place::Station(port.station), j.out(me.r), j.angle);
+                let Some((port, j)) = joint.filter(|_| out) else {
+                    return;
+                };
+                let to = Place::Station(port.station);
+                if me.adrift {
+                    me.cross(to, j.out(me.r + MIDDLE) - MIDDLE, j.turn);
+                } else {
+                    let hall = station(port.station);
+                    let way = hall.angle(port.berth);
+                    let r = spoke(way) * (hall.port - 1.0) + Vec3::new(0.0, LOCK_FLOOR, 0.0);
+                    (me.place, me.r, me.v, me.lift) = (to, r, Vec3::ZERO, None);
+                    me.look(way + PI, 0.0);
                 }
             }
             Place::Station(station) => {
-                let port = Port { station, berth: n };
+                let (berth, near) = plan.fold(me.r);
+                let port = Port { station, berth };
+                if near.x <= plan.port {
+                    return;
+                }
                 if let Some(k) = self.docked_at(port)
                     && let Some((_, j)) = self.joint(k)
                 {
-                    let id = self.fight.crafts[k].id;
-                    me.cross(Place::Ship(id), j.back(me.r), -j.angle);
+                    let to = Place::Ship(self.fight.crafts[k].id);
+                    if me.adrift {
+                        let r = j.back(me.r + MIDDLE) - MIDDLE;
+                        me.cross(to, r, j.turn.inverse());
+                    } else {
+                        let ship = ship(self.fight.crafts[k].ship.class);
+                        let r = Vec3::new(0.0, ship.port - MIDDLE.y - 0.1, 0.0);
+                        (me.place, me.r, me.v) = (to, r, Vec3::ZERO);
+                        (me.up, me.rise) = (0.0, 0.0);
+                        me.lift = ship.lift.and_then(|l| l.stops.last().copied());
+                        me.look(PI, 0.0);
+                    }
                 }
             }
             Place::Pod(_) => {}
@@ -802,7 +1159,7 @@ impl State {
         let place = self.flights[i].person.place;
         let mut all = vec![Neighbour {
             place,
-            angle: 0.0,
+            turn: Attitude::IDENTITY,
             at: Vec3::ZERO,
         }];
         // Everything by way of the hall
@@ -816,7 +1173,7 @@ impl State {
                 };
                 all.push(Neighbour {
                     place: Place::Station(port.station),
-                    angle: -j.angle,
+                    turn: j.turn.inverse(),
                     at: j.back(Vec3::ZERO),
                 });
                 (port.station, Some(j))
@@ -833,7 +1190,7 @@ impl State {
             let at = j.out(Vec3::ZERO);
             all.push(Neighbour {
                 place: there,
-                angle: j.angle - back.map_or(0.0, |b| b.angle),
+                turn: back.map_or(j.turn, |b| b.turn.inverse().times(j.turn)),
                 at: back.map_or(at, |b| b.back(at)),
             });
         }
@@ -857,9 +1214,8 @@ impl State {
         for n in self.neighbours_of(i) {
             let see = |who, team, doing, p: Person| {
                 let person = Person {
-                    r: turned(p.r, n.angle) + n.at,
-                    v: turned(p.v, n.angle),
-                    heading: wrapped(p.heading + n.angle),
+                    r: n.turn.apply(p.r) + n.at,
+                    v: n.turn.apply(p.v),
                     ..p
                 };
                 Someone {
@@ -867,6 +1223,7 @@ impl State {
                     team,
                     doing,
                     person,
+                    turn: n.turn,
                 }
             };
             let folk = self.folk.iter().filter(|f| f.me.place == n.place);
@@ -897,7 +1254,7 @@ impl State {
         match place {
             Place::Ship(id) => {
                 let ship = &self.fight.crafts[self.fight.index(id)?].ship;
-                Some((ship.r, ship.attitude))
+                Some((ship.r, ship.attitude.times(DECKS)))
             }
             Place::Pod(id) => self.pod_axes(id),
             Place::Station(s) => {
@@ -909,5 +1266,82 @@ impl State {
                 ))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::class::Class;
+
+    /// Somebody on the mess deck of a Kestrel, for some steps under a steady push of the ship.
+    fn under(mut me: Person, push: Vec3, wish: &Wish, steps: u32) -> (Person, f64) {
+        let motion = Motion {
+            push,
+            ..Motion::STILL
+        };
+        let mut harm = 0.0;
+        for _ in 0..steps {
+            harm += me.go(ship(Class::Kestrel), Some(wish), &motion, |_| false);
+        }
+        (me, harm)
+    }
+
+    fn cook() -> Person {
+        Person::standing(Place::Ship(1), Vec3::new(1.0, 20.3, 0.0), 0.0)
+    }
+
+    #[test]
+    fn thrust_makes_a_floor_and_hard_pushes_tear_everybody_off() {
+        let still = Wish::default();
+        let ahead = |g: f64| Vec3::new(0.0, g * G0, 0.0);
+        let aside = |g: f64| Vec3::new(0.0, 0.0, g * G0);
+        // Half a g along the ship: one stands without boots.
+        let loose = Person {
+            loose: true,
+            ..cook()
+        };
+        let me = under(loose, ahead(0.5), &still, 120).0;
+        assert!(!me.adrift && (me.r - loose.r).norm() < 1e-9, "{me:?}");
+        // Without any push one floats off without them, …
+        assert!(under(loose, Vec3::ZERO, &still, 60).0.adrift);
+        // … with them not, nor if the ship is pushed aside a little.
+        assert!(!under(cook(), Vec3::ZERO, &still, 60).0.adrift);
+        // A hand on something bears another g, but whoever walks has none to spare and only one sole
+        // on the floor: 0.25 + 0.6 · 0.5 = 0.55 g with half a g of weight.
+        assert!(!under(cook(), aside(1.4), &still, 60).0.adrift);
+        let walk = Wish {
+            way: Vec3::new(1.0, 0.0, 0.0),
+            ..Wish::default()
+        };
+        let both = |z: f64| ahead(0.5) + aside(z);
+        assert!(!under(cook(), both(0.53), &walk, 30).0.adrift);
+        assert!(under(cook(), both(0.57), &walk, 30).0.adrift);
+        // 2 g aside throw one against the wall, 1.9 m away: that takes sqrt(2 · 1.9 / 19.6) = 0.44 s
+        // and ends with 8.6 m/s, which hurts.
+        let (me, harm) = under(cook(), aside(2.0), &still, 24);
+        assert!(me.r.z > -1.9 && harm == 0.0, "{me:?}");
+        let (me, harm) = under(cook(), aside(2.0), &still, 40);
+        assert!((me.r.z + 1.9).abs() < 0.05, "{me:?}");
+        assert!((harm - (8.6 - 5.0) / 14.0).abs() < 0.08, "{harm}");
+        // As soon as the main engine alone pushes they are on their feet again.
+        assert!(!under(me, ahead(1.0), &still, 120).0.adrift);
+    }
+
+    #[test]
+    fn hands_climb_against_a_g_but_not_against_two() {
+        let shaft = Person {
+            adrift: true,
+            since: 9.0,
+            pitch: 1.4,
+            ..Person::standing(Place::Ship(1), Vec3::new(0.2, 24.0, 0.0), 0.0)
+        };
+        let up = Wish {
+            way: Vec3::new(0.0, 2.0, 0.0),
+            ..Wish::default()
+        };
+        let high = |g: f64| under(shaft, Vec3::new(0.0, g * G0, 0.0), &up, 60).0.r.y;
+        assert!(high(1.0) > 24.3, "{}", high(1.0));
+        assert!(high(2.0) < 24.0, "{}", high(2.0));
     }
 }

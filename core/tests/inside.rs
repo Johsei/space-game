@@ -2,7 +2,7 @@
 
 use sim::arena::{Order, obey};
 use sim::class::Class;
-use sim::inside::{Joint, Kind, LOCK_FLOOR, Leg, Plan, ship, station, turned};
+use sim::inside::{DECKS, Joint, Kind, LOCK_FLOOR, Leg, Plan, ship, station, turned};
 use sim::person::{Place, RUN, Walk};
 use sim::pilot::{Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
@@ -48,7 +48,12 @@ fn reached(plan: &Plan, start: Vec3) -> Vec<Vec3> {
 #[test]
 fn every_room_can_be_reached_from_the_port() {
     for (name, plan) in plans() {
-        let start = plan.stand(Vec3::new(plan.port - 1.5, LOCK_FLOOR, 0.0), |_| true);
+        let start = if plan.tower {
+            // Where the lift from the port stops.
+            Vec3::new(0.0, *plan.lift.unwrap().stops.last().unwrap(), 0.0)
+        } else {
+            plan.stand(Vec3::new(plan.port - 1.5, LOCK_FLOOR, 0.0), |_| true)
+        };
         let all = reached(plan, start);
         for a in plan.areas {
             // Somewhere along the middle line or beside what stands there.
@@ -77,26 +82,20 @@ fn every_room_can_be_reached_from_the_port() {
 
 #[test]
 fn rooms_of_a_ship_lie_inside_its_hull() {
-    // The spheres the hull touches things with are a little smaller than the model in some places,
-    // the tunnel to the port, the domes over the bridges and the tower stand out of them.
+    // The spheres the hull touches things with are a little smaller than the model in some places;
+    // the domes over the bridges and the tower stand out of them.
     for class in Class::ALL {
         for a in ship(class).areas {
-            let tower = class == Class::Albatross && a.from.y > 20.0;
-            if tower
-                || matches!(
-                    a.kind,
-                    Kind::Bridge | Kind::Lock | Kind::Corridor | Kind::Door | Kind::Gap
-                )
-            {
+            if matches!(
+                a.kind,
+                Kind::Bridge | Kind::Corridor | Kind::Door | Kind::Gap
+            ) {
                 continue;
             }
             for end in [a.from, a.to] {
-                let middle = end + Vec3::new(0.0, a.high / 2.0, 0.0);
-                let inside = class
-                    .hull()
-                    .iter()
-                    .any(|b| (middle - b.0).norm() < b.1 + 0.5);
-                assert!(inside, "{class:?}: {a:?}");
+                let middle = DECKS.apply(end + Vec3::new(0.0, a.high / 2.0, 0.0));
+                let near = |b: &(Vec3, f64)| (middle - b.0).norm() < b.1 + 1.5;
+                assert!(class.hull().iter().any(near), "{class:?}: {a:?}");
             }
         }
     }
@@ -112,7 +111,7 @@ fn a_docked_ship_fits_the_hall_as_it_does_the_station() {
             let joint = Joint::new(class, port.station, port.berth);
             let (r, turn) = s.axes_of(Place::Ship(id)).unwrap();
             let (o, way) = s.axes_of(Place::Station(port.station)).unwrap();
-            for p in [Vec3::new(3.0, 1.0, -2.0), Vec3::new(class.port(), 0.0, 0.0)] {
+            for p in [Vec3::new(3.0, 1.0, -2.0), Vec3::new(0.0, class.port(), 0.0)] {
                 let (a, b) = (r + turn.apply(p), o + way.apply(joint.out(p)));
                 assert!(near(a, b, 1e-6), "{port:?} {class:?}: {a:?} {b:?}");
                 assert!(near(joint.back(joint.out(p)), p, 1e-9));
@@ -160,18 +159,15 @@ fn wait(s: &mut State, steps: u32) {
     }
 }
 
-/// From the helm of the Kestrel into the hall.
+/// From the helm of the Kestrel into the hall: to the shaft, and with its lift out through the port.
 fn go_ashore(s: &mut State) {
     obey(s, 0, Order::GetUp);
-    obey(s, 0, Order::Ride(false));
+    run_to(s, 0, Vec3::new(0.0, 22.9, 0.0), 600);
+    obey(s, 0, Order::Ride(true));
     wait(s, 120);
-    assert!(near(
-        s.flights[0].person.r,
-        Vec3::new(23.5, -1.0, 0.0),
-        0.01
-    ));
-    run_to(s, 0, Vec3::new(40.0, -1.0, 0.0), 600);
-    assert_eq!(s.flights[0].person.place, Place::Station(Station::Carillon));
+    let me = s.flights[0].person;
+    assert_eq!(me.place, Place::Station(Station::Carillon));
+    assert!(near(me.r, Vec3::new(171.0, -1.0, 0.0), 0.3), "{me:?}");
 }
 
 #[test]
@@ -185,23 +181,27 @@ fn from_the_own_helm_to_the_bridge_of_another_ship() {
     run_to(&mut s, 0, arm(27.0), 3_000);
     run_to(&mut s, 0, arm(180.0), 9_000);
     assert_eq!(s.flights[0].person.place, Place::Ship(other));
-    for to in [(56.0, 0.0), (43.0, 0.0), (32.0, 0.0), (19.0, 0.0)] {
-        run_to(&mut s, 0, Vec3::new(to.0, 0.0, to.1), 3_000);
+    // The lift takes them in to the highest deck, and then down to the one of the bridge.
+    wait(&mut s, 240);
+    // Asked again on the way it goes on to the stop after that, and does not turn round.
+    for down in [false, false, false, true] {
+        obey(&mut s, 0, Order::Ride(down));
+        wait(&mut s, 5);
     }
-    obey(&mut s, 0, Order::Ride(true));
-    wait(&mut s, 200);
-    run_to(&mut s, 0, Vec3::new(22.4, 9.0, 0.0), 600);
+    wait(&mut s, 600);
+    let helm = ship(Class::Heron).helm.unwrap();
+    run_to(&mut s, 0, helm.beside, 2_000);
     // The seat there belongs to somebody else.
     obey(&mut s, 0, Order::SitDown);
     assert!(!s.flights[0].person.seated);
 
-    // The Heron leaves with its guest, who stands where they stood.
+    // The Heron leaves with its guest, whom its boots hold where they stood.
     wait(&mut s, 120);
     let before = s.flights[0].person.r;
     obey(&mut s, 1, Order::Undock);
     wait(&mut s, 600);
     assert_eq!(s.flights[1].phase, Phase::Free);
-    assert!(near(s.flights[0].person.r, before, 1e-3));
+    assert!(near(s.flights[0].person.r, before, 0.3));
     assert_eq!(s.flights[0].phase, Phase::Docked(Port::carillon(0)));
     // It leaves the world: nobody is lost with it.
     s.leave(other);
@@ -211,24 +211,29 @@ fn from_the_own_helm_to_the_bridge_of_another_ship() {
 }
 
 #[test]
-fn a_port_without_a_ship_stays_shut() {
+fn a_port_without_a_station_stays_shut() {
     let mut s = harbour();
     obey(&mut s, 0, Order::GetUp);
-    obey(&mut s, 0, Order::Ride(false));
-    wait(&mut s, 120);
+    run_to(&mut s, 0, Vec3::new(0.0, 22.9, 0.0), 600);
     s.flights[0].phase = Phase::Free;
-    for _ in 0..600 {
-        let ahead = Input {
+    obey(&mut s, 0, Order::Ride(true));
+    assert_eq!(s.flights[0].person.lift, None);
+    for _ in 0..900 {
+        // Boots off, and up the shaft as fast as they can
+        let up = Input {
             walk: Walk {
                 ahead: 1.0,
+                pitch: 1.5,
+                sprint: true,
+                loose: true,
                 ..Walk::default()
             },
             ..Input::default()
         };
-        s.step(&[ahead]);
-        // Not even while the ship's computer flies.
+        s.step(&[up]);
         let me = s.flights[0].person;
-        assert!(me.r.x < Class::Kestrel.port() - 0.5 && me.place == Place::Ship(s.own.max(1)));
+        assert!(me.r.y + 1.0 < Class::Kestrel.port());
+        assert_eq!(me.place, Place::Ship(s.own.max(1)));
     }
 }
 
@@ -325,26 +330,29 @@ fn one_jumps_ducks_and_runs() {
         walk,
         ..Input::default()
     };
-    let facing = s.flights[0].person.heading;
-    let mut top = 0.0_f64;
-    let mut air = 0;
-    let jump = Walk {
+    let facing = s.flights[0].person.heading - s.flights[0].person.turned;
+    let floor = s.flights[0].person.r.y;
+    // Nothing weighs anything here: whoever jumps flies off with 1.8 m/s, …
+    s.step(&[with(Walk {
         jump: true,
         facing,
         ..Walk::default()
+    })]);
+    let rest = Walk {
+        facing,
+        ..Walk::default()
     };
-    s.step(&[with(jump)]);
-    for _ in 0..120 {
-        s.step(&[with(Walk {
-            facing,
-            ..Walk::default()
-        })]);
-        top = top.max(s.flights[0].person.up);
-        air += u32::from(s.flights[0].person.up > 0.0);
+    for _ in 0..30 {
+        s.step(&[with(rest)]);
     }
-    // v²/2a and 2v/a with 3.1 m/s and 6 m/s²
-    assert!((top - 0.80).abs() < 0.05, "{top} m");
-    assert!((56..66).contains(&air), "{air} steps in the air");
+    let me = s.flights[0].person;
+    assert!(me.adrift && (me.r.y - floor - 0.9).abs() < 0.1, "{me:?}");
+    // … and their boots get them back when they want nothing else.
+    for _ in 0..480 {
+        s.step(&[with(rest)]);
+    }
+    let me = s.flights[0].person;
+    assert!(!me.adrift && (me.r.y - floor).abs() < 1e-9, "{me:?}");
     let speed = |s: &mut State, walk: Walk| {
         for _ in 0..60 {
             s.step(&[with(Walk {
@@ -362,7 +370,7 @@ fn one_jumps_ducks_and_runs() {
             ..Walk::default()
         },
     );
-    assert!(fast.v.norm() > 5.8, "{} m/s", fast.v.norm());
+    assert!((fast.v.norm() - 3.4).abs() < 0.1, "{} m/s", fast.v.norm());
     let low = speed(
         &mut s,
         Walk {

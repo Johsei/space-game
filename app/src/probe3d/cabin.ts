@@ -138,8 +138,8 @@ export function upholstery(k: Kit<CabinMat>, at: V3, top: number): void {
   });
 }
 
-/** `hatch`: a hole in the floor behind the seat through which one comes up from below. */
-export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>, hatch?: { z: number; r: number }): Cabin {
+/** `way`: an opening in the floor behind the seat, up to the aft wall at `to`, on which one stands under thrust. */
+export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>, way?: { from: number; to: number; half: number }): Cabin {
   const k = new Kit<CabinMat>();
   const rnd = random(77);
 
@@ -147,7 +147,10 @@ export function buildCabin(m: Record<CabinMat, THREE.MeshStandardMaterial>, hatc
   sweep(k, "panel", [[2.02, 0], [2.02, 0.95]], -84, 84);
   sweep(k, "pale", [[2.05, 0], [2.05, 0.9], [2.0, 1.0], [1.95, 1.9], [1.3, 2.5], [0.7, 2.64]], 82, 278, 60);
   const floor = new THREE.Shape().absarc(0, 0, 2.1, 0, 2 * Math.PI);
-  if (hatch) floor.holes.push(new THREE.Path().absarc(0, -hatch.z, hatch.r, 0, 2 * Math.PI, true));
+  if (way) {
+    const { from, to, half } = way;
+    floor.holes.push(new THREE.Path([[-half, -from], [half, -from], [half, -to], [-half, -to]].map(([x, y]) => new THREE.Vector2(x, y))));
+  }
   k.add("black", new THREE.ShapeGeometry(floor, 24), [0, 0, 0], [-Math.PI / 2, 0, 0]);
   k.add("panel", new THREE.CircleGeometry(0.75, 32), [0, 2.63, 0], [Math.PI / 2, 0, 0]);
 

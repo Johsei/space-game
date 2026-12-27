@@ -104,7 +104,7 @@ export abstract class Flight implements FightSource {
   warp = 1;
   /** Where the player walks and looks; the core hears it only while they are on foot. */
   readonly walk: FootWalk = {
-    ahead: 0, aside: 0, facingRad: 0, pitchRad: 0, sprint: false, jump: false, duck: false, armed: false, aim: false, fire: false, load: false,
+    ahead: 0, aside: 0, facingRad: 0, pitchRad: 0, sprint: false, jump: false, duck: false, armed: false, aim: false, fire: false, load: false, loose: false,
   };
   /** The player wants the handgun in their hand; there it is where one may shoot (E-064). */
   gunOut = false;

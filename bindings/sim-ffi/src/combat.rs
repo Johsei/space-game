@@ -125,6 +125,8 @@ impl From<HelmRules> for Rules {
             fine: r.fine,
             engine_burn: r.engine_burn.max(0.0),
             jet_burn: r.jet_burn.max(0.0),
+            // Only the ship's computer flies like that.
+            gentle: false,
         }
     }
 }

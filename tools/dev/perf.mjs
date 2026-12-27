@@ -29,7 +29,7 @@ const SCENES = {
   // Without anybody at the helm the ship does not live through the counting.
   fight: ["fight", "order:{\"autopilot\":true}", "run:6", "drawn"],
   bridge: ["--setup", '{"view":"bridge"}', "tap:ship-Heron", "undock", "run:4", "drawn", "until:100"],
-  hall: ["stay", "ride:down", "stroll:28.5,0;-160,0;-30,0", "eyes:0", "drawn"],
+  hall: ["stay", "stroll:0,0", "ride:up", "stroll:-160,0;-30,0", "eyes:0", "drawn"],
 };
 const chosen = option("scenes", Object.keys(SCENES).join()).split(",");
 const [save, against] = [option("save"), option("against")];

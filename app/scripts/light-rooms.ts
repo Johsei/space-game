@@ -68,7 +68,8 @@ function shape(group: THREE.Object3D, lines: ReadonlySet<THREE.Material>, lamps?
 function shut(l: Layout, c: Cell, s: Shape): void {
   const color = s.colors.push(new THREE.Color(0.4, 0.4, 0.4)) - 1;
   for (const { portal } of c.openings) {
-    const { from, to, half, high, kind } = l.portals[portal];
+    const { from, to, half, high, kind, flat } = l.portals[portal];
+    if (flat) continue;
     const across = Math.hypot(to[0] - from[0], to[2] - from[2]);
     const d = kind === "port" || across < 0.01 ? c.way : [(to[0] - from[0]) / across, (to[2] - from[2]) / across];
     const at = [(from[0] + to[0]) / 2, Math.min(from[1], to[1]), (from[2] + to[2]) / 2];

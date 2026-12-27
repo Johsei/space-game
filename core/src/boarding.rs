@@ -532,7 +532,7 @@ impl State {
     fn lose_bridges(&mut self) {
         for k in 0..self.flights.len() {
             let c = self.fight.crafts[k];
-            let helm = ship(c.ship.class).helm.map(|h| h.at);
+            let helm = ship(c.ship.class).helm.map(|h| h.beside);
             let at_it = |r: Vec3| helm.is_some_and(|h| (h - r).norm() < AT_HELM);
             let team = (self.stormed(c.id))
                 .find(|s| s.0 != c.team && at_it(s.1))

@@ -11,7 +11,7 @@
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
-  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach.
+  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Gerade im Bau:** Schwerelosigkeit, Schiffe als Turm und die Mondstation (AP-58 bis AP-65, E-066).
+- **Gerade im Bau:** der Mond als Ort und die Mondstation (AP-62 bis AP-65, E-066).
 - **Danach:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
@@ -32,6 +32,9 @@
 
 | Frage | Paket |
 |---|---|
+| Schweben: Magnetschuhe aus, abstoßen, durch den Schacht. Kommt man ohne Erklärung zurecht, oder wird einem schlecht? Sind Tempo und Kraft richtig? | AP-60, E-066 |
+| Schiffe als Turm: Findest du dich auf den Decks und auf der Brücke zurecht, auf der der Sitz über dir liegt? | AP-61, E-066 |
+| Entern ist durch die Schwere schwerer geworden. Noch schaffbar? | AP-59, E-066 |
 | Entern: Kommst du ohne Erklärung hinüber und bis zur Brücke? Fühlen sich Laufen, Zielen und Schießen auf dem Handy gut an? Sind die Besatzungen zu leicht oder zu schwer? | AP-55, E-064 |
 | Wechsel zwischen außen, Brücke und Karte: Geht es jetzt ohne Hängen, auch beim ersten Mal? Falls noch etwas ruckelt: Einstellungen → Messflug → „Ruckler abschicken“, ohne die Seite vorher neu zu laden | AP-58, E-066 |
 | iPhone 14: Läuft es auf der Brücke und in der Halle jetzt flüssig? | AP-57 |

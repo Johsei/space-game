@@ -1,4 +1,4 @@
-// The Albatross's bridge: a hall on two levels behind a wall of glass. The captain stands on the
+// The Albatross's bridge: a hall on two levels behind a wall of glass. The captain sits on the
 // gallery, whose middle juts out over the pit with the two at the helm; below, four people work
 // around the big projection table, two more at the ends of the gallery.
 import * as THREE from "three/webgpu";
@@ -8,11 +8,15 @@ import { Kit, type V3 } from "../kit";
 import type { PersonKey } from "../people/person";
 import { random } from "../textures";
 import type { Duty, Post } from "./crew";
-import { door, facing, keys, type Mats, monitor, plate, post, projector, railing, type Room, type ScreenAt, tiles, wall, windows } from "./parts";
+import { aftDeck, belted, chair, facing, keys, type Mats, monitor, plate, post, projector, railing, type Room, type ScreenAt, tiles, wall, wayIn, windows } from "./parts";
 
 const PIT = -0.95;
 /** How far the gallery juts out over the pit, and half its width there. */
 const NOSE = { z: -4.0, half: 1.75 };
+/** Where the way from the decks comes up: from here to the aft deck, half as wide; as in core/src/inside.rs. */
+const IN = { from: 1.46, half: 0.53 };
+/** The captain sits higher than the two at the helm. */
+const CHAIR = { y: 0.13, z: 0.12 };
 const SILL_Y = -0.55;
 const TOP = 4.3;
 const RAD = Math.PI / 180;
@@ -53,14 +57,20 @@ export function albatross(m: Mats): Room {
   k.box("pale", 17, -PIT - 0.04, 0.1, [0, PIT / 2, -1.9]);
   for (let i = -5; i <= 5; i++) k.box("panel", 1.2, -PIT - 0.4, 0.05, [i * 1.36, PIT / 2, -1.97], [0, 0, 0], 0.03);
   // The gallery with its railing, stairs at both sides
-  k.box("pale", 17, 0.16, 5.6, [0, -0.09, 0.9], [0, 0, 0], 0.03);
-  tiles(k, -7.6, -1.75, 7.6, 3.5, 0.02, "panel");
-  // Where the captain stands: a dark disc in a ring of light, and a way to the door
+  k.box("pale", 17, 0.16, IN.from + 1.9, [0, -0.09, (IN.from - 1.9) / 2], [0, 0, 0], 0.03);
+  tiles(k, -7.6, -1.75, 7.6, IN.from, 0.02, "panel");
+  for (const s of [1, -1]) {
+    const [x0, x1] = s > 0 ? [IN.half + 0.1, 7.6] : [-7.6, -IN.half - 0.1];
+    k.box("pale", x1 - x0 + 0.9, 0.16, 3.7 - IN.from, [(x0 + x1 + s * 0.9) / 2, -0.09, (IN.from + 3.7) / 2], [0, 0, 0], 0.03);
+    tiles(k, x0, IN.from, x1, 3.5, 0.02, "panel");
+  }
+  wayIn(k, 0.02, 3.5, IN.half, 3.5 - IN.from);
+  // Where the captain sits: a dark disc in a ring of light, a step up
   k.tube("leather", 1.05, 1.05, 0.012, [0, 0.03, -0.35], [0, 0, 0], 64);
   k.torus("strip", 1.07, 0.012, [0, 0.03, -0.35], [Math.PI / 2, 0, 0], 8, 72);
-  k.box("leather", 1.3, 0.01, 2.6, [0, 0.028, 2.05]);
+  k.tube("pale", 0.46, 0.5, CHAIR.y, [0, CHAIR.y / 2 + 0.02, CHAIR.z], [0, 0, 0], 40);
+  k.torus("strip", 0.47, 0.008, [0, CHAIR.y + 0.012, CHAIR.z], [Math.PI / 2, 0, 0], 8, 48);
   for (const s of [1, -1]) {
-    k.box("strip", 0.012, 0.012, 2.4, [s * 0.68, 0.03, 2.1]);
     // Benches along the back
     k.box("pale", 3.2, 0.36, 0.5, [s * 4, 0.2, 3.1], [0, 0, 0], 0.04);
     k.box("leather", 3.1, 0.1, 0.5, [s * 4, 0.42, 3.08], [0, 0, 0], 0.04);
@@ -91,10 +101,7 @@ export function albatross(m: Mats): Room {
   const end = on(75, 8.5, 0);
   wall(k, rnd, [-end[0], end[2]], [-7.4, 3.5], 0.02, TOP + 0.4);
   wall(k, rnd, [7.4, 3.5], [end[0], end[2]], 0.02, TOP + 0.4);
-  wall(k, rnd, [-7.4, 3.5], [-0.7, 3.5], 0.02, TOP + 0.4);
-  wall(k, rnd, [0.7, 3.5], [7.4, 3.5], 0.02, TOP + 0.4);
-  k.box("pale", 1.5, 2.3, 0.1, [0, 3.5, 3.5]);
-  door(k, [0, 0.02, 3.44], Math.PI);
+  aftDeck(k, -7.4, 7.4, 0.02, TOP + 0.42, 3.5, "panel");
 
   // Big screens: two hang over the pit, two stand on the gallery
   for (const [s, shows] of [[-1, "orbit"], [1, "scope"]] as const) {
@@ -118,7 +125,8 @@ export function albatross(m: Mats): Room {
   ];
   for (const [x, y, z, yaw, person, duty, shows] of posts) post(k, rnd, { screens, crew }, person, duty, [x, y, z], yaw, 1.3, shows);
 
-  // The captain's stand at the edge of the gallery
+  chair(k, [0, CHAIR.y, CHAIR.z], 0, "pale");
+  // The captain's desk at the edge of the gallery
   const eye: V3 = [0, 1.72, 0.1];
   k.box("pale", 0.5, 1.0, 0.24, [0, 0.5, -1.16], [0, 0, 0], 0.05);
   for (const x of [-0.2, 0.2]) k.box("strip", 0.012, 0.8, 0.01, [x, 0.5, -1.038]);
@@ -140,8 +148,8 @@ export function albatross(m: Mats): Room {
   const above = new THREE.Vector3(0, 0.95, -5.5);
   return {
     origin: { x: 50.1, y: 26.68 },
-    seat: { at: [0, 0.03, 0.24], stands: true, hand: [0.27, 1.06, 0.56], fingers: [-0.25, -0.15, 0.95], palm: [0, -1, 0.1], grip: 0.8, lean: 0.08, up: 0, back: 0 },
-    group: k.build(m), glass, screens, crew, sights: [above, new THREE.Vector3(0, 1.2, -30), new THREE.Vector3(...eye)],
+    seat: { at: [0, CHAIR.y, CHAIR.z], hand: [0.3, 0.78, 0.42], fingers: [-0.1, 0.1, 0.95], palm: [0, -1, 0.1], grip: 0.25, lean: 0.05, up: 0, back: 0 },
+    belts: belted(m, [0, CHAIR.y, CHAIR.z]), group: k.build(m), glass, screens, crew, sights: [above, new THREE.Vector3(0, 1.2, -30), new THREE.Vector3(...eye)],
     tall: { eye, pitch: -20, fov: 78 }, wide: { eye, pitch: -14, fov: 64 },
     holo: { at: above, size: 1.5, foot: table[1] + 0.01 },
     lamps: [

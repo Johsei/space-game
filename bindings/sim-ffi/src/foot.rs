@@ -107,6 +107,8 @@ pub struct PlanLift {
     pub radius_m: f64,
     /// Heights of the floors where it stops, from the lowest up, m.
     pub stops_m: Vec<f64>,
+    /// Height at which its shaft ends, m: at the port of a ship.
+    pub end_m: f64,
 }
 
 /// Where boarders come through the hull of a ship (E-064).
@@ -116,7 +118,7 @@ pub struct PlanBreach {
     pub at: Vector,
     /// The wall is on this side: 1 or -1 along z.
     pub side: f64,
-    /// The same place outside, on the hull.
+    /// The same place outside, on the hull, in the axes of the hull.
     pub skin: Vector,
 }
 
@@ -129,12 +131,17 @@ pub struct FloorPlan {
     pub things: Vec<Furniture>,
     /// The way between decks.
     pub lift: Option<PlanLift>,
-    /// The floor under the seat at the helm; on ships only.
+    /// The foot of the seat at the helm, at the wall it lies on; on ships only.
     pub helm: Option<Vector>,
+    /// Where one stands beside it.
+    pub beside: Option<Vector>,
     /// The plan is the same this many times around the y axis; it shows the part around x.
     pub ways: u32,
-    /// Distance of the port from the origin, m.
+    /// Distance of the port from the origin, m: along x in a station, at the top in a ship.
     pub port_m: f64,
+    /// Decks one above the other with the main engine below them: a ship. The plan is in the axes of
+    /// its decks, see [`decks`].
+    pub tower: bool,
     /// Where boarders come in; on ships only.
     pub breaches: Vec<PlanBreach>,
 }
@@ -199,10 +206,13 @@ impl From<&Plan> for FloorPlan {
                 at: l.at.into(),
                 radius_m: l.radius,
                 stops_m: l.stops.to_vec(),
+                end_m: l.end,
             }),
             helm: p.helm.map(|h| h.at.into()),
+            beside: p.helm.map(|h| h.beside.into()),
             ways: p.ways.into(),
             port_m: p.port,
+            tower: p.tower,
             breaches: p
                 .breaches
                 .iter()
@@ -214,6 +224,13 @@ impl From<&Plan> for FloorPlan {
                 .collect(),
         }
     }
+}
+
+/// How the axes of a ship's decks lie in those of its hull: up is where the nose is.
+#[uniffi::export]
+#[must_use]
+pub fn decks() -> Quaternion {
+    inside::DECKS.into()
 }
 
 /// A class of ships from inside.
@@ -245,8 +262,10 @@ pub struct FootWalk {
     pub sprint: bool,
     /// Off the floor.
     pub jump: bool,
-    /// Bent down.
+    /// Bent down; adrift: hold on.
     pub duck: bool,
+    /// The magnetic boots are switched off.
+    pub loose: bool,
     /// The handgun is in the hand.
     pub armed: bool,
     /// It is before the eye.
@@ -304,6 +323,7 @@ impl From<FootWalk> for Walk {
             sprint: w.sprint,
             jump: w.jump,
             duck: w.duck,
+            loose: w.loose,
             armed: w.armed,
             aim: w.aim,
             fire: w.fire,
@@ -321,8 +341,8 @@ pub struct NearPlace {
     pub ship: Option<u32>,
     /// of this class.
     pub model: Option<ShipModel>,
-    /// Something at p there is here at p turned about y by this, rad,
-    pub angle_rad: f64,
+    /// Something at p there is here at p turned by this
+    pub turn: Quaternion,
     /// and moved by this, m.
     pub at: Vector,
 }
@@ -350,6 +370,8 @@ pub enum PersonDoing {
     Yield,
     /// Lies on the floor.
     Down,
+    /// Holds tight with both hands: the ship throws everybody about.
+    Brace,
 }
 
 impl From<Doing> for PersonDoing {
@@ -365,6 +387,7 @@ impl From<Doing> for PersonDoing {
             Doing::Aim => Self::Aim,
             Doing::Yield => Self::Yield,
             Doing::Down => Self::Down,
+            Doing::Brace => Self::Brace,
         }
     }
 }
@@ -411,6 +434,10 @@ pub struct NearPerson {
     pub loading: bool,
     /// At the helm.
     pub seated: bool,
+    /// They float or fall: [`NearPerson::at`] is 1 m below the middle of the body.
+    pub adrift: bool,
+    /// How their place lies here; heading and pitch count in its axes.
+    pub turn: Quaternion,
 }
 
 /// A shot with a handgun, seen from where [`FootView`] sees it.
@@ -495,6 +522,17 @@ pub struct FootView {
     pub velocity: Vector,
     /// What has to be added to [`FootWalk::facing_rad`] for the direction in this place, rad.
     pub turned_rad: f64,
+    /// The same for [`FootWalk::pitch_rad`].
+    pub tipped_rad: f64,
+    /// Nothing holds the player: they float or fall. [`FootView::at`] is 1 m below the middle of the
+    /// body.
+    pub adrift: bool,
+    /// Something to hold on to is in reach.
+    pub in_reach: bool,
+    /// What the player weighs, m/s²: to where a floor would have to be to stand on.
+    pub weight: Vector,
+    /// The boots hold because the weight does not.
+    pub booted: bool,
     /// Close enough to the own seat to take it.
     pub can_sit: bool,
     /// The lift goes up from here.
@@ -627,7 +665,8 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
     let me = s.whereabouts(i);
     let own = &s.fight.crafts[i];
     let still = !me.seated && me.lift.is_none();
-    let stop = |up| still && s.plan(me.place).is_some_and(|p| p.stop(me.r, up).is_some());
+    let stop = |up| still && !me.adrift && s.next_stop(&me, up).is_some();
+    let weight = s.felt_by(i);
     let place = |n: Neighbour| {
         let (station, ship) = match n.place {
             Place::Station(x) => (Some(x.into()), None),
@@ -639,7 +678,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             station,
             ship,
             model: craft.map(|k| s.fight.crafts[k].ship.class.into()),
-            angle_rad: n.angle,
+            turn: n.turn.into(),
             at: n.at.into(),
         }
     };
@@ -671,12 +710,14 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             health: q.health,
             loading: q.gun.loading > 0.0,
             seated: q.seated,
+            adrift: q.adrift,
+            turn: p.turn.into(),
         }
     });
     let near = s.neighbours_of(i);
     let shots = shots.iter().filter_map(|x| {
         let n = near.iter().find(|n| n.place == x.place)?;
-        let here = |p| (inside::turned(p, n.angle) + n.at).into();
+        let here = |p| (n.turn.apply(p) + n.at).into();
         let (by, by_player) = match x.by {
             Who::Player(id) => (id, true),
             Who::Folk(id) => (id, false),
@@ -707,6 +748,13 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         at: me.r.into(),
         velocity: me.v.into(),
         turned_rad: me.turned,
+        tipped_rad: me.tipped,
+        adrift: me.adrift,
+        in_reach: s
+            .plan(me.place)
+            .is_some_and(|p| p.in_reach(me.r + sim::person::MIDDLE)),
+        weight: weight.into(),
+        booted: !me.seated && !me.adrift && !me.loose && weight.y > -sim::person::HEAVY,
         can_sit: s.can_sit(i),
         can_ride_up: stop(true),
         can_ride_down: stop(false),

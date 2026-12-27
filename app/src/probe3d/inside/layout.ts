@@ -8,7 +8,7 @@ import { type FloorPlan, FurnitureKind, type PlanArea, RoomKind } from "@/core/s
 
 export type V3 = readonly [number, number, number];
 
-/** From the plan's axes. */
+/** From the plan's axes: of a ship those of its decks, up is where its nose is. */
 export const toRoom = (p: { x: number; y: number; z: number }): V3 => [p.z, p.y, -p.x];
 
 export interface Opening {
@@ -66,12 +66,16 @@ export interface Portal {
   /** Of a port only the first. */
   cells: [number, number | undefined];
   arm: number;
+  /** A round hatch that lies flat over the shaft of a ship, `half` its radius. */
+  flat?: boolean;
 }
 
 export interface Layout {
   cells: Cell[];
   portals: Portal[];
-  lift?: { at: V3; radius: number; stops: number[] };
+  lift?: { at: V3; radius: number; stops: number[]; end: number };
+  /** Decks one above the other: a ship. */
+  tower: boolean;
   /** The bridge has a picture of its own: this cell is only its place. */
   bridge?: number;
 }
@@ -184,13 +188,19 @@ export function layout(plan: FloorPlan): Layout {
   if (plan.lift) {
     const at = toRoom(plan.lift.at);
     const stops = plan.lift.stopsM;
-    lift = { at, radius: plan.lift.radiusM, stops };
+    lift = { at, radius: plan.lift.radiusM, stops, end: plan.lift.endM };
     stops.forEach((y, i) => {
       const c = find([at[0], y + 0.02, at[2]]);
-      if (c) c.lift = { down: i > 0, up: i < stops.length - 1 };
+      if (c) c.lift = { down: i > 0, up: plan.tower || i < stops.length - 1 };
     });
+    // A ship has its port in the nose, where the shaft ends.
+    const top = find([at[0], stops[stops.length - 1] + 0.02, at[2]]);
+    if (plan.tower && top) {
+      const from: V3 = [at[0], lift.end, at[2]];
+      portals.push({ index: portals.length, kind: "port", from, to: from, half: lift.radius, high: 2 * lift.radius, cells: [top.index, undefined], arm: 0, flat: true });
+    }
   }
-  return { cells, portals, lift, bridge };
+  return { cells, portals, lift, tower: plan.tower, bridge };
 }
 
 /** The room somebody is in; the nearest one if a door is between two. */

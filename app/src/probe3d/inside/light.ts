@@ -4,7 +4,7 @@
 //
 // Two texels per point: the mean light in colour, and which way it mostly comes from (length 0..2, 2: all of it from one
 // side). After the example of three.js' `LightProbeGrid`, which has one light and seven texels for a single upright box.
-import { cameraViewMatrix, dot, int, length, max, mix, normalWorldGeometry, positionWorld, smoothstep, texture3D, uniform, vec3, vec4 } from "three/tsl";
+import { cameraViewMatrix, cross, dot, int, length, max, mix, normalWorldGeometry, positionWorld, smoothstep, texture3D, uniform, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import plan from "./light.json";
@@ -61,9 +61,11 @@ const STEADY: Glow = { power: 1, red: 0 };
 /** The light of a room for everything that stands in the axes of `frame`; to be hung on its objects as `userData.lit`. */
 export class Lit {
   readonly rows = [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)];
-  /** Middles of the first and last texel, and the turn of the room: cosine and sine. */
-  readonly low = new THREE.Vector4(0, 0, 0, 1);
-  readonly high = new THREE.Vector4(0, 0, 0, 0);
+  /** Middles of the first and last texel. */
+  readonly low = new THREE.Vector3();
+  readonly high = new THREE.Vector3();
+  /** How the frame lies in the scene: a quaternion. */
+  readonly turn = new THREE.Vector4(0, 0, 0, 1);
   readonly glow = new THREE.Vector2(1, 0);
   private readonly into?: THREE.Matrix4;
   private readonly now = new THREE.Matrix4();
@@ -88,15 +90,15 @@ export class Lit {
     this.at = picture;
     this.glow.set(this.lamps.power, this.lamps.red);
     if (!this.into) return this;
-    const world = this.frame.matrixWorld.elements;
     const e = this.now.copy(this.frame.matrixWorld).invert().premultiply(this.into).elements;
     this.rows.forEach((r, i) => r.set(e[i], e[i + 4], e[i + 8], e[i + 12]));
-    this.low.w = world[0];
-    this.high.w = -world[2];
+    const { x, y, z, w } = TURN.setFromRotationMatrix(this.frame.matrixWorld);
+    this.turn.set(x, y, z, w);
     return this;
   }
 }
 
+const TURN = new THREE.Quaternion();
 const NOWHERE = new Lit("", new THREE.Object3D());
 
 /** Of the nearest ancestor that has some. */
@@ -122,14 +124,15 @@ class RoomLightNode extends THREE.AnalyticLightNode<RoomLight> {
   setup(builder: THREE.NodeBuilder): undefined {
     const of = <T,>(pick: (l: Lit) => T) => ({ object, renderId }: THREE.NodeFrame) => pick(litOf(object).in(renderId));
     const rows = [0, 1, 2].map((i) => uniform(new THREE.Vector4()).onObjectUpdate(of((l) => l.rows[i])));
-    const low = uniform(new THREE.Vector4()).onObjectUpdate(of((l) => l.low));
-    const high = uniform(new THREE.Vector4()).onObjectUpdate(of((l) => l.high));
+    const low = uniform(new THREE.Vector3()).onObjectUpdate(of((l) => l.low));
+    const high = uniform(new THREE.Vector3()).onObjectUpdate(of((l) => l.high));
+    const turn = uniform(new THREE.Vector4(0, 0, 0, 1)).onObjectUpdate(of((l) => l.turn));
     const glow = uniform(new THREE.Vector2()).onObjectUpdate(of((l) => l.glow));
     const here = vec4(positionWorld, 1);
     // Half a cell out of the wall, where the points stand: right behind it the nearest lamp would count for everything.
     const [W, H, D] = PLAN.size;
     const out = vec3(...(rows.map((r) => dot(r.xyz.div(length(r.xyz).max(1e-6)), normalWorldGeometry)) as [never, never, never])).mul(vec3(0.5 / W, 0.5 / H, 0.25 / D));
-    const at = vec3(...(rows.map((r) => dot(r, here)) as [never, never, never])).add(out).clamp(low.xyz, high.xyz).toVar();
+    const at = vec3(...(rows.map((r) => dot(r, here)) as [never, never, never])).add(out).clamp(low, high).toVar();
     const map = texture3D(this.light!.map);
     const mean = map.sample(at).level(int(0)).rgb.toVar();
     const from = map.sample(at.add(vec3(0, 0, 0.5))).level(int(0)).xyz.toVar();
@@ -137,7 +140,7 @@ class RoomLightNode extends THREE.AnalyticLightNode<RoomLight> {
     const much = length(from).toVar();
     // The one-sided share as a lamp far away, which models shapes and shines in metal; the rest from all around.
     const share = much.mul(0.5).min(1).toVar();
-    const world = vec3(from.x.mul(low.w).add(from.z.mul(high.w)), from.y, from.z.mul(low.w).sub(from.x.mul(high.w))).div(max(much, 1e-4));
+    const world = from.add(cross(turn.xyz, cross(turn.xyz, from).add(from.mul(turn.w))).mul(2)).div(max(much, 1e-4));
     const { context } = builder as unknown as { context: Lighting };
     // Where light comes from several sides, their mean way turns from one point to the next, and shine would draw lines: it
     // counts only as far as there is one side.

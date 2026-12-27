@@ -87,6 +87,9 @@ pub enum Jets {
     Realistic,
 }
 
+/// With [`Rules::gentle`]: most the thrusters push, m/s², and most a turn pulls at the port, m/s².
+pub const GENTLE: (f64, f64) = (0.2 * G0, 0.25 * G0);
+
 /// How the ship is flown; the player may change it at any time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rules {
@@ -104,6 +107,9 @@ pub struct Rules {
     pub engine_burn: f64,
     /// Consumption of the thrusters; 1 is real, 0 none.
     pub jet_burn: f64,
+    /// Somebody of the crew is on their feet: the ship's computer keeps the main engine to one g,
+    /// so that the floors are floors, and thrusters and turns to what boots bear, see [`GENTLE`].
+    pub gentle: bool,
 }
 
 impl Default for Rules {
@@ -117,6 +123,7 @@ impl Default for Rules {
             fine: true,
             engine_burn: 0.0,
             jet_burn: 0.0,
+            gentle: false,
         }
     }
 }
@@ -404,6 +411,11 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     let hand = c.boost || stick(c.up) != 0.0 || stick(c.right) != 0.0;
     let own = matches!(rules.steering, Steering::Assist | Steering::Cruise) && !hand;
     let much = (engine + jets).norm() / bearable(s);
+    let engine = if rules.gentle && engine.norm() > G0 {
+        engine * (G0 / engine.norm())
+    } else {
+        engine
+    };
     let (engine, jets) = if own && much > 1.0 {
         (engine / much, jets / much)
     } else {
@@ -459,15 +471,29 @@ pub fn full(s: &Ship) -> f64 {
     s.class.thrust().0 * BOOST * s.crew.vigour() * s.damage.engine(s.class)
 }
 
+/// Turning acceleration, rad/s², and rate, rad/s, that pull at nobody on board harder than
+/// [`GENTLE`]. At the port that is most: half of it by speeding up, half by going round.
+#[must_use]
+pub fn soft_turn(class: Class) -> (f64, f64) {
+    let share = GENTLE.1 / 2.0 / class.port();
+    (share, share.sqrt())
+}
+
 /// [`turning`] of the ship as it is now.
 #[must_use]
 pub fn turning_now(s: &Ship, rules: &Rules) -> (f64, f64) {
     let (most, pace) = turning(s.class, rules);
     let left = s.damage.jets(s.class).1;
-    (
+    let (most, pace) = (
         most * s.crew.swing() * left,
         pace * s.crew.swing() * left.sqrt(),
-    )
+    );
+    if rules.gentle {
+        let soft = soft_turn(s.class);
+        (most.min(soft.0), pace.min(soft.1))
+    } else {
+        (most, pace)
+    }
 }
 
 /// Turning acceleration of a full tank, rad/s², and the rate asked for at full stick, rad/s.
@@ -570,11 +596,16 @@ pub fn side_least(class: Class, rules: &Rules) -> f64 {
 
 /// Thrust along each axis with what is left of the thrusters, m/s².
 fn side_full(s: &Ship, rules: &Rules) -> f64 {
-    side_most(s.class, rules) * s.crew.vigour() * s.damage.jets(s.class).0
+    let full = side_most(s.class, rules) * s.crew.vigour() * s.damage.jets(s.class).0;
+    if rules.gentle {
+        full.min(GENTLE.0)
+    } else {
+        full
+    }
 }
 
 fn side_power(s: &Ship, rules: &Rules) -> f64 {
-    if s.exhausted {
+    if s.exhausted && !rules.gentle {
         side_least(s.class, rules) * s.damage.jets(s.class).0
     } else {
         side_full(s, rules)

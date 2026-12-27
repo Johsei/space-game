@@ -730,3 +730,19 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Gezählt und nachgestellt wurde ohne echtes Handy. Ob es sich flüssig anfühlt, zeigt nur das Gerät. Fällt ein Bild unter zehn Bilder pro Sekunde, wechselt die Stufe doch mitten im Flug. Die offene Karte belegt nun die ganze Zeit etwa 30 MB, auf „Niedrig“ wird sie deshalb wie früher erst beim Öffnen gebaut.
 
 **Abnahme:** 🧑 Wechsel zwischen außen, Brücke und Karte ohne Hängen.
+
+## AP-59 bis AP-61 Schwere, Schweben, Schiffe als Turm `[x]` (Wunsch von Jojo, 26.12.2026, E-066)
+
+- **Schwere (Kern, `weight.rs`):** Aus Schub, Drehung und Drehbeschleunigung des Schiffs folgt für jeden Ort, wohin etwas fällt, mit Corioliskraft. Server und Handy rechnen bitgleich
+- **Menschen:** gehen, wenn etwas sie auf den Boden drückt oder die Magnetschuhe halten. Reißen sie ab oder sind aus, schweben sie, stoßen an Wände, verletzen sich bei harten Aufschlägen und können sich festhalten, ziehen und abstoßen. Gilt genauso für Crew, Enterer und Verteidiger. Fliegt man ruhig weiter, während drei Enterer an Bord kommen, verliert man die Brücke in 3 (Kestrel), 20 (Heron) und 11 (Albatross) von 60 Fällen. Dreht man das Schiff dabei kräftig, höchstens in 2, weil niemand vorankommt
+- **Schonend fliegen:** Der Bordcomputer dreht sachter, wenn beim eigenen Schiff jemand zu Fuß unterwegs ist und niemand angreift. Ohne das warf schon das Andocken Leute von der Brücke
+- **Schiffe:** neue Decks quer zum Schub, Kestrel vier, Heron fünf, Albatross sechs, dazu der Gang zur Brücke. Der Schacht führt mit Aufzug und Leiter bis zur Schleuse im Bug und weiter in die Station. Tippt man im Aufzug noch einmal, fährt er ein Deck weiter. Schwebt jemand heran, gehen die Luken in den Decks auf
+- **Brücken:** Was hinten war, ist unten. Die Sitze liegen wie in einer Rakete über einem, mit Gurten. Der Kapitän der Albatross sitzt jetzt
+- **Bild:** eigener Körper und Haltungen im Schweben und am Haltegriff, Räume in beliebiger Lage zueinander samt Licht, weicher Übergang, wenn „oben“ sich ändert
+- **Bedienung:** Unter dem Ort steht das Gewicht. Tasten für Magnetschuhe (am Rechner B), Festhalten und Abstoßen
+- **Werkzeug:** `npm run light` rechnet nur noch geänderte Räume und nutzt alle Kerne
+- **Tests:** Schwere gegen von Hand nachgerechnete Werte (Schub, Drehung, Coriolis), jeder Ort zu Fuß erreichbar, Weg von der eigenen Brücke auf die eines anderen Schiffs, Entern. Zwei Handys mit echtem Server (`room.mjs --visit`). Angesehen auf allen drei Schiffen, hoch und quer
+
+**Grenzen:** Lose Gegenstände bleiben liegen. Kapseln für den langen Weg durch Carillon kommen mit AP-64. Niemand steigt sichtbar in den Sitz über sich, man wechselt in einer Kamerafahrt. Gemessen wurde ohne echtes Handy.
+
+**Abnahme:** 🧑 Man kommt ohne Anleitung schwerelos durch ein Schiff.

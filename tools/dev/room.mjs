@@ -55,23 +55,23 @@ await run(async () => {
     await grab(x.page);
     await draw(x.page, false);
   }
-  await Promise.all([[a, [[45, 0], [44, 0]]], [b, [[20, 0], [19, 0]]]].map(async ([x, way]) => {
-    await walk(x.page, way);
-    await x.page.evaluate(() => S.ride(false));
-    await x.until(() => S.now.foot.riding);
-    await x.until(() => !S.now.foot.riding);
-  }));
-  // From the tower of the Albatross it is two decks down.
-  await a.page.evaluate(() => S.ride(false));
-  await a.until(() => S.now.foot.at.y < 0 && !S.now.foot.riding);
-  /** Through the lock into the hall, to a place on the own side of the globe. */
-  const out = async (x, port) => {
-    await walk(x.page, port);
+  /** With the lift as far as it goes, up through the nose into the station or down again. */
+  const ride = (x, up, there) => x.until(([up, there]) => {
+    const f = S.now.foot;
+    const done = !f.riding && (there == null ? !f.atHome && f.places[0].station !== undefined : Math.abs(f.at.y - there) < 0.1);
+    if (!done && !f.riding) S.ride(up);
+    return done;
+  }, [up, there]);
+  /** Through the shaft and the lock into the hall, to a place on the own side of the globe. */
+  const out = async (x) => {
+    await walk(x.page, [[-3, 0], [0, 0]]);
+    await ride(x, true);
     const { x: px, z: pz } = await x.page.evaluate(() => S.now.foot.at);
     const far = Math.hypot(px, pz);
-    await walk(x.page, [...[165, 90, 32, 11].map((r) => [px * r / far, pz * r / far])]);
+    // Around the plants at 19 m
+    await walk(x.page, [[165, 0], [90, 0], [32, 0], [19, 3.5], [11, 0]].map(([r, s]) => [(px * r - pz * s) / far, (pz * r + px * s) / far]));
   };
-  await Promise.all([out(a, [[60, 0], [106, 0], [110, 0]]), out(b, [[32, 0], [43, 0], [68, 0], [72, 0]])]);
+  await Promise.all([out(a), out(b)]);
   check(true, "both have walked through the locks into the station");
   const meets = (x, id) => x.until((id) => S.now.foot.people.some((p) => !p.local && p.id === id), id);
   await Promise.all([meets(b, await a.page.evaluate(() => S.room.me)), meets(a, await b.page.evaluate(() => S.room.me))]);
@@ -88,24 +88,21 @@ await run(async () => {
   }
   if (args.includes("--visit")) {
     const ship = await b.page.evaluate(() => S.now.foot.places.find((p) => p.model === 2));
-    const [c, s] = [Math.cos(ship.angleRad), Math.sin(ship.angleRad)];
-    const there = (x) => [ship.at.x + x * c, ship.at.z - x * s];
-    const lock = there(108.2);
+    // Her nose, 108.2 m up the decks
+    const q = ship.turn;
+    const lock = [ship.at.x + 108.2 * 2 * (q.x * q.y - q.w * q.z), ship.at.z + 108.2 * 2 * (q.y * q.z + q.w * q.x)];
     const far = Math.hypot(...lock);
     // Around the globe, and into the arm where the Albatross lies
     const { x: bx, z: bz } = await b.page.evaluate(() => S.now.foot.at);
     const [from, to] = [Math.atan2(bz, bx), Math.atan2(lock[1], lock[0])];
     const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from));
     await walk(b.page, [...[0.2, 0.4, 0.6, 0.8, 1].map((t) => [14 * Math.cos(from + turn * t), 14 * Math.sin(from + turn * t)]),
-      ...[32, 90, 165].map((r) => [lock[0] * r / far, lock[1] * r / far]), there(104)]);
+      ...[[19, 3.5], [32, 0], [90, 0], [165, 0], [far + 1, 0]].map(([r, s]) => [(lock[0] * r - lock[1] * s) / far, (lock[1] * r + lock[0] * s) / far])]);
+    await b.until(() => S.now.foot.places[0].model === 2);
     check(await b.page.evaluate(() => S.now.foot.places[0].model === 2), "Ben is aboard Ada's ship");
     await a.page.evaluate(() => S.toHelm());
-    await walk(b.page, [[82, 0], [77, 0], [60, 0], [44, 0]]);
-    for (const y of [5, 20]) {
-      await b.page.evaluate(() => S.ride(true));
-      await b.until((y) => S.now.foot.at.y > y && !S.now.foot.riding, y);
-    }
-    await walk(b.page, [[48.4, 0], [48.6, 2.6]]);
+    await ride(b, false, 46.6);
+    await walk(b.page, [[-3, 0], [-28, 0], [-28, 2.2]]);
     await b.page.evaluate(() => { const [p, q] = [S.now.foot.people.find((p) => p.seated).at, S.now.foot.at]; R.stroll.yaw = Math.atan2(-(p.z - q.z), p.x - q.x) - S.now.foot.turnedRad; });
     if (pictures) {
       await draw(b.page, true);

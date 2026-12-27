@@ -7,10 +7,12 @@ import type { CabinMat } from "../cabin";
 import { Kit, type V3 } from "../kit";
 import { random } from "../textures";
 import type { Post } from "./crew";
-import { chair, door, facing, keys, type Mats, monitor, plate, post, projector, type Room, type ScreenAt, tiles, wall, windows } from "./parts";
+import { aftDeck, belted, chair, facing, keys, type Mats, monitor, plate, post, projector, type Room, type ScreenAt, tiles, wall, wayIn, windows } from "./parts";
 
 const LOW = -0.12;
 const TOP = 2.42;
+/** Where the way from the decks comes up: from here to the aft deck, half as wide; as in core/src/inside.rs. */
+const IN = { from: 0.46, half: 0.53 };
 /** Corners of the window band from port to starboard: along the sill and along the head. */
 const mirror = (p: readonly V3[]): V3[] => [...p, ...[...p].reverse().map(([x, y, z]) => [-x, y, z] as V3)];
 const SILL = mirror([[-3.6, 0.62, -0.9], [-3.1, 0.56, -3.1], [-1.2, 0.52, -4.5]]);
@@ -38,12 +40,17 @@ export function heron(m: Mats): Room {
   }
 
   // Floor in two heights
-  tiles(k, -3.6, -4.6, 3.6, 2.5, LOW);
-  k.box("panel", 2.5, -LOW, 3.6, [0, LOW / 2 - 0.01, 0.7], [0, 0, 0], 0.03);
-  tiles(k, -1.2, -1.05, 1.2, 2.45, 0.01);
+  tiles(k, -3.6, -4.6, 3.6, IN.from, LOW);
+  k.box("panel", 2.5, -LOW, IN.from + 1.1, [0, LOW / 2 - 0.01, (IN.from - 1.1) / 2], [0, 0, 0], 0.03);
+  tiles(k, -1.2, -1.05, 1.2, IN.from - 0.02, 0.01);
+  // Behind the commander one comes in from the decks.
+  for (const s of [1, -1]) {
+    tiles(k, s > 0 ? IN.half + 0.1 : -3.6, IN.from, s > 0 ? 3.6 : -IN.half - 0.1, 2.5, LOW);
+  }
+  wayIn(k, LOW, 2.5, IN.half, 2.5 - IN.from);
   k.box("strip", 2.3, 0.012, 0.012, [0, -0.06, -1.108]);
   k.box("orange", 2.5, 0.03, 0.02, [0, -0.012, -1.1]);
-  for (const s of [1, -1]) k.box("strip", 0.012, 0.012, 3.3, [s * 1.258, -0.05, 0.7]);
+  for (const s of [1, -1]) k.box("strip", 0.012, 0.012, IN.from + 1, [s * 1.258, -0.05, (IN.from - 1.1) / 2]);
 
   // Walls, ceiling with heavy ribs
   for (const s of [1, -1] as const) {
@@ -51,10 +58,7 @@ export function heron(m: Mats): Room {
     if (s > 0) wall(k, rnd, b, a, LOW, TOP, "panel");
     else wall(k, rnd, a, b, LOW, TOP, "panel");
   }
-  wall(k, rnd, [-3.6, 2.5], [-0.7, 2.5], LOW, TOP, "panel");
-  wall(k, rnd, [0.7, 2.5], [3.6, 2.5], LOW, TOP, "panel");
-  k.box("panel", 1.5, 0.4, 0.1, [0, TOP - 0.12, 2.5]);
-  door(k, [0, 0.01, 2.46], Math.PI);
+  aftDeck(k, -3.6, 3.6, LOW, TOP, 2.5);
   plate(k, "black", [...HEAD.map(([x, z]) => [x, TOP + 0.05, z] as V3), [3.7, TOP + 0.05, 2.6], [-3.7, TOP + 0.05, 2.6]]);
   for (let i = 0; i < 6; i++) {
     const z = 2.2 - i * 0.8;
@@ -75,18 +79,15 @@ export function heron(m: Mats): Room {
     for (const dx of [-0.22, 0.22]) k.rod("steel", [at[0] + dx, at[1] + 0.24, at[2] - 0.05], [at[0] + dx, TOP, at[2] - 0.05], 0.018, 8);
   }
 
-  // Behind the commander: state of the ship beside the door, stowage, a hatch in the floor
+  // Behind the commander: state of the ship at the sides, stowage
   for (const [s, shows] of [[-1, "ship"], [1, "orbit"]] as const) {
-    monitor(k, { shows, w: 0.96, h: 0.64, at: [s * 1.75, 1.45, 2.36], to: [s * 1.2, 1.45, 0] }, screens, "amber", 0.07);
+    monitor(k, { shows, w: 0.96, h: 0.64, at: [s * 3.46, 1.45, 1.1], to: [0, 1.45, 0.4] }, screens, "amber", 0.07);
     for (let i = 0; i < 3; i++) {
       k.box("pale", 0.44, 0.5, 0.42, [s * (1.62 + i * 0.5), LOW + 0.26, 2.2], [0, 0, 0], 0.03);
       k.box("black", 0.2, 0.03, 0.012, [s * (1.62 + i * 0.5), LOW + 0.4, 1.985]);
       k.box("orange", 0.36, 0.02, 0.012, [s * (1.62 + i * 0.5), LOW + 0.08, 1.985]);
     }
   }
-  k.torus("steel", 0.36, 0.02, [0, 0.02, 1.45], [Math.PI / 2, 0, 0], 8, 40);
-  k.tube("panel", 0.34, 0.34, 0.03, [0, 0.015, 1.45], [0, 0, 0], 40);
-  k.torus("orange", 0.09, 0.012, [0, 0.045, 1.45], [Math.PI / 2, 0, 0], 8, 24);
 
   // The two pilots ahead, sensors and weapons further out
   for (const [x, z, yaw, w, person, duty, shows] of [
@@ -117,7 +118,7 @@ export function heron(m: Mats): Room {
   return {
     origin: { x: 23.55, y: 9 },
     seat: { at: [0, 0.01, 0.12], hand: [0.3, 0.78, 0.42], fingers: [-0.1, 0.1, 0.95], palm: [0, -1, 0.1], grip: 0.25, lean: 0.05, up: 0, back: 0 },
-    group: k.build(m), glass, screens, crew, sights: [table, new THREE.Vector3(0, 1.6, -12), new THREE.Vector3(...eye)],
+    belts: belted(m, [0, 0.01, 0.12]), group: k.build(m), glass, screens, crew, sights: [table, new THREE.Vector3(0, 1.6, -12), new THREE.Vector3(...eye)],
     tall: { eye, pitch: -20, fov: 78 }, wide: { eye, pitch: -14, fov: 64 },
     holo: { at: table, size: 0.52, foot: 0.99 },
     lamps: [
