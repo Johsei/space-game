@@ -26,6 +26,7 @@ import { Fleet, FOE, FRIEND } from "./fleet";
 import { guide, Harbour } from "./harbour";
 import { AimMarks } from "./inside/aim";
 import { HOLE } from "./inside/skirmish";
+import { TO_LADDER } from "./inside/walkers";
 import { type Look, STRAIGHT, watchFingers } from "./look";
 import { buildLongshore, buildStation, HIGHWATCH_DRUMS, RING_M, type Station } from "./models";
 import { qualityOf } from "./quality";
@@ -915,6 +916,9 @@ export class SortieRenderer extends CombatRenderer {
   private lies = false;
   /** Left of the turn of the head into a capsule, 1..0. */
   private turns = 0;
+  /** The same for the turn towards a ladder, and which way they climb. */
+  private takes = 0;
+  private climbs?: boolean;
 
   /** On foot the finger on the picture turns the head, and the way ahead is where one looks. */
   private walkOn(dt: number): void {
@@ -943,6 +947,18 @@ export class SortieRenderer extends CombatRenderer {
       this.stroll.yaw = Math.atan2(Math.sin(this.stroll.yaw), Math.cos(this.stroll.yaw)) * k;
       this.stroll.pitch *= k;
       this.turns = rest;
+    }
+    // Whoever takes hold of a ladder looks at it, and where it leads. Then the eyes are free again.
+    const { climbsUp, turnedRad, tippedRad } = session.now.foot;
+    if (climbsUp !== undefined && climbsUp !== this.climbs) this.takes = 1;
+    this.climbs = climbsUp;
+    if (this.takes > 0) {
+      const rest = Math.max(0, this.takes - dt / 0.8);
+      const k = 1 - THREE.MathUtils.smootherstep(rest, 0, 1) / THREE.MathUtils.smootherstep(this.takes, 0, 1);
+      const off = TO_LADDER - turnedRad - this.stroll.yaw;
+      this.stroll.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * k;
+      this.stroll.pitch += ((climbsUp ? 0.3 : -0.45) - tippedRad - this.stroll.pitch) * k;
+      this.takes = climbsUp === undefined ? 0 : rest;
     }
     this.levelHead();
     Object.assign(session.walk, { facingRad: this.stroll.yaw, pitchRad: this.stroll.pitch });

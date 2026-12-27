@@ -818,3 +818,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Der Absturz am Rand des alten Parks ließ sich im Container nicht nachstellen. Seine wahrscheinliche Ursache, die Kante selbst, gibt es nicht mehr; ob er weg ist, zeigt erst das iPhone. Häuser im Land haben kein Inneres. Ferne Menschen sieht man nicht.
 
 **Abnahme:** 🧑 im Park losgehen, bis an ein Ende und einmal rundherum.
+
+## AP-67 Leiter und Aufzug getrennt `[x]` (Rückmeldung von Jojo, 27.12.2026, E-069)
+
+- **Zwei Wege:** Der runde Schacht in der Mitte gehört der Leiter, mit einer Luke in jedem Deck. *Heron* und *Albatross* haben daneben eine geschlossene Kabine mit Türen, die *Kestrel* ist dafür zu klein. Vorher fuhr eine Plattform im Leiterschacht
+- **Klettern statt Schweben:** Hände und Füße greifen Sprosse für Sprosse, bei anderen und in der eigenen Sicht. Tempo nach Gewicht (`CLIMB` in `person.rs`), der Stick kehrt auf halbem Weg um
+- **Kern:** `Shaft` für beide Wege, Wände der Kabine als Hindernis, Wegsuche wägt Leiter und Aufzug ab. Im Raum mit anderen übertragen
+- **Bild:** Luken, Türen, Kabine mit eigenem Licht. Ist sie unterwegs, ruhen die Räume dahinter
+- **Tests:** Klettern und Fahren (`weight.rs`), Kabine erreichbar und dicht (`inside.rs`), Hände und Füße auf Sprossen (`inside.test.ts`), im Rucklertest kein neuer Shader (`hitch.mjs --ways decks`). Angesehen in allen drei Schiffen, hoch und quer, mit WebGPU und WebGL
+
+**Grenzen:** Die Kabine wartet auf jedem Deck, zwei Menschen können also gleichzeitig auf verschiedenen Decks einsteigen.
+
+**Abnahme:** 🧑 in der *Heron* einmal mit der Leiter und einmal mit dem Aufzug von der Brücke zur Luke.

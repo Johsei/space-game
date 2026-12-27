@@ -40,6 +40,16 @@ const BLOCKS = new Map(PLAN.blocks.map((b) => [b.key, b]));
 /** What is in no room, and everything before the file is there, gets this much from all sides. */
 export const PLAIN = 0.5;
 
+/** A texel that belongs to no room and keeps `PLAIN`. */
+export function spare({ size: [W, H, D], blocks }: Plan): Three {
+  for (let z = D - 1; z >= 0; z--) for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const p = [x, y, z];
+    if (!blocks.some(({ at, n }) => p.every((v, i) => v >= at[i] && v < at[i] + n[i]))) return [x, y, z];
+  }
+  return [0, 0, 0];
+}
+const SPARE = spare(PLAN);
+
 /** From the axes of the room into the texture, 0..1 each: rows of a matrix. */
 export function intoTexture(b: Block, [W, H, D]: Three): THREE.Matrix4 {
   const [x, z] = b.way;
@@ -83,11 +93,12 @@ export class Lit {
   private readonly now = new THREE.Matrix4();
   private at = -1;
 
-  constructor(key: string, private readonly frame: THREE.Object3D, private readonly lamps: Glow = STEADY) {
+  /** `one`: everything gets the light of this place in the room, for what has moved out of it. */
+  constructor(key: string, private readonly frame: THREE.Object3D, private readonly lamps: Glow = STEADY, one?: Three) {
     const b = BLOCKS.get(key);
     const [W, H, D] = PLAN.size;
     const size = [W, H, 2 * D];
-    const at = b?.at ?? [0, 0, 0];
+    const at = b?.at ?? SPARE;
     const n = b?.n ?? [1, 1, 1];
     for (let i = 0; i < 3; i++) {
       this.low.setComponent(i, (at[i] + 0.5) / size[i]);
@@ -95,6 +106,13 @@ export class Lit {
     }
     if (!b) return;
     this.into = intoTexture(b, PLAN.size);
+    if (one) {
+      const at = new THREE.Vector3(...one).applyMatrix4(this.into);
+      at.fromArray(at.clamp(this.low, this.high).toArray().map((v, i) => (Math.floor(v * size[i]) + 0.5) / size[i]));
+      this.low.copy(at);
+      this.high.copy(at);
+      return;
+    }
     const f = FLOOR_OF.get(key);
     if (!f) return;
     const [w, d] = FLOORS.size;

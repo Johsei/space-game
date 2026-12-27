@@ -228,3 +228,59 @@ fn nobody_flies_into_a_station_because_the_helm_is_empty() {
         assert_eq!(s.flights[0].watch, Watch::Alone);
     }
 }
+
+#[test]
+fn a_ladder_is_climbed_hand_over_hand_and_a_lift_ridden() {
+    let plan = ship(Class::Heron);
+    let (ladder, lift) = (plan.ladder.unwrap(), plan.lift.unwrap());
+    let mut s = State::empty(5);
+    s.enter(1, Class::Heron, Start::Raid);
+    burn(&mut s, 1.0, 1.0);
+    let full = s.felt_by(0).norm();
+    burn(&mut s, 0.9 * G0 / full, 4.0);
+    s.get_up(0);
+    let stand = |s: &mut State, at: Vec3, y: f64| {
+        let me = &mut s.flights[0].person;
+        (me.r, me.v) = (Vec3::new(at.x, y, at.z), Vec3::ZERO);
+        s.ride(0, true);
+        assert!(s.flights[0].person.lift.is_some());
+    };
+    let ahead = |ahead| Walk {
+        ahead,
+        ..Walk::default()
+    };
+    // At 0.9 g nobody climbs faster than people do, about 1.3 m/s, and always beside the rungs.
+    let from = ladder.stops[1];
+    stand(&mut s, ladder.at, from);
+    let rungs = plan.rungs().unwrap();
+    let mut n = 0;
+    while s.flights[0].person.lift.is_some() {
+        let me = step(&mut s, Walk::default());
+        n += 1;
+        assert!(me.v.y.abs() < 1.31 && n < 60 * 20, "{me:?}");
+        let off = me.r.x.abs().max((me.r.z - rungs.z).abs());
+        assert!(me.r.y < from + 0.1 || off < 0.02, "{me:?}");
+    }
+    let took = f64::from(n) * STEP.0;
+    let high = ladder.stops[2] - from;
+    assert!((s.flights[0].person.r.y - ladder.stops[2]).abs() < 1e-9);
+    assert!(took > high / 1.3 && took < high / 1.3 + 2.0, "{took} s");
+    // Half way the stick turns them back.
+    stand(&mut s, ladder.at, from);
+    for _ in 0..240 {
+        step(&mut s, ahead(1.0));
+    }
+    assert_eq!(s.flights[0].person.lift, Some(ladder.stops[2]));
+    step(&mut s, ahead(-1.0));
+    assert_eq!(s.flights[0].person.lift, Some(from));
+    // The cab is faster, and does not care for the stick.
+    stand(&mut s, lift.at, from);
+    let mut fastest = 0.0_f64;
+    let mut n = 0;
+    while s.flights[0].person.lift.is_some() {
+        fastest = fastest.max(step(&mut s, ahead(-1.0)).v.y);
+        n += 1;
+    }
+    assert!((s.flights[0].person.r.y - lift.stops[2]).abs() < 0.1);
+    assert!(fastest > 4.0 && f64::from(n) * STEP.0 < took * 0.7);
+}

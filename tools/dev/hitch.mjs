@@ -41,6 +41,18 @@ const isLost = (page) => page.evaluate(() => {
 });
 const lost = (ship, view) => ({ ship, start: "flight-start-fight", setup: view && { view }, act: wounded, s: 240, end: isLost });
 
+/** `go(x, z)` in the page: a step towards there on foot; true once one is there. */
+const walks = (page) => page.evaluate(() => {
+  window.go = (x, z) => {
+    const { at, turnedRad } = S.now.foot;
+    const way = Math.hypot(x - at.x, z - at.z);
+    const yaw = Math.atan2(at.z - z, x - at.x) - turnedRad;
+    Object.assign(S.walk, { ahead: way < 0.25 ? 0 : Math.min(1, way), aside: 0, facingRad: yaw });
+    R.stroll.yaw = yaw;
+    return way < 0.25;
+  };
+});
+
 /** The ship, how the flight begins, what happens, and how many seconds of pictures belong to it (`end`: 4 s after that is true). */
 const WAYS = {
   "lost-Kestrel": lost("Kestrel"),
@@ -77,16 +89,9 @@ const WAYS = {
   })), s: 30, dt: 0.2 },
   // By capsule into the cylinder of Tidewater, through the park, over the country and back to the lift (AP-69).
   park: { ship: "Kestrel", start: "flight-stay", act: async (page) => {
+    await walks(page);
     await page.evaluate(() => {
       const pass = (s) => { for (let i = 0; i < s * 20; i++) S.advance(0.05); };
-      window.go = (x, z, most = 900) => {
-        const { at, turnedRad } = S.now.foot;
-        const way = Math.hypot(x - at.x, z - at.z);
-        const yaw = Math.atan2(at.z - z, x - at.x) - turnedRad;
-        Object.assign(S.walk, { ahead: way < 0.4 ? 0 : Math.min(1, way), aside: 0, facingRad: yaw });
-        R.stroll.yaw = yaw;
-        return way < 0.4 || --most <= 0;
-      };
       S.toHelm();
       S.travel(3);
       pass(1);
@@ -107,6 +112,17 @@ const WAYS = {
     window.goals ??= [[20, 2], [60, 30], [160, 60], [163, -190]];
     if (goals.length && go(...goals[0])) goals.shift();
     return goals.length === 0;
+  }) },
+  // Up in the lift of a ship and down its ladder (AP-67).
+  decks: { ship: "Heron", start: "flight-stay", act: async (page) => {
+    await walks(page);
+    await page.evaluate(() => S.getUp());
+  }, s: 60, end: (page) => page.evaluate(() => {
+    const { foot } = S.now;
+    window.plan ??= [() => go(-1.5, 0), () => go(0.2, -1.36), () => go(1.55, -1.36), () => S.ride(true) ?? true, () => go(0.2, -1.36), () => go(0, 0), () => S.ride(false) ?? true, () => go(-1.5, 0)];
+    if (foot.seated || foot.riding) return false;
+    if (plan.length && plan[0]()) plan.shift();
+    return plan.length === 0;
   }) },
   // The map is made ready while one flies: when it opens nothing may be missing (AP-58).
   map: { ship: "Kestrel", start: "flight-start", act: async (page) => {

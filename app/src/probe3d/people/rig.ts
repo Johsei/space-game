@@ -271,6 +271,12 @@ export class Rig {
     for (const { s, at, turn: q } of feet) this.limb([`${s} Thigh`, `${s} Calf`, `${s} Foot`], at, 1, q, [s === "L" ? 0.25 : -0.25, 0, 1]);
   }
 
+  /** Brings an ankle to a place; the foot stays turned as it is, the knee goes ahead and outwards. */
+  step(side: Side, target: Vec, share: number): void {
+    const hold = this.worldTurn(`${side} Foot`);
+    this.limb([`${side} Thigh`, `${side} Calf`, `${side} Foot`], target, share, hold, [side === "L" ? 0.5 : -0.5, 0, 1]);
+  }
+
   /** Two bones that end at a place. `knee`: the way they bend; without one the way they already do. */
   private limb(bones: readonly [string, string, string], target: Vec, share: number, hold?: Quat, knee?: Vec): void {
     if (share <= 0) return;

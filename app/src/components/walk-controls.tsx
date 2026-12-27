@@ -121,7 +121,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
-        <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, " · Aufzug") : where}</Text>
+        <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, foot.climbsUp === undefined ? " · Aufzug" : " · Leiter") : where}</Text>
         <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
@@ -150,8 +150,8 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
         {!(choosing && goals.length > 1) && <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
           {goals.length === 1 && <TouchButton both main icon="capsule" label={goals[0].label} testID="walk-capsule" height={50} onTap={() => leave(goals[0].stop)} />}
           {goals.length > 1 && <TouchButton both main icon="capsule" label="Kapsel" testID="walk-capsule" height={50} onTap={() => setChoosing(true)} />}
-          {foot.canRideUp && <TouchButton both main icon="rise" label="Nach oben" testID="walk-up" height={50} onTap={() => session.ride(true)} />}
-          {foot.canRideDown && <TouchButton both main icon="sink" label="Nach unten" testID="walk-down" height={50} onTap={() => session.ride(false)} />}
+          {foot.canRideUp && <TouchButton both main icon={foot.atLadder ? "climb" : "rise"} label={foot.atLadder ? "Leiter hoch" : "Aufzug hoch"} testID="walk-up" height={50} onTap={() => session.ride(true)} />}
+          {foot.canRideDown && <TouchButton both main icon={foot.atLadder ? "descend" : "sink"} label={foot.atLadder ? "Leiter runter" : "Aufzug runter"} testID="walk-down" height={50} onTap={() => session.ride(false)} />}
           {foot.canSit ? <TouchButton both main icon="sit" label={foot.atHome ? "Hinsetzen" : "Schiff übernehmen"} testID="walk-sit" height={50} onTap={() => session.sitDown()} />
             : (!armed || !foot.onFoe) && <TouchButton both icon="steer" label="Zurück ans Steuer" testID="walk-helm" height={44} onTap={() => session.toHelm()} />}
           {foot.mayShoot && (

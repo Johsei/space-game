@@ -20,7 +20,7 @@ fn near(a: Vec3, b: Vec3, off: f64) -> bool {
     (a - b).norm() < off
 }
 
-/// Every place that can be reached on foot and by lift from `start`, on a grid of 20 cm.
+/// Every place that can be reached on foot, by ladder and by lift from `start`, on a grid of 20 cm.
 fn reached(plan: &Plan, start: Vec3) -> Vec<Vec3> {
     const GRID: f64 = 0.2;
     let key = |p: Vec3| {
@@ -51,8 +51,8 @@ fn reached(plan: &Plan, start: Vec3) -> Vec<Vec3> {
 fn every_room_can_be_reached_from_the_port() {
     for (name, plan) in plans() {
         let start = if plan.tower {
-            // Where the lift from the port stops.
-            Vec3::new(0.0, *plan.lift.unwrap().stops.last().unwrap(), 0.0)
+            // Where the ladder from the port ends.
+            Vec3::new(0.0, *plan.ladder.unwrap().stops.last().unwrap(), 0.0)
         } else {
             plan.stand(Vec3::new(plan.port - 1.5, LOCK_FLOOR, 0.0), |_| true)
         };
@@ -75,9 +75,31 @@ fn every_room_can_be_reached_from_the_port() {
         }
         for (up, way) in [(true, "up"), (false, "down")] {
             assert!(
-                plan.lift.is_none() || all.iter().any(|q| plan.stop(*q, up).is_some()),
-                "{name}: no lift {way}"
+                plan.lift.or(plan.ladder).is_none()
+                    || all.iter().any(|q| plan.stop(*q, up).is_some()),
+                "{name}: no way {way}"
             );
+        }
+        // Into the cab on every deck, and not through its walls
+        for (l, y) in plan
+            .lift
+            .filter(|_| plan.tower)
+            .iter()
+            .flat_map(|l| l.stops.iter().map(move |y| (l, *y)))
+        {
+            let at = Vec3::new(l.at.x, y, l.at.z);
+            assert!(
+                all.iter().any(|q| near(*q, at, 0.2)),
+                "{name}: the lift at {y}"
+            );
+            assert!(
+                plan.stop(at, y < l.stops[1]).is_some(),
+                "{name}: the lift at {y}"
+            );
+            for (x, z) in [(1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                let through = at + Vec3::new(x, 0.0, z) * (l.radius + 0.06);
+                assert!(!plan.free(through), "{name}: the wall at {y}");
+            }
         }
     }
 }
@@ -166,7 +188,7 @@ fn go_ashore(s: &mut State) {
     obey(s, 0, Order::GetUp);
     run_to(s, 0, Vec3::new(0.0, 22.9, 0.0), 600);
     obey(s, 0, Order::Ride(true));
-    wait(s, 120);
+    wait(s, 300);
     let me = s.flights[0].person;
     assert_eq!(me.place, Place::Station(Station::Carillon));
     assert!(near(me.r, Vec3::new(171.0, -1.0, 0.0), 0.3), "{me:?}");
@@ -183,14 +205,26 @@ fn from_the_own_helm_to_the_bridge_of_another_ship() {
     run_to(&mut s, 0, arm(27.0), 3_000);
     run_to(&mut s, 0, arm(180.0), 9_000);
     assert_eq!(s.flights[0].person.place, Place::Ship(other));
-    // The lift takes them in to the highest deck, and then down to the one of the bridge.
-    wait(&mut s, 240);
-    // Asked again on the way it goes on to the stop after that, and does not turn round.
-    for down in [false, false, false, true] {
-        obey(&mut s, 0, Order::Ride(down));
+    // Along the ladder to the highest deck, and with the lift down to the one of the bridge.
+    wait(&mut s, 600);
+    let lift = ship(Class::Heron).lift.unwrap();
+    run_to(&mut s, 0, Vec3::new(0.4, 60.4, lift.at.z), 600);
+    run_to(&mut s, 0, lift.at + Vec3::new(0.0, 60.4, 0.0), 600);
+    // Asked again on the way it goes on to the stop after that, or turns back.
+    for up in [false, false, false, false, true] {
+        obey(&mut s, 0, Order::Ride(up));
         wait(&mut s, 5);
     }
-    wait(&mut s, 600);
+    assert_eq!(s.flights[0].person.lift, Some(60.4));
+    wait(&mut s, 120);
+    for _ in 0..3 {
+        obey(&mut s, 0, Order::Ride(false));
+        wait(&mut s, 5);
+    }
+    wait(&mut s, 900);
+    let me = s.flights[0].person.r;
+    run_to(&mut s, 0, Vec3::new(0.4, me.y, me.z), 600);
+    run_to(&mut s, 0, Vec3::new(-0.8, me.y, 0.0), 600);
     let helm = ship(Class::Heron).helm.unwrap();
     run_to(&mut s, 0, helm.beside, 2_000);
     // The seat there belongs to somebody else.
@@ -313,7 +347,8 @@ fn the_people_of_a_station_do_things_and_walk_through_nobody() {
             if f.me.lift.is_none() {
                 assert!(off_the_floor(&s, f.me.place, f.me.r) < 0.05, "{n}: {f:?}");
             }
-            assert!(f.me.v.norm() < 2.6, "{f:?}");
+            let most = if f.me.lift.is_some() { 5.1 } else { 2.6 };
+            assert!(f.me.v.norm() < most, "{f:?}");
             let gap = (f.me.r - me.r).norm();
             assert!(gap > 0.4, "{n}: {gap} m from {f:?}");
         }
