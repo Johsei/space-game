@@ -142,7 +142,7 @@ function living(m: Materials): THREE.Group {
       k.rod("hull", [0, y, 12], [0, y, ground], 1.52, 12);
       // The capsules run down at the side.
       k.box("dark", 0.3, 0.16, ground - 12, [0, y + 1.58, (ground + 12) / 2]);
-      for (let z = 40; z < ground - 41; z += 40) k.torus("steel", 1.6, 0.16, [0, y, z], [0, 0, 0], 6, 20);
+      for (let z = 40; z < ground - 41; z += 40) k.torus("steel", 1.6, 0.16, [0, y, z], [0, 0, 0], 4, 14);
     });
     k.torus("steel", 14, 3, [0, y, 0], FLAT, 6, 24);
   }

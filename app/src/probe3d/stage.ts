@@ -1034,12 +1034,18 @@ export abstract class Stage extends View {
     this.scene.environment = qualityOf(this.opt.quality).cinema ? mirror.sky(this.backdrop.group) : mirror.plain(l, up, height, dir);
   }
 
+  /** Whether one is somewhere without a view of what lies in the Sun, or a far one at most. */
+  protected get sunless(): boolean {
+    return false;
+  }
+
   private aimSun(): void {
     const { level, dark } = { level: qualityOf(this.opt.quality), dark: this.dimmed || this.sun.intensity === 0 };
     const sun = this.backdrop.sun.value;
-    // Through a window nobody sees the edge of a shadow as sharply.
+    // Through a window nobody sees the edge of a shadow as sharply; from where the Sun does not get in, hardly a shadow.
+    this.shadeClose.rest = this.sunless ? 40 : 0;
     this.shadeClose.aim(this.scene, sun, this.shadowArea(), level.shadowMap, dark, this.indoors ? 2 : 1);
-    this.shadeWide.rest = this.indoors ? 7 : 1;
+    this.shadeWide.rest = this.sunless ? 40 : this.indoors ? 7 : 1;
     this.shadeWide.aim(this.scene, sun, this.wideArea(), level.wideShadow, dark);
   }
 

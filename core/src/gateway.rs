@@ -315,10 +315,34 @@ const fn dock_things() -> [Thing; DOCK_THINGS] {
         let mut k = 0;
         while k < 6 {
             let (x, side) = (BERTHS[k], if k % 2 == 0 { 1.0 } else { -1.0 });
-            all[n] = thing(What::Suits, x + side * 4.6, FLOOR, z + side * 3.05, (2.2, 0.25));
-            all[n + 1] = thing(What::Crate, x - side * 5.2, FLOOR, z + side * 2.4, (1.2, 0.8));
-            all[n + 2] = thing(What::Bench, x - side * 4.4, FLOOR, z - side * 3.0, (1.6, 0.25));
-            all[n + 3] = thing(What::Console, x + side * 4.4, FLOOR, z - side * 2.9, (1.4, 0.4));
+            all[n] = thing(
+                What::Suits,
+                x + side * 4.6,
+                FLOOR,
+                z + side * 3.05,
+                (2.2, 0.25),
+            );
+            all[n + 1] = thing(
+                What::Crate,
+                x - side * 5.2,
+                FLOOR,
+                z + side * 2.4,
+                (1.2, 0.8),
+            );
+            all[n + 2] = thing(
+                What::Bench,
+                x - side * 4.4,
+                FLOOR,
+                z - side * 3.0,
+                (1.6, 0.25),
+            );
+            all[n + 3] = thing(
+                What::Console,
+                x + side * 4.4,
+                FLOOR,
+                z - side * 2.9,
+                (1.4, 0.4),
+            );
             n += 4;
             k += 1;
         }

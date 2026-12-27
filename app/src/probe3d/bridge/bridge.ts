@@ -187,6 +187,11 @@ export class Bridge implements Inner {
     return this.interior.windows;
   }
 
+  /** Whether the Sun gets in where the player is. */
+  get sunny(): boolean {
+    return this.interior.sunny;
+  }
+
   get atBridge(): boolean {
     return this.interior.bridge;
   }

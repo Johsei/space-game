@@ -890,6 +890,10 @@ export class SortieRenderer extends CombatRenderer {
     cabin.quaternion.copy(q);
   }
 
+  protected override get sunless(): boolean {
+    return this.strolling && this.bridge?.sunny === false;
+  }
+
   protected override get atHelm(): boolean {
     return !this.strolling;
   }
