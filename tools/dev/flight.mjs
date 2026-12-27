@@ -651,6 +651,7 @@ async function lesson() {
   await page.getByTestId("flight-fire").click();
   await page.evaluate(() => { for (let i = 0; i < 2000 && S.lesson.step === 4; i++) S.advance(0.05); });
   await told(6);
+  await page.getByTestId("flight-radio").click();
   await page.getByTestId("flight-ask").click();
   await page.evaluate(() => { for (let i = 0; i < 80; i++) S.advance(0.05); });
   await page.waitForTimeout(500);

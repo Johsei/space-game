@@ -3,7 +3,7 @@
 import type { Quaternion, Vector } from "@/core/pilot";
 import { factsOf, type ShipModel, type SortieOrbit, SortiePhase, SortieReference } from "@/core/sortie";
 
-import { boardersOf, STATIONS_AT } from "./contacts";
+import { boardersOf, contactOf, STATIONS_AT } from "./contacts";
 import type { Flight } from "./flight";
 import { alarm, metres, pace, SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
 
@@ -97,6 +97,15 @@ export function orbitPicture(o: SortieOrbit, position: Vector, velocity: Vector,
   };
 }
 
+/** What the main display says about what is chosen. */
+function chosen(session: Flight): Pick<BridgeData, "goal" | "distance" | "closing"> {
+  const { approach, goal } = session.now;
+  if (session.seeks) return { goal: STATION_NAME[goal], distance: metres(approach.distanceM), closing: pace(approach.closingMPerS) };
+  const contact = session.picked === undefined ? undefined : contactOf(session, session.picked);
+  if (!contact) return { goal: "keins gewählt", distance: "", closing: "" };
+  return { goal: contact.name, distance: metres(contact.passing.distanceM), closing: pace(contact.passing.closingMPerS) };
+}
+
 export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeData["orbit"], path?: SortieOrbit): BridgeData {
   const { now, around, view } = session;
   const { fight, approach: a } = now;
@@ -106,7 +115,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
   const ships = now.ships.filter((s) => s.phase === SortiePhase.Free);
   const things: { kind: BlipKind; at: Vector }[] = [
     ...STATIONS_AT[now.body].map((s) => ({
-      kind: s === now.goal ? "goal" as const : "station" as const, at: around.stations[s],
+      kind: s === now.goal && session.seeks ? "goal" as const : "station" as const, at: around.stations[s],
     })),
     ...around.traffic.map((at) => ({ kind: "vessel" as const, at })),
     ...ships.map((s) => ({ kind: s.friend ? "friend" as const : "foe" as const, at: rel(s.position) })),
@@ -114,7 +123,8 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     ...missiles.map((m) => ({ kind: "missile" as const, at: rel(m.position) })),
     ...boardersOf(session).map((b) => ({ kind: "pod" as const, at: b.position })),
   ];
-  const need = Math.max(...things.filter(({ kind }) => kind === "goal" || kind === "foe" || kind === "missile" || kind === "drone" || kind === "pod").map(({ at }) => size(at)));
+  // The station one is at or was heading for last is always on it.
+  const need = Math.max(size(around.stations[now.goal]), ...things.filter(({ kind }) => kind === "goal" || kind === "foe" || kind === "missile" || kind === "drone" || kind === "pod").map(({ at }) => size(at)));
   const range = now.threatened ? RANGES.find((r) => r > Math.min(need, 19_000))! : RANGES.find((r) => r > need) ?? RANGES.at(-1)!;
   const blips = things.flatMap(({ kind, at }): BridgeBlip[] => {
     const p = apply(turn, at);
@@ -135,7 +145,7 @@ export function bridgeData(session: Flight, enginePush: number, orbit?: BridgeDa
     model: now.model, ship: SHIP_NAME[now.model],
     speed: pace(fight.speedMPerS), against: station ? "gegen Station" : "gegen Umlaufbahn", height: metres(now.heightM),
     push: fight.engineMPerS2 / 9.80665, engine: fight.engineMPerS2 / enginePush,
-    goal: STATION_NAME[now.goal], distance: metres(a.distanceM), closing: pace(a.closingMPerS),
+    ...chosen(session),
     dock: now.guided && !now.threatened ? {
       x: a.rightM * k, y: a.upM * k, ring: Math.max(0.08, session.place.offsetLimitM / full), angle: a.angleRad,
       offsetOk: a.offsetOk, angleOk: a.angleOk, speedOk: a.speedOk,

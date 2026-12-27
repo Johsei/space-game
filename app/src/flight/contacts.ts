@@ -1,7 +1,7 @@
 // What the ship knows of the things in sight, by the names the map has for them.
 import type { Passing } from "@/core/combat";
 import type { StationKey } from "@/core/scene";
-import { type BoatView, SortieBody, SortieClearance, SortieMark, SortieStation } from "@/core/sortie";
+import { type BoatView, SortieBody, SortieClearance, SortieMark, SortieStation, type SortieView } from "@/core/sortie";
 
 import type { Flight } from "./flight";
 import { SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
@@ -18,6 +18,8 @@ const STATIONS: Record<SortieStation, StationKey> = {
 };
 export const stationKey = (s: SortieStation): StationKey => STATIONS[s];
 export const stationOf = (key: string): SortieStation | undefined => PASSING_ORDER.find((s) => STATIONS[s] === key);
+/** Whether it is near enough for the radio. */
+export const inCall = (now: SortieView, s: SortieStation): boolean => now.canAsk[PASSING_ORDER.indexOf(s)];
 export const passingStation = (session: Flight, s: SortieStation): Passing => session.now.passingStations[PASSING_ORDER.indexOf(s)];
 
 /** Boarders of an enemy that fly to this ship or burn through its hull, the nearest first. */
@@ -39,13 +41,19 @@ export function markOf(session: Flight, key: string | undefined): SortieMark | u
   return vessel && new SortieMark.Vessel({ number: vessel.number });
 }
 
-/** The station a request for a port would go to: the marked one, else the goal. Nothing if it would not hear it or has said yes. */
+/** The chosen station, if it is one that is round here. */
+export function passable({ picked, now }: Flight): SortieStation | undefined {
+  const s = stationOf(picked ?? "");
+  return s !== undefined && STATIONS_AT[now.body].includes(s) ? s : undefined;
+}
+
+/** The station a request for a port would go to: the chosen one. Nothing if it would not hear it or has said yes. */
 export function hailed(session: Flight): SortieStation | undefined {
   const { now } = session;
-  const s = stationOf(session.picked ?? "") ?? now.goal;
-  if (!STATIONS_AT[now.body].includes(s)) return undefined;
+  const s = passable(session);
+  if (s === undefined) return undefined;
   if (s === now.goal && now.clearance === SortieClearance.Granted) return undefined;
-  return now.canAsk[PASSING_ORDER.indexOf(s)] ? s : undefined;
+  return session.hears(s) ? s : undefined;
 }
 
 export interface Contact {

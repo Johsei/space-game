@@ -290,3 +290,38 @@ fn docking_by_hand_needs_permission_and_the_right_place() {
     assert_eq!(s.flights[0].clearance, Clearance::Granted);
     assert_eq!(s.local(0).status, Status::Free);
 }
+
+/// The right stick used to do nothing for the whole way out, a good quarter of a minute (AP-70).
+#[test]
+fn a_ship_that_is_leaving_turns_as_soon_as_there_is_room() {
+    for (class, berth) in [(Class::Kestrel, 7), (Class::Albatross, 26)] {
+        let mut s = docked(class, berth);
+        for k in (0..48).filter(|&k| k != berth) {
+            s.parked.push(sim::sortie::Parked {
+                class: Class::Albatross,
+                port: Port {
+                    station: Station::Tidewater,
+                    berth: k,
+                },
+                own: false,
+            });
+        }
+        s.undock(0);
+        let nose = s.local(0).attitude.nose();
+        let mut turning = Input::default();
+        turning.controls.yaw = 1.0;
+        let (mut steps, mut turned) = (0, None);
+        while s.flights[0].leaving.is_some() {
+            s.step(&[turning]);
+            steps += 1;
+            assert!(steps < 180 * 60, "{class:?} does not get out");
+            if turned.is_none() && s.local(0).attitude.nose().dot(nose) < 0.97 {
+                turned = Some(steps);
+            }
+        }
+        println!("{class:?} turns after {turned:?} of {steps} steps");
+        assert!(turned.unwrap() * 3 < steps * 2);
+        assert_eq!(s.fight.crafts[0].ship.hull, 1.0, "{class:?} hit something");
+        assert_eq!(s.flights[0].bump.0, 0.0, "{class:?} touched something");
+    }
+}

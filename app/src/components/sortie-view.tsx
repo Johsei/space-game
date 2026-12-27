@@ -19,6 +19,8 @@ export interface SortieViewProps {
   profile?: Profile;
   light: LightKey;
   camera: CameraKey;
+  /** From outside: the camera stays as it is while the ship turns. */
+  free: boolean;
   /** The map covers the picture: the flight goes on, but nothing of it is drawn. */
   map: boolean;
   /** Where the hologram map stands; undefined = off. */

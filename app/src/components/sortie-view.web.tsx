@@ -34,6 +34,7 @@ export function SortieView(props: SortieViewProps) {
       });
       renderer.current = r;
       r.setCamera(latest.current.camera);
+      r.setFree(latest.current.free);
       r.setScope(latest.current.scope);
       r.setCover(latest.current.cover);
       r.setBow(latest.current.bow);
@@ -48,10 +49,11 @@ export function SortieView(props: SortieViewProps) {
       renderer.current = undefined;
     };
   }, []);
-  const { session, light, camera, map, scope, cover, bow, profile } = props;
+  const { session, light, camera, free, map, scope, cover, bow, profile } = props;
   useEffect(() => renderer.current?.adopt(profile), [profile?.scale, profile?.bare]);
   useEffect(() => renderer.current?.setSession(session, light), [session, light]);
   useEffect(() => renderer.current?.setCamera(camera), [camera]);
+  useEffect(() => renderer.current?.setFree(free), [free]);
   useEffect(() => renderer.current?.setMap(map), [map]);
   useEffect(() => renderer.current?.setCover(cover), [cover?.right, cover?.bottom]);
   useEffect(() => renderer.current?.setScope(scope), [scope?.x, scope?.y, scope?.size, scope?.zoom, scope?.axes]);

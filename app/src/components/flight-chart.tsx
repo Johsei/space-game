@@ -75,7 +75,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
 
   const contact = picked && contactOf(session, picked);
   useEffect(() => {
-    if (open) session.picked = picked;
+    if (open && session.picked !== picked) session.pick(picked);
   }, [session, picked, open]);
   // Every time it opens on the own ship, as before the fingers have moved it.
   useEffect(() => {

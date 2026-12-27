@@ -121,12 +121,13 @@ export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: st
 }
 
 /** What the station has said to the request for a port. */
-export function clearance(v: SortieView): { text: string; tone: "wait" | "good" | "bad" } | undefined {
+export function clearance(v: SortieView): { text: string; brief: string; tone: "wait" | "good" | "bad" } | undefined {
   const station = STATION_NAME[v.goal];
   if (v.phase !== SortiePhase.Free) return undefined;
-  if (v.clearance === SortieClearance.Asked) return { text: `${station}: Anfrage läuft …`, tone: "wait" };
-  if (v.clearance === SortieClearance.Full) return { text: `${station}: kein Platz frei`, tone: "bad" };
-  if (v.clearance === SortieClearance.Granted) return { text: `${station}: Andocken frei${v.goal === SortieStation.Carillon || v.goal === SortieStation.Tidewater ? `, Platz ${v.berth + 1}` : ""}`, tone: "good" };
+  const said = (brief: string, tone: "wait" | "good" | "bad") => ({ text: `${station}: ${brief}`, brief, tone });
+  if (v.clearance === SortieClearance.Asked) return said("Anfrage läuft …", "wait");
+  if (v.clearance === SortieClearance.Full) return said("kein Platz frei", "bad");
+  if (v.clearance === SortieClearance.Granted) return said(`Andocken frei${v.goal === SortieStation.Carillon || v.goal === SortieStation.Tidewater ? `, Platz ${v.berth + 1}` : ""}`, "good");
   return undefined;
 }
 
