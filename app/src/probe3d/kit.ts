@@ -22,8 +22,42 @@ function metric(g: THREE.BufferGeometry, u: number, v: number, whole = false): T
   return g;
 }
 
+/** How far a round thing may lie inside its true outline, m: when somebody is close by, and in a coarse model as a share of
+ *  the size its smallest parts have. */
+const CLOSE_M = 0.025;
+const COARSE = 0.035;
+const ROUGH = 0.18;
+
+/** Corners around something of radius `r` so that its outline is off by `error` at most, up to `most`. */
+const around = (r: number, error: number, most: number, least: number): number =>
+  Math.min(most, Math.max(least, r > error ? Math.ceil(Math.PI / Math.acos(1 - error / r)) : 0));
+
+/** The same thing with corners as if it could be off by this much, m. */
+type Maker = (error: number) => THREE.BufferGeometry;
+
+/** Kept of a part to make it anew, coarser: how, and where it stands. */
+interface Part {
+  flat: THREE.BufferGeometry;
+  make?: Maker;
+  at: THREE.Matrix4;
+}
+
+/** For the forms that have them: how to put together a coarse one, and what has been put together. All copies of a model
+ *  share it. */
+const coarser = new WeakMap<THREE.BufferGeometry, { make: Maker; fine: number; made: Map<boolean, THREE.BufferGeometry> }>();
+
+/** The form as it is enough from some way off, with half of the triangles, or as a dot in the distance (`rough`), with a
+ *  fifth of them. The same one if there is nothing to save. */
+export function coarse(form: THREE.BufferGeometry, rough = false): THREE.BufferGeometry {
+  const of = coarser.get(form);
+  if (!of) return form;
+  let made = of.made.get(rough);
+  if (!made) of.made.set(rough, made = of.make((rough ? ROUGH : COARSE) * of.fine));
+  return made;
+}
+
 export class Kit<M extends string> {
-  private readonly parts = new Map<M, THREE.BufferGeometry[]>();
+  private readonly parts = new Map<M, Part[]>();
   private readonly stack = [new THREE.Matrix4()];
 
   /** `afar`: nobody gets nearer than some metres, so thin round parts need fewer corners. */
@@ -35,18 +69,21 @@ export class Kit<M extends string> {
   }
 
   add(material: M, flat: THREE.BufferGeometry, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): void {
-    // All parts of a mesh need an index or none. With one, a corner that several triangles share
-    // is worked out once: a third of the work for everything round.
-    if (!flat.index) flat.setIndex(Array.from({ length: flat.getAttribute("position").count }, (_, i) => i));
-    flat.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at));
-    flat.applyMatrix4(this.stack.at(-1)!);
-    for (const name of Object.keys(flat.attributes)) {
-      if (!["position", "normal", "uv"].includes(name)) flat.deleteAttribute(name);
-    }
-    flat.clearGroups();
+    this.put(material, flat, at, rot);
+  }
+
+  /** `make` can make the part again with fewer corners, before it was put in its place. */
+  private put(material: M, flat: THREE.BufferGeometry, at: V3, rot: V3, make?: Maker): void {
+    const way = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at).premultiply(this.stack.at(-1)!);
+    const part: Part = { flat: placed(flat, way), make: this.afar ? make : undefined, at: way };
     const list = this.parts.get(material);
-    if (list) list.push(flat);
-    else this.parts.set(material, [flat]);
+    if (list) list.push(part);
+    else this.parts.set(material, [part]);
+  }
+
+  /** The first form of a round part: with as many corners as were asked for, but no more than one can see. */
+  private round(material: M, make: Maker, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0]): void {
+    this.put(material, make(this.afar ? CLOSE_M : 0), at, rot, make);
   }
 
   /** Everything added inside `build` is placed relative to this frame. */
@@ -137,10 +174,10 @@ export class Kit<M extends string> {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal");
     const long = curve.getLength();
     const steps = Math.max(4, Math.min(64, Math.round(long / (r * 2)))) * (points.length > 2 ? 1 : 0) || 1;
-    this.add(material, metric(new THREE.TubeGeometry(curve, steps, r, seg), long, 2 * Math.PI * r));
+    this.round(material, (error) => metric(new THREE.TubeGeometry(curve, error > CLOSE_M ? Math.ceil(steps / 2) : steps, r, around(r, error, seg, 3)), long, 2 * Math.PI * r));
     for (let i = 0; every && i <= Math.floor(long / every); i++) {
       const t = Math.min(1, (i * every) / long);
-      const g = metric(new THREE.TorusGeometry(r * 1.03, r * 0.13, 6, seg * 2), 2 * Math.PI * r, 1);
+      const g = metric(new THREE.TorusGeometry(r * 1.03, r * 0.13, this.afar ? 5 : 6, this.afar ? around(r, CLOSE_M, seg * 2, 8) : seg * 2), 2 * Math.PI * r, 1);
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangentAt(t)));
       this.add(rib, g, curve.getPointAt(t).toArray());
     }
@@ -176,8 +213,10 @@ export class Kit<M extends string> {
 
   /** Cylinder or cone along y. */
   tube(material: M, bottom: number, top: number, h: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], seg = this.corners(Math.max(bottom, top), 48), open = false): void {
-    const g = new THREE.CylinderGeometry(top, bottom, h, seg, 1, open);
-    this.add(material, metric(g, 2 * Math.PI * Math.max(bottom, top), h, true), at, rot);
+    const r = Math.max(bottom, top);
+    // Few corners are meant: a prism.
+    const make = (error: number) => metric(new THREE.CylinderGeometry(top, bottom, h, seg > 10 ? around(r, error, seg, 5) : seg, 1, open), 2 * Math.PI * r, h, true);
+    this.round(material, make, at, rot);
   }
 
   box(material: M, w: number, h: number, d: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], round = 0): void {
@@ -187,7 +226,12 @@ export class Kit<M extends string> {
       const end = (s: number) => size.map((x, i) => (i === long ? (s * x) / 2 : 0)) as unknown as V3;
       return this.within(at, rot, () => this.line(material, [end(-1), end(1)], Math.max(...size.filter((_, i) => i !== long))));
     }
-    const g: THREE.BufferGeometry = round > 0 ? new RoundedBoxGeometry(w, h, d, 1, round) : new THREE.BoxGeometry(w, h, d);
+    const make = (soft: boolean) => this.boxed(soft ? new RoundedBoxGeometry(w, h, d, 1, round) : new THREE.BoxGeometry(w, h, d), [w, h, d], at);
+    this.put(material, make(round > 0), at, rot, round > 0 ? (error) => make(round > 2 * error) : undefined);
+  }
+
+  /** Texture coordinates of a box in metres. */
+  private boxed(g: THREE.BufferGeometry, [w, h, d]: V3, at: V3): THREE.BufferGeometry {
     const uv = g.getAttribute("uv");
     const per = uv.count / 6; // six sides: +x -x +y -y +z -z
     const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
@@ -196,7 +240,7 @@ export class Kit<M extends string> {
       // Each side starts elsewhere on the tile, so boxes in a row do not look alike.
       uv.setXY(i, (uv.getX(i) * size[s][0] + s * 1.7 + at[0] * 0.37) / TILE_M, (uv.getY(i) * size[s][1] + at[1] * 0.41) / TILE_M);
     }
-    this.add(material, g, at, rot);
+    return g;
   }
 
   /** Straight rod between two points. */
@@ -204,9 +248,9 @@ export class Kit<M extends string> {
     if (LINES.has(material)) return this.line(material, [a, b], 2 * r);
     const from = new THREE.Vector3(...a);
     const dir = new THREE.Vector3(...b).sub(from);
-    const g = metric(new THREE.CylinderGeometry(r, r, dir.length(), seg, 1, true), 1, dir.length());
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().normalize()));
-    this.add(material, g, from.addScaledVector(dir, 0.5).toArray());
+    const long = dir.length();
+    const turn = new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().normalize());
+    this.round(material, (error) => metric(new THREE.CylinderGeometry(r, r, long, around(r, error, seg, error > CLOSE_M ? 3 : 5), 1, true), 1, long).applyQuaternion(turn), from.addScaledVector(dir, 0.5).toArray());
   }
 
   /** Square lattice girder along y from `y0` to `y1`. */
@@ -233,7 +277,8 @@ export class Kit<M extends string> {
     // The faces look outwards only when the outline runs upwards.
     if (pts[0].y > pts.at(-1)!.y) pts.reverse();
     const length = pts.reduce((s, p, i) => (i ? s + p.distanceTo(pts[i - 1]) : 0), 0);
-    this.add(material, metric(new THREE.LatheGeometry(pts, seg), 2 * Math.PI * Math.max(...pts.map((p) => p.x)), length, true), at, rot);
+    const widest = Math.max(...pts.map((p) => p.x));
+    this.round(material, (error) => metric(new THREE.LatheGeometry(pts, seg > 10 ? around(widest, error, seg, 6) : seg), 2 * Math.PI * widest, length, true), at, rot);
   }
 
   torus(material: M, radius: number, tube: number, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], sides = 12, seg = this.corners(radius, 64)): void {
@@ -241,7 +286,8 @@ export class Kit<M extends string> {
       const points = Array.from({ length: seg + 1 }, (_, i): V3 => [radius * Math.cos((i * 2 * Math.PI) / seg), radius * Math.sin((i * 2 * Math.PI) / seg), 0]);
       return this.within(at, rot, () => this.line(material, points, 2 * tube));
     }
-    this.add(material, metric(new THREE.TorusGeometry(radius, tube, sides, seg), 2 * Math.PI * radius, 2 * Math.PI * tube, true), at, rot);
+    const make = (error: number) => metric(new THREE.TorusGeometry(radius, tube, around(tube, error, sides, error > CLOSE_M ? 3 : 5), around(radius + tube, error, seg, 6)), 2 * Math.PI * radius, 2 * Math.PI * tube, true);
+    this.round(material, make, at, rot);
   }
 
   /** One mesh for every material. Parts smaller than `fine` m across go into meshes of their own,
@@ -249,17 +295,28 @@ export class Kit<M extends string> {
   build(materials: Record<M, THREE.Material>, shadows = true, fine = 0): THREE.Group {
     const group = new THREE.Group();
     for (const [name, list] of this.parts) {
-      const small = (g: THREE.BufferGeometry) => {
+      const small = ({ flat }: Part) => {
         if (fine === 0) return false;
-        g.computeBoundingBox();
-        return g.boundingBox!.getSize(new THREE.Vector3()).length() < fine;
+        flat.computeBoundingBox();
+        return flat.boundingBox!.getSize(new THREE.Vector3()).length() < fine;
       };
-      const [big, little]: THREE.BufferGeometry[][] = [[], []];
-      for (const g of list) (small(g) ? little : big).push(g);
+      const [big, little]: Part[][] = [[], []];
+      for (const p of list) (small(p) ? little : big).push(p);
       for (const parts of [big, little]) {
         if (parts.length === 0) continue;
-        const mesh = new THREE.Mesh(mergeGeometries(parts), materials[name]);
-        parts.forEach((g) => g.dispose());
+        const form = mergeGeometries(parts.map((p) => p.flat));
+        const mesh = new THREE.Mesh(form, materials[name]);
+        if (fine > 0 && parts.some((p) => p.make)) {
+          let [corner, index] = [0, 0];
+          // What cannot be made anew is taken out of the whole again: kept beside it, it would take as much room once more.
+          const how = parts.map(({ flat, make, at }) => {
+            const [c, i, cs, is] = [corner, index, flat.getAttribute("position").count, flat.index!.count];
+            [corner, index] = [corner + cs, index + is];
+            return (error: number) => (make ? placed(make(error), at) : cut(form, c, cs, i, is));
+          });
+          coarser.set(form, { make: (error) => mergeGeometries(how.map((f) => f(error))), fine, made: new Map() });
+        }
+        parts.forEach(({ flat }) => flat.dispose());
         const solid = !materials[name].transparent;
         mesh.castShadow = shadows && solid && parts === big;
         mesh.receiveShadow = solid;
@@ -271,18 +328,39 @@ export class Kit<M extends string> {
   }
 }
 
+/** Marks something as big enough to be shown in as much detail as its own distance asks for (far.ts). */
+export function chunk<T extends THREE.Object3D>(o: T): T {
+  o.userData.chunk = true;
+  return o;
+}
+
+/** Some of the parts of a form that was put together from many. */
+function cut(form: THREE.BufferGeometry, corner: number, corners: number, index: number, indices: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(form.attributes)) {
+    const { array, itemSize } = a as THREE.BufferAttribute;
+    g.setAttribute(name, new THREE.BufferAttribute(array.slice(corner * itemSize, (corner + corners) * itemSize), itemSize));
+  }
+  g.setIndex(Array.from(form.index!.array.slice(index, index + indices), (i) => i - corner));
+  return g;
+}
+
+/** A part where it belongs, with what all parts of a mesh need to have. */
+function placed(g: THREE.BufferGeometry, at: THREE.Matrix4): THREE.BufferGeometry {
+  // All parts of a mesh need an index or none. With one, a corner that several triangles share
+  // is worked out once: a third of the work for everything round.
+  if (!g.index) g.setIndex(Array.from({ length: g.getAttribute("position").count }, (_, i) => i));
+  g.applyMatrix4(at);
+  for (const name of Object.keys(g.attributes)) {
+    if (!["position", "normal", "uv"].includes(name)) g.deleteAttribute(name);
+  }
+  g.clearGroups();
+  return g;
+}
+
 /** Takes a copy of a model out of the picture for good. Copies share geometry and material, and the renderer keeps what it
  *  has prepared for a mesh, buffers on the graphics chip among it, for as long as these two live. */
 export function forget(copy: THREE.Object3D): void {
   copy.removeFromParent();
   copy.traverse((o) => o.dispatchEvent({ type: "dispose" } as never));
-}
-
-/** Shows or hides the small parts of a model. */
-export function detail(model: THREE.Object3D, on: boolean): void {
-  if (model.userData.detail === on) return;
-  model.userData.detail = on;
-  model.traverse((o) => {
-    if (o.userData.fine) o.visible = on;
-  });
 }

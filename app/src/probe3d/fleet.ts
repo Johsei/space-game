@@ -133,7 +133,7 @@ export class Fleet {
       const p = vec(s.position);
       place(g, p);
       g.quaternion.copy(turnOf(s.attitude)).multiply(MODEL_TURN);
-      this.afar.show(g, p.length(), DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, DETAIL_NEAR * this.quality.detail);
     }
   }
 
@@ -152,7 +152,7 @@ export class Fleet {
       const g = h.group;
       const d = p.length();
       place(g, p);
-      this.afar.show(g, d, DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, DETAIL_NEAR * this.quality.detail);
       const q = turnOf(s.attitude);
       g.quaternion.copy(q).multiply(MODEL_TURN);
       h.turn.copy(q);

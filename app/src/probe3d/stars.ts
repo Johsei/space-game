@@ -57,7 +57,7 @@ export class Stars {
     return m;
   }
 
-  /** One small quad per star. */
+  /** One small triangle per star, around the disc one sees. */
   private add(data: DataView): void {
     const n = Math.floor(data.byteLength / 8);
     const dir = new Float32Array(n * 3);
@@ -71,10 +71,9 @@ export class Stars {
       look.set([b * r, b * g, b * bl, 0.9 + 0.6 * Math.pow(flux, 0.33)], 4 * i);
     }
     const g = new THREE.InstancedBufferGeometry();
-    const quad = new THREE.PlaneGeometry(1, 1);
-    g.setIndex(quad.index);
-    g.setAttribute("position", quad.getAttribute("position"));
-    g.setAttribute("uv", quad.getAttribute("uv"));
+    const x = Math.sqrt(3) / 2;
+    g.setAttribute("position", new THREE.Float32BufferAttribute([-x, -0.5, 0, x, -0.5, 0, 0, 1, 0], 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute([0.5 - x, 0, 0.5 + x, 0, 0.5, 1.5], 2));
     g.setAttribute("starDir", new THREE.InstancedBufferAttribute(dir, 3));
     g.setAttribute("starLook", new THREE.InstancedBufferAttribute(look, 4));
     g.instanceCount = n;

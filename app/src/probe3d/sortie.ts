@@ -41,6 +41,9 @@ const EXPECT_S = 0.2;
 /** So long after the first picture the bridge is prepared, s. */
 const REHEARSE_S = 1.2;
 
+/** Nearer than this to the port the camera at the bow shows the station as well as it can, m. */
+const CLOSE_UP = 160;
+
 /** Room for the numbers under the picture of the bow camera, px. */
 const BOW_NOTES = 38;
 
@@ -483,7 +486,7 @@ export class SortieRenderer extends CombatRenderer {
       g.visible = d < SEEN[s];
       g.quaternion.copy(turn);
       this.place(g, p);
-      this.afar.show(g, d, DETAIL[s] * qualityOf(this.opt.quality).detail);
+      this.afar.show(g, DETAIL[s] * qualityOf(this.opt.quality).detail);
       if (d > 4000 && d < 2_000_000) this.glows.dot(p, Math.min(d * 0.004, 9000), BEACON, 3, this.camera);
     }
     if (this.station) this.station.spin.rotation.y = now.ringRad;
@@ -656,6 +659,8 @@ export class SortieRenderer extends CombatRenderer {
     if (session.docked) lying.push(X.clone().applyQuaternion(q).multiplyScalar(this.look.port));
     for (const h of this.harbours) {
       const middle = vec(around.stations[h.station]);
+      // The claws are 2 m long: gone before the ship can see them.
+      h.group.visible = middle.length() < 1.6 * CLOSE[h.station];
       if (!this.stations.includes(h.station) || middle.length() > CLOSE[h.station]) continue;
       const noses = lying.map((p) => p.clone().sub(middle).applyQuaternion(back));
       h.update((at, i) => (noses.some((p) => p.distanceTo(at) < 2) ? 1 : h.station === now.goal && i === now.berth && session.running ? now.clamps : 0));
@@ -669,6 +674,7 @@ export class SortieRenderer extends CombatRenderer {
       }
     }
     if (!this.bow) return;
+    this.closeUp = now.clamps > 0 || this.goal().at.length() < CLOSE_UP;
     if (now.clamps > 0) {
       // Once the clamps close in, a camera of the station beside the port shows more.
       const { at, out } = this.goal();

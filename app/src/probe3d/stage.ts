@@ -14,7 +14,7 @@ import { BEHIND, chip, granted, inSight, isSafari, noteLoss, Queue } from "./chi
 import { contactOf } from "./contact";
 import { gauge, type Gauge } from "./gauge";
 import { cinema } from "./lens";
-import { Afar } from "./far";
+import { Afar, FULL, PLAIN } from "./far";
 import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
@@ -224,6 +224,7 @@ export abstract class View implements Bench {
   private readonly resize: ResizeObserver;
 
   constructor(protected readonly host: HTMLElement, protected readonly opt: ViewOptions) {
+    this.camera.layers.enable(FULL);
     this.adaptive = new AdaptiveScale(opt.full ? 1 : undefined, opt.full ? 1 : opt.profile?.scale);
     this.gl = new THREE.WebGPURenderer({
       // The scene is drawn into a texture that has its own anti-aliasing.
@@ -330,6 +331,12 @@ export abstract class View implements Bench {
     contact.updateBefore = (frame) => (needed() && this.contactShare.value > 0 ? draw(frame) : undefined);
     this.own("contact", contact);
     return mix(1, mix(0.25, 1, contact.getTextureNode().r), this.contactShare);
+  }
+
+  /** Whether something stands so near before the camera of the small picture that one sees how well it is made. */
+  protected set closeUp(on: boolean) {
+    this.second.layers.set(0);
+    this.second.layers.enable(on ? FULL : PLAIN);
   }
 
   /** Shows the small picture there, or puts it away. */

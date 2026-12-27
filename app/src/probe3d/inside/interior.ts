@@ -13,7 +13,7 @@ import { buildCabinMaterials, type CabinMat, type cabinSurfaces, glassMaterial }
 import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
 import { MOONLIT } from "../tidewater";
-import { detail, forget, Kit } from "../kit";
+import { forget, Kit } from "../kit";
 import { seam } from "../lines";
 import type { People } from "../people/person";
 import { Things } from "../people/things";
@@ -1094,4 +1094,13 @@ const heart = (p: Portal): V3 => (p.flat ? p.from : [p.from[0], p.from[1] + p.hi
 function planar(v: { x: number; y: number; z: number }, turn: THREE.Quaternion): [number, number] {
   const own = new THREE.Vector3(...toRoom(v)).applyQuaternion(BACK.copy(turn).conjugate());
   return [own.x, own.z];
+}
+
+/** Shows or hides the small parts of a room. */
+function detail(room: THREE.Object3D, on: boolean): void {
+  if (room.userData.detail === on) return;
+  room.userData.detail = on;
+  room.traverse((o) => {
+    if (o.userData.fine) o.visible = on;
+  });
 }

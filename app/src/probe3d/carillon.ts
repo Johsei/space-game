@@ -10,7 +10,7 @@
 import * as THREE from "three";
 
 import { pointDefence } from "./arms";
-import { Kit, type V3 } from "./kit";
+import { chunk, Kit, type V3 } from "./kit";
 import { FINE, type Mat, type Materials, sign } from "./models";
 
 const FLAT: V3 = [Math.PI / 2, 0, 0];
@@ -346,7 +346,7 @@ export function buildCarillon(m: Materials): Carillon {
   for (const part of [core, harbour]) {
     const k = new Kit<Mat>(true);
     part(k);
-    group.add(k.build(m, true, FINE.carillon));
+    group.add(chunk(k.build(m, true, FINE.carillon)));
   }
   const levels = CARILLON_LEVELS.map(({ y, r }, i) => {
     const g = level(m, r, i === CARILLON_LEVELS.length - 1, i * 3);
