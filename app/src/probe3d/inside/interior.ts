@@ -1,10 +1,12 @@
 // Ships and stations from inside, as the player walks through them (AP-41): which rooms are to be seen, their
 // doors, lifts, lamps and people. The core says where everybody is and how the places lie to each other
 // (sim::inside, sim::visit); the rooms are built from the same plans.
+import { color } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, railStops, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
 import type { Quaternion } from "@/core/pilot";
+import { outdoors } from "@/flight/roll";
 import { FIGURES } from "@/flight/setup";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 
@@ -12,6 +14,7 @@ import { punch } from "../breach";
 import { buildCabinMaterials, type CabinMat, type cabinSurfaces, glassMaterial } from "../cabin";
 import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
+import { Ready } from "../ready";
 import { MOONLIT } from "../tidewater";
 import { forget, Kit } from "../kit";
 import { seam } from "../lines";
@@ -19,6 +22,7 @@ import type { People } from "../people/person";
 import { Things } from "../people/things";
 import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
+import { Country } from "./country";
 import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, stationLayout, toRoom, turnedAbout, type V3 } from "./layout";
 import { type Glow, Lit } from "./light";
@@ -180,6 +184,8 @@ interface Place {
   hatch?: THREE.Object3D;
   /** Light of every room, as soon as something in it needs it. */
   lits: Lit[];
+  /** That over the country for whoever walks there: above is where they have it. */
+  open?: Lit;
 }
 
 /** Doors open for somebody at this distance, m, and take so long, s. */
@@ -236,12 +242,18 @@ export class Interior {
   /** Capsules on rails: the one of the player, and those of others by who lies in them. */
   private readonly cab = new THREE.Group();
   private readonly others = new Map<string, THREE.Object3D>();
-  /** The light in Tidewater's cylinder. */
+  /** The country in Tidewater's cylinder, and whether it is to be seen. */
+  private country?: Country;
+  private readonly ready = new Ready();
+  /** The cylinder, while it is made ready for somebody on the way there. */
+  private coming?: Place;
+  open = false;
+  /** The light there. */
   private readonly day: Glow = { power: 1, red: 0 };
 
   constructor(people: People, private readonly quality: QualityKey, private readonly surfaces: ReturnType<typeof cabinSurfaces>,
     private readonly classes: Record<ShipModel, ClassStyle>, private readonly bridges: (m: ShipModel) => BridgePlace,
-    private readonly furnish: (m: ShipModel, board: Board) => THREE.Object3D, stirred: () => void, private readonly glow: Glow) {
+    private readonly furnish: (m: ShipModel, board: Board) => THREE.Object3D, stirred: () => void, private readonly glow: Glow, private readonly feet: THREE.Node) {
     this.walkers = new Walkers(people, quality, this.things);
     this.body = new OwnBody(people, quality, stirred, this.things);
     this.land = new THREE.TextureLoader().load("/textures/earth-land.png");
@@ -282,13 +294,14 @@ export class Interior {
 
   /** Height of the player over the floor of the place, m. */
   private height = 0;
+  private me: V3 = [0, 0, 0];
 
   /** Ship or station and the room, in words. */
   get whereabouts(): string {
     const p = this.known.get(this.here);
     const c = p?.kind.layout.cells[this.cell];
     if (!p || !c) return "";
-    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? whichLevel(c, this.height) : ROOM_NAME[c.kind] ?? ""}`;
+    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? (c.kind === RoomKind.Park && this.country?.whereabouts(this.me)) || whichLevel(c, this.height) : ROOM_NAME[c.kind] ?? ""}`;
   }
 
   private kind(near: Pick<NearPlace, "station" | "model" | "quarter">): Kind {
@@ -302,7 +315,9 @@ export class Interior {
     const { map, normalMap, orm } = this.surfaces.smooth;
     const coat = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, map, normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: orm, aoMap: orm, roughness, metalness: 0.1 });
     const [deck, base] = [coat(rest.deck, 0.8), coat(rest.base, 1)];
-    const leaf = new THREE.MeshStandardMaterial({ color: "#4a8238", roughness: 0.6, side: THREE.DoubleSide });
+    const leaf = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, side: THREE.DoubleSide });
+    // As a node: without any, three.js takes new light only once the object moves.
+    leaf.colorNode = color("#4a8238");
     const [grass, bark] = [coat("#5d7a35", 1), coat("#6a5238", 1)];
     const rooms = station !== undefined ? stationLayout(station, quarter) : layout(shipPlan(model!));
     const breaches = station !== undefined ? stationPlan(station).breaches : shipPlan(model!).breaches;
@@ -438,6 +453,29 @@ export class Interior {
     frame.updateWorldMatrix(true, false);
     const key = c.kind === RoomKind.Bridge ? `bridge-${p.model}` : `${p.model === undefined ? p.key : `ship-${p.model}`}/${c.like}`;
     return (p.lits[index] = new Lit(key, frame, p.own ? this.glow : c.kind === RoomKind.Park ? this.day : undefined));
+  }
+
+  /** The light for somebody or something that moves about in a room. */
+  private lightAt(p: Place, index: number): Lit {
+    const c = p.kind.layout.cells[index];
+    if (c.kind !== RoomKind.Park) return this.lit(p, index);
+    if (!p.open) {
+      const frame = new THREE.Object3D();
+      this.group.add(frame);
+      p.open = new Lit(`${p.key}/${c.like}`, frame, this.day);
+    }
+    return p.open;
+  }
+
+  /** Builds the country when somebody comes there. */
+  private landOf(p: Place): Country {
+    if (this.country) return this.country;
+    const { mats, board } = p.kind;
+    this.country = new Country(this.quality, mats, board, this.glass, this.feet);
+    const park = p.kind.layout.cells.findIndex((c) => c.kind === RoomKind.Park);
+    for (const o of this.country.furniture) o.userData.lit = this.lit(p, park);
+    p.root.add(this.country.group);
+    return this.country;
   }
 
   /** Where capsules wait. */
@@ -605,11 +643,14 @@ export class Interior {
     const { near, places } = this;
     const own = this.bridges(w.model);
     const [here] = places;
-    for (const p of this.known.values()) p.root.visible = places.includes(p);
+    this.ready.end();
+    if (this.coming && places.includes(this.coming)) this.coming = undefined;
+    for (const p of this.known.values()) p.root.visible = places.includes(p) || p === this.coming;
     if (this.model) this.model.visible = false;
     const home = places.find((p) => p.key === `ship-${w.ship}-${w.model}`);
     if (home) this.home.compose(new THREE.Vector3(...home.at), home.turn, ONE).multiply(new THREE.Matrix4().compose(new THREE.Vector3(...own.at), own.turn, ONE)).premultiply(this.frame);
     const me = toRoom(w.at);
+    this.me = me;
     const middle: V3 = [me[0], me[1] + 1, me[2]];
     const looks = v3(eye.clone().applyMatrix4(this.back));
     this.height = w.at.y;
@@ -625,14 +666,14 @@ export class Interior {
     this.unlock(dt, here, light ? [...(foot.adrift ? [middle] : []), ...people.filter((q) => q.x.adrift).map((q) => q.middle)] : []);
 
     // What is to be seen: from room to room through everything open, also into other places
-    const cell = cellAt(here.kind.layout, foot.seated ? toRoomOf(own) : foot.adrift ? middle : [me[0], me[1] + 0.05, me[2]]);
+    const cell = cellAt(here.kind.layout, foot.seated ? toRoomOf(own) : this.inside(here, foot.adrift ? middle : [me[0], me[1] + 0.05, me[2]]));
     if (here.key !== this.here) this.cell = -1;
     this.here = here.key;
     if (cell !== undefined) this.cell = cell;
     const shown = new Map<Place, Set<number>>();
     const queue: { p: Place; from: number[] }[] = [{ p: here, from: this.cell < 0 ? [0] : [this.cell] }];
     const { lift } = here.kind.layout;
-    const inShaft = lift !== undefined && foot.adrift && Math.hypot(me[0] - lift.at[0], me[2] - lift.at[2]) < lift.radius + 0.4;
+    const inShaft = lift !== undefined && foot.adrift && me[1] < 4 && Math.hypot(me[0] - lift.at[0], me[2] - lift.at[2]) < lift.radius + 0.4;
     if (foot.riding || inShaft || here.ajar.some((x) => x > 0.01)) queue[0].from.push(...here.kind.layout.cells.filter((c) => c.lift).map((c) => c.index));
     while (queue.length > 0) {
       const { p, from } = queue.pop()!;
@@ -654,6 +695,15 @@ export class Interior {
     }
     this.windows = false;
     this.bridge = false;
+    // Over the ground, also on the way down along a spoke, and through the shaft from below
+    const park = here.key === CYLINDER ? here.kind.layout.cells.findIndex((c) => c.kind === RoomKind.Park) : -1;
+    this.open = park >= 0 && (outdoors(w.at) || shown.get(here)?.has(park) === true);
+    if (this.open) {
+      const country = this.landOf(here);
+      country.update(dt, me, this.inside(here, looks), foot.daylight);
+      this.windows = true;
+    }
+    this.country?.show(this.open);
     const room = here.kind.layout.cells[this.cell];
     this.sunny = here.key !== CYLINDER && (!room || room.kind === RoomKind.Bridge || hasWindows(room));
     const reach = FINE * qualityOf(this.quality).detail;
@@ -690,7 +740,9 @@ export class Interior {
     }
     this.capsules(places, shown, foot, me, people.filter((q) => q.x.rides));
     // The next room is made ready while nobody waits for it.
+    if (foot.trip) this.foresee(places, foot.trip.to);
     if (!foot.seated) this.prepare(places);
+    this.ready.begin(this.group as unknown as THREE.Scene);
     for (const g of this.globes) g.rotation.y += dt * 0.05;
 
     // Everybody else, nearest first
@@ -699,7 +751,7 @@ export class Interior {
         for (const p of places) {
           const [k, m] = q.x.adrift ? [0, 1] : [0.95, 0.05];
           const n = cellAt(p.kind.layout, this.inside(p, [q.at[0] * k + q.mid[0] * m, q.at[1] * k + q.mid[1] * m, q.at[2] * k + q.mid[2] * m]));
-          if (n !== undefined && shown.get(p)?.has(n)) return [{ ...q, lit: this.lit(p, n) }];
+          if (n !== undefined && shown.get(p)?.has(n)) return [{ ...q, lit: this.lightAt(p, n) }];
         }
         return [];
       }).sort((a, b) => a.far - b.far).flatMap(({ x, at, turn, lit }) => {
@@ -716,7 +768,7 @@ export class Interior {
     this.body.group.visible = !w.enters;
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
-    if (this.cell >= 0) this.body.group.userData.lit = this.lit(here, this.cell);
+    if (this.cell >= 0) this.body.group.userData.lit = this.lightAt(here, this.cell);
     if (seat) this.body.hang(new THREE.Vector3(...own.at), own.turn);
     else this.body.hang(new THREE.Vector3(), new THREE.Quaternion());
     const { x, y, z } = foot.velocity;
@@ -852,13 +904,7 @@ export class Interior {
   expect(ship: number, model: ShipModel, boat?: BoatView): void {
     const p = this.build({ station: undefined, ship, model, quarter: false, turn: STILL, at: { x: 0, y: 0, z: 0 } }, false);
     p.root.visible = true;
-    // Somebody with a face: on the own bridge there may be nobody one looks at.
-    if (!this.model) {
-      const model = this.model = new THREE.Group();
-      this.group.add(model);
-      void this.walkers.sample().then((o) => model.add(o));
-    }
-    this.model.visible = true;
+    this.face().visible = true;
     const next = p.kind.layout.cells.find((c) => !p.cells[c.index]);
     if (next) this.room(p, next.index);
     if (!boat || boat.flying) return;
@@ -949,7 +995,7 @@ export class Interior {
       o.position.set(at[0], at[1] + 1, at[2]);
       // Its feet are at -z, which is where the core's course 0 points here.
       o.rotation.y = course;
-      if (this.cell >= 0) o.userData.lit = this.lit(here, this.cell);
+      if (this.cell >= 0) o.userData.lit = this.lightAt(here, this.cell);
     };
     this.cab.visible = foot.trip !== undefined;
     if (foot.trip) {
@@ -1021,14 +1067,60 @@ export class Interior {
     }
   }
 
-  private prepare(places: readonly Place[]): void {
-    for (const p of places) {
-      const { cells } = p.kind.layout;
-      const next = cells.find((c) => c.kind !== RoomKind.Bridge && !p.cells[c.index] && p.kind.built.get(c.like) === undefined);
-      if (!next) continue;
-      this.room(p, next.index).visible = false;
+  /** Somebody with a face, never seen: on the own bridge there may be nobody one looks at, and the first one met shall
+   *  not make the picture stand still. */
+  private face(): THREE.Group {
+    if (!this.model) {
+      const model = this.model = new THREE.Group();
+      model.visible = false;
+      this.group.add(model);
+      void this.walkers.sample().then((o) => {
+        model.add(o);
+        this.ready.add(model);
+      });
+    }
+    return this.model;
+  }
+
+  /** A capsule to the cylinder arrives in its park: all of that is built and drawn once on the way, one thing a picture. */
+  private foresee(places: readonly Place[], stop: number): void {
+    if (stop < FIRST_IN_CYLINDER || !places.some((p) => p.key === DOCKS)) return;
+    if (this.coming) {
+      this.next(this.coming);
       return;
     }
+    if (this.known.has(CYLINDER)) return;
+    // Far below, where nobody looks
+    const p = this.build({ station: SortieStation.Tidewater, quarter: true, at: { x: 0, y: -1e5, z: 0 }, turn: STILL }, false);
+    p.root.position.set(...p.at);
+    this.coming = p;
+  }
+
+  /** Builds one thing that is still missing in a place and has it drawn once, unseen; false if there is none. */
+  private next(p: Place): boolean {
+    if (p.key === CYLINDER && !this.country) {
+      this.offer(p);
+      return true;
+    }
+    const { cells } = p.kind.layout;
+    const c = cells.find((x) => x.kind !== RoomKind.Bridge && !p.cells[x.index] && p.kind.built.get(x.like) === undefined);
+    if (!c) return false;
+    const room = this.room(p, c.index);
+    room.visible = false;
+    this.ready.add(room);
+    return true;
+  }
+
+  /** The country, unseen, among what is to be drawn once. Its shaders are its own: nobody shall wait for them up there. */
+  private offer(p: Place): void {
+    const country = this.landOf(p);
+    country.show(false);
+    this.ready.add(...country.pieces);
+  }
+
+  private prepare(places: readonly Place[]): void {
+    this.face();
+    places.some((p) => this.next(p));
   }
 
   dispose(): void {
@@ -1037,6 +1129,7 @@ export class Interior {
     this.walkers.dispose();
     this.body.dispose();
     this.skirmish.dispose();
+    this.country?.dispose();
     this.things.dispose();
     for (const k of this.kinds.values()) {
       for (const b of k.built.values()) b.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
@@ -1051,6 +1144,8 @@ export class Interior {
 /** Names of the two halves of Tidewater. */
 const DOCKS = `station-${SortieStation.Tidewater}`;
 const CYLINDER = `${DOCKS}-quarter`;
+/** Stops of the rail from this one on lie in the cylinder: its hub and its park (sim::rail). */
+const FIRST_IN_CYLINDER = 24;
 /** From farther away a waiting capsule is only a dot, m. */
 const CAB_SEEN = 90;
 

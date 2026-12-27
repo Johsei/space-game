@@ -91,6 +91,10 @@ pub enum FurnitureKind {
     Tree,
     /// The foot of a spoke of Tidewater's cylinder.
     Spoke,
+    /// A house in the country of the cylinder.
+    House,
+    /// Open water, round.
+    Water,
 }
 
 /// A thing that stands on the floor.
@@ -192,6 +196,19 @@ impl From<What> for FurnitureKind {
             What::Fixed => Self::Fixed,
             What::Tree => Self::Tree,
             What::Spoke => Self::Spoke,
+            What::House => Self::House,
+            What::Water => Self::Water,
+        }
+    }
+}
+
+impl From<inside::Thing> for Furniture {
+    fn from(t: inside::Thing) -> Self {
+        Self {
+            kind: t.what.into(),
+            at: t.at.into(),
+            half_x_m: t.half.0,
+            half_z_m: t.half.1,
         }
     }
 }
@@ -205,15 +222,9 @@ impl From<&Plan> for FloorPlan {
             half_m: a.half,
             high_m: a.high,
         };
-        let thing = |t: &inside::Thing| Furniture {
-            kind: t.what.into(),
-            at: t.at.into(),
-            half_x_m: t.half.0,
-            half_z_m: t.half.1,
-        };
         Self {
             areas: p.areas.iter().map(area).collect(),
-            things: p.things.iter().map(thing).collect(),
+            things: p.things.iter().map(|t| (*t).into()).collect(),
             lift: p.lift.map(|l| PlanLift {
                 at: l.at.into(),
                 radius_m: l.radius,
@@ -265,6 +276,104 @@ pub fn station_plan(station: SortieStation) -> FloorPlan {
 #[must_use]
 pub fn quarter_plan() -> FloorPlan {
     (&sim::gateway::QUARTER).into()
+}
+
+/// What a plot of the country is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum CountryGround {
+    /// Grass with a few trees.
+    Meadow,
+    /// Houses around their gardens.
+    Village,
+    /// Trees, close together.
+    Wood,
+    /// Water, with trees at its shore.
+    Lake,
+    /// Fruit trees in rows.
+    Orchard,
+    /// Crops in strips.
+    Field,
+}
+
+/// A way through the country: its middle is at `at_m` on one axis, and winds to both sides along the other
+/// one, in arcs of half a wave, see `sim::country::Way::middle`.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CountryWay {
+    /// Around the axis of the cylinder (along z), or along it.
+    pub around: bool,
+    /// Its middle on the other axis, m.
+    pub at_m: f64,
+    /// How far it winds, m.
+    pub sway_m: f64,
+    /// Length of a wave, m.
+    pub wave_m: f64,
+    /// Half its width, m.
+    pub half_m: f64,
+}
+
+/// The country in Tidewater's cylinder (E-068), in the axes of the quarter, unrolled.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CountryScene {
+    /// Once around, m.
+    pub round_m: f64,
+    /// How far from the middle one can walk along the axis, m.
+    pub end_m: f64,
+    /// Size of a plot along the axis, m …
+    pub plot_x_m: f64,
+    /// … and around it, m.
+    pub plot_z_m: f64,
+    /// Radius of the paved ground around the spokes, m.
+    pub plaza_m: f64,
+    /// Row by row, the first one from z = 0 on, each from the end at the docks on.
+    pub plots: Vec<CountryGround>,
+    /// Those around the axis first.
+    pub ways: Vec<CountryWay>,
+    /// Everything that stands there, but not what is in [`quarter_plan`].
+    pub things: Vec<Furniture>,
+}
+
+/// The country in Tidewater's cylinder.
+#[uniffi::export]
+#[must_use]
+pub fn country_scene() -> CountryScene {
+    use sim::country::{self, Ground};
+    let (columns, rows) = (country::WAYS.0 - 1, country::WAYS.1);
+    let plot = |n: usize| match country::ground(n % columns, n / columns) {
+        Ground::Meadow => CountryGround::Meadow,
+        Ground::Village => CountryGround::Village,
+        Ground::Wood => CountryGround::Wood,
+        Ground::Lake => CountryGround::Lake,
+        Ground::Orchard => CountryGround::Orchard,
+        Ground::Field => CountryGround::Field,
+    };
+    let way = |w: country::Way| CountryWay {
+        around: w.around,
+        at_m: w.at,
+        sway_m: w.sway,
+        wave_m: w.wave,
+        half_m: w.half,
+    };
+    let around = (0..country::WAYS.0).map(country::around);
+    CountryScene {
+        round_m: country::ROUND,
+        end_m: country::END,
+        plot_x_m: country::PLOT.0,
+        plot_z_m: country::PLOT.1,
+        plaza_m: country::PLAZA,
+        plots: (0..columns * rows).map(plot).collect(),
+        ways: around
+            .chain((0..rows).map(country::along))
+            .map(way)
+            .collect(),
+        things: country::COUNTRY.all().map(Into::into).collect(),
+    }
+}
+
+/// How far it is from a place in the country to the edge of the nearest paved ground, m.
+#[uniffi::export]
+#[must_use]
+pub fn country_off_way_m(x: f64, z: f64) -> f64 {
+    sim::country::off_way(x, z)
 }
 
 /// The cylinder around the quarter.

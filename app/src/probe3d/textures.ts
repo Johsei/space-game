@@ -25,37 +25,8 @@ export interface Surface {
 /** One tile covers this many metres of hull. */
 export const TILE_M = 8;
 
-/** Fields, woods, paths and water from above, for the country in the cylinder of Tidewater: one tile is about 400 m. */
-export function country(seed: number, n: number): THREE.DataTexture {
-  const rnd = random(seed);
-  const [soft, fine] = [noise(rnd, 7), noise(rnd, 60)];
-  const plots = Array.from({ length: 36 }, () => rnd());
-  const greens = [[72, 104, 44], [96, 122, 52], [128, 132, 62], [58, 92, 42], [150, 140, 74], [84, 116, 58]];
-  const data = new Uint8Array(n * n * 4);
-  let sum = [0, 0, 0];
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const [u, v] = [x / n, y / n];
-      const w = soft(u, v);
-      const f = fine(u, v);
-      const [gu, gv] = [u * 6, v * 6];
-      const plot = plots[Math.floor(gv) * 6 + Math.floor(gu)];
-      const edge = Math.min(gu % 1, 1 - (gu % 1), gv % 1, 1 - (gv % 1));
-      let c = greens[Math.floor(plot * greens.length)].map((k) => k * (0.82 + 0.36 * f));
-      if (plot > 0.4 && w > 0.56) c = [38 + 30 * f, 62 + 34 * f, 30 + 16 * f]; // woods
-      if (w < 0.24) c = [52, 88 + 14 * f, 104 + 18 * f]; // a pond
-      else if (edge < 0.022) c = [176, 166, 146];
-      data.set([...c.map((k) => Math.max(0, Math.min(255, k))), 255], 4 * (y * n + x));
-      sum = sum.map((s, i) => s + (c[i] / 255) ** 2.2);
-    }
-  }
-  const t = texture(data, n, true);
-  t.userData.mean = sum.map((s) => s / (n * n));
-  return t;
-}
-
 /** Tiling value noise in 0..1 with `cells` cells per side. */
-function noise(rnd: () => number, cells: number): (u: number, v: number) => number {
+export function noise(rnd: () => number, cells: number): (u: number, v: number) => number {
   const g = Float32Array.from({ length: cells * cells }, rnd);
   return (u, v) => {
     const x = u * cells;

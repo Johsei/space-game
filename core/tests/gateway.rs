@@ -2,8 +2,9 @@
 
 use sim::arena::{Order, obey};
 use sim::class::Class;
+use sim::country::{COUNTRY, END, ROUND, off_way};
 use sim::gateway::{QUARTER, daylight, quarter_axes, quarter_from_docks};
-use sim::inside::{Kind, Leg, Plan, station};
+use sim::inside::{Kind, Leg, Plan, What, station};
 use sim::person::{MIDDLE, Person, Place, Walk};
 use sim::pilot::{Port, STEP, Station};
 use sim::rail::{self, PARK, Trip, YARD};
@@ -91,6 +92,81 @@ fn every_berth_the_yard_and_the_ring_can_be_reached_from_one_another() {
 }
 
 #[test]
+fn the_country_goes_once_around_and_nothing_stands_in_its_ways() {
+    let all: Vec<_> = COUNTRY.all().collect();
+    assert!((2_000..3_600).contains(&all.len()), "{}", all.len());
+    for (k, t) in all.iter().enumerate() {
+        let wide = t.half.0.max(t.half.1);
+        assert!(off_way(t.at.x, t.at.z) > wide, "in the way: {t:?}");
+        assert!(t.at.x.abs() < END - 10.0 && t.at.z.abs() <= ROUND / 2.0);
+        // Every thing is found from where one would run into it, also across the line where z begins anew.
+        for side in [-1.0, 1.0] {
+            let p = t.at + Vec3::new(0.0, 0.0, side * (wide + 0.2));
+            let near = |x: &sim::inside::Thing| {
+                (x.at.x - t.at.x).abs() < 1e-9 && (x.at.z - t.at.z).abs() < ROUND / 2.0
+            };
+            let mut around = COUNTRY.near((p.x - 1.0, p.z - 1.0), (p.x + 1.0, p.z + 1.0));
+            let small = wide < 1.0;
+            assert!(!small || around.any(|x| near(&x)), "{k}: {t:?}");
+        }
+    }
+    // Lakes and villages are not all in one place.
+    for what in [What::Water, What::House, What::Bench, What::Table] {
+        let mut quarter = [0; 4];
+        for t in all.iter().filter(|t| t.what == what) {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..4
+            let q = ((t.at.z / ROUND + 0.5) * 3.999) as usize;
+            quarter[q] += 1;
+        }
+        assert!(quarter.iter().all(|&n| n > 1), "{what:?} {quarter:?}");
+    }
+}
+
+#[test]
+fn whoever_walks_on_around_the_country_comes_back_from_the_other_side() {
+    let mut s = world(Class::Kestrel, 0);
+    obey(&mut s, 0, Order::GetUp);
+    // Beside the way through the park, which goes straight around
+    let from = Vec3::new(9.0, 0.0, 30.0);
+    s.flights[0].person = Person::standing(Place::Quarter, from, 0.0);
+    let (mut far, mut n, mut away) = (0.0, 0, 0.0_f64);
+    let mut last = s.flights[0].person.r;
+    while far < ROUND {
+        // On along the middle way, around the spokes that stand on it
+        let me = s.flights[0].person;
+        let left = QUARTER.gap(me.r, Vec3::new(3.4, 0.0, me.r.z + 6.0));
+        let facing = libm::atan2(-left.z, left.x);
+        step(
+            &mut s,
+            Walk {
+                ahead: 1.0,
+                sprint: true,
+                facing,
+                ..Walk::default()
+            },
+        );
+        let me = s.flights[0].person;
+        assert_eq!(me.place, Place::Quarter);
+        assert!(me.r.z.abs() <= ROUND / 2.0 + 1e-6 && !me.adrift, "{me:?}");
+        let gone = QUARTER.gap(last, me.r);
+        assert!(gone.norm() < 0.2, "{gone:?}");
+        far += gone.z;
+        away = away.max(QUARTER.gap(from, me.r).norm());
+        last = me.r;
+        n += 1;
+        assert!(n < 80 * 60 * 10, "stuck at {:?}", me.r);
+        if n % 4_000 == 0 {
+            // Wherever one goes there is somebody about.
+            let near = s.folk.iter().filter(|f| {
+                f.me.place == Place::Quarter && QUARTER.gap(f.me.r, me.r).norm() < 130.0
+            });
+            assert!(near.count() >= 12, "alone at {:?}", me.r);
+        }
+    }
+    assert!(QUARTER.gap(from, last).z.abs() < 1.0 && away > ROUND / 2.0 - 5.0);
+}
+
+#[test]
 fn from_the_park_one_gets_into_every_room_of_the_quarter() {
     let park = rail::stop(Place::Quarter, PARK).unwrap().foot;
     let hub = rail::stop(Place::Quarter, 24).unwrap().foot;
@@ -99,12 +175,25 @@ fn from_the_park_one_gets_into_every_room_of_the_quarter() {
         let to = QUARTER.stand(a.from + (a.to - a.from) * k, |_| true);
         walk(&QUARTER, if a.from.y > 100.0 { hub } else { park }, to);
     }
-    let spots = QUARTER.spots();
+    let near = |p: Vec3| p.x.abs() < 60.0 && p.z.abs() < 60.0;
+    let mut spots = QUARTER.spots();
+    // The spokes far away are all alike.
+    spots.retain(|s| near(s.at));
     assert!(spots.len() > 60, "{}", spots.len());
     for (k, s) in spots.iter().enumerate().filter(|(_, s)| s.at.y < 100.0) {
         assert!(QUARTER.free(s.at), "{s:?}");
         let to = spots[(k * 7 + 3) % spots.len()].at;
         if to.y < 100.0 {
+            walk(&QUARTER, s.at, to);
+        }
+    }
+    // In the country, too, one gets from bench to bench, around houses and lakes.
+    let far = QUARTER.spots_around(Vec3::new(-250.0, 0.0, 290.0), 90.0);
+    assert!(far.len() > 40, "{}", far.len());
+    for (k, s) in far.iter().enumerate().step_by(5) {
+        assert!(QUARTER.free(s.at), "{s:?}");
+        let to = far[(k * 7 + 3) % far.len()].at;
+        if (to - s.at).norm() < 60.0 {
             walk(&QUARTER, s.at, to);
         }
     }

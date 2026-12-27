@@ -13,12 +13,15 @@
 //! **Axes of the cylinder**: x along the axis, away from the docks, y inwards from the ground to the axis,
 //! z along the circumference; the origin on the ground at the foot of the middle spoke.
 //!
-//! **Simplifications**: the shell is unrolled, so that the floor of the quarter is flat; over the 40 m
-//! one can walk there the real one rises by 2 m. Only this one quarter of the cylinder can be
-//! entered, and of the yard the way to it. The other places in the cylinder and the chambers of the
-//! yard are to be seen, not to be walked through.
+//! **The ground** goes once around the axis ([`crate::country`]): whoever walks on along z comes back from
+//! the other side. The plan has it unrolled, the app rolls it up again.
+//!
+//! **Simplifications**: the rooms in the shell below the park are flat; over their 9 m to both sides the
+//! real floor would rise by 0.1 m. Only this one quarter of the shell can be entered, and of the yard the
+//! way to it. The houses in the country and the chambers of the yard are to be seen, not to be entered.
 
 use crate::constants::PI;
+use crate::country::{COUNTRY, END, PLOT, ROUND};
 use crate::inside::{Area, Kind, Lift, Plan, Thing, What};
 use crate::pilot::Attitude;
 use crate::station::{BERTHS, CYLINDER, CYLINDER_RATE, TUBES, spoke};
@@ -38,8 +41,6 @@ pub const RING_GATE: u8 = 48;
 pub const NEAR_RING: (f64, f64) = (-300.0, -300.0);
 /// It begins to get light and is dark again at these hours, UTC.
 const DAY: (f64, f64) = (6.0, 21.0);
-/// Radius of the park, m.
-const PARK: f64 = 42.0;
 
 /// Floor and height of the ways, m.
 const FLOOR: f64 = -1.0;
@@ -379,6 +380,7 @@ pub static DOCKS: Plan = Plan {
     helm: None,
     breaches: &[],
     ways: 1,
+    country: None,
     port: PORT,
     tower: false,
 };
@@ -438,6 +440,12 @@ const fn hall(y: f64) -> Area {
     )
 }
 
+/// The foot of a spoke in this row along the axis, so many quarters around it.
+const fn spoke_foot(row: f64, quarter: f64) -> Thing {
+    let x = 2.0 * PLOT.0 * row;
+    thing(What::Spoke, x, 0.0, quarter * ROUND / 4.0, (1.5, 0.0))
+}
+
 /// The quarter at the foot of the middle spoke, and the way there along the axis.
 pub static QUARTER: Plan = Plan {
     areas: &[
@@ -470,7 +478,8 @@ pub static QUARTER: Plan = Plan {
         on(Kind::Gap, (-14.5, -14.2), LOFT, 0.0, 1.9, 3.36),
         on(Kind::Gallery, (-14.2, 14.2), LOFT, 0.0, 3.4, 3.4),
         // The green ground
-        area(Kind::Park, Vec3::ZERO, Vec3::ZERO, PARK, 40.0),
+        // All of the ground, once around: a little more than that, so that nobody meets an edge.
+        on(Kind::Park, (-END, END), 0.0, 0.0, ROUND / 2.0 + 5.0, 60.0),
         // First level below it: where people meet
         lobby(LEVELS[2]),
         sill(LEVELS[2]),
@@ -528,6 +537,21 @@ pub static QUARTER: Plan = Plan {
         thing(What::Planter, -9.0, LOFT, 2.9, (1.8, 0.4)),
         // In the park: the foot of the spoke, woods at the edge, a place with tables
         thing(What::Spoke, 0.0, 0.0, 0.0, (1.5, 0.0)),
+        // The other spokes; those on the far side stand where z begins anew, so on both sides of it.
+        spoke_foot(-1.0, 0.0),
+        spoke_foot(1.0, 0.0),
+        spoke_foot(-1.0, 1.0),
+        spoke_foot(0.0, 1.0),
+        spoke_foot(1.0, 1.0),
+        spoke_foot(-1.0, -1.0),
+        spoke_foot(0.0, -1.0),
+        spoke_foot(1.0, -1.0),
+        spoke_foot(-1.0, 2.0),
+        spoke_foot(0.0, 2.0),
+        spoke_foot(1.0, 2.0),
+        spoke_foot(-1.0, -2.0),
+        spoke_foot(0.0, -2.0),
+        spoke_foot(1.0, -2.0),
         thing(What::Tree, 9.0, 0.0, 9.0, (0.35, 0.0)),
         thing(What::Tree, 13.5, 0.0, 15.0, (0.35, 0.0)),
         thing(What::Tree, 6.0, 0.0, 17.5, (0.35, 0.0)),
@@ -627,6 +651,7 @@ pub static QUARTER: Plan = Plan {
     helm: None,
     breaches: &[],
     ways: 1,
+    country: Some(&COUNTRY),
     port: 0.0,
     tower: false,
 };

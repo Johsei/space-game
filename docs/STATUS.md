@@ -11,7 +11,7 @@
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater* (vorerst per Schnellreise), ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
-  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den Park und die Wohnebenen des drehenden Zylinders, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
+  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
@@ -31,10 +31,11 @@
 
 | Frage | Paket |
 |---|---|
+| Tidewater, das Land im Zylinder: Stürzt es am Rand noch ab? Wirkt die Krümmung echt, läuft es flüssig, auch auf dem iPhone 14? Gefällt die Landschaft, und was fehlt (Häuser von innen, Fahrräder, Boote)? | AP-69, E-068 |
 | Aufstehen im Flug: Fühlt es sich jetzt richtig an? Ist 1,5 g die passende Grenze? | AP-66, E-067 |
 | Drohnen treffen wieder (seit PR #73 taten ihre Geschosse nichts). Ist das Gefecht auf „Leicht“ noch fair? | AP-65 |
 | Läuft es vor den Stationen und zu Fuß flüssiger, auf dem iPhone 14 (das iPhone 15 Pro ist gemessen)? Fällt an Schiffen oder Stationen auf, dass sie unterwegs gröber werden? Sehen die weichen Schatten in den Räumen gut aus? | AP-65, E-066 |
-| Tidewater von innen: Gefallen Docks, Kapselfahrt und Park, am Tag und bei Nacht? Findet man sich zurecht? Ist die Fahrt mit bis zu 68 s noch kurz genug? Was soll als Nächstes dazu (Werft zum Betreten, mehr vom Zylinder, laufende Griffe)? | AP-64, E-066 |
+| Tidewater von innen: Gefallen Docks und Kapselfahrt? Findet man sich zurecht? Ist die Fahrt mit bis zu 68 s noch kurz genug? Was soll als Nächstes dazu (Werft zum Betreten, laufende Griffe)? | AP-64, E-066 |
 | Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → „Test: nach Tidewater“ | AP-63, E-066 |
 | Der Mond von nahem: Wirkt er echt, hell genug? Schärfere Krater wären mit der Höhenkarte der NASA möglich, dafür müsste der Host `assets.science.nasa.gov` freigegeben werden | AP-62, E-066 |
 | Schweben: Magnetschuhe aus, abstoßen, durch den Schacht. Kommt man ohne Erklärung zurecht, oder wird einem schlecht? Sind Tempo und Kraft richtig? | AP-60, E-066 |

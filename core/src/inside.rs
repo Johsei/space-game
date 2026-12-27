@@ -20,6 +20,7 @@
 
 use crate::class::Class;
 use crate::constants::PI;
+use crate::country::{Country, once};
 use crate::pilot::Attitude;
 use crate::station::{Port, Station, spoke};
 use crate::vec3::Vec3;
@@ -124,6 +125,10 @@ pub enum What {
     Tree,
     /// The foot of a spoke of Tidewater's cylinder.
     Spoke,
+    /// A house in the country, with closed doors.
+    House,
+    /// Open water. Nobody wades into it.
+    Water,
 }
 
 impl What {
@@ -140,7 +145,7 @@ impl What {
             Self::Console => 1.25,
             Self::Crate => 1.45,
             Self::Suits | Self::Bunk => 2.2,
-            Self::Tree | Self::Spoke => 6.0,
+            Self::Tree | Self::Spoke | Self::House | Self::Water => 6.0,
         }
     }
 }
@@ -205,6 +210,8 @@ pub struct Plan {
     pub breaches: &'static [Breach],
     /// The plan is the same this many times around the y axis; it shows the part around x.
     pub ways: u8,
+    /// More of what stands there, in the country of Tidewater's cylinder. Its z goes once around.
+    pub country: Option<&'static Country>,
     /// Distance of the port from the origin, m: along x in a station, at the top in a ship.
     pub port: f64,
     /// Decks one above the other with the main engine below them: a ship. Its plan is in the axes of
@@ -325,6 +332,7 @@ const KESTREL: Plan = Plan {
         breach(0.0, 15.1, 2.6, v(16.1, 0.0, 4.15)),
     ],
     ways: 1,
+    country: None,
     port: 28.2,
     tower: true,
 };
@@ -375,6 +383,7 @@ const HERON: Plan = Plan {
         breach(-3.4, 8.2, 4.6, v(9.2, 3.4, 16.9)),
     ],
     ways: 1,
+    country: None,
     port: 70.0,
     tower: true,
 };
@@ -434,6 +443,7 @@ const ALBATROSS: Plan = Plan {
         breach(0.0, 72.6, 4.5, v(73.6, 0.0, 8.7)),
     ],
     ways: 1,
+    country: None,
     port: 108.2,
     tower: true,
 };
@@ -469,6 +479,7 @@ const CARILLON: Plan = Plan {
     helm: None,
     breaches: &[],
     ways: 8,
+    country: None,
     port: 172.0,
     tower: false,
 };
@@ -509,6 +520,7 @@ const HIGHWATCH: Plan = Plan {
     helm: None,
     breaches: &[],
     ways: 1,
+    country: None,
     port: 114.6,
     tower: false,
 };
@@ -533,6 +545,7 @@ const LONGSHORE: Plan = Plan {
     helm: None,
     breaches: &[],
     ways: 1,
+    country: None,
     port: 36.6,
     tower: false,
 };
@@ -770,6 +783,39 @@ impl Thing {
 }
 
 impl Plan {
+    /// Everything that stands within `room` around `p`.
+    fn around(&self, p: Vec3, room: f64) -> impl Iterator<Item = Thing> {
+        self.between(p, p, room)
+    }
+
+    /// Everything that stands within `room` around the straight way from `a` to `b`; in the country more.
+    fn between(&self, a: Vec3, b: Vec3, room: f64) -> impl Iterator<Item = Thing> {
+        // Rooms below the ground have nothing to do with it.
+        let country = self
+            .country
+            .filter(|_| a.y.min(b.y) > -1.0 && a.y.max(b.y) < 60.0);
+        let low = (a.x.min(b.x) - room, a.z.min(b.z) - room);
+        let high = (a.x.max(b.x) + room, a.z.max(b.z) + room);
+        let far = country.into_iter().flat_map(move |c| c.near(low, high));
+        self.things.iter().copied().chain(far)
+    }
+
+    /// The same place with the smallest z: once around the country one is back where one was.
+    #[must_use]
+    pub fn once(&self, p: Vec3) -> Vec3 {
+        if self.country.is_some() {
+            v(p.x, p.y, once(p.z))
+        } else {
+            p
+        }
+    }
+
+    /// The shortest way from `a` to `b`, which may lead across the line where z begins anew.
+    #[must_use]
+    pub fn gap(&self, a: Vec3, b: Vec3) -> Vec3 {
+        self.once(b - a)
+    }
+
     /// Which of the ways around the y axis is nearest, and the place as seen from there.
     #[must_use]
     pub fn fold(&self, p: Vec3) -> (u8, Vec3) {
@@ -846,8 +892,10 @@ impl Plan {
         // Twice: out of a thing, back from the wall behind it.
         for _ in 0..2 {
             q = self.floor(q, open);
-            for t in self.things.iter().filter(|t| t.what.tall() > up + EASY) {
-                q = t.push(q);
+            for t in self.around(q, 1.0) {
+                if t.what.tall() > up + EASY {
+                    q = t.push(q);
+                }
             }
         }
         turned(self.floor(q, open), self.angle(n))
@@ -858,10 +906,9 @@ impl Plan {
     #[must_use]
     pub fn top(&self, p: Vec3, up: f64) -> f64 {
         let (_, q) = self.fold(p);
-        let under = |t: &&Thing| {
-            (q.y - t.at.y).abs() < 0.6 && t.what.tall() <= up + EASY && t.under(q, 0.0)
-        };
-        let all = self.things.iter().filter(under);
+        let under =
+            |t: &Thing| (q.y - t.at.y).abs() < 0.6 && t.what.tall() <= up + EASY && t.under(q, 0.0);
+        let all = self.around(q, 1.0).filter(under);
         all.map(|t| t.what.tall()).fold(0.0, f64::max)
     }
 
@@ -1083,16 +1130,15 @@ impl Plan {
     fn straight(&self, a: Vec3, b: Vec3) -> bool {
         (0..self.ways).all(|n| {
             let (a, b) = (turned(a, -self.angle(n)), turned(b, -self.angle(n)));
-            let near = |t: &&Thing| (t.at.y - a.y).abs() < 0.6;
-            let mut things = self.things.iter().filter(near);
+            let near = |t: &Thing| (t.at.y - a.y).abs() < 0.6;
+            let mut things = self.between(a, b, 1.0).filter(near);
             !things.any(|t| t.crosses(a, b, BODY * 0.8))
         })
     }
 
     /// Where to walk to from `a` to get to `b` in the same room: straight, or around what stands
-    /// in between (A* on a grid, for some metres).
+    /// in between (A* on a grid, for some metres; around houses in larger steps).
     fn aside(&self, a: Vec3, b: Vec3) -> Vec3 {
-        const GRID: f64 = 0.2;
         const MOST: usize = 900;
         struct Cell {
             key: (i32, i32),
@@ -1104,6 +1150,12 @@ impl Plan {
         if self.straight(a, b) {
             return b;
         }
+        let outside = self.country.is_some() && a.y.abs() < 1.0;
+        let grid = if outside && flat(b - a) > 12.0 {
+            0.8
+        } else {
+            0.2
+        };
         let mut cells = vec![Cell {
             key: (0, 0),
             at: a,
@@ -1123,7 +1175,7 @@ impl Plan {
             if flat(b - at) < flat(b - cells[best].at) {
                 best = i;
             }
-            if flat(b - at) < GRID {
+            if flat(b - at) < grid {
                 break;
             }
             for (x, z) in [
@@ -1138,11 +1190,11 @@ impl Plan {
             ] {
                 let k = (key.0 + x, key.1 + z);
                 let to = v(
-                    a.x + f64::from(k.0) * GRID,
+                    a.x + f64::from(k.0) * grid,
                     at.y,
-                    a.z + f64::from(k.1) * GRID,
+                    a.z + f64::from(k.1) * grid,
                 );
-                let gone = gone + GRID * f64::from(x * x + z * z).sqrt();
+                let gone = gone + grid * f64::from(x * x + z * z).sqrt();
                 if let Some(old) = cells.iter_mut().find(|c| c.key == k) {
                     if !old.done && gone < old.gone {
                         (old.gone, old.from) = (gone, i);
@@ -1173,9 +1225,25 @@ impl Plan {
     /// there.
     #[must_use]
     pub fn spots(&self) -> Vec<Spot> {
+        self.spots_of(self.things.iter().copied())
+    }
+
+    /// The same within `far` around `p`, also in the country.
+    #[must_use]
+    pub fn spots_around(&self, p: Vec3, far: f64) -> Vec<Spot> {
+        let near = |r: Vec3| self.gap(p, r).norm() < far;
+        // One way around the axis stands for all of them.
+        let things = self.around(p, far);
+        let things = things.filter(|t| self.ways > 1 || near(t.at));
+        let mut all = self.spots_of(things);
+        all.retain(|s| near(s.at));
+        all
+    }
+
+    fn spots_of(&self, things: impl Iterator<Item = Thing>) -> Vec<Spot> {
         let mut all = Vec::new();
-        for n in 0..self.ways {
-            for t in self.things {
+        for t in things.filter(|t| !matches!(t.what, What::House | What::Water)) {
+            for n in 0..self.ways {
                 let (hx, hz) = t.half;
                 let round = hz == 0.0;
                 let hz = if round { hx } else { hz };
@@ -1247,7 +1315,7 @@ impl Plan {
         let open = open(self.gate(n, q));
         for _ in 0..2 {
             q = self.air(q, open, hatches);
-            for t in self.things {
+            for t in self.around(q, 1.0) {
                 q = t.fend_off(q);
             }
         }

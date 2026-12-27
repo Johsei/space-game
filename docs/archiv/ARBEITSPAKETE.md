@@ -775,7 +775,7 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Fehler gefunden:** Die wartende Kapsel hing in der Nabe in Kopfhöhe, Wege liefen über den Aufzug, die Wiesen leuchteten nachts
 - **Tests:** Fahrzeiten von Hand nachgerechnet, jeder Halt und jeder Raum erreichbar, keine Sprünge beim Übergang in den drehenden Teil, Schwere im Zylinder, Zahl der Raumvorlagen, Ziele der Kapsel. Angesehen hoch und quer, bei Tag und Nacht
 
-**Grenzen:** Es gibt ein Wohnviertel, der Rest des Zylinders ist Kulisse. Der Boden des Viertels ist eben gerechnet, in Wahrheit krümmt er sich am Rand des Parks um gut 2 m. An jedem Halt wartet immer eine Kapsel. Laufende Griffe für kurze Wege fehlen noch. In die Kammern der Werft kommt man nicht, man sieht sie durch Fenster. Andere in schnellen Kapseln können im Bild etwas nachhinken. Gemessen wurde ohne echtes Handy.
+**Grenzen:** Es gibt ein Wohnviertel, der Rest des Zylinders ist Kulisse (seit AP-69 begehbar und rund). An jedem Halt wartet immer eine Kapsel. Laufende Griffe für kurze Wege fehlen noch. In die Kammern der Werft kommt man nicht, man sieht sie durch Fenster. Andere in schnellen Kapseln können im Bild etwas nachhinken. Gemessen wurde ohne echtes Handy.
 
 **Abnahme:** 🧑 vom Schiff ohne Anleitung in den Park und zurück.
 
@@ -805,3 +805,16 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Tests:** Schub bleibt über 10 s, ohne Schub bremst nichts, bei 40 und 300 m/s auf eine Station zu bleibt das Schiff heil (`weight.rs`). Hoch und quer angesehen: Brücke der Heron, Startseite an drei Liegeplätzen
 
 **Abnahme:** 🧑 mit Schub aufstehen, durch das Schiff gehen, wieder hinsetzen.
+
+## AP-69 Das ganze Land in Tidewater `[x]` (Rückmeldung von Jojo, 27.12.2026, E-068)
+
+- **Rund und überall begehbar:** 990 m lang, 2.337 m einmal herum. 72 Flächen mit 330 Häusern in Dörfern, Wäldern, Seen, Obstgärten, Feldern und gut 2.000 Bäumen, dazwischen Wege. Vorher war der Park eine ebene Scheibe von 42 m, um die sich am Rand die gekrümmte Umgebung hob
+- **Kern:** Karte und Dinge in `country.rs`, einmal beim Übersetzen erzeugt. Wege, Bänke und Hindernisse gelten auch über die Linie hinweg, an der die Karte endet und neu beginnt. Menschen folgen den Spielern
+- **Bild:** Boden, Wasser, Häuser, Bäume und Laternen rund (`inside/country.ts`), nahe Bäume und Bänke fein, ferne grob. Nachts leuchten Fenster und Wege. Oben steht, wo man ist (Dorf, Wald, Am See)
+- **Kein Warten bei der Ankunft:** Das Land wird während der Kapselfahrt fertig gemacht. Ab dann im Rucklertest kein neuer Shader und höchstens 33 ms Rechenzeit je Bild (`hitch.mjs --ways park`)
+- **Nebenbei behoben:** Wer von einer leeren Brücke aufstand, wartete beim ersten Menschen, dem er begegnete, auf dessen Shader
+- **Tests:** einmal rundherum und zurück am Start, nichts steht auf einem Weg, überall ist jemand (`gateway.rs`), Aufrollen und Zurück (`roll.test.ts`). Angesehen hoch und quer, Tag und Nacht, mit WebGPU und WebGL, am Glas, im Dorf, am See und von außen
+
+**Grenzen:** Der Absturz am Rand des alten Parks ließ sich im Container nicht nachstellen. Seine wahrscheinliche Ursache, die Kante selbst, gibt es nicht mehr; ob er weg ist, zeigt erst das iPhone. Häuser im Land haben kein Inneres. Ferne Menschen sieht man nicht.
+
+**Abnahme:** 🧑 im Park losgehen, bis an ein Ende und einmal rundherum.

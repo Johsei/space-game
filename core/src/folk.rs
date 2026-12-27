@@ -58,6 +58,8 @@ const FOLLOW: f64 = 2.2;
 /// of a player, m. Whoever is left behind farther than the second one goes on somewhere ahead, out of
 /// sight.
 const DOCKERS: u32 = 18;
+/// These places are too big for people everywhere.
+const WIDE: [Place; 2] = [Place::Station(Station::Tidewater), Place::Quarter];
 /// See [`DOCKERS`].
 const AROUND: (f64, f64) = (105.0, 130.0);
 /// Nobody sees them come and go from this far, m.
@@ -247,7 +249,13 @@ const fn task(what: What) -> Doing {
         What::Table | What::Counter => Doing::Drink,
         What::Bench => Doing::Sit,
         What::Crate | What::Console | What::Suits | What::Fixed => Doing::Work,
-        What::Planter | What::Bunk | What::Globe | What::Tree | What::Spoke => Doing::Look,
+        What::Planter
+        | What::Bunk
+        | What::Globe
+        | What::Tree
+        | What::Spoke
+        | What::House
+        | What::Water => Doing::Look,
     }
 }
 
@@ -385,9 +393,8 @@ impl State {
         });
     }
 
-    /// Where players are, or will be when they get out of their capsule, in the docks of Tidewater.
-    fn dockside(&self) -> Vec<(Vec3, Vec3)> {
-        let place = Place::Station(Station::Tidewater);
+    /// Where players are in one half of Tidewater, or will be when they get out of their capsule.
+    fn visitors(&self, place: Place) -> Vec<(Vec3, Vec3)> {
         let all = self.flights.iter().filter(|f| !f.person.seated && !f.bot);
         let there = |p: &Person| {
             let far = Vec3::new(1e9, 0.0, 0.0);
@@ -400,22 +407,32 @@ impl State {
         all.filter_map(|f| there(&f.person)).collect()
     }
 
-    /// Spots of the docks where nobody sees somebody appear, near a player or where one gets out soon.
-    fn ahead(&self, plan: &Plan, unseen: bool) -> Vec<Spot> {
-        let players = self.dockside();
-        let fits = |s: &Spot| {
-            let hidden = !unseen || players.iter().all(|(now, _)| (s.at - *now).norm() > UNSEEN);
-            hidden && players.iter().any(|(_, to)| (s.at - *to).norm() < AROUND.0)
-        };
-        plan.spots().into_iter().filter(fits).collect()
+    /// Spots where nobody sees somebody appear, near a player or where one gets out soon.
+    fn ahead(&self, place: Place, plan: &Plan, unseen: bool) -> Vec<Spot> {
+        let players = self.visitors(place);
+        let far = |s: &Spot, p: Vec3| plan.gap(s.at, p).norm();
+        let mut all: Vec<Spot> = Vec::new();
+        for &(_, to) in &players {
+            all.extend(plan.spots_around(to, AROUND.0));
+        }
+        all.retain(|s| !unseen || players.iter().all(|&(now, _)| far(s, now) > UNSEEN));
+        all
     }
 
-    /// The people of the docks stay where the players are.
+    /// The people of the docks and of the country stay where the players are.
     fn follow_players(&mut self) {
-        let place = Place::Station(Station::Tidewater);
-        let players = self.dockside();
+        for place in WIDE {
+            self.follow_in(place);
+        }
+    }
+
+    fn follow_in(&mut self, place: Place) {
+        let players = self.visitors(place);
+        let Some(plan) = self.plan(place) else {
+            return;
+        };
         let left = |f: &Folk| {
-            let far = |p: Vec3| (f.me.r - p).norm() > AROUND.1;
+            let far = |p: Vec3| plan.gap(f.me.r, p).norm() > AROUND.1;
             f.me.place == place && players.iter().all(|&(now, to)| far(now) && far(to))
         };
         let lost: Vec<usize> = (0..self.folk.len())
@@ -424,10 +441,7 @@ impl State {
         if lost.is_empty() || players.is_empty() {
             return;
         }
-        let Some(plan) = self.plan(place) else {
-            return;
-        };
-        let spots = self.ahead(plan, true);
+        let spots = self.ahead(place, plan, true);
         if spots.is_empty() {
             return;
         }
@@ -483,8 +497,8 @@ impl State {
             Place::Quarter => (26, 0, 0, Role::Local),
             Place::Pod(_) => return,
         };
-        let spots = if place == Place::Station(Station::Tidewater) {
-            self.ahead(plan, false)
+        let spots = if WIDE.contains(&place) {
+            self.ahead(place, plan, false)
         } else {
             plan.spots()
         };
@@ -797,7 +811,7 @@ impl State {
             self.folk.iter().any(|o| o.me.place == place && here(o))
         };
         let spots: Vec<Spot> = plan
-            .spots()
+            .spots_around(f.me.r, ERRAND)
             .into_iter()
             .filter(|s| near(s.at) && flat(s.at - f.me.r) > 1.5 && !taken(s))
             .collect();
