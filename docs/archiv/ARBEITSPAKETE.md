@@ -761,3 +761,20 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die Station ist 4,8 km lang statt der geplanten 4 km, weil die Solarfelder Abstand zum Zylinder brauchen. Hinein kommt man erst mit AP-64. Die Krater aus der Nähe sind zum Teil erfunden: Das Farbbild des Mondes ist echt, die Höhen sind daraus abgeleitet und mit Kratern ergänzt, weil die Höhenkarte der NASA von hier nicht erreichbar war. Von Hand von der Erde zum Mond fliegen geht nicht. Gemessen wurde ohne echtes Handy.
 
 **Abnahme:** 🧑 mit der Schnellreise nach Tidewater, einmal um die Station fliegen und andocken.
+
+## AP-64 Tidewater von innen, erste Fassung `[x]` (Wunsch von Jojo, 26.12.2026, E-066)
+
+- **Station (Kern, `gateway.rs`):** Docks mit 24 Hallen für die 48 Liegeplätze, Verbindungsgänge, Ring zum Zylinder, Gang in seiner Achse, Nabe, ein Park von 80 m Durchmesser unter der mittleren Speiche und darunter drei Ebenen mit Messe, Krankenstation, Lager, Wohnungen und Gärten. Von der Werft der Leitstand und eine Galerie mit Blick auf die Schiffe im Bau
+- **Schwere:** In den Docks schwebt man, im Park zieht es mit 0,93 g nach außen, in den Ebenen darunter etwas stärker. Der Weg durch den Ring wechselt vom ruhenden in den drehenden Teil
+- **Kapselbahn (Kern, `rail.rs`):** 27 Halte. Beschleunigt mit 0,8 g, höchstens 140 m/s, in der Speiche 20 m/s. Am längsten dauert es vom entferntesten Liegeplatz bis in den Park, 68 s. Von der Werft sind es 57 s. Auf Carillon fährt in jedem der acht Arme eine Kapsel, neun Sekunden statt eines langen Wegs
+- **Bedienung:** Neben einer Kapsel erscheint die Taste „Kapsel“ mit den Zielen und der Fahrzeit, das eigene Schiff zuerst. Unterwegs kann man sich umsehen
+- **Tag und Nacht:** Die Röhre in der Achse leuchtet von 6 bis 21 Uhr Weltzeit. Nachts bleibt ein schwaches Licht, in den Häusern leuchten Fenster
+- **Bild:** Hinter dem Park geht die Landschaft des Zylinders weiter und wölbt sich über einem. Sie wird nur von der Röhre beleuchtet, nicht von der Sonne. Gleiche Räume werden einmal gebaut und einmal beleuchtet: 123 Räume der Docks aus 16 Vorlagen
+- **Weniger Arbeit:** Wo keine Sonne hereinkommt, entsteht ihre Schattenkarte nur noch selten. Das spart im Park gut ein Drittel der Eckpunkte
+- **Zusammen:** Andere sieht man in ihren Kapseln vorbeifahren
+- **Fehler gefunden:** Die wartende Kapsel hing in der Nabe in Kopfhöhe, Wege liefen über den Aufzug, die Wiesen leuchteten nachts
+- **Tests:** Fahrzeiten von Hand nachgerechnet, jeder Halt und jeder Raum erreichbar, keine Sprünge beim Übergang in den drehenden Teil, Schwere im Zylinder, Zahl der Raumvorlagen, Ziele der Kapsel. Angesehen hoch und quer, bei Tag und Nacht
+
+**Grenzen:** Es gibt ein Wohnviertel, der Rest des Zylinders ist Kulisse. Der Boden des Viertels ist eben gerechnet, in Wahrheit krümmt er sich am Rand des Parks um gut 2 m. An jedem Halt wartet immer eine Kapsel. Laufende Griffe für kurze Wege fehlen noch. In die Kammern der Werft kommt man nicht, man sieht sie durch Fenster. Andere in schnellen Kapseln können im Bild etwas nachhinken. Gemessen wurde ohne echtes Handy.
+
+**Abnahme:** 🧑 vom Schiff ohne Anleitung in den Park und zurück.

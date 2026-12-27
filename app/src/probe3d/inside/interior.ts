@@ -3,7 +3,7 @@
 // (sim::inside, sim::visit); the rooms are built from the same plans.
 import * as THREE from "three/webgpu";
 
-import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
+import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, railStops, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan } from "@/core/sortie";
 import type { Quaternion } from "@/core/pilot";
 import { FIGURES } from "@/flight/setup";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
@@ -12,6 +12,7 @@ import { punch } from "../breach";
 import { buildCabinMaterials, type CabinMat, type cabinSurfaces, glassMaterial } from "../cabin";
 import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
+import { MOONLIT } from "../tidewater";
 import { detail, forget, Kit } from "../kit";
 import { seam } from "../lines";
 import type { People } from "../people/person";
@@ -19,8 +20,9 @@ import { Things } from "../people/things";
 import { qualityOf, type QualityKey } from "../quality";
 import { Board } from "./board";
 import type { RoomMat } from "./furniture";
-import { type Cell, cellAt, layout, type Layout, type Portal, seen, toRoom, turnedAbout, type V3 } from "./layout";
+import { type Cell, cellAt, layout, type Layout, type Portal, seen, stationLayout, toRoom, turnedAbout, type V3 } from "./layout";
 import { type Glow, Lit } from "./light";
+import { canopy, capsule } from "./rail";
 import { buildRoom, type Built, hasWindows, LADDER, ladder, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
 import { buildHole, DEEPEST, HOLE, layPlate, MIDDLE, Skirmish, type Wound } from "./skirmish";
 import { OwnBody, type Seat, type Someone, Walkers, type Weapon } from "./walkers";
@@ -33,10 +35,15 @@ export interface Style extends Taste {
 
 /** The hulls of the stations around their axis, as in `buildStation` and `buildLongshore` (models.ts): place along it and radius, m.
  *  Behind Highwatch's hangar floor (50 m) one would look past it into the rooms below. */
-const HULL: Partial<Record<SortieStation, readonly (readonly [number, number])[]>> = {
+const HULL: Partial<Record<SortieStation, Taste["hull"]>> = {
   [SortieStation.Highwatch]: [[22, 17], [25.6, 22], [27.8, 32], [29.4, 44], [31.4, 48.6], [34, 50], [36.6, 48.6], [38.4, 44], [41.4, 35], [44.6, 31.4], [48.2, 31], [54, 31], [54.01, 6], [110, 6]],
   [SortieStation.Longshore]: [[16, 4.4], [31.6, 4.4]],
+  // Its tubes; what goes through the strut has thin walls.
+  [SortieStation.Tidewater]: (p) => Math.abs(p.z) > 9 && Math.abs(p.z) < 345 && TUBES.some((z) => Math.hypot(p.x - z, p.y) < 9),
 };
+
+/** Middles of Tidewater's tubes in the axes of the rooms, x, m. */
+const TUBES = [-150, 350, 850, 1350];
 
 export const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] }> = {
   [SortieStation.Carillon]: {
@@ -55,6 +62,11 @@ export const STATIONS: Record<SortieStation, Style & { cloth: readonly string[] 
     wall: "pale", low: "base", floor: "black", deck: "#b4b2aa", base: "#6d6a60", cool: "#f3f6fa", warm: "#ffe4c0", tint: { panel: "#97958c", pale: "#dad7cd", strip: "#ffd48a", leather: "#6b4a2f" },
     ink: { top: "#241c0c", back: "#0f0c06", line: "#7d6a3c", dim: "#c2b083", text: "#fff7e4", accent: "#ffdc8f" }, cloth: ["#3b5563", "#6a5a3c", "#4c5a42", "#5a3f3a", "#54565c"],
   },
+};
+
+/** Where people live in Tidewater, everything is a little warmer and softer. */
+export const QUARTER: Style & { cloth: readonly string[] } = {
+  ...STATIONS[SortieStation.Tidewater], floor: "leather", deck: "#c3b79f", base: "#7d6b52", tint: { panel: "#a1957f", pale: "#e2dccd", strip: "#ffd48a", leather: "#7b5533" },
 };
 
 export const TASTES: Record<ShipModel, Taste> = {
@@ -162,6 +174,10 @@ interface Place {
   at: V3;
   /** The player's ship: its lamps turn red when somebody shoots. */
   own: boolean;
+  /** Capsules that wait at the stops of the rail: where, and in which room. */
+  cabs: { at: V3; course: number; cell?: number; o?: THREE.Object3D }[];
+  /** The hatch in the hub over the spoke. */
+  hatch?: THREE.Object3D;
   /** Light of every room, as soon as something in it needs it. */
   lits: Lit[];
 }
@@ -217,6 +233,11 @@ export class Interior {
   private readonly globes: THREE.Object3D[] = [];
   private cell = -1;
   private here = "";
+  /** Capsules on rails: the one of the player, and those of others by who lies in them. */
+  private readonly cab = new THREE.Group();
+  private readonly others = new Map<string, THREE.Object3D>();
+  /** The light in Tidewater's cylinder. */
+  private readonly day: Glow = { power: 1, red: 0 };
 
   constructor(people: People, private readonly quality: QualityKey, private readonly surfaces: ReturnType<typeof cabinSurfaces>,
     private readonly classes: Record<ShipModel, ClassStyle>, private readonly bridges: (m: ShipModel) => BridgePlace,
@@ -224,7 +245,7 @@ export class Interior {
     this.walkers = new Walkers(people, quality, this.things);
     this.body = new OwnBody(people, quality, stirred, this.things);
     this.land = new THREE.TextureLoader().load("/textures/earth-land.png");
-    this.group.add(this.walkers.group, this.body.group, this.skirmish.group, this.rack);
+    this.group.add(this.walkers.group, this.body.group, this.skirmish.group, this.rack, this.cab);
     // Drawn once before anybody needs them.
     this.rack.add(this.things.make("gun"), this.things.make("cup"));
     this.rack.scale.setScalar(1e-4);
@@ -259,34 +280,40 @@ export class Interior {
     return [this.walkers.group, this.body.group];
   }
 
+  /** Height of the player over the floor of the place, m. */
+  private height = 0;
+
   /** Ship or station and the room, in words. */
   get whereabouts(): string {
     const p = this.known.get(this.here);
     const c = p?.kind.layout.cells[this.cell];
-    return p && c ? `${p.kind.name} · ${ROOM_NAME[c.kind] ?? ""}` : "";
+    if (!p || !c) return "";
+    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? whichLevel(c, this.height) : ROOM_NAME[c.kind] ?? ""}`;
   }
 
-  private kind(near: Pick<NearPlace, "station" | "model">): Kind {
-    const { station, model } = near;
-    const key = station !== undefined ? `station-${station}` : `ship-${model}`;
+  private kind(near: Pick<NearPlace, "station" | "model" | "quarter">): Kind {
+    const { station, model, quarter } = near;
+    const key = keyFor(near) ?? `ship-${model}`;
     let k = this.kinds.get(key);
     if (k) return k;
-    const { tint, ink, ...rest } = station !== undefined ? STATIONS[station] : { ...TASTES[model!], ...this.classes[model!] };
+    const { tint, ink, ...rest } = quarter ? QUARTER : station !== undefined ? STATIONS[station] : { ...TASTES[model!], ...this.classes[model!] };
     const { materials, dispose } = buildCabinMaterials(qualityOf(this.quality).texels, tint, this.surfaces);
     const board = new Board(ink);
     const { map, normalMap, orm } = this.surfaces.smooth;
     const coat = (color: string, roughness: number) => new THREE.MeshStandardMaterial({ color, map, normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: orm, aoMap: orm, roughness, metalness: 0.1 });
     const [deck, base] = [coat(rest.deck, 0.8), coat(rest.base, 1)];
     const leaf = new THREE.MeshStandardMaterial({ color: "#4a8238", roughness: 0.6, side: THREE.DoubleSide });
-    const plan = station !== undefined ? stationPlan(station) : shipPlan(model!);
+    const [grass, bark] = [coat("#5d7a35", 1), coat("#6a5238", 1)];
+    const rooms = station !== undefined ? stationLayout(station, quarter) : layout(shipPlan(model!));
+    const breaches = station !== undefined ? stationPlan(station).breaches : shipPlan(model!).breaches;
     k = {
-      taste: { ...rest, tint, ink, hull: station === undefined ? undefined : HULL[station] }, layout: layout(plan), breaches: plan.breaches, holes: new Map(), board,
-      mats: { ...materials, leaf, deck, base, screen: board.material, seam: this.seam, groove: this.groove }, built: new Map(), leaves: new Map(),
+      taste: { ...rest, tint, ink, hull: station === undefined || quarter ? undefined : HULL[station] }, layout: rooms, breaches, holes: new Map(), board,
+      mats: { ...materials, leaf, deck, base, grass, bark, screen: board.material, seam: this.seam, groove: this.groove }, built: new Map(), leaves: new Map(),
       cloth: typeof rest.cloth === "string" ? [rest.cloth] : rest.cloth, name: station !== undefined ? STATION_NAME[station] : SHIP_NAME[model!],
       free: () => {
         dispose();
         board.dispose();
-        for (const m of [leaf, deck, base]) m.dispose();
+        for (const m of [leaf, deck, base, grass, bark]) m.dispose();
       },
     };
     this.kinds.set(key, k);
@@ -298,6 +325,7 @@ export class Interior {
     const other = p.cells[0] === from.index ? p.cells[1] : p.cells[0];
     if (other === undefined) return "Ausgang";
     const c = k.layout.cells[other];
+    if (k.layout.reach > 100) return this.gateway(k, from, c, p);
     if (from.kind === RoomKind.Hall) return `Liegeplatz ${p.arm + 1}`;
     // From a corridor one wants to know what comes at its end.
     if (c.kind === RoomKind.Corridor || c.kind === RoomKind.Gallery) {
@@ -305,6 +333,15 @@ export class Interior {
       return back ? (k.layout.cells.some((x) => x.kind === RoomKind.Hall) ? "Zur Halle" : "Weiter ins Innere") : "Zur Schleuse";
     }
     return ROOM_NAME[c.kind] ?? "";
+  }
+
+  /** The same in Tidewater. */
+  private gateway(k: Kind, from: Cell, to: Cell, p: Portal): string {
+    if (k.layout.lift) return to.kind === RoomKind.Corridor ? (from.kind === RoomKind.Lobby ? "Zu den Räumen" : "Zum Aufzug") : ROOM_NAME[to.kind] ?? "";
+    if (to.kind !== RoomKind.Corridor) return ROOM_NAME[to.kind] ?? "";
+    // Along the tube, or along the strut: x is where the yard is.
+    const x = (p.to[0] + p.from[0]) / 2 - (from.a[0] + from.b[0]) / 2;
+    return Math.abs(x) < 1 ? "Liegeplätze" : x > 0 ? "Zur Werft" : "Zum Wohnzylinder";
   }
 
   private leaf(k: Kind, p: Portal): THREE.Group {
@@ -330,7 +367,7 @@ export class Interior {
   }
 
   private build(near: NearPlace, own: boolean): Place {
-    const key = near.station !== undefined ? `station-${near.station}` : `ship-${near.ship}-${near.model}`;
+    const key = keyFor(near) ?? `ship-${near.ship}-${near.model}`;
     let p = this.known.get(key);
     if (!p) {
       const kind = this.kind(near);
@@ -366,7 +403,9 @@ export class Interior {
       });
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
-      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, lits: [] };
+      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, cabs: [], lits: [] };
+      if (near.station !== undefined) p.cabs = this.stops(l, near.station, near.quarter);
+      if (near.quarter) root.add(p.hatch = this.hatch(kind));
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
       const stops = l.cells.filter((c) => c.lift);
       discs.forEach((o, i) => {
@@ -389,6 +428,7 @@ export class Interior {
     const c = p.kind.layout.cells[index];
     const frame = new THREE.Object3D();
     frame.rotation.y = c.angle;
+    frame.position.set(...c.shift);
     if (c.kind === RoomKind.Bridge) {
       const b = this.bridges(p.model!);
       frame.position.set(...b.at);
@@ -397,7 +437,46 @@ export class Interior {
     p.root.add(frame);
     frame.updateWorldMatrix(true, false);
     const key = c.kind === RoomKind.Bridge ? `bridge-${p.model}` : `${p.model === undefined ? p.key : `ship-${p.model}`}/${c.like}`;
-    return (p.lits[index] = new Lit(key, frame, p.own ? this.glow : undefined));
+    return (p.lits[index] = new Lit(key, frame, p.own ? this.glow : c.kind === RoomKind.Park ? this.day : undefined));
+  }
+
+  /** Where capsules wait. */
+  private stops(l: Layout, station: SortieStation, quarter: boolean): Place["cabs"] {
+    return railStops(station).filter((s) => s.quarter === quarter).map((s) => {
+      const [at, foot] = [toRoom(s.hangs), toRoom(s.foot)];
+      const cell = cellAt(l, [foot[0], foot[1] + 0.05, foot[2]]);
+      const c = cell === undefined ? undefined : l.cells[cell];
+      return { at, cell, course: c && c.long > 0 ? Math.atan2(c.way[0], c.way[1]) : 0 };
+    });
+  }
+
+  private readonly shell = new Map<Kind, THREE.Group>();
+
+  private cabOf(k: Kind): THREE.Object3D {
+    let g = this.shell.get(k);
+    if (!g) {
+      const kit = new Kit<RoomMat>();
+      capsule(kit);
+      g = kit.build(k.mats, true, 0.1);
+      const pane = new THREE.Mesh(canopy(), this.glass);
+      pane.renderOrder = 6;
+      g.add(pane);
+      this.shell.set(k, g);
+    }
+    return g.clone();
+  }
+
+  /** Through it the capsules leave the hub down the spoke. */
+  private hatch(k: Kind): THREE.Object3D {
+    const kit = new Kit<RoomMat>();
+    kit.box("orange", 1.5, 0.02, 3.1, [0, 0.004, 0], [0, 0, 0], 0);
+    kit.box("panel", 1.34, 0.03, 2.94, [0, 0.008, 0], [0, 0, 0], 0);
+    kit.box("black", 0.03, 0.034, 2.94, [0, 0.009, 0], [0, 0, 0], 0);
+    const g = kit.build(k.mats);
+    const s = railStops(SortieStation.Tidewater);
+    const [hub, park] = [s[s.length - 3], s[s.length - 2]];
+    g.position.set(...toRoom({ x: park.hangs.x, y: hub.foot.y, z: 0 }));
+    return g;
   }
 
   /** Platform at every stop, of two halves that slide apart where nothing weighs anything, and the shaft between them. */
@@ -478,6 +557,7 @@ export class Interior {
       o = b.group.clone();
       o.traverse((x) => x.name === "globe" && this.globes.push(x));
       o.rotation.y = c.angle;
+      o.position.set(...c.shift);
     }
     o.userData.lit = this.lit(p, index);
     p.cells[index] = o;
@@ -499,7 +579,7 @@ export class Interior {
    *  changes the axes of the scene, and with those of the last picture one would look out of nowhere for a moment. */
   settle(w: Omit<Afoot, "floats" | "slips">): void {
     const { foot } = w;
-    this.near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, turn: STILL, at: { x: 0, y: 0, z: 0 } }];
+    this.near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, quarter: false, turn: STILL, at: { x: 0, y: 0, z: 0 } }];
     this.places = this.near.map((n) => this.build(n, n.ship === w.ship));
     // On board of the own ship the scene has the axes of its bridge, or everything there would have to move.
     if (foot.atHome) {
@@ -532,6 +612,8 @@ export class Interior {
     const me = toRoom(w.at);
     const middle: V3 = [me[0], me[1] + 1, me[2]];
     const looks = v3(eye.clone().applyMatrix4(this.back));
+    this.height = w.at.y;
+    this.day.power = MOONLIT + (1 - MOONLIT) * foot.daylight;
 
     const people = foot.people.map((x) => {
       const [at, turn] = [toRoom(x.at), turnOf(x.turn)];
@@ -573,7 +655,7 @@ export class Interior {
     this.windows = false;
     this.bridge = false;
     const room = here.kind.layout.cells[this.cell];
-    this.sunny = !room || room.kind === RoomKind.Bridge || hasWindows(room);
+    this.sunny = here.key !== CYLINDER && (!room || room.kind === RoomKind.Bridge || hasWindows(room));
     const reach = FINE * qualityOf(this.quality).detail;
     for (const p of places) {
       const now = shown.get(p) ?? new Set<number>();
@@ -606,6 +688,7 @@ export class Interior {
         });
       }
     }
+    this.capsules(places, shown, foot, me, people.filter((q) => q.x.rides));
     // The next room is made ready while nobody waits for it.
     if (!foot.seated) this.prepare(places);
     for (const g of this.globes) g.rotation.y += dt * 0.05;
@@ -637,7 +720,7 @@ export class Interior {
     if (seat) this.body.hang(new THREE.Vector3(...own.at), own.turn);
     else this.body.hang(new THREE.Vector3(), new THREE.Quaternion());
     const { x, y, z } = foot.velocity;
-    this.body.group.visible = !w.slips;
+    this.body.group.visible = !w.slips && !foot.trip;
     this.body.update(dt, {
       at: seat ? new THREE.Vector3(...seat.at) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), yaw: seat ? 0 : yaw, eye: new THREE.Vector3(...looks), seat,
       speed: foot.adrift ? Math.hypot(x, y, z) : Math.hypot(x, z), low: foot.low, looks: seat ? yaw : 0, dressed: foot.onFoe ? 1 : this.dressed, weapon: w.weapon,
@@ -767,7 +850,7 @@ export class Interior {
   /** The player is on the way into this ship: builds one more of its rooms, so that the picture does not stand still when
    *  the hull is open. All of it stays to be seen for whoever makes it ready to be drawn (`rehearse` in stage.ts). */
   expect(ship: number, model: ShipModel, boat?: BoatView): void {
-    const p = this.build({ station: undefined, ship, model, turn: STILL, at: { x: 0, y: 0, z: 0 } }, false);
+    const p = this.build({ station: undefined, ship, model, quarter: false, turn: STILL, at: { x: 0, y: 0, z: 0 } }, false);
     p.root.visible = true;
     // Somebody with a face: on the own bridge there may be nobody one looks at.
     if (!this.model) {
@@ -841,6 +924,55 @@ export class Interior {
     };
   }
 
+  /** Capsules: those that wait, the one of the player, and those of others. */
+  private capsules(places: readonly Place[], shown: ReadonlyMap<Place, ReadonlySet<number>>, foot: FootView, me: V3, riders: readonly { x: NearPerson; at: V3 }[]): void {
+    const near = (a: V3, b: V3, far: number) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < far;
+    const on = [...(foot.trip ? [me] : []), ...riders.map((r) => r.at)].map(([x, y, z]): V3 => [x, y + 1, z]);
+    for (const p of places) {
+      const now = shown.get(p);
+      const [mine, from] = [on.map((q) => this.inside(p, q)), this.inside(p, me)];
+      for (const c of p.cabs) {
+        const seen = c.cell !== undefined && now?.has(c.cell) === true && near(c.at, from, CAB_SEEN) && !mine.some((q) => near(q, c.at, 2.6));
+        if (seen && !c.o) {
+          c.o = this.cabOf(p.kind);
+          c.o.position.set(...c.at);
+          c.o.rotation.y = c.course;
+          c.o.userData.lit = this.lit(p, c.cell!);
+          p.root.add(c.o);
+        }
+        if (c.o) c.o.visible = seen;
+      }
+      if (p.hatch) p.hatch.visible = !mine.some((q) => near(q, v3(p.hatch!.position), 5));
+    }
+    const [here] = places;
+    const put = (o: THREE.Object3D, at: V3, course: number) => {
+      o.position.set(at[0], at[1] + 1, at[2]);
+      // Its feet are at -z, which is where the core's course 0 points here.
+      o.rotation.y = course;
+      if (this.cell >= 0) o.userData.lit = this.lit(here, this.cell);
+    };
+    this.cab.visible = foot.trip !== undefined;
+    if (foot.trip) {
+      if (this.cab.children.length === 0) this.cab.add(this.cabOf(here.kind));
+      put(this.cab, me, foot.trip.courseRad);
+    }
+    const gone = new Set(this.others.keys());
+    for (const { x, at } of riders) {
+      const key = `${x.role} ${x.id}`;
+      gone.delete(key);
+      let o = this.others.get(key);
+      if (!o) {
+        this.others.set(key, o = this.cabOf(here.kind));
+        this.group.add(o);
+      }
+      put(o, at, Math.atan2(-x.velocity.z, x.velocity.x) || 0);
+    }
+    for (const key of gone) {
+      this.others.get(key)!.removeFromParent();
+      this.others.delete(key);
+    }
+  }
+
   private far(c: Cell, p: V3): number {
     const t = c.long === 0 ? 0 : THREE.MathUtils.clamp((p[0] - c.a[0]) * c.way[0] + (p[2] - c.a[2]) * c.way[1], 0, c.long);
     return Math.max(0, Math.hypot(p[0] - c.a[0] - c.way[0] * t, p[1] - c.a[1] - 1.5, p[2] - c.a[2] - c.way[1] * t) - c.half);
@@ -910,9 +1042,40 @@ export class Interior {
       for (const b of k.built.values()) b.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
       k.free();
     }
+    for (const g of this.shell.values()) g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.glass.dispose();
     this.land.dispose();
   }
+}
+
+/** Names of the two halves of Tidewater. */
+const DOCKS = `station-${SortieStation.Tidewater}`;
+const CYLINDER = `${DOCKS}-quarter`;
+/** From farther away a waiting capsule is only a dot, m. */
+const CAB_SEEN = 90;
+
+/** Name of a station's rooms. */
+const keyFor = ({ station, quarter }: Pick<NearPlace, "station" | "quarter">) => (station === undefined ? undefined : `station-${station}${quarter ? "-quarter" : ""}`);
+
+/** Where one is in the docks of Tidewater: x leads to the yard, z along the tubes. */
+function whichDock(c: Cell): string {
+  const x = (c.a[0] + c.b[0]) / 2;
+  const z = (c.a[2] + c.b[2]) / 2;
+  const tube = TUBES.findIndex((t) => Math.abs(x - t) < 17);
+  if (tube < 0) return c.kind === RoomKind.Office ? "Leitstand der Werft" : c.kind === RoomKind.Gallery ? "Blick in die Werft" : x < TUBES[0] ? "Gang zum Wohnzylinder" : "Verbindungsgang";
+  const dock = `Dock ${tube + 1}`;
+  // Berths in pairs outwards from the middle, first the side of positive x of the plan, which is negative z here
+  const [far, side] = [[75, 190, 305].findIndex((b) => Math.abs(Math.abs(z) - b) < 14), z < 0 ? 0 : 1];
+  if (far < 0) return dock;
+  const first = 12 * tube + 2 * far + side + 1;
+  return c.kind === RoomKind.Lock ? `${dock} · Platz ${x < TUBES[tube] ? first : first + 6}` : `${dock} · Plätze ${first} und ${first + 6}`;
+}
+
+/** Where one is in the cylinder: the axis is far above the park, the levels are below it. */
+function whichLevel(c: Cell, height: number): string {
+  if (c.kind === RoomKind.Gallery) return height < 360 ? "In der Speiche" : Math.abs(c.a[2] + c.b[2]) < 30 ? "Nabe" : "Gang in der Achse";
+  const level = c.kind === RoomKind.Park ? 0 : Math.round(-c.a[1] / 4.5);
+  return level > 0 ? `Ebene ${level} · ${ROOM_NAME[c.kind] ?? ""}` : ROOM_NAME[c.kind] ?? "";
 }
 
 /** Somebody by the same name from picture to picture. */

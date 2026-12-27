@@ -1174,6 +1174,12 @@ impl Sortie {
         self.after(|s| s.ride(0, up))
     }
 
+    /// Gets into the capsule beside the player, to this stop, see [`crate::foot::rail_stops`].
+    #[must_use]
+    pub fn get_in(&self, stop: u8) -> Arc<Self> {
+        self.after(|s| s.get_in(0, stop))
+    }
+
     /// The orbit of the ship as `points` + 1 places.
     #[must_use]
     pub fn orbit(&self, points: u32) -> SortieOrbit {

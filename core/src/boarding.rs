@@ -506,7 +506,7 @@ impl State {
                     && match f.person.place {
                         Place::Ship(x) => x == id,
                         Place::Pod(pod) => flying(pod),
-                        Place::Station(_) => false,
+                        Place::Station(_) | Place::Quarter => false,
                     }
             });
             let storm = self.stormed(id).map(|s| s.0).find(|t| *t != team);

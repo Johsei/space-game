@@ -8,6 +8,7 @@
 //                                      (pictures of every part on the way)
 //         sneak | sneak:Alarm          the stealth practice at this level (AP-50); picture of its card on the way
 //         run:12                       12 s of flight at once, without drawing
+//         pass:12                      the same docked and on foot, where the clock of the flight stands still
 //         until:90                     the same up to this second of the flight, however long the steps before took
 //         frames:20                    a second of flight with everything that moves, but no picture of it
 //         lose                         guns off until the ship is shot down (after `fight`)
@@ -724,6 +725,8 @@ try {
     else if (what === "lever") await lever();
     else if (what === "run") {
       await page.evaluate((n) => { const end = S.now.timeS + n; while (S.running && S.now.timeS < end) S.advance(0.05); }, Number(arg));
+    } else if (what === "pass") {
+      await page.evaluate((n) => { for (let i = 0; i < n * 20; i++) S.advance(0.05); }, Number(arg));
     } else if (what === "until") {
       const was = await page.evaluate((end) => { const was = S.now.timeS; while (S.running && S.now.timeS < end) S.advance(0.05); return was; }, Number(arg));
       if (was > Number(arg)) console.log(`until:${arg}: it is ${was.toFixed(0)} s already`);

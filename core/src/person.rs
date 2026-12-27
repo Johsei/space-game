@@ -26,8 +26,10 @@
 
 use crate::constants::{G0, PI};
 use crate::folk::Doing;
-use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, LOCK_FLOOR, Plan, ship, station};
+use crate::gateway::{self, RING_GATE};
+use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, Plan, ship, station};
 use crate::pilot::{Attitude, Port, STEP, Station};
+use crate::rail::{self, Trip};
 use crate::sortie::{Phase, State};
 use crate::station::spoke;
 use crate::vec3::Vec3;
@@ -129,6 +131,8 @@ pub enum Place {
     Ship(u32),
     /// In the parts of a station that do not turn.
     Station(Station),
+    /// In the cylinder of Tidewater, which does, see [`crate::gateway`].
+    Quarter,
     /// On the way to a ship to board it, in the pod or suit with this number, see
     /// [`crate::boarding`].
     Pod(u32),
@@ -203,6 +207,8 @@ pub struct Person {
     pub seated: bool,
     /// On the lift, to this height.
     pub lift: Option<f64>,
+    /// In a capsule on rails, see [`crate::rail`]. Then `r` is [`MIDDLE`] below the middle of it.
+    pub trip: Option<Trip>,
     /// Where they look, up, rad.
     pub pitch: f64,
     /// How high the soles are above the floor, m …
@@ -351,6 +357,7 @@ impl Person {
             tipped: 0.0,
             seated: false,
             lift: None,
+            trip: None,
             pitch: 0.0,
             up: 0.0,
             rise: 0.0,
@@ -379,6 +386,9 @@ impl Person {
     #[must_use]
     pub fn eyes(&self) -> Vec3 {
         let high = EYES.0 + (EYES.1 - EYES.0) * self.low;
+        if self.trip.is_some() {
+            return self.r + MIDDLE + Vec3::new(0.0, 0.12, 0.0);
+        }
         if self.adrift {
             // The head goes ahead; nobody floats with it in the ceiling.
             return self.r + MIDDLE + self.sight() * 0.2;
@@ -601,7 +611,7 @@ impl Person {
             }
         }
         let to = at + self.v * dt;
-        let got = plan.float(to, open, calm);
+        let got = plan.float(to, &open, calm);
         let mut harm = 0.0;
         if (got - to).norm() > 1e-6 {
             // Only the speed into the wall is lost, and a little of it comes back.
@@ -625,7 +635,7 @@ impl Person {
             };
             let wants = wish.is_some_and(|w| !w.jump && (idle || !w.duck));
             let feet = Vec3::new(got.x, got.y - d, got.z);
-            let stands = plan.stand(feet, |_| false);
+            let stands = plan.stand(feet, &open);
             if caught && wants && (stands - feet).norm() < 0.4 {
                 self.r = stands;
                 (self.up, self.rise) = ((d - MIDDLE.y).max(0.0), self.v.y.min(0.0));
@@ -698,6 +708,7 @@ impl State {
     pub fn plan(&self, place: Place) -> Option<&'static Plan> {
         match place {
             Place::Station(s) => Some(station(s)),
+            Place::Quarter => Some(&gateway::QUARTER),
             Place::Ship(id) => {
                 let i = self.fight.index(id)?;
                 Some(ship(self.fight.crafts[i].ship.class))
@@ -717,9 +728,6 @@ impl State {
         let Phase::Docked(port) = self.flights[i].phase else {
             return None;
         };
-        if !port.station.is_open() {
-            return None;
-        }
         let class = self.fight.crafts[i].ship.class;
         Some((port, Joint::new(class, port.station, port.berth)))
     }
@@ -731,7 +739,9 @@ impl State {
                 let i = self.fight.index(id);
                 i.is_some_and(|i| self.joint(i).is_some())
             }
+            Place::Station(Station::Tidewater) if n == RING_GATE => true,
             Place::Station(station) => self.docked_at(Port { station, berth: n }).is_some(),
+            Place::Quarter => true,
             Place::Pod(_) => false,
         }
     }
@@ -739,8 +749,10 @@ impl State {
     /// How the walls of a place move.
     #[must_use]
     pub fn motion_of(&self, place: Place) -> Motion {
-        let Place::Ship(id) = place else {
-            return Motion::STILL;
+        let id = match place {
+            Place::Ship(id) => id,
+            Place::Quarter => return gateway::quarter_motion(),
+            _ => return Motion::STILL,
         };
         let Some(i) = self.fight.index(id) else {
             return Motion::STILL;
@@ -754,7 +766,7 @@ impl State {
             push: own.apply(ship.thrust),
             rate: own.apply(ship.rate),
             spin: own.apply(ship.spin),
-            arm: Vec3::ZERO,
+            ..Motion::STILL
         }
     }
 
@@ -863,7 +875,7 @@ impl State {
     /// way there it goes on to the stop after that.
     pub fn ride(&mut self, i: usize, up: bool) {
         let me = self.flights[i].person;
-        if me.seated || me.adrift || me.out > 0.0 || me.up > 0.0 {
+        if me.seated || me.adrift || me.trip.is_some() || me.out > 0.0 || me.up > 0.0 {
             return;
         }
         if let Some(next) = self.next_stop(&me, up) {
@@ -889,6 +901,69 @@ impl State {
             && plan.on_lift(me.r)
             && self.passable(me.place, 0);
         plan.stop(me.r, up).or(out.then_some(plan.port))
+    }
+
+    /// Player `i` gets into the capsule beside them and is brought to stop `to`, see [`crate::rail`].
+    pub fn get_in(&mut self, i: usize, to: u8) {
+        let me = self.flights[i].person;
+        let free = !me.seated && me.lift.is_none() && me.trip.is_none() && me.out <= 0.0;
+        let Some(from) = rail::stop_at(me.place, me.r).filter(|_| free) else {
+            return;
+        };
+        if rail::leads(me.place, from, to) {
+            let me = &mut self.flights[i].person;
+            let trip = Trip {
+                from,
+                to,
+                gone: 0.0,
+            };
+            me.look(rail::sets_off(me.place, from, to), 0.0);
+            (me.trip, me.adrift, me.low) = (Some(trip), false, 0.0);
+            (me.up, me.rise) = (0.0, 0.0);
+            self.carry(i);
+        }
+    }
+
+    /// One step in a capsule for player `i`.
+    fn carry(&mut self, i: usize) {
+        let mut me = self.flights[i].person;
+        let Some(mut trip) = me.trip else {
+            return;
+        };
+        trip.gone += STEP.0;
+        if let Some(seat) = rail::seat(me.place, &trip) {
+            let r = seat.at - MIDDLE;
+            if seat.place != me.place
+                && let Some(turn) = self.quarter_seen(me.place).map(|n| n.turn.inverse())
+            {
+                me.cross(seat.place, r, turn);
+            }
+            me.turned = wrapped(me.turned + seat.bends);
+            me.heading = wrapped(me.heading + seat.bends);
+            (me.r, me.v, me.trip) = (r, seat.v, Some(trip));
+        } else if let Some(stop) = rail::stop(me.place, trip.to) {
+            (me.place, me.r, me.v, me.trip) = (stop.place, stop.foot, Vec3::ZERO, None);
+        }
+        self.flights[i].person = me;
+    }
+
+    /// The other side of Tidewater's ring from one of them.
+    fn quarter_seen(&self, from: Place) -> Option<Neighbour> {
+        let angle = crate::station::cylinder_angle(self.ring_steps());
+        let (at, turn) = gateway::quarter_from_docks(angle);
+        match from {
+            Place::Station(Station::Tidewater) => Some(Neighbour {
+                place: Place::Quarter,
+                turn,
+                at,
+            }),
+            Place::Quarter => Some(Neighbour {
+                place: Place::Station(Station::Tidewater),
+                turn: turn.inverse(),
+                at: -turn.inverse().apply(at),
+            }),
+            _ => None,
+        }
     }
 
     /// One step on foot for player `i`; without `walk` they go on as before.
@@ -930,6 +1005,16 @@ impl State {
             self.flights[i].person = me;
             return;
         };
+        if me.trip.is_some() {
+            if let Some(w) = walk {
+                me.heading = wrapped(w.facing + me.turned);
+                me.pitch = (w.pitch + me.tipped).clamp(-LOOK_UP, LOOK_UP);
+                me.gun.out = false;
+            }
+            self.flights[i].person = me;
+            self.carry(i);
+            return;
+        }
         let mut shot = false;
         let motion = self.motion_of(me.place);
         let weight = -me.felt(&motion).y;
@@ -997,7 +1082,8 @@ impl State {
         });
         let mut to = me.r;
         for (p, share) in players.chain(folk) {
-            if p.place != me.place || p.seated || p.lift.is_some() || p.health <= 0.0 {
+            let rides = p.lift.is_some() || p.trip.is_some();
+            if p.place != me.place || p.seated || rides || p.health <= 0.0 {
                 continue;
             }
             let off = Vec3::new(to.x - p.r.x, 0.0, to.z - p.r.z);
@@ -1122,19 +1208,30 @@ impl State {
                 if me.adrift {
                     me.cross(to, j.out(me.r + MIDDLE) - MIDDLE, j.turn);
                 } else {
-                    let hall = station(port.station);
-                    let way = hall.angle(port.berth);
-                    let r = spoke(way) * (hall.port - 1.0) + Vec3::new(0.0, LOCK_FLOOR, 0.0);
+                    let (r, way) = station(port.station).entrance(port.berth);
                     (me.place, me.r, me.v, me.lift) = (to, r, Vec3::ZERO, None);
-                    me.look(way + PI, 0.0);
+                    me.look(libm::atan2(-way.z, way.x), 0.0);
+                }
+            }
+            Place::Station(Station::Tidewater) | Place::Quarter
+                if plan.left_by(me.r) == Some(self.ring_gate(me.place)) =>
+            {
+                // The boots of nobody hold on to a floor that turns away under them.
+                if let Some(n) = self.quarter_seen(me.place) {
+                    let turn = n.turn.inverse();
+                    let r = turn.apply(me.r + MIDDLE - n.at) - MIDDLE;
+                    me.cross(n.place, r, turn);
+                    if !me.adrift {
+                        (me.adrift, me.since) = (true, 0.0);
+                        (me.up, me.rise) = (0.0, 0.0);
+                    }
                 }
             }
             Place::Station(station) => {
-                let (berth, near) = plan.fold(me.r);
-                let port = Port { station, berth };
-                if near.x <= plan.port {
+                let Some(berth) = plan.left_by(me.r) else {
                     return;
-                }
+                };
+                let port = Port { station, berth };
                 if let Some(k) = self.docked_at(port)
                     && let Some((_, j)) = self.joint(k)
                 {
@@ -1152,7 +1249,15 @@ impl State {
                     }
                 }
             }
-            Place::Pod(_) => {}
+            Place::Quarter | Place::Pod(_) => {}
+        }
+    }
+
+    /// The number of the ring among the gates of a side of it.
+    const fn ring_gate(&self, place: Place) -> u8 {
+        match place {
+            Place::Quarter => 0,
+            _ => RING_GATE,
         }
     }
 
@@ -1165,9 +1270,16 @@ impl State {
             turn: Attitude::IDENTITY,
             at: Vec3::ZERO,
         }];
+        // The ring turns before the eyes of whoever comes near it.
+        let at = self.flights[i].person.r;
+        let near = match place {
+            Place::Quarter => at.x < gateway::NEAR_RING.1,
+            _ => at.z < gateway::NEAR_RING.0,
+        };
+        all.extend(self.quarter_seen(place).filter(|_| near));
         // Everything by way of the hall
         let (hall, back) = match place {
-            Place::Pod(_) => return all,
+            Place::Pod(_) | Place::Quarter => return all,
             Place::Station(s) => (s, None),
             Place::Ship(id) => {
                 let joint = self.fight.index(id).and_then(|k| self.joint(k));
@@ -1260,9 +1372,17 @@ impl State {
                 Some((ship.r, ship.attitude.times(DECKS)))
             }
             Place::Pod(id) => self.pod_axes(id),
+            Place::Quarter => {
+                let body = Station::Tidewater.body();
+                let angle = crate::station::cylinder_angle(self.ring_steps());
+                let (at, turn) = gateway::quarter_axes(angle);
+                Some((
+                    self.by_wheel(body, at, Vec3::ZERO).0,
+                    self.station_attitude(body).times(turn),
+                ))
+            }
             Place::Station(s) => {
-                let (at, angle) = s.hall();
-                let turn = Attitude::about(Vec3::new(0.0, 1.0, 0.0), angle);
+                let (at, turn) = s.hall();
                 Some((
                     self.by_wheel(s.body(), at, Vec3::ZERO).0,
                     self.station_attitude(s.body()).times(turn),

@@ -4,7 +4,7 @@
 //
 // Axes: those of the bridges, x to the right, y up, z aft, with the origin of the plan. So x is the
 // plan's z and z its -x.
-import { type FloorPlan, FurnitureKind, type PlanArea, RoomKind } from "@/core/sortie";
+import { type FloorPlan, FurnitureKind, type PlanArea, quarterPlan, railParts, RoomKind, SortieStation, stationPlan } from "@/core/sortie";
 
 export type V3 = readonly [number, number, number];
 
@@ -46,11 +46,16 @@ export interface Cell {
   way: readonly [number, number];
   openings: Opening[];
   things: Thing[];
-  /** Of a station with several ways: which one, and by how much it is turned. */
+  /** Of a station with several ways: which one. */
   arm: number;
-  angle: number;
-  /** The same room as this one, only turned. */
+  /** The same room as this one, only turned by `angle` and then moved by `shift`. */
   like: number;
+  angle: number;
+  shift: V3;
+  /** Rails under the ceiling (sim::rail). */
+  rails: { from: V3; to: V3 }[];
+  /** Under the ground: there is nothing to look at behind the walls. */
+  blind?: boolean;
   /** The lift goes through here: through the floor, through the ceiling. */
   lift?: { down: boolean; up: boolean };
 }
@@ -76,6 +81,8 @@ export interface Layout {
   lift?: { at: V3; radius: number; stops: number[]; end: number };
   /** Decks one above the other: a ship. */
   tower: boolean;
+  /** So far one sees from room to room, m. */
+  reach: number;
   /** The bridge has a picture of its own: this cell is only its place. */
   bridge?: number;
 }
@@ -111,11 +118,80 @@ function cellOf(area: PlanArea, arm: number, angle: number): Cell {
   return {
     index: 0, kind: area.kind, a, b, long, half: area.halfM, high: area.highM,
     // Something round has no direction; one that agrees with `spoke` is as good as any.
-    way: long > 0 ? [(b[0] - a[0]) / long, (b[2] - a[2]) / long] : [0, -1], openings: [], things: [], arm, angle, like: 0,
+    way: long > 0 ? [(b[0] - a[0]) / long, (b[2] - a[2]) / long] : [0, -1], openings: [], things: [], arm, angle, like: 0, shift: [0, 0, 0], rails: [],
   };
 }
 
-export function layout(plan: FloorPlan): Layout {
+/** So far one sees along the ways of the big station, m; behind that it is dark. */
+const FAR = 170;
+/** Rooms of the quarter below this height are in the shell of the cylinder, m. */
+const GROUND = -1;
+
+/** The rooms of a station, or of the cylinder of Tidewater. */
+export function stationLayout(station: SortieStation, quarter = false): Layout {
+  const l = layout(quarter ? quarterPlan() : stationPlan(station), railParts(station, quarter).map(({ start, end }) => [toRoom(start), toRoom(end)]));
+  if (station === SortieStation.Tidewater) l.reach = FAR;
+  if (quarter) for (const c of l.cells) if (c.a[1] < GROUND) c.blind = true;
+  return l;
+}
+
+/** Half centimetres and the errors of a sine make no difference. No measure of a plan lies on the edge between two steps. */
+const rough = (x: number) => Math.round(x * 20 + 0.23);
+
+/** What makes one room look like another, seen from its own beginning. */
+function looksLike(l: Layout, c: Cell): string {
+  const own = (p: V3) => Object.values(local(c, p)).map((x) => rough(x));
+  const along = Math.abs(c.way[1]) > 0.7;
+  const openings = c.openings.map((o) => {
+    const { from, to, cells, kind } = l.portals[o.portal];
+    const other = cells[0] === c.index ? cells[1] : cells[0];
+    return JSON.stringify([o.wall, o.at, o.half, o.high, o.sill, Math.hypot(from[0] - to[0], from[2] - to[2])].map((x) => (typeof x === "number" ? rough(x) : x))) + kind + (cells[0] === c.index) + (other === undefined ? "" : l.cells[other].kind);
+  });
+  const things = c.things.map((t) => [t.kind, ...own(t.at), ...(along ? [t.halfX, t.halfZ] : [t.halfZ, t.halfX]).map((x) => rough(x))].join());
+  const rails = c.rails.map((r) => [own(r.from).join(), own(r.to).join()].sort().join());
+  return JSON.stringify([c.kind, ...[c.long, c.half, c.high, c.b[1] - c.a[1]].map((x) => rough(x)), openings.sort(), things.sort(), rails, c.lift, c.blind]);
+}
+
+/** Rooms that are the same but for their place are built once. */
+function share(l: Layout): void {
+  const known = new Map<string, Cell>();
+  for (const c of l.cells) {
+    if (c.long === 0) continue;
+    const key = looksLike(l, c);
+    const first = known.get(key);
+    if (!first) {
+      known.set(key, c);
+      continue;
+    }
+    c.like = first.index;
+    c.angle = Math.atan2(c.way[0], c.way[1]) - Math.atan2(first.way[0], first.way[1]);
+    const a = turnedAbout(first.a, c.angle);
+    c.shift = [c.a[0] - a[0], c.a[1] - a[1], c.a[2] - a[2]];
+  }
+}
+
+/** The part of a rail that runs through a room, and a little into its walls. */
+function through(c: Cell, [a, b]: readonly [V3, V3]): { from: V3; to: V3 } | undefined {
+  if (c.long === 0) return undefined;
+  const [p, q] = [local(c, a), local(c, b)];
+  let [t0, t1] = [0, 1];
+  for (const [u, v, low, high] of [[p.s, q.s, -c.half, c.half], [p.t, q.t, -WALL, c.long + WALL], [p.h, q.h, 0, c.high]]) {
+    if (Math.abs(v - u) < 1e-6) {
+      if (u < low || u > high) return undefined;
+      continue;
+    }
+    const [k, m] = [(low - u) / (v - u), (high - u) / (v - u)].sort((x, y) => x - y);
+    [t0, t1] = [Math.max(t0, k), Math.min(t1, m)];
+  }
+  if (t1 - t0 < 1e-3) return undefined;
+  const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  return { from: at(t0), to: at(t1) };
+}
+
+/** Half a wall with a way through it, m. */
+const WALL = 0.15;
+
+export function layout(plan: FloorPlan, rails: readonly (readonly [V3, V3])[] = []): Layout {
   const cells: Cell[] = [];
   const openings: { c: Cell; arm: number }[] = [];
   let bridge: number | undefined;
@@ -200,7 +276,10 @@ export function layout(plan: FloorPlan): Layout {
       portals.push({ index: portals.length, kind: "port", from, to: from, half: lift.radius, high: 2 * lift.radius, cells: [top.index, undefined], arm: 0, flat: true });
     }
   }
-  return { cells, portals, lift, tower: plan.tower, bridge };
+  for (const c of cells) c.rails = rails.flatMap((r) => through(c, r) ?? []);
+  const l: Layout = { cells, portals, lift, tower: plan.tower, bridge, reach: 75 };
+  if (plan.ways === 1 && !plan.tower) share(l);
+  return l;
 }
 
 /** The room somebody is in; the nearest one if a door is between two. */
@@ -219,7 +298,7 @@ export function cellAt(l: Layout, p: V3): number | undefined {
 
 /** All rooms that can be seen from room `from` when these doors are open: on through every opening not
  *  farther away than `reach`. Generous: what is behind a corner may be among them. */
-export function seen(l: Layout, from: readonly number[], eye: V3, open: (portal: Portal) => boolean, reach = 75): Set<number> {
+export function seen(l: Layout, from: readonly number[], eye: V3, open: (portal: Portal) => boolean): Set<number> {
   const all = new Set(from);
   const queue = [...from];
   while (queue.length > 0) {
@@ -229,7 +308,7 @@ export function seen(l: Layout, from: readonly number[], eye: V3, open: (portal:
       if (b === undefined || (a !== c && b !== c)) continue;
       const next = a === c ? b : a;
       if (all.has(next) || (p.kind === "door" && !open(p))) continue;
-      if (Math.hypot(p.from[0] - eye[0], p.from[2] - eye[2]) > reach) continue;
+      if (Math.hypot(p.from[0] - eye[0], p.from[2] - eye[2]) > l.reach) continue;
       all.add(next);
       queue.push(next);
     }

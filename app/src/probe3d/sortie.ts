@@ -514,10 +514,11 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   /** Tidewater turns, and in its yard there is welding. */
-  private atWork({ living, fields, works }: Tidewater, turn: THREE.Quaternion): void {
+  private atWork({ living, fields, works, daylight }: Tidewater, turn: THREE.Quaternion): void {
     const { now, around } = this.opt.session;
     living.rotation.y = now.cylinderRad;
     fields.rotation.y = now.fieldsRad;
+    daylight(now.foot.daylight);
     const middle = vec(around.stations[TIDE]);
     works.forEach(({ at, reach }, i) => {
       const p = at.clone().applyQuaternion(turn).add(middle);
@@ -784,7 +785,7 @@ export class SortieRenderer extends CombatRenderer {
       this.clearSparks();
     }
     super.moveCamera(view, nose, thrust, dt);
-    this.walkOn();
+    this.walkOn(dt);
     this.riding = this.opt.session.now.foot.ride?.id;
     this.cabin.visible = this.opt.session.now.foot.ride?.pod === true;
     if (this.onBridge !== this.aboard) {
@@ -889,6 +890,10 @@ export class SortieRenderer extends CombatRenderer {
     cabin.quaternion.copy(q);
   }
 
+  protected override get sunless(): boolean {
+    return this.strolling && this.bridge?.sunny === false;
+  }
+
   protected override get atHelm(): boolean {
     return !this.strolling;
   }
@@ -898,8 +903,12 @@ export class SortieRenderer extends CombatRenderer {
     return this.bridge?.whereabouts ?? "";
   }
 
+  private lies = false;
+  /** Left of the turn of the head into a capsule, 1..0. */
+  private turns = 0;
+
   /** On foot the finger on the picture turns the head, and the way ahead is where one looks. */
-  private walkOn(): void {
+  private walkOn(dt: number): void {
     const { session } = this.opt;
     if (session.onFoot !== this.strolling) {
       this.strolling = session.onFoot;
@@ -915,6 +924,17 @@ export class SortieRenderer extends CombatRenderer {
     if (this.rides && !this.rode) this.stroll.yaw = 0;
     if (this.rides !== this.rode) this.stroll.pitch = 0;
     this.rode = this.rides;
+    // In a capsule one lies with the feet ahead: the eyes come round to there, and are free again.
+    const trip = session.now.foot.trip !== undefined;
+    if (trip && !this.lies) this.turns = 1;
+    this.lies = trip;
+    if (this.turns > 0) {
+      const rest = Math.max(0, this.turns - dt / 0.7);
+      const k = THREE.MathUtils.smootherstep(rest, 0, 1) / THREE.MathUtils.smootherstep(this.turns, 0, 1);
+      this.stroll.yaw = Math.atan2(Math.sin(this.stroll.yaw), Math.cos(this.stroll.yaw)) * k;
+      this.stroll.pitch *= k;
+      this.turns = rest;
+    }
     this.levelHead();
     Object.assign(session.walk, { facingRad: this.stroll.yaw, pitchRad: this.stroll.pitch });
   }

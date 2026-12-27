@@ -54,6 +54,15 @@ const BANG: (f64, f64) = (14.0, 1.8);
 /// How far a companion stays behind who leads them, m.
 const FOLLOW: f64 = 2.2;
 
+/// The docks of Tidewater are kilometres long: so many people are there, all within the first distance
+/// of a player, m. Whoever is left behind farther than the second one goes on somewhere ahead, out of
+/// sight.
+const DOCKERS: u32 = 18;
+/// See [`DOCKERS`].
+const AROUND: (f64, f64) = (105.0, 130.0);
+/// Nobody sees them come and go from this far, m.
+const UNSEEN: f64 = 62.0;
+
 /// What somebody does; decides how they look.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Doing {
@@ -238,7 +247,7 @@ const fn task(what: What) -> Doing {
         What::Table | What::Counter => Doing::Drink,
         What::Bench => Doing::Sit,
         What::Crate | What::Console | What::Suits | What::Fixed => Doing::Work,
-        What::Planter | What::Bunk | What::Globe => Doing::Look,
+        What::Planter | What::Bunk | What::Globe | What::Tree | What::Spoke => Doing::Look,
     }
 }
 
@@ -363,6 +372,7 @@ impl State {
                 gone.push(c.place);
             }
         }
+        self.follow_players();
         self.crowds.retain(|c| !gone.contains(&c.place));
         self.folk.retain(|f| !gone.contains(&f.me.place));
         // Companions go where the one goes who leads them.
@@ -373,6 +383,66 @@ impl State {
             Role::Boarder(id) => id == 0 || leaders.contains(&(id, f.me.place)),
             _ => true,
         });
+    }
+
+    /// Where players are, or will be when they get out of their capsule, in the docks of Tidewater.
+    fn dockside(&self) -> Vec<(Vec3, Vec3)> {
+        let place = Place::Station(Station::Tidewater);
+        let all = self.flights.iter().filter(|f| !f.person.seated && !f.bot);
+        let there = |p: &Person| {
+            let far = Vec3::new(1e9, 0.0, 0.0);
+            let now = if p.place == place { p.r } else { far };
+            let to = p.trip.and_then(|t| crate::rail::stop(p.place, t.to));
+            let to = to.filter(|s| s.place == place).map(|s| s.foot);
+            let goal = to.or((p.trip.is_none() && p.place == place).then_some(p.r));
+            goal.map(|g| (now, g))
+        };
+        all.filter_map(|f| there(&f.person)).collect()
+    }
+
+    /// Spots of the docks where nobody sees somebody appear, near a player or where one gets out soon.
+    fn ahead(&self, plan: &Plan, unseen: bool) -> Vec<Spot> {
+        let players = self.dockside();
+        let fits = |s: &Spot| {
+            let hidden = !unseen || players.iter().all(|(now, _)| (s.at - *now).norm() > UNSEEN);
+            hidden && players.iter().any(|(_, to)| (s.at - *to).norm() < AROUND.0)
+        };
+        plan.spots().into_iter().filter(fits).collect()
+    }
+
+    /// The people of the docks stay where the players are.
+    fn follow_players(&mut self) {
+        let place = Place::Station(Station::Tidewater);
+        let players = self.dockside();
+        let left = |f: &Folk| {
+            let far = |p: Vec3| (f.me.r - p).norm() > AROUND.1;
+            f.me.place == place && players.iter().all(|&(now, to)| far(now) && far(to))
+        };
+        let lost: Vec<usize> = (0..self.folk.len())
+            .filter(|&k| left(&self.folk[k]))
+            .collect();
+        if lost.is_empty() || players.is_empty() {
+            return;
+        }
+        let Some(plan) = self.plan(place) else {
+            return;
+        };
+        let spots = self.ahead(plan, true);
+        if spots.is_empty() {
+            return;
+        }
+        for k in lost {
+            #[allow(clippy::cast_possible_truncation)] // A few hundred
+            let s = spots[self.dice.below(spots.len() as u32) as usize];
+            let taken = |f: &Folk| f.me.place == place && (f.me.r - s.at).norm() < 1.2;
+            if self.folk.iter().any(taken) {
+                continue;
+            }
+            let f = &mut self.folk[k];
+            f.me = Person::standing(place, s.at, s.looks);
+            (f.mind.goal, f.mind.next, f.mind.looks) = (s.at, s.at, s.looks);
+            (f.doing, f.mind.task) = (task(s.what), task(s.what));
+        }
     }
 
     /// Adds somebody.
@@ -407,10 +477,15 @@ impl State {
                 let (all, bridge) = crew(c.ship.class);
                 (all, bridge, c.team, Role::Crew)
             }
-            // Nobody gets in there yet (AP-64).
-            Place::Station(Station::Tidewater) | Place::Pod(_) => return,
+            Place::Station(Station::Tidewater) => (DOCKERS, 0, 0, Role::Local),
+            Place::Quarter => (26, 0, 0, Role::Local),
+            Place::Pod(_) => return,
         };
-        let spots = plan.spots();
+        let spots = if place == Place::Station(Station::Tidewater) {
+            self.ahead(plan, false)
+        } else {
+            plan.spots()
+        };
         // A small cockpit has room for nobody but whoever gets out of its seat.
         let on_bridge = |s: &Spot| plan.on_bridge(s.at);
         let bridge = if spots.iter().any(on_bridge) {
@@ -579,7 +654,7 @@ impl State {
                 folk.filter(|(_, f)| f.doing != Doing::Down)
                     .map(|(_, f)| (&f.me, false)),
             )
-            .filter(|(p, _)| p.place == place && p.lift.is_none())
+            .filter(|(p, _)| p.place == place && p.lift.is_none() && p.trip.is_none())
             .map(|(p, player)| (p.r, p.v, player))
             .collect()
     }

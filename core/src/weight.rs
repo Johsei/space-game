@@ -29,6 +29,9 @@ pub struct Motion {
     pub spin: Vec3,
     /// Where the origin is, seen from the axis it turns about, m.
     pub arm: Vec3,
+    /// The place is part of the shell of a cylinder about its x axis, rolled out flat along z: wherever
+    /// one stands there, down is down.
+    pub unrolled: bool,
 }
 
 impl Motion {
@@ -38,13 +41,17 @@ impl Motion {
         rate: Vec3::ZERO,
         spin: Vec3::ZERO,
         arm: Vec3::ZERO,
+        unrolled: false,
     };
 
     /// How somebody at `r` who moves with `v`, both against the place, is accelerated against it
     /// when nothing holds them, m/s². Whoever stands there weighs that much per kilogram.
     #[must_use]
     pub fn felt(&self, r: Vec3, v: Vec3) -> Vec3 {
-        let r = r + self.arm;
+        let mut r = r + self.arm;
+        if self.unrolled {
+            r.z = 0.0;
+        }
         let still = -self.push - self.spin.cross(r) - self.rate.cross(self.rate.cross(r));
         still - self.rate.cross(v) * 2.0
     }

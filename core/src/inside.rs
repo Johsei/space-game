@@ -21,7 +21,7 @@
 use crate::class::Class;
 use crate::constants::PI;
 use crate::pilot::Attitude;
-use crate::station::{Station, spoke};
+use crate::station::{Port, Station, spoke};
 use crate::vec3::Vec3;
 
 /// Floor of every lock below the middle of the port, m: all ships fit all stations.
@@ -76,6 +76,10 @@ pub enum Kind {
     Hall,
     /// Desks and screens of a station.
     Office,
+    /// Green ground under an open sky, inside of a cylinder that turns.
+    Park,
+    /// Beds of vegetables under lamps.
+    Garden,
 }
 
 /// A convex piece of floor: a strip from `from` to `to`, or a disc if both are the same.
@@ -116,6 +120,10 @@ pub enum What {
     Globe,
     /// Something the picture of a ship's bridge already has.
     Fixed,
+    /// A tree; only its trunk is in the way.
+    Tree,
+    /// The foot of a spoke of Tidewater's cylinder.
+    Spoke,
 }
 
 impl What {
@@ -132,6 +140,7 @@ impl What {
             Self::Console => 1.25,
             Self::Crate => 1.45,
             Self::Suits | Self::Bunk => 2.2,
+            Self::Tree | Self::Spoke => 6.0,
         }
     }
 }
@@ -436,9 +445,9 @@ const CARILLON: Plan = Plan {
         door((166.8, 167.0), -1.0, 0.0),
         along(Kind::Airlock, (156.0, 166.8), -1.0, 0.0, 4.4, 3.4),
         door((155.8, 156.0), -1.0, 0.0),
-        along(Kind::Gallery, (84.0, 155.8), -1.0, 0.0, 2.6, 3.0),
-        gap((83.6, 84.0), -1.0, 2.0, 2.7),
-        along(Kind::Corridor, (34.0, 83.6), -1.0, 0.0, 3.0, 3.6),
+        along(Kind::Gallery, (84.0, 155.8), -1.0, 0.0, 2.6, 3.6),
+        gap((83.6, 84.0), -1.0, 2.0, 3.2),
+        along(Kind::Corridor, (34.0, 83.6), -1.0, 0.0, 3.0, 3.8),
         gap((29.4, 34.4), -1.0, 2.4, 3.2),
         disc(Kind::Hall, v(0.0, -1.0, 0.0), 30.0, 13.0),
     ],
@@ -544,8 +553,8 @@ pub const fn station(station: Station) -> &'static Plan {
     match station {
         Station::Carillon => &CARILLON,
         Station::Highwatch => &HIGHWATCH,
-        // No door leads in yet (AP-64).
-        Station::Longshore | Station::Tidewater => &LONGSHORE,
+        Station::Longshore => &LONGSHORE,
+        Station::Tidewater => &crate::gateway::DOCKS,
     }
 }
 
@@ -580,7 +589,7 @@ impl Area {
         let d = p - self.from;
         let (first, last) = match self.kind {
             Kind::Door | Kind::Gap => (-REACH, long + REACH),
-            // Every port lies in the direction of x.
+            // Its port is at the far end.
             Kind::Lock if open => (BODY, long + 1.0),
             Kind::Lock => (BODY, long - CLOSED),
             _ => (BODY, long - BODY),
@@ -594,10 +603,29 @@ impl Area {
 }
 
 impl Area {
+    /// How far away it is at least from `p` along the floor, m: quicker than to look exactly, in a plan
+    /// with hundreds of them.
+    fn off(&self, p: Vec3) -> f64 {
+        let room = self.half + 1.0;
+        let x = (self.from.x.min(self.to.x) - p.x).max(p.x - self.from.x.max(self.to.x));
+        let z = (self.from.z.min(self.to.z) - p.z).max(p.z - self.from.z.max(self.to.z));
+        x.max(z) - room
+    }
+
     /// The middle of its floor.
     #[must_use]
     pub fn mid(&self) -> Vec3 {
         (self.from + self.to) / 2.0
+    }
+
+    /// Whether it surely does not touch another one: their boxes do not.
+    fn apart(&self, other: &Self) -> bool {
+        let gap = |a: (f64, f64), b: (f64, f64)| {
+            (a.0.min(a.1) - b.0.max(b.1)).max(b.0.min(b.1) - a.0.max(a.1))
+        };
+        let x = gap((self.from.x, self.to.x), (other.from.x, other.to.x));
+        let z = gap((self.from.z, self.to.z), (other.from.z, other.to.z));
+        x.max(z) > self.half + other.half + 2.0 * REACH
     }
 
     /// The nearest place in its air where the middle of somebody can float.
@@ -628,6 +656,9 @@ impl Area {
 
     /// Whether `p` is in the air of the area, from wall to wall.
     fn holds(&self, p: Vec3) -> bool {
+        if self.off(p) > 0.0 {
+            return false;
+        }
         let line = self.to - self.from;
         let long = flat(line);
         let d = p - self.from;
@@ -753,6 +784,47 @@ impl Plan {
         (n, turned(p, -self.angle(n)))
     }
 
+    /// Which gate is nearest to `p` as seen from its way `n`: the way itself, or, where one way has many,
+    /// the number of the [`Kind::Lock`] in the plan.
+    fn gate(&self, n: u8, q: Vec3) -> u8 {
+        if self.ways > 1 {
+            return n;
+        }
+        let locks = self.areas.iter().filter(|a| a.kind == Kind::Lock);
+        let near = locks
+            .enumerate()
+            .min_by(|a, b| a.1.off(q).total_cmp(&b.1.off(q)));
+        // At most the berths of a station and the ring
+        #[allow(clippy::cast_possible_truncation)]
+        near.map_or(0, |(k, _)| k as u8)
+    }
+
+    /// Whether somebody whose feet are at `p` has gone out through a gate, and through which one.
+    #[must_use]
+    pub fn left_by(&self, p: Vec3) -> Option<u8> {
+        let (n, q) = self.fold(p);
+        let gate = self.gate(n, q);
+        let (from, to) = self.lock(if self.ways > 1 { 0 } else { gate })?;
+        let way = (to - from) / flat(to - from);
+        ((q - to).dot(way) > 0.0 && flat(q - to) < 2.0).then_some(gate)
+    }
+
+    /// The way through a gate as it lies in the plan: from inside to the port, on the floor.
+    fn lock(&self, k: u8) -> Option<(Vec3, Vec3)> {
+        let mut locks = self.areas.iter().filter(|a| a.kind == Kind::Lock);
+        locks.nth(k.into()).map(|a| (a.from, a.to))
+    }
+
+    /// Where somebody stands who has just come in through gate `k`, and the way ahead, length 1.
+    #[must_use]
+    pub fn entrance(&self, k: u8) -> (Vec3, Vec3) {
+        let (n, k) = if self.ways > 1 { (k, 0) } else { (0, k) };
+        let (from, to) = self.lock(k).unwrap_or_default();
+        let way = (from - to) / flat(from - to).max(1e-9);
+        let angle = self.angle(n);
+        (turned(to + way, angle), turned(way, angle))
+    }
+
     /// Direction of way `n`, rad.
     #[must_use]
     pub fn angle(&self, n: u8) -> f64 {
@@ -770,7 +842,7 @@ impl Plan {
     #[must_use]
     pub fn stand_over(&self, p: Vec3, up: f64, open: impl Fn(u8) -> bool) -> Vec3 {
         let (n, mut q) = self.fold(p);
-        let open = open(n);
+        let open = open(self.gate(n, q));
         // Twice: out of a thing, back from the wall behind it.
         for _ in 0..2 {
             q = self.floor(q, open);
@@ -848,6 +920,9 @@ impl Plan {
     /// Where one gets from one area into another, near `p`; `None` if they do not touch.
     fn crossing(&self, a: (u8, usize), b: (u8, usize), p: Vec3) -> Option<Vec3> {
         let (one, two) = (&self.areas[a.1], &self.areas[b.1]);
+        if self.ways == 1 && one.apart(two) {
+            return None;
+        }
         let apart = flat(turned(one.mid(), self.angle(a.0)) - turned(two.mid(), self.angle(b.0)));
         let size = |x: &Area| flat(x.to - x.from) / 2.0 + x.half + REACH;
         if apart > size(one) + size(two) {
@@ -1144,6 +1219,9 @@ impl Plan {
     fn floor(&self, p: Vec3, open: bool) -> Vec3 {
         let mut best: Option<(f64, Vec3)> = None;
         for a in self.areas {
+            if best.is_some_and(|(d, _)| a.off(p) > d) {
+                continue;
+            }
             let q = a.nearest(p, open);
             let off = flat(q - p);
             let up = (q.y - p.y).abs();
@@ -1166,7 +1244,7 @@ impl Plan {
     #[must_use]
     pub fn float(&self, p: Vec3, open: impl Fn(u8) -> bool, hatches: bool) -> Vec3 {
         let (n, mut q) = self.fold(p);
-        let open = open(n);
+        let open = open(self.gate(n, q));
         for _ in 0..2 {
             q = self.air(q, open, hatches);
             for t in self.things {
@@ -1179,15 +1257,21 @@ impl Plan {
     /// The nearest place in the air of any room.
     fn air(&self, p: Vec3, open: bool, hatches: bool) -> Vec3 {
         let mut best = (f64::INFINITY, p);
+        for a in self.areas {
+            if a.off(p) < best.0 {
+                let q = a.float(p, open);
+                let off = (q - p).norm();
+                if off < best.0 - 1e-9 {
+                    best = (off, q);
+                }
+            }
+        }
         let mut rate = |q: Vec3| {
             let off = (q - p).norm();
             if off < best.0 - 1e-9 {
                 best = (off, q);
             }
         };
-        for a in self.areas {
-            rate(a.float(p, open));
-        }
         if let Some(l) = self.lift {
             let most = (l.radius - GIRTH).max(0.1);
             let out = v(p.x - l.at.x, 0.0, p.z - l.at.z);
@@ -1313,11 +1397,15 @@ impl Joint {
     /// Of a class at a berth.
     #[must_use]
     pub fn new(class: Class, place: Station, berth: u8) -> Self {
-        let plan = station(place);
-        let way = plan.angle(berth);
+        let port = Port {
+            station: place,
+            berth,
+        };
+        let (at, turn) = place.hall();
+        let back = turn.inverse();
         Self {
-            turn: Attitude::about(v(0.0, 1.0, 0.0), way + PI).times(DECKS),
-            at: spoke(way) * plan.port,
+            turn: back.times(Attitude::facing(-port.axis())).times(DECKS),
+            at: back.apply(port.place() - at),
             nose: ship(class).port,
         }
     }

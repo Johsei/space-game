@@ -511,6 +511,11 @@ impl RoomClient {
         open(&self.0).order(Order::Ride(up));
     }
 
+    /// Gets into the capsule beside the player, to this stop, see [`crate::foot::rail_stops`].
+    pub fn get_in(&self, stop: u8) {
+        open(&self.0).order(Order::GetIn(stop));
+    }
+
     /// What the others see of the player, from the next connection on: a number that means
     /// something to the app only.
     pub fn look_like(&self, look: u8) {
