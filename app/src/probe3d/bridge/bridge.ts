@@ -13,6 +13,7 @@ import { Display } from "../display";
 import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
 import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
+import { LADDER } from "../inside/rooms";
 import type { Weapon } from "../inside/walkers";
 import { type Glow, Lit, RoomLight } from "../inside/light";
 import { People } from "../people/person";
@@ -81,7 +82,7 @@ export interface Weather {
 }
 
 /** The player as a person: at the helm or walking about (AP-41). */
-export interface Walk extends Omit<Afoot, "weapon" | "floats" | "slips"> {
+export interface Walk extends Omit<Afoot, "weapon" | "floats" | "climbs" | "slips"> {
   /** Where they look on foot, rad, in the axes of the place. */
   yaw: number;
 }
@@ -132,6 +133,8 @@ export class Bridge implements Inner {
   private readonly others: (() => void)[] = [];
   private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
   private stride = 0;
+  /** How firmly the player holds a ladder, 0..1. */
+  private climbs = 0;
   private standing = 0;
   /** How much of the player floats, 0..1. */
   private floats = 0;
@@ -446,6 +449,11 @@ export class Bridge implements Inner {
     const height = THREE.MathUtils.lerp(rise - SINK * foot.low, 0.3, THREE.MathUtils.smoothstep(this.fallen, 0, 1));
     this.floats = THREE.MathUtils.clamp(this.floats + (foot.adrift ? dt : -dt) / FLOAT_S, 0, 1);
     const stands = new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x);
+    // On a ladder the weight goes from one side to the other, once for two rungs.
+    this.climbs = THREE.MathUtils.clamp(this.climbs + (foot.climbsUp !== undefined ? dt : -dt) / 0.3, 0, 1);
+    const swing = Math.sin((Math.PI * at.y) / LADDER.rung) * this.climbs;
+    stands.z += 0.025 * swing;
+    stands.y -= 0.07 * this.climbs + 0.012 * Math.abs(swing);
     // Afloat the head is right above the middle of the body, a little towards where it looks: so the core has it, too.
     const { yaw, pitch } = w;
     const sight = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -480,7 +488,7 @@ export class Bridge implements Inner {
   private around(w: Walk, dt: number, eye: THREE.Vector3, looks: number): void {
     const { group, room } = this.now!;
     const floats = THREE.MathUtils.smoothstep(this.floats, 0, 1);
-    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, slips: this.slip.left > 0.3 }, w.foot.seated ? looks : w.yaw, eye, this.camera);
+    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, climbs: THREE.MathUtils.smoothstep(this.climbs, 0, 1), slips: this.slip.left > 0.3 }, w.foot.seated ? looks : w.yaw, eye, this.camera);
     this.lamps.stand(this.interior.persons.flatMap((g) => g.children.filter((p) => p.visible).map((p) => p.getWorldPosition(new THREE.Vector3()))));
     group.visible = this.interior.bridge;
     room.belts.visible = w.foot.seated;

@@ -198,6 +198,8 @@ export interface Doing {
   lean?: readonly [number, number];
   /** How far the hips sink, m: they duck. */
   low?: number;
+  /** Where the ankles are, and how firmly. */
+  feet?: { left: Vec; right: Vec; share: number };
 }
 
 export class Person {
@@ -274,6 +276,7 @@ export class Person {
     for (const [side, h] of hands) if (h?.fingers) rig.fingers(side, h.fingers, h.share);
     rig.solve();
     rig.crouch(doing.low ?? 0);
+    if (doing.feet) for (const [side, at] of [["L", doing.feet.left], ["R", doing.feet.right]] as const) rig.step(side, at, doing.feet.share);
     if (doing.look) rig.lookAt(doing.look.at, doing.look.share, doing.look.eyes);
     for (const [side, h] of hands) if (h) rig.reach(side, h.at, h.share, h.hold);
     if (this.thing) {

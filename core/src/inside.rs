@@ -13,7 +13,8 @@
 //! one of them, away from its walls; doors are narrow areas that reach into both rooms. That is all
 //! there is to walls: whoever leaves is put back to the nearest place, which slides along them.
 //! Whoever floats is kept in the air above the same areas. Through the decks of a ship leads one
-//! shaft: a lift while there is weight, open from the lowest deck to the port while there is none.
+//! shaft with a ladder, from the lowest deck out to the port. Its hatches are closed, and one can walk
+//! over them, unless somebody climbs or floats through. Bigger ships have a lift beside it (AP-67).
 //!
 //! **Simplifications**: everything that stands around is a box or a cylinder, and there is
 //! something to hold on to at every wall, floor and ceiling.
@@ -43,6 +44,14 @@ const REACH: f64 = 0.45;
 const CLOSED: f64 = 0.6;
 /// Doors open for somebody who is this near, m.
 pub const DOOR_OPENS: f64 = 2.1;
+/// Whoever climbs is so far from the edge of the shaft, m, and may start so far outside of it.
+const CLIMBS_OFF: f64 = 0.5;
+/// See [`CLIMBS_OFF`].
+const GRAB: f64 = 0.3;
+/// Walls of a cab, and half the width of its doors, m.
+pub const CAB_WALL: f64 = 0.12;
+/// See [`CAB_WALL`].
+pub const CAB_DOOR: f64 = 0.55;
 /// What one looks and shoots along is followed in steps of this length, m.
 const FEEL: f64 = 0.07;
 
@@ -129,6 +138,8 @@ pub enum What {
     House,
     /// Open water. Nobody wades into it.
     Water,
+    /// A wall of the cab of a lift.
+    Cab,
 }
 
 impl What {
@@ -145,6 +156,7 @@ impl What {
             Self::Console => 1.25,
             Self::Crate => 1.45,
             Self::Suits | Self::Bunk => 2.2,
+            Self::Cab => 4.0,
             Self::Tree | Self::Spoke | Self::House | Self::Water => 6.0,
         }
     }
@@ -161,12 +173,13 @@ pub struct Thing {
     pub half: (f64, f64),
 }
 
-/// A round platform that goes up and down.
+/// A way straight up and down through several decks: a round shaft with a ladder or a platform in it,
+/// or the cab of a ship's lift.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Lift {
+pub struct Shaft {
     /// Its middle, at any height.
     pub at: Vec3,
-    /// Radius, m.
+    /// Radius, m; of a cab half the width inside.
     pub radius: f64,
     /// Heights of the floors where it stops, from the lowest up.
     pub stops: &'static [f64],
@@ -202,8 +215,10 @@ pub struct Plan {
     pub areas: &'static [Area],
     /// What stands on it.
     pub things: &'static [Thing],
-    /// The way between decks.
-    pub lift: Option<Lift>,
+    /// Its ladder hangs to starboard, at +z; on ships only.
+    pub ladder: Option<Shaft>,
+    /// In a ship a cab whose doors open to −x, see [`Plan::cab`]; elsewhere an open platform.
+    pub lift: Option<Shaft>,
     /// On ships only.
     pub helm: Option<Helm>,
     /// Left and right; on ships only.
@@ -317,7 +332,9 @@ const KESTREL: Plan = Plan {
         thing(What::Crate, 2.1, 15.1, 0.9, (0.6, 0.6)),
         thing(What::Crate, -2.2, 15.1, -0.9, (0.6, 0.6)),
     ],
-    lift: Some(Lift {
+    // Too small for a lift
+    lift: None,
+    ladder: Some(Shaft {
         at: v(0.0, 0.0, 0.0),
         radius: 0.6,
         stops: &[15.1, 17.7, 20.3, 22.9],
@@ -356,19 +373,25 @@ const HERON: Plan = Plan {
         thing(What::Bunk, 2.9, 44.0, -2.75, (1.0, 0.45)),
         thing(What::Bunk, -2.9, 44.0, 2.75, (1.0, 0.45)),
         thing(What::Table, 2.8, 33.0, 1.9, (0.55, 0.0)),
-        thing(What::Table, 2.8, 33.0, -1.9, (0.55, 0.0)),
+        thing(What::Table, 3.5, 33.0, -2.4, (0.55, 0.0)),
         thing(What::Counter, -4.6, 33.0, 0.0, (0.35, 2.2)),
-        thing(What::Console, 2.2, 21.1, 0.0, (0.4, 1.4)),
+        thing(What::Console, 2.2, 21.1, 0.7, (0.4, 1.0)),
         thing(What::Crate, 3.4, 8.2, 3.3, (1.2, 1.0)),
         thing(What::Crate, 3.4, 8.2, -3.3, (1.2, 1.0)),
         thing(What::Crate, 0.4, 8.2, 3.4, (1.2, 0.9)),
-        thing(What::Crate, 0.4, 8.2, -3.4, (1.2, 0.9)),
+        thing(What::Crate, -1.2, 8.2, -3.6, (1.1, 0.9)),
         thing(What::Console, 4.5, 8.2, 0.0, (0.4, 1.4)),
         // Stowage of the bridge
         thing(What::Fixed, -9.1, 21.1, 2.4, (0.25, 0.75)),
         thing(What::Fixed, -9.1, 21.1, -2.4, (0.25, 0.75)),
     ],
-    lift: Some(Lift {
+    lift: Some(Shaft {
+        at: v(1.55, 0.0, -1.36),
+        radius: 0.7,
+        stops: &[8.2, 21.1, 33.0, 44.0, 60.4],
+        end: 62.9,
+    }),
+    ladder: Some(Shaft {
         at: v(0.0, 0.0, 0.0),
         radius: 0.85,
         stops: &[8.2, 21.1, 33.0, 44.0, 60.4],
@@ -405,7 +428,7 @@ const ALBATROSS: Plan = Plan {
     ],
     things: &[
         thing(What::Suits, 1.4, 96.0, 2.7, (1.4, 0.25)),
-        thing(What::Suits, 1.4, 96.0, -2.7, (1.4, 0.25)),
+        thing(What::Suits, -1.6, 96.0, -2.7, (1.4, 0.25)),
         thing(What::Bunk, 3.6, 84.5, 3.9, (1.0, 0.45)),
         thing(What::Bunk, 3.6, 84.5, -3.9, (1.0, 0.45)),
         thing(What::Bunk, -3.6, 84.5, 3.9, (1.0, 0.45)),
@@ -421,14 +444,20 @@ const ALBATROSS: Plan = Plan {
         thing(What::Planter, -3.6, 60.0, -3.4, (1.3, 0.45)),
         thing(What::Counter, 6.4, 60.0, 0.0, (0.4, 1.6)),
         thing(What::Bunk, 3.8, 53.3, 3.0, (1.0, 0.45)),
-        thing(What::Bunk, 3.8, 53.3, -3.0, (1.0, 0.45)),
+        thing(What::Bunk, 3.8, 53.3, -3.5, (1.0, 0.45)),
         thing(What::Console, -4.5, 53.3, 0.0, (0.4, 1.2)),
-        thing(What::Console, 2.7, 46.6, 0.0, (0.35, 1.3)),
+        thing(What::Console, 2.7, 46.6, 1.0, (0.35, 1.2)),
         // Benches of the bridge
         thing(What::Fixed, -27.1, 46.6, 4.0, (0.4, 1.6)),
         thing(What::Fixed, -27.1, 46.6, -4.0, (0.4, 1.6)),
     ],
-    lift: Some(Lift {
+    lift: Some(Shaft {
+        at: v(2.1, 0.0, -1.7),
+        radius: 0.8,
+        stops: &[46.6, 53.3, 60.0, 72.6, 84.5, 96.0],
+        end: 99.2,
+    }),
+    ladder: Some(Shaft {
         at: v(0.0, 0.0, 0.0),
         radius: 1.0,
         stops: &[46.6, 53.3, 60.0, 72.6, 84.5, 96.0],
@@ -476,6 +505,7 @@ const CARILLON: Plan = Plan {
         thing(What::Globe, 0.0, -1.0, 0.0, (5.0, 0.0)),
     ],
     lift: None,
+    ladder: None,
     helm: None,
     breaches: &[],
     ways: 8,
@@ -517,6 +547,7 @@ const HIGHWATCH: Plan = Plan {
         thing(What::Bench, 31.0, -1.0, -34.0, (0.3, 1.8)),
     ],
     lift: None,
+    ladder: None,
     helm: None,
     breaches: &[],
     ways: 1,
@@ -542,6 +573,7 @@ const LONGSHORE: Plan = Plan {
         thing(What::Counter, 18.4, -1.0, 3.0, (1.2, 0.35)),
     ],
     lift: None,
+    ladder: None,
     helm: None,
     breaches: &[],
     ways: 1,
@@ -782,7 +814,46 @@ impl Thing {
     }
 }
 
+impl Shaft {
+    /// Whether `p` is in it, `room` wider all around.
+    fn holds(&self, p: Vec3, room: f64) -> bool {
+        let inside = p.y > self.stops[0] - 0.1 && p.y < self.end + 0.1;
+        flat(p - self.at) < self.radius + room && inside
+    }
+}
+
 impl Plan {
+    /// The walls around the cab of a ship's lift on the deck at about height `y`: behind it, on both
+    /// sides, and beside its doors.
+    #[must_use]
+    pub fn cab(&self, y: f64) -> Option<[Thing; 5]> {
+        let l = self.lift.filter(|_| self.tower)?;
+        let floor = l.stops.iter().copied().rfind(|s| *s < y + 0.6)?;
+        let r = l.radius;
+        // Where nobody fits between it and the wall of the room the two are one.
+        let middle = v(l.at.x, floor, l.at.z);
+        let room = self
+            .areas
+            .iter()
+            .find(|a| a.holds(middle + v(0.0, 1.0, 0.0)))?;
+        let fill = |gap: f64| if gap < 2.0 * BODY + 0.1 { gap } else { 0.0 };
+        let back = fill(room.to.x - middle.x - r - CAB_WALL);
+        let left = fill(room.half + middle.z - r - CAB_WALL);
+        let wall = |x: (f64, f64), z: (f64, f64)| {
+            let mid = |a: (f64, f64)| (a.0 + a.1) / 2.0;
+            let half = ((x.1 - x.0) / 2.0, (z.1 - z.0) / 2.0);
+            thing(What::Cab, l.at.x + mid(x), floor, l.at.z + mid(z), half)
+        };
+        let (front, end) = ((-r - CAB_WALL, -r), r + CAB_WALL);
+        Some([
+            wall((r, end + back), (-end - left, end)),
+            wall((-r, r), (r, end)),
+            wall((-r, r), (-end - left, -r)),
+            wall(front, (CAB_DOOR, end)),
+            wall(front, (-end - left, -CAB_DOOR)),
+        ])
+    }
+
     /// Everything that stands within `room` around `p`.
     fn around(&self, p: Vec3, room: f64) -> impl Iterator<Item = Thing> {
         self.between(p, p, room)
@@ -797,7 +868,11 @@ impl Plan {
         let low = (a.x.min(b.x) - room, a.z.min(b.z) - room);
         let high = (a.x.max(b.x) + room, a.z.max(b.z) + room);
         let far = country.into_iter().flat_map(move |c| c.near(low, high));
-        self.things.iter().copied().chain(far)
+        let cab = self.cab(a.y).into_iter().flatten().filter(move |t| {
+            let (x, z) = t.half;
+            t.at.x + x > low.0 && t.at.x - x < high.0 && t.at.z + z > low.1 && t.at.z - z < high.1
+        });
+        self.things.iter().copied().chain(cab).chain(far)
     }
 
     /// The same place with the smallest z: once around the country one is back where one was.
@@ -1085,7 +1160,11 @@ impl Plan {
                     }
                 }
             }
-            if let Some(l) = self.lift {
+            // Up to the next deck or two one climbs, farther people wait for the lift.
+            for (l, wait, slow) in [(self.lift, 6.0, 0.6), (self.ladder, 2.0, 1.4)] {
+                let Some(l) = l else {
+                    continue;
+                };
                 let stop = |k: usize, y: f64| {
                     let q = self.areas[k].nearest(v(l.at.x, y, l.at.z), false);
                     flat(q - l.at) < 0.3 && (q.y - y).abs() < 0.1
@@ -1104,7 +1183,12 @@ impl Plan {
                         } else {
                             Leg::Ride(y > floor)
                         };
-                        next.push(((0, k), up, to_lift + 3.0 + (y - floor).abs(), Some(leg)));
+                        next.push((
+                            (0, k),
+                            up,
+                            to_lift + wait + (y - floor).abs() * slow,
+                            Some(leg),
+                        ));
                     }
                 }
             }
@@ -1242,7 +1326,7 @@ impl Plan {
 
     fn spots_of(&self, things: impl Iterator<Item = Thing>) -> Vec<Spot> {
         let mut all = Vec::new();
-        for t in things.filter(|t| !matches!(t.what, What::House | What::Water)) {
+        for t in things.filter(|t| !matches!(t.what, What::House | What::Water | What::Cab)) {
             for n in 0..self.ways {
                 let (hx, hz) = t.half;
                 let round = hz == 0.0;
@@ -1340,7 +1424,7 @@ impl Plan {
                 best = (off, q);
             }
         };
-        if let Some(l) = self.lift {
+        if let Some(l) = self.ladder.or(self.lift.filter(|_| !self.tower)) {
             let most = (l.radius - GIRTH).max(0.1);
             let out = v(p.x - l.at.x, 0.0, p.z - l.at.z);
             let far = flat(out);
@@ -1401,27 +1485,25 @@ impl Plan {
         })
     }
 
-    /// Whether somebody at `p` is in the shaft of the lift.
+    /// Whether somebody at `p` is in the shaft with the ladder, `room` wider all around.
     #[must_use]
-    pub fn in_shaft(&self, p: Vec3) -> bool {
-        self.lift.is_some_and(|l| {
-            let inside = p.y > l.stops[0] - 0.1 && p.y < l.end + 0.1;
-            flat(p - l.at) < l.radius && inside
-        })
+    pub fn in_shaft(&self, p: Vec3, room: f64) -> bool {
+        self.ladder.is_some_and(|l| l.holds(p, room))
     }
 
-    /// Whether somebody at `p` stands on the lift.
+    /// Where the feet of somebody are who climbs, at any height.
     #[must_use]
-    pub fn on_lift(&self, p: Vec3) -> bool {
-        self.lift.is_some_and(|l| {
-            flat(p - l.at) < l.radius && l.stops.iter().any(|y| (y - p.y).abs() < 0.05)
-        })
+    pub fn rungs(&self) -> Option<Vec3> {
+        let l = self.ladder?;
+        Some(l.at + v(0.0, 0.0, l.radius - CLIMBS_OFF))
     }
 
-    /// Height of the next stop from here, if there is one.
+    /// Height of the next stop above or below somebody at the ladder or in the lift, if there is one.
     #[must_use]
     pub fn stop(&self, p: Vec3, up: bool) -> Option<f64> {
-        let stops = self.lift.filter(|_| self.on_lift(p))?.stops;
+        let ladder = self.ladder.filter(|l| l.holds(p, GRAB));
+        let shaft = ladder.or(self.lift.filter(|l| l.holds(p, 0.0)))?;
+        let stops = shaft.stops;
         if up {
             stops.iter().copied().find(|&y| y > p.y + 0.1)
         } else {

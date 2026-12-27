@@ -3,7 +3,7 @@
 import { type ShipFacts, shipFacts, ShipModel } from "./generated/index";
 
 export {
-  type BoatView, CountryGround, countryOffWayM, countryScene, type CountryScene, type FloorPlan, footScene, type FootScene, type GunShot, type Hardpoint, type FootView, type FootWalk, PersonDoing, PersonRole, type PlanBreach, type RideView, type Furniture, FurnitureKind, type Hunt, type Hunter, HunterMood, HuntLevel, type NearPerson, type NearPlace, type PlanArea, type PlanLift,
+  type BoatView, CountryGround, countryOffWayM, countryScene, type CountryScene, type FloorPlan, footScene, type FootScene, type GunShot, type Hardpoint, type FootView, type FootWalk, PersonDoing, PersonRole, type PlanBreach, type RideView, type Furniture, FurnitureKind, type Hunt, type Hunter, HunterMood, HuntLevel, type NearPerson, type NearPlace, type PlanArea, type PlanShaft,
   RoomKind, ShipWatch, standingLimitMPerS2, shipPlan, stationPlan, quarterPlan, quarterScene, railParts, railSeconds, railStops, type RailStop, type TripView,
   pathOf, SortieBody, type YardChamber, replayTrial, type Lesson, LessonStep, type ParkedShip, type PortScene, type ShipFacts, shipFacts, ShipModel, Sortie, type SortieApproach,
   SortieAttack, SortieClearance, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene, type SortieShip,

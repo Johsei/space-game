@@ -95,6 +95,8 @@ pub enum FurnitureKind {
     House,
     /// Open water, round.
     Water,
+    /// A wall of the cab of a lift, see [`PlanShaft::walls`].
+    Cab,
 }
 
 /// A thing that stands on the floor.
@@ -110,17 +112,22 @@ pub struct Furniture {
     pub half_z_m: f64,
 }
 
-/// A round platform that goes up and down.
+/// A way up and down through several decks: a shaft with a ladder or a round platform, or the cab of a
+/// ship's lift.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct PlanLift {
+pub struct PlanShaft {
     /// Its middle, at any height.
     pub at: Vector,
-    /// Radius, m.
+    /// Radius, m; of a cab half its width inside.
     pub radius_m: f64,
     /// Heights of the floors where it stops, from the lowest up, m.
     pub stops_m: Vec<f64>,
     /// Height at which its shaft ends, m: at the port of a ship.
     pub end_m: f64,
+    /// The walls around a cab at each of its stops, five for each; its doors open to −x.
+    pub walls: Vec<Furniture>,
+    /// Half the width of its doors, m.
+    pub door_m: f64,
 }
 
 /// Where boarders come through the hull of a ship (E-064).
@@ -141,8 +148,10 @@ pub struct FloorPlan {
     pub areas: Vec<PlanArea>,
     /// What stands on it.
     pub things: Vec<Furniture>,
-    /// The way between decks.
-    pub lift: Option<PlanLift>,
+    /// The ladder through all decks of a ship; it hangs at +z.
+    pub ladder: Option<PlanShaft>,
+    /// In a ship a cab, elsewhere an open platform.
+    pub lift: Option<PlanShaft>,
     /// The foot of the seat at the helm, at the wall it lies on; on ships only.
     pub helm: Option<Vector>,
     /// Where one stands beside it.
@@ -198,6 +207,7 @@ impl From<What> for FurnitureKind {
             What::Spoke => Self::Spoke,
             What::House => Self::House,
             What::Water => Self::Water,
+            What::Cab => Self::Cab,
         }
     }
 }
@@ -222,15 +232,26 @@ impl From<&Plan> for FloorPlan {
             half_m: a.half,
             high_m: a.high,
         };
-        Self {
-            areas: p.areas.iter().map(area).collect(),
-            things: p.things.iter().map(|t| (*t).into()).collect(),
-            lift: p.lift.map(|l| PlanLift {
+        let shaft = |l: inside::Shaft| {
+            let stops = l.stops.iter().filter(|_| p.tower && p.lift == Some(l));
+            PlanShaft {
                 at: l.at.into(),
                 radius_m: l.radius,
                 stops_m: l.stops.to_vec(),
                 end_m: l.end,
-            }),
+                walls: stops
+                    .filter_map(|y| p.cab(*y))
+                    .flatten()
+                    .map(Into::into)
+                    .collect(),
+                door_m: inside::CAB_DOOR,
+            }
+        };
+        Self {
+            areas: p.areas.iter().map(area).collect(),
+            things: p.things.iter().map(|t| (*t).into()).collect(),
+            ladder: p.ladder.map(shaft),
+            lift: p.lift.map(shaft),
             helm: p.helm.map(|h| h.at.into()),
             beside: p.helm.map(|h| h.beside.into()),
             ways: p.ways.into(),
@@ -664,6 +685,8 @@ pub struct NearPerson {
     pub rides: bool,
     /// They float or fall: [`NearPerson::at`] is 1 m below the middle of the body.
     pub adrift: bool,
+    /// On a ladder, and whether up.
+    pub climbs_up: Option<bool>,
     /// How their place lies here; heading and pitch count in its axes.
     pub turn: Quaternion,
 }
@@ -787,12 +810,16 @@ pub struct FootView {
     pub watch: ShipWatch,
     /// Close enough to the own seat to take it.
     pub can_sit: bool,
-    /// The lift goes up from here.
+    /// A ladder or lift leads up from here, or farther up than one is on the way to.
     pub can_ride_up: bool,
-    /// The lift goes down from here.
+    /// The same down.
     pub can_ride_down: bool,
-    /// On the lift, moving.
+    /// On the ladder or in the lift, moving.
     pub riding: bool,
+    /// At the ladder or on it, not at the lift.
+    pub at_ladder: bool,
+    /// Climbing, and whether up.
+    pub climbs_up: Option<bool>,
     /// Beside this stop of the rail, see [`rail_stops`].
     pub stop: Option<u8>,
     /// On the way in a capsule; [`FootView::at`] is 1 m below its middle.
@@ -923,7 +950,9 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
     let me = s.whereabouts(i);
     let own = &s.fight.crafts[i];
     let still = !me.seated && me.lift.is_none();
-    let stop = |up| still && !me.adrift && s.next_stop(&me, up).is_some();
+    let ways = !me.seated && !me.adrift && me.trip.is_none();
+    let stop = |up| ways && s.next_stop(&me, up).is_some();
+    let plan = s.plan(me.place);
     let weight = s.felt_by(i);
     let place = |n: Neighbour| {
         let (station, ship) = match n.place {
@@ -972,6 +1001,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             seated: q.seated,
             rides: q.trip.is_some(),
             adrift: q.adrift,
+            climbs_up: p.climbs,
             turn: p.turn.into(),
         }
     });
@@ -1027,6 +1057,8 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         can_ride_up: stop(true),
         can_ride_down: stop(false),
         riding: me.lift.is_some(),
+        at_ladder: ways && plan.is_some_and(|p| me.at_ladder(p)),
+        climbs_up: plan.and_then(|p| me.climbs(p)),
         stop: (still && me.trip.is_none())
             .then(|| sim::rail::stop_at(me.place, me.r))
             .flatten(),

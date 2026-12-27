@@ -82,3 +82,4 @@
 | 27.12.2026 | Weniger Arbeit pro Bild | PR #80. Halb so viele Dreiecke vor den Stationen, weiche Schatten der Räume vorab ausgerechnet, sparsameres Leuchten (AP-65, E-066) |
 | 27.12.2026 | Aufstehen im Flug, Startseite an Tidewater | PR #81. Schub und Kurs bleiben, über 1,5 g bleibt man sitzen. Die Kamera der Startseite zeigt an *Tidewater* das eigene Schiff (AP-66, E-067) |
 | 27.12.2026 | Das ganze Land in Tidewater | PR #82. Der Zylinder ist innen rund und überall begehbar: Dörfer, Wälder, Seen, Felder, 990 m lang und einmal herum (AP-69, E-068) |
+| 27.12.2026 | Leiter und Aufzug getrennt | PR #83. In Schiffen klettert man an der Leiter Hand über Hand, *Heron* und *Albatross* haben daneben einen Aufzug mit Kabine (AP-67, E-069) |

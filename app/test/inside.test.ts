@@ -5,6 +5,8 @@ import { before, describe, it } from "node:test";
 import { type FloorPlan, FurnitureKind, quarterPlan, RoomKind, ShipModel, shipPlan, SortieStation, stationPlan } from "@/core/sortie";
 import { cellAt, layout, type Layout, PARK, seen, stationLayout, toRoom, turnedAbout, type V3, within } from "@/probe3d/inside/layout";
 
+import { climb } from "@/probe3d/inside/poses";
+
 import { initCore } from "@/core";
 
 import { CORE } from "./core-file";
@@ -73,5 +75,32 @@ describe("rooms of a plan", () => {
     // In the door to the bridge, and in the shaft on the way out
     assert.notEqual(cellAt(l, at(-8.74, 21.15, 0)), undefined);
     assert.ok(l.cells[0].lift?.up);
+  });
+});
+
+describe("somebody on a ladder", () => {
+  it("holds on to rungs that stay where they are, and never lets go with both hands", () => {
+    const rung = 0.3;
+    // Heights of both hands on board while the body goes up by 1.2 m
+    const steps = Array.from({ length: 241 }, (_, i) => i * 0.005).map((y) => {
+      const { left, right } = climb(y, rung, 0.33, 1);
+      return [left!, right!].map((h) => y + h.at[1] + 0.05);
+    });
+    for (const [i, now] of steps.slice(1).entries()) {
+      const holds = now.filter((h, k) => Math.abs(h - steps[i][k]) < 1e-9 && Math.abs(h / rung - Math.round(h / rung)) < 1e-6);
+      assert.ok(holds.length >= 1, `${i}: ${now}`);
+    }
+    // Each hand has gone up as far as the body has.
+    for (const k of [0, 1]) assert.ok(Math.abs(steps[240][k] - steps[0][k] - 1.2) < 1e-6);
+  });
+
+  it("has a lift of its own beside the ladder in the bigger ships", () => {
+    for (const m of [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross]) {
+      const l = layout(shipPlan(m));
+      assert.equal(l.cab === undefined, m === ShipModel.Kestrel);
+      if (!l.cab) continue;
+      assert.ok(Math.hypot(l.cab.at[0] - l.lift!.at[0], l.cab.at[2] - l.lift!.at[2]) > l.lift!.radius + l.cab.radius);
+      assert.equal(l.cells.filter((c) => c.cab?.length === 5).length, l.cab.stops.length);
+    }
   });
 });
