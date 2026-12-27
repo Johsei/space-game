@@ -84,3 +84,4 @@
 | 27.12.2026 | Das ganze Land in Tidewater | PR #82. Der Zylinder ist innen rund und überall begehbar: Dörfer, Wälder, Seen, Felder, 990 m lang und einmal herum (AP-69, E-068) |
 | 27.12.2026 | Leiter und Aufzug getrennt | PR #83. In Schiffen klettert man an der Leiter Hand über Hand, *Heron* und *Albatross* haben daneben einen Aufzug mit Kabine (AP-67, E-069) |
 | 27.12.2026 | Kapseln im Tunnel | PR #84. Die Kapseln der Stationen stehen auf dem Boden, man geht hinein, setzt sich und fährt unter dem Gang (AP-68, E-070) |
+| 27.12.2026 | Funk, freie Kamera, neuer Himmel | PR #85. Nichts ist vorgewählt, Funkknopf neben dem Hologramm, Kamera frei oder am Schiff, Lenken gleich nach dem Ablegen (AP-70, E-071), Milchstraße nach dem Foto der NASA (AP-71), Brücke mit einem Viertel weniger Zeichenaufträgen (AP-72) |

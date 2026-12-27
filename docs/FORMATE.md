@@ -43,7 +43,7 @@ Heliozentrisch (Sonnenmittelpunkt, `500@10`), ICRF-äquatorial, Einheiten km und
 
 `app/public/stars-8m.bin` (AP-13b, seit AP-42 alle 41.411 Sterne bis Helligkeit 8), erzeugt mit `tools/make_sky_assets.py`: 8 Bytes je Stern, little endian, hellste zuerst. Drei `int16` für den Einheitsvektor × 32767 (Ekliptik J2000), ein `uint8` für (Helligkeit in mag + 2) × 25, ein `uint8` für die Temperatur / 100 K.
 
-`app/public/textures/milky-way-4k.webp` (AP-42), dasselbe Werkzeug: Ekliptik J2000, Länge −180° am linken Rand, Norden oben. Grau ist der Logarithmus der Sterne je Quadratgrad, Schwarz 1.500, Weiß 1,5 Millionen.
+`app/public/textures/milky-way-4k.webp` (AP-42, schärfer seit AP-71), dasselbe Werkzeug: 4096 × 2048, Ekliptik J2000, Länge −180° am linken Rand, Norden oben. Grau ist der Logarithmus der Sterne je Quadratgrad, Schwarz 1.500, Weiß 1,5 Millionen.
 
 `app/public/textures/earth/r<Zeile>c<Spalte>.jpg` (`tools/make_earth_region.py`) und `clouds/r<Zeile>c<Spalte>.webp` (`tools/make_earth_clouds.py`): Kacheln von 15°, Zeile 0 ab 90° Nord, Spalte 0 ab 180° West, 64 Punkte je Grad. Bei den Wolken ist Grau der Anteil des Lichts, den sie zurückwerfen.
 

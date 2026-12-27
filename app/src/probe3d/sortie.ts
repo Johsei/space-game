@@ -22,6 +22,7 @@ import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import type { Flying } from "./missiles";
+import { HULL } from "./far";
 import { Fleet, FOE, FRIEND } from "./fleet";
 import { guide, Harbour } from "./harbour";
 import { AimMarks } from "./inside/aim";
@@ -170,6 +171,8 @@ export class SortieRenderer extends CombatRenderer {
   /** How far the camera is at that: 0 = behind the ship as in flight. */
   private aside = 0;
   private gaze: Look = { ...STRAIGHT };
+  /** See `unseen`. */
+  private unseenHull?: THREE.Object3D;
   /** From outside the camera keeps its direction while the ship turns under it. */
   private free = false;
   /** Where ahead and up were when it was let go, and how far it still holds to that, 1 to 0. */
@@ -852,6 +855,7 @@ export class SortieRenderer extends CombatRenderer {
       this.camera.clearViewOffset();
     }
     if (!this.aboard) {
+      this.unseen(false);
       this.showShip(dt);
       // Once the picture runs the bridge is made ready, so that going there does not take a second.
       if (!this.prepared && this.time > REHEARSE_S && this.manned) {
@@ -861,6 +865,7 @@ export class SortieRenderer extends CombatRenderer {
       }
     } else {
       this.sit(view, thrust, dt);
+      this.unseen(this.bridge!.atBridge);
       this.setInner(this.bridge);
       return;
     }
@@ -893,6 +898,16 @@ export class SortieRenderer extends CombatRenderer {
     else if (!yaw && !pitch && zoom === 1) this.lastRide();
     if (this.cam === "chase") this.keepOut();
     this.camera.updateMatrixWorld();
+  }
+
+  /** From the bridge the hull around it only showed as beams across the windows, for a dozen draws: there it only throws
+   *  its shadows. */
+  private unseen(on: boolean): void {
+    const hull = on ? this.body : undefined;
+    if (hull === this.unseenHull) return;
+    this.unseenHull?.traverse((o) => o.layers.set(0));
+    hull?.traverse((o) => o.layers.set(HULL));
+    this.unseenHull = hull;
   }
 
   /** Whether the player looks out of the bridge: not at the wreck, nor while choosing a ship. */

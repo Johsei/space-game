@@ -163,7 +163,7 @@ export class Rig {
       q[o + 1] = q[o + 1] * keep + y * sign;
       q[o + 2] = q[o + 2] * keep + z * sign;
       q[o + 3] = q[o + 3] * keep + w * sign;
-      const l = Math.hypot(q[o], q[o + 1], q[o + 2], q[o + 3]) || 1;
+      const l = Math.sqrt(q[o] * q[o] + q[o + 1] * q[o + 1] + q[o + 2] * q[o + 2] + q[o + 3] * q[o + 3]) || 1;
       for (let k = 0; k < 4; k++) q[o + k] /= l;
     };
     const s = m.turns;
@@ -171,11 +171,12 @@ export class Rig {
       const [a, c] = [i * wide + 4 * b, j * wide + 4 * b];
       // The last pose may be stored the long way round.
       const g = s[a] * s[c] + s[a + 1] * s[c + 1] + s[a + 2] * s[c + 2] + s[a + 3] * s[c + 3] < 0 ? -f : f;
-      const v = [0, 1, 2, 3].map((k) => s[a + k] * (1 - f) + s[c + k] * g);
-      const l = Math.hypot(v[0], v[1], v[2], v[3]) || 1;
-      mix(m.turn[b], v[0] / l, v[1] / l, v[2] / l, v[3] / l);
+      const e = 1 - f;
+      const [x, y, z, w] = [s[a] * e + s[c] * g, s[a + 1] * e + s[c + 1] * g, s[a + 2] * e + s[c + 2] * g, s[a + 3] * e + s[c + 3] * g];
+      const l = Math.sqrt(x * x + y * y + z * z + w * w) || 1;
+      mix(m.turn[b], x / l, y / l, z / l, w / l);
     }
-    for (let b = 0; b < m.fixed.length; b++) mix(m.fixed[b], ...([0, 1, 2, 3].map((k) => m.still[4 * b + k] / 32767) as [number, number, number, number]));
+    for (let b = 0, o = 0; b < m.fixed.length; b++, o += 4) mix(m.fixed[b], m.still[o] / 32767, m.still[o + 1] / 32767, m.still[o + 2] / 32767, m.still[o + 3] / 32767);
     if (share >= 1) t.set(frame.at);
     const high = m.move.length * 3;
     for (let b = 0; b < m.move.length; b++) {
@@ -189,18 +190,40 @@ export class Rig {
 
   /** Works out where all bones are, from the joint `from` on. */
   solve(from = 0): void {
-    const { parents } = this.frame;
+    // Every bone of everybody, many times a second: written out, as the short way left 200 kB a picture to clean up.
+    const { frame: { parents }, q, t, wq, wt } = this;
     for (let i = from; i < this.count; i++) {
       const p = parents[i];
-      const [q, t] = [this.getQ(this.q, i), this.getT(this.t, i)];
+      const a = 4 * i;
+      const b = 3 * i;
+      const x = q[a];
+      const y = q[a + 1];
+      const z = q[a + 2];
+      const w = q[a + 3];
       if (p < 0) {
-        this.wq.set(q, 4 * i);
-        this.wt.set(t, 3 * i);
+        for (let k = 0; k < 4; k++) wq[a + k] = q[a + k];
+        for (let k = 0; k < 3; k++) wt[b + k] = t[b + k];
         continue;
       }
-      const up = this.getQ(this.wq, p);
-      this.wq.set(mul(up, q), 4 * i);
-      this.wt.set(add(this.getT(this.wt, p), turn(up, t)), 3 * i);
+      const c = 4 * p;
+      const d = 3 * p;
+      const ux = wq[c];
+      const uy = wq[c + 1];
+      const uz = wq[c + 2];
+      const uw = wq[c + 3];
+      wq[a] = uw * x + ux * w + uy * z - uz * y;
+      wq[a + 1] = uw * y - ux * z + uy * w + uz * x;
+      wq[a + 2] = uw * z + ux * y - uy * x + uz * w;
+      wq[a + 3] = uw * w - ux * x - uy * y - uz * z;
+      const vx = t[b];
+      const vy = t[b + 1];
+      const vz = t[b + 2];
+      const cx = 2 * (uy * vz - uz * vy);
+      const cy = 2 * (uz * vx - ux * vz);
+      const cz = 2 * (ux * vy - uy * vx);
+      wt[b] = wt[d] + vx + uw * cx + uy * cz - uz * cy;
+      wt[b + 1] = wt[d + 1] + vy + uw * cy + uz * cx - ux * cz;
+      wt[b + 2] = wt[d + 2] + vz + uw * cz + ux * cy - uy * cx;
     }
   }
 
@@ -330,10 +353,28 @@ export class Rig {
 
   /** Writes for each bone how it has moved since the rest pose, as 4 × 4 matrices by columns. */
   write(out: Float32Array): void {
+    const { wq, wt, restQ, restT } = this;
     for (let i = 0; i < this.count; i++) {
-      const q = mul(this.getQ(this.wq, i), conj(this.getQ(this.restQ, i)));
-      const t = sub(this.getT(this.wt, i), turn(q, this.getT(this.restT, i)));
-      const [x, y, z, w] = q;
+      const a = 4 * i;
+      const b = 3 * i;
+      const ax = wq[a];
+      const ay = wq[a + 1];
+      const az = wq[a + 2];
+      const aw = wq[a + 3];
+      const bx = -restQ[a];
+      const by = -restQ[a + 1];
+      const bz = -restQ[a + 2];
+      const bw = restQ[a + 3];
+      const x = aw * bx + ax * bw + ay * bz - az * by;
+      const y = aw * by - ax * bz + ay * bw + az * bx;
+      const z = aw * bz + ax * by - ay * bx + az * bw;
+      const w = aw * bw - ax * bx - ay * by - az * bz;
+      const vx = restT[b];
+      const vy = restT[b + 1];
+      const vz = restT[b + 2];
+      const cx = 2 * (y * vz - z * vy);
+      const cy = 2 * (z * vx - x * vz);
+      const cz = 2 * (x * vy - y * vx);
       const o = 16 * i;
       out[o] = 1 - 2 * (y * y + z * z);
       out[o + 1] = 2 * (x * y + z * w);
@@ -347,9 +388,9 @@ export class Rig {
       out[o + 9] = 2 * (y * z - x * w);
       out[o + 10] = 1 - 2 * (x * x + y * y);
       out[o + 11] = 0;
-      out[o + 12] = t[0];
-      out[o + 13] = t[1];
-      out[o + 14] = t[2];
+      out[o + 12] = wt[b] - (vx + w * cx + y * cz - z * cy);
+      out[o + 13] = wt[b + 1] - (vy + w * cy + z * cx - x * cz);
+      out[o + 14] = wt[b + 2] - (vz + w * cz + x * cy - y * cx);
       out[o + 15] = 1;
     }
   }

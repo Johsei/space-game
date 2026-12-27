@@ -31,6 +31,11 @@
 
 | Frage | Paket |
 |---|---|
+| Lenken direkt nach dem Ablegen: Dreht das Schiff jetzt sofort? | AP-70 |
+| Auswahl und Funk: Findet man den Funkknopf? Passt der Platz neben dem Hologramm, hoch und quer? Lässt sich alles abwählen? | AP-70, E-071 |
+| Kamera frei oder am Schiff: Ist das Symbol verständlich? Welche Einstellung soll Standard sein? | AP-70, E-071 |
+| Milchstraße und Sterne: Trifft es das Foto der NASA? Heller, dunkler, blauer? | AP-71 |
+| Brücke: Läuft sie jetzt mit 60 Bildern? Bitte ein Messflug auf beiden iPhones | AP-72 |
 | Kapseln, neu: Steigt man bequem ein, wirkt die Fahrt echt? Wird einem schlecht, wenn sich der Sitz unterwegs umdreht? Sind bis zu 77 s kurz genug? | AP-68, E-070 |
 | Leiter und Aufzug: Sieht das Klettern echt aus, bei anderen und in der eigenen Sicht? Passt das Tempo (1,3 m/s bei 1 g)? Reicht der *Kestrel* die Leiter? | AP-67, E-069 |
 | Tidewater, das Land im Zylinder: Stürzt es am Rand noch ab? Wirkt die Krümmung echt, läuft es flüssig, auch auf dem iPhone 14? Gefällt die Landschaft, und was fehlt (Häuser von innen, Fahrräder, Boote)? | AP-69, E-068 |
@@ -61,10 +66,10 @@
 | Explosion des eigenen Schiffs: Erscheint sie sofort und flüssig? Bleibt der Gashebel immer da, und passt es, dass man mit ihm den Assistenten beendet? | AP-45 |
 | Rand der Erde bei Nacht und in der Dämmerung: Wirkt die Luft jetzt echt, hell genug, nicht zu grün? | AP-42 |
 | Läuft es in der Halle ohne Ruckler, wenn Menschen ins Bild kommen? | AP-44, AP-45 |
-| Andocken: Station markieren, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
+| Andocken: Station antippen, Funk, „Andocken anfragen“, auf die Freigabe warten, hinein. Klappt es jetzt zuverlässig, auch an Carillon? Hilft die Bugkamera? Hilft der Leitstrahl zu viel, auch in der Aufgabe des Tages? | AP-43 |
 | Kommen die Warnungen beim Anflug jetzt zur rechten Zeit? | AP-43 |
 | Ultra auf dem Handy: Läuft es ohne Absturz? | AP-42 |
-| Gefällt die Erde wieder, und ist der Sternenhimmel hell genug oder zu hell? | AP-42 |
+| Gefällt die Erde wieder? | AP-42 |
 | Trefft ihr euch zu zweit in der Station? | AP-41 |
 | Ist dir der App Store wichtig, und welche Handys sollen flüssig laufen (`docs/KONZEPT-NATIV.md`)? | – |
 | Bleibt die Grafik auf „Automatisch“ jetzt auf Hoch? War das Handy vorher im Stromsparmodus? Lohnt sich Ultra? | AP-40 |

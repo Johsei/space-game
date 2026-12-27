@@ -945,12 +945,14 @@ export class Interior {
       const lift = p.kind.layout.lift;
       if (lift) {
         const riding = p === here && foot.riding && !p.kind.layout.tower;
+        const shaft = cells.some((c) => c.lift && now.has(c.index));
+        const decks = lift.stops.map((y) => cells.some((c) => now.has(c.index) && y > c.a[1] - 1 && y < c.b[1] + 1));
         p.discs.forEach((o, i) => {
           if (i === lift.stops.length) {
-            o.visible = cells.some((c) => c.lift && now.has(c.index));
+            o.visible = shaft;
             return;
           }
-          o.visible = !riding || i === 0;
+          o.visible = riding ? i === 0 : shaft || decks[i] || decks[i + 1] === true;
           const open = THREE.MathUtils.smootherstep(p.ajar[i], 0, 1);
           o.position.y = riding ? me[1] : lift.stops[i] - 0.05 * Math.min(1, 8 * open);
           const axis = p.kind.layout.tower ? "z" : "x";

@@ -844,3 +844,37 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** An jedem Halt wartet immer eine leere Kapsel, sie begegnen einander nie. Der Tunnel führt gerade durch die Stelle, an der sich der Zylinder zu drehen beginnt.
 
 **Abnahme:** 🧑 von den Docks in den Park und zurück, dazu einmal durch einen Arm von *Carillon*.
+
+## AP-70 Auswahl, Funk und Kamera im Flug `[x]` (Rückmeldung von Jojo, 27.12.2026, E-071)
+
+- **Lenken gleich nach dem Ablegen:** Bis das Schiff frei war (an *Tidewater* 17 s), galt der rechte Stick nicht. Jetzt dreht es sich, sobald rundum Platz ist: *Kestrel* nach 1,4 s, *Albatross* nach gut der Hälfte des Weges
+- **Nichts ist vorgewählt:** Nach dem Ablegen ist kein Ziel markiert. Antippen wählt, nochmal antippen oder ins Leere tippen wählt ab. Vorher war das Ziel des Autopiloten immer eingeblendet, und neben einer nahen Station galt fast das ganze Bild als Station. Jetzt zählt nur noch ihr Rumpf
+- **Infos zum Gewählten** stehen neben dem Hologramm, im Hochformat darunter: Name, Entfernung, Annäherung, Freigabe. Darunter der Funkknopf, der die Möglichkeiten ausklappt, vorerst „Andocken anfragen“
+- **Kamera frei oder am Schiff:** kleiner Knopf unter dem Hologramm. Frei behält die Kamera ihre Richtung, das Schiff dreht sich unter ihr. Zurück schwenkt sie weich
+- **Tests:** Drehen beim Ablegen (`tidewater.rs`, `near.rs`), Wählen und Abwählen (`sortie.test.ts`), Lektion, Markierungen und Karte im Browser. Angesehen hoch und quer
+
+**Grenzen:** Schiffe antworten noch nicht auf Funk.
+
+**Abnahme:** 🧑 ablegen und sofort drehen, Station antippen, anfragen, ins Leere tippen, Kamera umschalten.
+
+## AP-71 Milchstraße und Sterne nach dem Foto der NASA `[x]` (Rückmeldung von Jojo, 27.12.2026)
+
+- **Ursache des braunen Nebels:** Helle Stellen waren warm eingefärbt, die Karte stark weichgezeichnet. Dazwischen fehlten schwache Sterne
+- **Jetzt:** kühles Blaugrau, zur Mitte hin leicht violett, schmaleres Band, feinere Staubbänder. Die Karte aus den Zählungen von *Gaia* ist schärfer (4096 × 2048, 250 kB)
+- **Körnung:** Tausende schwache Sterne, dichter in der Milchstraße. Ihre Orte sind ausgedacht, die 41.411 hellen und die Dichte sind echt
+- **Überall gleich:** Flug und Karte nutzen dieselben Zahlen (`app/src/star-field.ts`). Die Karte hatte bisher eine ausgedachte Milchstraße
+- **Vereinfacht:** So hell sieht sie nur eine Kamera mit langer Belichtung, nicht das Auge
+
+**Abnahme:** 🧑 im Flug von der Sonne weg und auf der Karte.
+
+## AP-72 Brücke mit weniger Arbeit pro Bild `[x]` (Messflug vom 27.12.2026)
+
+- **Eigener Rumpf** wird von der Brücke aus nicht mehr gezeichnet, er warf dort nur Balken vor die Fenster des *Kestrel*. Seinen Schatten behält er
+- **Klappen des Schachts** auf anderen Decks wurden immer gezeichnet, auch unter dem Boden
+- **Kontaktschatten** im Raum nur noch jedes zweite Bild, solange der Blick stillsteht. Schatten des Schiffs draußen nur jedes dritte
+- **Anzeigen** mit 0,6 statt 0,75 der Schärfe, mehr zeigt das Handy ohnehin nicht. Bewegung der Menschen mit weniger Müll
+- **Gemessen (`perf.mjs`, Hoch, *Heron*):** Zeichenaufträge 263 → 192, Ecken −21 %, bewegte Daten −18 %, Müll −24 %, Skriptzeit hier −14 %
+
+**Grenzen:** Ob es auf dem iPhone für 60 Bilder reicht, zeigt erst ein neuer Messflug.
+
+**Abnahme:** 🧑 Messflug auf beiden iPhones.

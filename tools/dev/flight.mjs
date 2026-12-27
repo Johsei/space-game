@@ -360,6 +360,7 @@ async function marks() {
     };
   });
   await draw(page, false);
+  await page.evaluate(() => S.pick(undefined));
   const reads = (pattern) => page.waitForFunction((p) => words.find((t) => new RegExp(p).test(t)), pattern, { timeout: 20_000 }).then((h) => h.jsonValue());
   await quick();
   // Something that no button lies over or near, the browser would give it the tap; nothing else as close to the finger
@@ -401,15 +402,17 @@ async function marks() {
   await page.getByTestId("chart-drop").click();
   await page.getByTestId("flight-map-close").click();
   await page.waitForFunction(() => S.picked === undefined, null, { timeout: 20_000 });
-  // Full speed towards the goal: first it is time to brake, and then too late.
+  // Full speed towards the goal: first it is time to brake, and then too late. While one reads, the engine is off.
   await page.evaluate(() => {
+    S.pick(["carillon", "highwatch", "longshore"][S.now.goal]);
     S.order({ pointing: 6 });
     for (let i = 0; i < 400; i++) S.advance(0.05);
-    S.setInput("tool", { ...S.inputs.of("none"), throttle: 1 });
   });
   const run = (level) => page.evaluate((level) => {
     const end = S.now.timeS + 400;
+    S.setInput("tool", { ...S.inputs.of("none"), throttle: 1 });
     while (S.running && S.now.timeS < end && S.now.passingGoal.danger < level) S.advance(0.05);
+    S.setInput("tool", S.inputs.of("none"));
     return { danger: S.now.passingGoal.danger, far: S.now.approach.distanceM, fast: S.now.passingGoal.closingMPerS };
   }, level);
   const brake = await run(1);

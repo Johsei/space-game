@@ -14,7 +14,7 @@ import { BEHIND, chip, granted, inSight, isSafari, noteLoss, Queue } from "./chi
 import { contactOf } from "./contact";
 import { gauge, type Gauge } from "./gauge";
 import { cinema } from "./lens";
-import { Afar, FULL, PLAIN } from "./far";
+import { Afar, FULL, HULL, PLAIN } from "./far";
 import { forget } from "./kit";
 import { buildMaterials, buildShip, type Materials } from "./models";
 import { Plumes } from "./plumes";
@@ -332,7 +332,17 @@ export abstract class View implements Bench {
     contact.resolutionScale = fine ? 1 : 0.5;
     contact.radius.value = radius;
     const draw = contact.updateBefore.bind(contact);
-    contact.updateBefore = (frame) => (needed() && this.contactShare.value > 0 ? draw(frame) : undefined);
+    // In a room whose view stands still every second picture is enough: only people move there, and slowly.
+    const seen = { at: new THREE.Matrix4(), lens: new THREE.Matrix4(), skipped: true };
+    contact.updateBefore = (frame) => {
+      if (!needed() || this.contactShare.value <= 0) return undefined;
+      const still = camera !== this.camera && near(seen.at, camera.matrixWorld) && near(seen.lens, camera.projectionMatrix);
+      seen.skipped = still && !seen.skipped;
+      if (seen.skipped) return undefined;
+      seen.at.copy(camera.matrixWorld);
+      seen.lens.copy(camera.projectionMatrix);
+      return draw(frame);
+    };
     this.own("contact", contact);
     return mix(1, mix(0.25, 1, contact.getTextureNode().r), this.contactShare);
   }
@@ -341,6 +351,7 @@ export abstract class View implements Bench {
   protected set closeUp(on: boolean) {
     this.second.layers.set(0);
     this.second.layers.enable(on ? FULL : PLAIN);
+    this.second.layers.enable(HULL);
   }
 
   /** Shows the small picture there, or puts it away. */
@@ -889,7 +900,7 @@ export abstract class Stage extends View {
   protected yard!: Shipyard;
   /** What the ship is. */
   protected look!: ShipLook;
-  private body?: THREE.Group;
+  protected body?: THREE.Group;
   /** The Kestrel with its own name on it. */
   private named?: THREE.Group;
   /** All gas that the Sun lights up. */
@@ -1061,7 +1072,7 @@ export abstract class Stage extends View {
     const { level, dark } = { level: qualityOf(this.opt.quality), dark: this.dimmed || this.sun.intensity === 0 };
     const sun = this.backdrop.sun.value;
     // Through a window nobody sees the edge of a shadow as sharply; from where the Sun does not get in, hardly a shadow.
-    this.shadeClose.rest = this.sunless ? 40 : 0;
+    this.shadeClose.rest = this.sunless ? 40 : this.indoors ? 2 : 0;
     this.shadeClose.aim(this.scene, sun, this.shadowArea(), level.shadowMap, dark, this.indoors ? 2 : 1);
     this.shadeWide.rest = this.sunless ? 40 : this.indoors ? 7 : 1;
     this.shadeWide.aim(this.scene, sun, this.wideArea(), level.wideShadow, dark);
@@ -1072,6 +1083,9 @@ export abstract class Stage extends View {
     return { at: this.ship.position, half: 250 };
   }
 }
+
+/** Whether two views show the same to a fraction of a pixel. */
+const near = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 2e-4);
 
 /** The map of the shadows in a square, drawn anew only when it has to be. */
 class ShadowMap {

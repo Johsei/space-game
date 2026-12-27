@@ -56,7 +56,7 @@ export const STYLES: Record<ShipModel, Style> = {
 /** How often a display is drawn anew, s. */
 const EVERY: Record<ScreenKey, number> = { flight: 0.12, scope: 0.2, lamps: 0.2, ship: 0.4, near: 0.8, orbit: 1.5 };
 const KEYS = Object.keys(EVERY) as ScreenKey[];
-const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.6, high: 0.75, ultra: 1 };
+const SHARP: Record<QualityKey, number> = { low: 0.45, medium: 0.5, high: 0.6, ultra: 1 };
 const DARK = new THREE.Color("#0a0c10");
 
 /** From the room's axes (x starboard, y up, z aft) to the ship's (x nose, y up, z starboard). */
