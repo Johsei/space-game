@@ -230,10 +230,10 @@ export function PressArea({ size, label, testID, onTap, onLong }: PressAreaProps
   );
 }
 
-const TEXT: Partial<Record<keyof typeof LOOKS, string>> = { main: DARK, on: "#ffffff", lit: colors.sun, fight: "#ffd0b0" };
+const TEXT: Partial<Record<keyof typeof LOOKS, string>> = { main: DARK, on: "#ffffff", lit: colors.sun, fight: "#ffd0b0", barred: "#ffc4bb" };
 
 export function TouchButton({
-  label, icon, both = false, count, fight = false, main = false, testID, width, height = 44, active = false, lit = false, disabled = false, onHold, onDrag, onTap,
+  label, icon, both = false, count, fight = false, main = false, testID, width, height = 44, active = false, lit = false, disabled = false, barred, onHold, onDrag, onTap,
 }: TouchButtonProps) {
   const [down, setDown] = useState(false);
   const named = use(Named) && icon !== undefined && !both;
@@ -253,13 +253,13 @@ export function TouchButton({
     setDown(false);
     hold.current?.(false);
   });
-  const look: keyof typeof LOOKS = main ? "main" : active || down ? "on" : lit ? "lit" : fight && !disabled ? "fight" : "glass";
+  const look: keyof typeof LOOKS = barred !== undefined ? "barred" : main ? "main" : active || down ? "on" : lit ? "lit" : fight && !disabled ? "fight" : "glass";
   const color = TEXT[look] ?? colors.text;
   const alone = icon !== undefined && !both;
   const shape: FrameLook = LOOKS[look];
   return (
     <button type="button" data-testid={testID} disabled={disabled} aria-pressed={onHold ? down : active}
-      aria-label={alone || count !== undefined ? (count === undefined ? label : `${label}: ${count}`) : undefined}
+      aria-label={alone || count !== undefined ? (count === undefined && barred === undefined ? label : `${label}: ${count ?? barred}`) : undefined}
       {...(listed ? {
         onPointerDown: () => setDown(true), onPointerUp: () => setDown(false), onPointerCancel: () => setDown(false), onPointerLeave: () => setDown(false),
       } : finger)}
@@ -271,12 +271,13 @@ export function TouchButton({
         ...BASE, ...(listed && { touchAction: "manipulation" }), width: width ?? (alone && !named ? Math.max(46, height) : undefined), minWidth: alone ? 46 : undefined, height,
         alignSelf: named ? "flex-start" : undefined, padding: named ? "0 6px" : alone ? 0 : both ? "0 14px 0 10px" : "0 13px", fontSize: 14, fontWeight: 700, whiteSpace: "nowrap",
         opacity: disabled ? 0.42 : 1, cursor: "pointer", color, position: "relative",
-        display: "flex", alignItems: "center", justifyContent: both ? "flex-start" : "center", gap: both ? 9 : 0,
+        display: "flex", alignItems: "center", justifyContent: both ? "flex-start" : "center", gap: both ? 9 : 0, paddingBottom: barred !== undefined && !named ? 10 : undefined,
         flexDirection: named ? "column" : "row", ...(frame(shape) as CSSProperties),
       }}>
-      {icon && <Icon name={icon} size={named ? 21 : both ? 21 : 25} color={color} />}
+      {icon && <Icon name={icon} size={named || both || barred !== undefined ? 21 : 25} color={color} />}
       {!alone && <span>{label}</span>}
-      {named && <span style={{ fontSize: 9.5, lineHeight: "11px" }}>{label}</span>}
+      {barred !== undefined && !named && <span style={{ position: "absolute", left: 0, right: 0, bottom: 1, fontSize: 10, lineHeight: "12px", textAlign: "center" }}>{barred}</span>}
+      {named && <span style={{ fontSize: 9.5, lineHeight: "11px" }}>{barred ?? label}</span>}
       {count !== undefined && <span style={{
         position: "absolute", right: 5, bottom: named ? undefined : 2, top: named ? 2 : undefined, fontSize: 12, lineHeight: "14px", textShadow: "0 0 3px #000",
       }}>{count}</span>}

@@ -27,6 +27,7 @@
 use crate::constants::{G0, PI};
 use crate::folk::Doing;
 use crate::gateway::{self, RING_GATE};
+use crate::helm::WALKING;
 use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, Plan, ship, station};
 use crate::pilot::{Attitude, Port, STEP, Station};
 use crate::rail::{self, Trip};
@@ -779,12 +780,26 @@ impl State {
         self.motion_of(me.place).felt(me.r + MIDDLE, v)
     }
 
+    /// Whether player `i` could get up from the helm: not while the ship pushes harder than
+    /// [`WALKING`].
+    #[must_use]
+    pub fn can_get_up(&self, i: usize) -> bool {
+        let lost = matches!(self.flights[i].phase, Phase::Lost(_));
+        self.flights[i].person.seated && !lost && self.felt_by(i).norm() <= WALKING * 1.02
+    }
+
     /// Player `i` gets up from the helm.
     pub fn get_up(&mut self, i: usize) {
+        if self.can_get_up(i) {
+            self.leave_seat(i);
+        }
+    }
+
+    /// Player `i` is out of their seat, whatever pulls at them.
+    pub(crate) fn leave_seat(&mut self, i: usize) {
         let id = self.fight.crafts[i].id;
         let helm = ship(self.fight.crafts[i].ship.class).helm;
-        let lost = matches!(self.flights[i].phase, Phase::Lost(_));
-        if let Some(helm) = helm.filter(|_| self.flights[i].person.seated && !lost) {
+        if let Some(helm) = helm {
             self.flights[i].person = Person {
                 health: self.flights[i].person.health,
                 ..Person::standing(Place::Ship(id), helm.beside, 0.0)

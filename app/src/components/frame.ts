@@ -59,6 +59,8 @@ export const LOOKS = {
   main: { line: "#9cc6ff", edge: "#e2eeff", fill: colors.accent },
   /** A hint is about it. */
   lit: { line: colors.sun, edge: "#ffe3a8", fill: "rgba(44, 34, 10, 0.86)", width: 2 },
+  /** Not now, and pressing it says why. */
+  barred: { line: "#ff7a6b", edge: "#ffb1a6", fill: "rgba(74, 14, 12, 0.86)", width: 2 },
   /** Weapons that are ready. */
   fight: { line: "rgba(255, 150, 96, 0.8)", edge: "#ffb890", fill: "rgba(38, 16, 10, 0.78)" },
   /** Where one writes. */

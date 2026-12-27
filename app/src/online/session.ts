@@ -21,6 +21,8 @@ const TRIES = [300, 1000, 2000, 4000];
 /** Between two pictures nothing gets this far on its own, m, and no more time passes, s. */
 const JUMP = 3000;
 const GAP = 2;
+/** So long the server has to answer before a wish is sent again, s. */
+const ASK_S = 0.5;
 
 /** Who comes: also in which ship, and as which figure (see `FIGURES`). */
 export type Pilot = Player & { model: ShipModel; figure?: number };
@@ -205,15 +207,34 @@ export abstract class OnlineSession extends Flight {
 
   getUp(): void {
     this.client.getUp();
+    this.wish = { left: 3, again: ASK_S };
     this.onChange();
   }
 
+  /** The player wants to get up, for so long yet, and asks again in so many seconds. On the server the ship may push harder at
+   *  that moment than it does here, and then it says no without a word. */
+  private wish?: { left: number; again: number };
+
+  private insist(dt: number): void {
+    const { wish } = this;
+    if (!wish) return;
+    wish.left -= dt;
+    wish.again -= dt;
+    if (wish.left <= 0) this.wish = undefined;
+    else if (wish.again <= 0 && this.now.foot.canStand) {
+      wish.again = ASK_S;
+      this.client.getUp();
+    }
+  }
+
   sitDown(): void {
+    this.wish = undefined;
     this.client.sitDown();
     this.onChange();
   }
 
   toHelm(): void {
+    this.wish = undefined;
     this.client.toHelm();
     this.onChange();
   }
@@ -256,6 +277,7 @@ export abstract class OnlineSession extends Flight {
 
   advance(dt: number): Moment {
     const controls = this.controls(true);
+    this.insist(dt);
     if (this.waiting) this.client.rest(dt);
     else {
       this.client.advance(dt, controls, this.rules, this.ordersNow(), this.step());

@@ -1,7 +1,9 @@
 // Pictures of the map and of the small picture on the start page (`app/src/scene3d`), without a server: a new ship at
 // Carillon. Needs `npx expo export -p web` in app/.
 //
-//   node tools/dev/map.mjs [--size 390x844] [--dpr 2] [--name map] [steps]
+//   node tools/dev/map.mjs [--size 390x844] [--dpr 2] [--name map] [--at "tidewater 0"] [steps]
+//
+// `--at`: the ship lies at this port, as in `Member::encode` (net/src/book.rs).
 //
 // Steps, one after the other: `tap:testID`, `wait:ms`, `shot:name`, `film:testID,8,300` (taps it and takes that many pictures of what is behind `open-map`, ms of the
 // game apart), `zoom:-400` (wheel),
@@ -17,6 +19,7 @@ const option = (name, or) => {
 const [width, height] = option("size", "390x844").split("x").map(Number);
 const dpr = Number(option("dpr", "2"));
 const name = option("name", "map");
+const port = option("at", "");
 const steps = args.length ? args : ["shot:near", "film:picture-orbit,10,450", "wait:3000", "shot:orbit", "tap:open-map", "wait:6000", "shot:map"];
 
 const { origin, close } = await serve();
@@ -43,6 +46,14 @@ await page.getByTestId("ship-Heron").click({ timeout: 60_000 });
 await page.getByTestId("player-name").fill("Ada");
 await page.getByTestId("newcomer-go").click();
 await page.getByTestId("ship-where").waitFor({ timeout: 60_000 });
+if (port) {
+  await page.evaluate((at) => {
+    const key = "spacegame.universe.v1";
+    localStorage.setItem(key, localStorage.getItem(key).replace(/docked \w+ \d+/, `docked ${at}`));
+  }, port);
+  await page.reload();
+  await page.getByTestId("ship-where").waitFor({ timeout: 60_000 });
+}
 await page.waitForTimeout(9000);
 const shot = async (n) => {
   // While it draws, this machine has no time for anything else.

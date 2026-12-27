@@ -63,6 +63,8 @@ export interface TouchButtonProps {
   /** A hint is about this button. */
   lit?: boolean;
   disabled?: boolean;
+  /** It does not work now: what stands in its way, in a few letters. Pressing it still answers. */
+  barred?: string;
   /** Held down (true) and let go (false). */
   onHold?: (down: boolean) => void;
   /** The finger on it has moved by so much, px. */

@@ -144,6 +144,8 @@ const CRAFT_RANGE_KM = 4_000;
 const STATION_KM: Record<StationKey, number> = { carillon: 0.66, highwatch: 0.17, longshore: 0.05, tidewater: 2.45 };
 /** The camera may come so close to the middle of a station, km. */
 const STATION_NEAR_KM: Record<StationKey, number> = { carillon: 1.05, highwatch: 0.27, longshore: 0.08, tidewater: 0.9 };
+/** Tidewater's cylinder along its own axis (y) with room to spare: from, to, how far from the axis, km. */
+const CYLINDER = { from: 0.52, to: 1.58, radius: 0.44 } as const;
 const isStation = (key: FocusKey | LabelKey): key is StationKey => (STATION_KEYS as readonly string[]).includes(key);
 const UP = new THREE.Vector3(0, 0, 1);
 const ORIGIN = new THREE.Vector3();
@@ -275,6 +277,8 @@ export class SolarRenderer {
   private running = true;
   private drawnAt = 0;
   /** How far the picture has turned by itself, rad. */
+  /** How much of its distance the camera has, see `freeShare`. */
+  private pulled = 1;
   private swayed = 0;
   /** The path whose points are in the route's geometry. */
   private routePoints?: Vec[];
@@ -714,7 +718,8 @@ export class SolarRenderer {
     // On a screen held upright there is less room to the sides.
     const wide = Math.max(1, Math.min(1 / this.camera.aspect, 2)) ** 0.7;
     const own = f.near?.own;
-    if (key === "own" && own) return ((own.docked ? 4.6 : 3.4) * own.lengthM * wide) / 1000;
+    // Tidewater is too big to show all of it with the ship; Carillon is not.
+    if (key === "own" && own) return ((own.docked && f.near!.body !== "moon" ? 4.6 : 3) * own.lengthM * wide) / 1000;
     if (isCraft(key)) {
       const c = this.craft(key, f);
       return ((c && "lengthM" in c ? c.lengthM : 60) / 1000) * 4 * wide;
@@ -794,6 +799,14 @@ export class SolarRenderer {
     }
     const { own, stations } = f.near ?? {};
     const port = own?.docked && key === "own" && (f.near!.body === "moon" ? stations!.tidewater : stations!.carillon);
+    if (port && f.near!.body === "moon") {
+      // Across the tubes of the docks and a little from their end, so that the cylinder stands behind, not before the ship.
+      // They are open to both sides: from that of the Sun.
+      const q = new THREE.Quaternion(port.attitude.x, port.attitude.y, port.attitude.z, port.attitude.w);
+      const back = q.clone().invert();
+      const at = kmBetween(port.position, p).applyQuaternion(back);
+      return dir.set(at.x < 0 ? -0.6 : 0.6, -0.25, toSun.clone().applyQuaternion(back).z < 0 ? -1 : 1).applyQuaternion(q).normalize();
+    }
     if ((key === "own" && own) || (isStation(key) && key !== "highwatch")) {
       const middle = f.bodies.get(bodyOf(p, f))!.position;
       const away = new THREE.Vector3(p.x - middle.x, p.y - middle.y, p.z - middle.z).normalize();
@@ -878,6 +891,10 @@ export class SolarRenderer {
     this.controls.update();
     this.turn.slerp(axes, 1 - Math.exp(-dt * 5));
     this.camera.position.copy(this.eye.position).applyQuaternion(this.turn);
+    const free = flight ? 1 : this.freeShare(focus, f);
+    // In at once, or it would be inside for a moment; out again without a jump.
+    this.pulled = free < this.pulled ? free : this.pulled + (free - this.pulled) * (1 - Math.exp(-dt * 4));
+    this.camera.position.multiplyScalar(this.pulled);
     const upright = this.turn.clone().multiply(this.eye.quaternion);
     if (look) this.tilt.copy(upright).invert().multiply(look);
     else this.tilt.slerp(new THREE.Quaternion(), 1 - Math.exp(-dt * 5));
@@ -1252,6 +1269,25 @@ export class SolarRenderer {
       const name = names[i.key as FixedKey];
       if (name !== undefined) i.text.textContent = name;
     }
+  }
+
+  /** How much of the way from the middle of the view to the camera is before the wall of Tidewater's cylinder, if
+   *  the camera would be inside or behind it: 0 to 1. From far out one may look at all of the station. */
+  private freeShare(focus: Vec, f: Frame): number {
+    const tide = f.near?.stations.tidewater;
+    if (!tide || this.camera.position.length() > 3) return 1;
+    const back = new THREE.Quaternion(tide.attitude.x, tide.attitude.y, tide.attitude.z, tide.attitude.w).invert();
+    const from = kmBetween(tide.position, focus).applyQuaternion(back);
+    const way = this.camera.position.clone().applyQuaternion(back);
+    // Between the planes at both ends, and within the round wall.
+    const ends = [(CYLINDER.from - from.y) / way.y, (CYLINDER.to - from.y) / way.y].sort((a, b) => a - b);
+    const a = way.x ** 2 + way.z ** 2;
+    const b = from.x * way.x + from.z * way.z;
+    const d = b * b - a * (from.x ** 2 + from.z ** 2 - CYLINDER.radius ** 2);
+    if (d <= 0) return 1;
+    const enters = Math.max(ends[0], (-b - Math.sqrt(d)) / a);
+    const leaves = Math.min(ends[1], (-b + Math.sqrt(d)) / a);
+    return enters > 0 && enters < 1 && leaves > enters ? enters : 1;
   }
 
   private minDistance(key: FocusKey, f: Frame): number {

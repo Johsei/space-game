@@ -3,10 +3,11 @@
 use sim::arena::{Order, obey};
 use sim::class::Class;
 use sim::constants::G0;
+use sim::helm::Steering;
 use sim::inside::ship;
 use sim::person::{MIDDLE, Person, Walk};
-use sim::pilot::Attitude;
-use sim::sortie::{Input, Start, State};
+use sim::pilot::{Attitude, STEP, Station};
+use sim::sortie::{Input, Start, State, Watch};
 use sim::vec3::Vec3;
 use sim::weight::Motion;
 
@@ -153,4 +154,77 @@ fn whoever_floats_gets_through_the_shaft_to_every_deck() {
     }
     // Up again, all the way to the port, which is shut.
     to(&mut s, Vec3::new(0.0, 27.5, 0.0), 1_800);
+}
+
+/// The lever at `throttle` for some seconds.
+fn burn(s: &mut State, throttle: f64, seconds: f64) {
+    let mut x = Input::default();
+    x.rules.steering = Steering::Direct;
+    x.controls.throttle = throttle;
+    for _ in 0..(seconds / STEP.0).round() as u32 {
+        s.step(&[x]);
+    }
+}
+
+#[test]
+fn the_ship_goes_on_as_it_was_left() {
+    let mut s = State::empty(5);
+    s.enter(1, Class::Heron, Start::Raid);
+    // Hard thrust keeps everybody in their seat.
+    burn(&mut s, 1.0, 3.0);
+    assert!(s.felt_by(0).norm() > 2.0 * G0 && !s.can_get_up(0));
+    s.get_up(0);
+    assert!(s.flights[0].person.seated);
+    // With a little less than a g one gets up, and it stays that: after 10 s the ship is 10 s times as
+    // much faster, and the floor carries it.
+    let light = 0.9 * G0 / (s.felt_by(0).norm());
+    burn(&mut s, light, 3.0);
+    let push = s.felt_by(0).norm();
+    assert!((push - 0.9 * G0).abs() < 0.1, "{push}");
+    s.get_up(0);
+    let (v, nose) = (
+        s.fight.crafts[0].ship.v,
+        s.fight.crafts[0].ship.attitude.nose(),
+    );
+    let t = 10.0;
+    for _ in 0..(t / STEP.0).round() as u32 {
+        s.step(&[]);
+    }
+    let me = s.flights[0].person;
+    assert!(!me.seated && !me.adrift, "{me:?}");
+    let faster = (s.fight.crafts[0].ship.v - v).dot(nose);
+    // Gravity adds or takes a little that the crew does not feel.
+    assert!((faster - push * t).abs() < 0.1 * push * t, "{faster}");
+    // Engine off: nobody weighs anything, and nothing brakes the ship.
+    s.to_helm(0);
+    burn(&mut s, 0.0, 1.0);
+    s.get_up(0);
+    for _ in 0..600 {
+        s.step(&[]);
+        assert!(s.fight.crafts[0].ship.engine == 0.0);
+    }
+    assert!(s.felt_by(0).norm() < 0.01 * G0);
+}
+
+#[test]
+fn nobody_flies_into_a_station_because_the_helm_is_empty() {
+    for speed in [40.0, 300.0] {
+        let mut s = State::empty(5);
+        s.enter(1, Class::Heron, Start::Raid);
+        let (at, moves) = s.station(Station::Highwatch);
+        let away = Vec3::new(1.0, 0.0, 0.0);
+        let ship = &mut s.fight.crafts[0].ship;
+        (ship.r, ship.v) = (at + away * 12_000.0, moves - away * speed);
+        s.step(&[Input::default()]);
+        burn(&mut s, 0.0, 0.1);
+        s.get_up(0);
+        assert_eq!(s.flights[0].watch, Watch::Coast);
+        for _ in 0..(400.0 / STEP.0) as u32 {
+            s.step(&[]);
+        }
+        let c = &s.fight.crafts[0];
+        let hull = c.ship.hull;
+        assert!(hull > 0.999 && s.flights[0].bump.0 < 0.5, "{speed}: {hull}");
+        assert_eq!(s.flights[0].watch, Watch::Alone);
+    }
 }

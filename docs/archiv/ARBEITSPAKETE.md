@@ -793,3 +793,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Auf den Brücken rechnet Hoch die Kontaktschatten weiter in jedem Bild. Neben dem drehenden Zylinder von *Tidewater* entsteht die nahe Schattenkarte weiter in jedem Bild, kostet aber nur noch ein Viertel. Gemessen wurde ohne echtes Handy. TAAU und verkleinerte Texturen kommen später.
 
 **Abnahme:** 🧑 Messflug auf einem iPhone, dazu ein Blick auf Schiffe und Räume.
+
+## AP-66 Aufstehen im Flug `[x]` (Rückmeldung von Jojo, 27.12.2026, E-067)
+
+- **Schub und Kurs bleiben**, wenn man aufsteht (`Watch` in `sortie.rs`). Vorher bremste der Bordcomputer jedes Schiff ohne Steuermann bis zum Stillstand, daher die 0,2 g bei 200 m/s
+- **Ab 1,5 g bleibt man sitzen:** Knopf rot, mit der Zahl darauf
+- **Der Bordcomputer übernimmt rechtzeitig** vor Stationen, Atmosphäre, Mondboden und leerem Tank
+- **Autopilot bremst mit dem Haupttriebwerk,** wenn er zu schnell für einen Port ist. Bisher nahm er nur die Steuerdüsen und fuhr bei 300 m/s in eine Station (gefunden beim Testen)
+- **Brücke:** Beim Aufstehen tauchten hinter einem Leute auf, weil die Crew erst dann verteilt wurde. Wer gerade noch auf seiner Brücke saß, findet sie jetzt, wie sie war
+- **Startseite an *Tidewater*:** Die Kamera steht quer zu den Docks auf der Sonnenseite, näher am Schiff, und hält vor der Wand des Zylinders an. Die Wiese im Zylinder leuchtet auf der Karte nicht mehr
+- **Tests:** Schub bleibt über 10 s, ohne Schub bremst nichts, bei 40 und 300 m/s auf eine Station zu bleibt das Schiff heil (`weight.rs`). Hoch und quer angesehen: Brücke der Heron, Startseite an drei Liegeplätzen
+
+**Abnahme:** 🧑 mit Schub aufstehen, durch das Schiff gehen, wieder hinsetzen.

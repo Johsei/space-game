@@ -17,6 +17,7 @@ use sim::pilot::{Attitude, Port, Station};
 use sim::rail::Trip;
 use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
+    Watch,
 };
 use sim::{Et, Kilograms, MetersPerSecond, Seconds, Vec3};
 
@@ -980,6 +981,14 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     w.byte(write_port(f.goal));
     w.byte(f.leaving.map_or(0, |p| 1 + write_port(p)));
     w.byte(place(&WARNINGS, &f.warning));
+    let (watch, lever) = match f.watch {
+        Watch::Alone => (0, 0.0),
+        Watch::Coast => (1, 0.0),
+        Watch::Burn(lever) => (2, lever),
+        Watch::Stop => (3, 0.0),
+    };
+    w.byte(watch);
+    w.exact(lever);
     let (clearance, left) = match f.clearance {
         Clearance::None => (0, 0.0),
         Clearance::Asked(left) => (1, left.0),
@@ -1026,6 +1035,7 @@ fn empty_flight(id: u32, phase: Phase) -> Flight {
         origin: Vec3::ZERO,
         leaving: None,
         person: Person::at_helm(id),
+        watch: Watch::Alone,
         bot: false,
         hangar: 0.0,
         holding: 0.0,
@@ -1184,6 +1194,13 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
         n => Some(read_port(n - 1)?),
     };
     f.warning = pick(&WARNINGS, rd.byte()?)?;
+    let (watch, lever) = (rd.byte()?, rd.exact()?);
+    f.watch = match watch {
+        0 => Watch::Alone,
+        1 => Watch::Coast,
+        2 => Watch::Burn(lever),
+        _ => Watch::Stop,
+    };
     let b = rd.byte()?;
     let left = Seconds(rd.exact()?);
     f.clearance = match b & 3 {

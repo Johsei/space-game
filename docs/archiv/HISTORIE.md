@@ -80,3 +80,4 @@
 | 27.12.2026 | Der Mond als Ort, Tidewater von außen | PR #78. Freier Flug um den Mond, große Mondstation mit Werft, 48 Liegeplätzen, drehendem Wohnzylinder und Solarfeldern, Schnellreise zum Testen (AP-62, AP-63, E-066) |
 | 27.12.2026 | Tidewater von innen | PR #79. Docks, Kapselbahn, Nabe, Park mit Tag und Nacht, drei Wohnebenen, Leitstand der Werft. Kapseln auch auf Carillon (AP-64, E-066) |
 | 27.12.2026 | Weniger Arbeit pro Bild | PR #80. Halb so viele Dreiecke vor den Stationen, weiche Schatten der Räume vorab ausgerechnet, sparsameres Leuchten (AP-65, E-066) |
+| 27.12.2026 | Aufstehen im Flug, Startseite an Tidewater | PR #81. Schub und Kurs bleiben, über 1,5 g bleibt man sitzen. Die Kamera der Startseite zeigt an *Tidewater* das eigene Schiff (AP-66, E-067) |

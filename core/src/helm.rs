@@ -90,6 +90,10 @@ pub enum Jets {
 /// With [`Rules::gentle`]: most the thrusters push, m/s², and most a turn pulls at the port, m/s².
 pub const GENTLE: (f64, f64) = (0.2 * G0, 0.25 * G0);
 
+/// Up to here somebody can get up from their seat and walk about, m/s²: more than that nobody carries
+/// up and down ladders for long.
+pub const WALKING: f64 = 1.5 * G0;
+
 /// How the ship is flown; the player may change it at any time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rules {
@@ -107,8 +111,8 @@ pub struct Rules {
     pub engine_burn: f64,
     /// Consumption of the thrusters; 1 is real, 0 none.
     pub jet_burn: f64,
-    /// Somebody of the crew is on their feet: the ship's computer keeps the main engine to one g,
-    /// so that the floors are floors, and thrusters and turns to what boots bear, see [`GENTLE`].
+    /// Somebody of the crew is on their feet: the ship's computer keeps the main engine to one g, or to
+    /// [`WALKING`] where a hand has left the lever, so that the floors are floors, and thrusters and turns to what boots bear, see [`GENTLE`].
     pub gentle: bool,
 }
 
@@ -321,7 +325,7 @@ pub fn stop(s: &Ship, rules: &Rules, around: &Around) -> (Controls, Rules) {
     let (yaw, pitch) = aim(s, &rules, around.up, way);
     // Three degrees off cost a thousandth of the thrust; the direction is corrected on the way.
     let throttle = if s.attitude.nose().dot(way) > 0.9986 {
-        bearable(s) / full(s).max(1e-3) * mass(s.fuel).0 / mass(TANK).0
+        own_push(s, &rules) / full(s).max(1e-3) * mass(s.fuel).0 / mass(TANK).0
     } else {
         0.0
     };
@@ -359,7 +363,7 @@ pub fn braking(s: &Ship, rules: &Rules, v: Vec3) -> Meters {
         0.0
     };
     // The largest ship cannot do as much as its crew would bear.
-    let engine = bearable(s).min(full(s).max(1.0) * mass(TANK).0 / mass(s.fuel).0);
+    let engine = own_push(s, rules).min(full(s).max(1.0) * mass(TANK).0 / mass(s.fuel).0);
     let last = holding(s.class, rules, STOP_THRUSTERS).0;
     Meters(u * turn + u * u / (2.0 * engine) + last)
 }
@@ -411,8 +415,8 @@ pub fn fly(s: &mut Ship, c: &Controls, rules: &Rules, around: &Around) {
     let hand = c.boost || stick(c.up) != 0.0 || stick(c.right) != 0.0;
     let own = matches!(rules.steering, Steering::Assist | Steering::Cruise) && !hand;
     let much = (engine + jets).norm() / bearable(s);
-    let engine = if rules.gentle && engine.norm() > G0 {
-        engine * (G0 / engine.norm())
+    let engine = if rules.gentle && engine.norm() > WALKING {
+        engine * (WALKING / engine.norm())
     } else {
         engine
     };
@@ -462,6 +466,11 @@ fn bears(s: &Ship) -> f64 {
 #[must_use]
 pub fn bearable(s: &Ship) -> f64 {
     BEARABLE + bears(s) * G0
+}
+
+/// How hard the computer brakes with the main engine, m/s².
+fn own_push(s: &Ship, rules: &Rules) -> f64 {
+    if rules.gentle { G0 } else { bearable(s) }
 }
 
 /// Full thrust of the main engine now, m/s², for a full tank: what is left of it, and more than

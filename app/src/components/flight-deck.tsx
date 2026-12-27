@@ -20,7 +20,7 @@ import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieBody, SortieReference } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieBody, SortieReference, ShipWatch, standingLimitMPerS2 } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
 import { hailed, stationOf, STATIONS_AT } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
@@ -30,6 +30,7 @@ import { advise, hunted } from "@/flight/stealth";
 import { figureOf, type HelmSetup } from "@/flight/setup";
 import { scopeSpot, useHelm } from "@/flight/use-helm";
 import type { FlightSound } from "@/flight/use-sound";
+import { inG } from "@/flight/walk";
 import { alarm, clearance, dockHint, metres, pace, pointings, STATION_NAME } from "@/flight/words";
 import { usePageSize } from "@/page-size";
 import type { SortieRenderer } from "@/probe3d/sortie";
@@ -184,6 +185,15 @@ export function FlightDeck({
     setPanel(undefined);
   }, [free]);
 
+  // Back at the helm the lever is where the engine is.
+  const left = useRef<ShipWatch>(undefined);
+  if (session.onFoot) left.current = now.foot.watch;
+  useEffect(() => {
+    if (session.onFoot || left.current === undefined) return;
+    if (left.current === ShipWatch.Alone || left.current === ShipWatch.Stop) setLever(0);
+    left.current = undefined;
+  }, [session.onFoot]);
+
   // The end first belongs to the picture.
   const lost = !free && phase !== SortiePhase.Docked;
   useEffect(() => {
@@ -247,8 +257,17 @@ export function FlightDeck({
   const manned = ready && begun && (free || berthed) && !menu;
   /** Out of the seat: nothing that steers the ship is within reach. */
   const onFoot = session.onFoot;
+  const weighs = ({ x, y, z }: typeof now.foot.weight) => Math.hypot(x, y, z);
+  const heavy = weighs(now.foot.weight);
   const getUp = () => {
-    setLever(0);
+    // As it is by now, not as it was when this was drawn
+    const { canStand, weight } = session.now.foot;
+    if (!canStand) {
+      setBanner({ text: `Bei ${inG(weighs(weight))} steht niemand auf – höchstens ${inG(standingLimitMPerS2())}`, bad: true });
+      clock.current.banner = performance.now() + 2600;
+      return;
+    }
+    // The lever stays where it is: the ship goes on as it was left.
     setPanel(undefined);
     setFold(false);
     session.getUp();
@@ -476,7 +495,7 @@ export function FlightDeck({
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
-                {!map && canStand && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} onTap={getUp} />}
+                {!map && canStand && <TouchButton icon="stand" label="Aufstehen" testID="walk-stand" lit={now.intruders} barred={now.foot.canStand ? undefined : inG(heavy)} onTap={getUp} />}
                 {!map && !onFoot && <TouchButton icon={camera === "bridge" ? "outside" : "bridge"} label={camera === "bridge" ? "Außen" : "Brücke"} testID="flight-bridge" onTap={toggleBridge} />}
                 {map && <TouchButton icon="close" label="Karte schließen" testID="flight-map-close" active onTap={toggleMap} />}
                 {session.armed && flying && !map && (
