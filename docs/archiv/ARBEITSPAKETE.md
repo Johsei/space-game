@@ -873,6 +873,7 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Klappen des Schachts** auf anderen Decks wurden immer gezeichnet, auch unter dem Boden
 - **Kontaktschatten** im Raum nur noch jedes zweite Bild, solange der Blick stillsteht. Schatten des Schiffs draußen nur jedes dritte
 - **Anzeigen** mit 0,6 statt 0,75 der Schärfe, mehr zeigt das Handy ohnehin nicht. Bewegung der Menschen mit weniger Müll
+- **Ruckler:** Klappen des Schachts, Becher und Pistole werden jetzt sicher vorab fertig gemacht. Becher und Pistole waren es nur, wenn man zufällig in ihre Richtung sah (`hitch.mjs`: 0 neue Shader)
 - **Gemessen (`perf.mjs`, Hoch, *Heron*):** Zeichenaufträge 263 → 192, Ecken −21 %, bewegte Daten −18 %, Müll −24 %, Skriptzeit hier −14 %
 
 **Grenzen:** Ob es auf dem iPhone für 60 Bilder reicht, zeigt erst ein neuer Messflug.

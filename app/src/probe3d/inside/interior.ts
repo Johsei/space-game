@@ -309,9 +309,10 @@ export class Interior {
     this.body = new OwnBody(people, quality, stirred, this.things);
     this.land = new THREE.TextureLoader().load("/textures/earth-land.png");
     this.group.add(this.walkers.group, this.body.group, this.skirmish.group, this.rack);
-    // Drawn once before anybody needs them.
+    // Drawn once before anybody needs them, wherever one looks.
     this.rack.add(this.things.make("gun"), this.things.make("cup"));
-    this.rack.scale.setScalar(1e-4);
+    this.rack.visible = false;
+    this.ready.add(this.rack);
   }
 
   /** Pods and suits whose cut the player has seen: they see it open, too. */
@@ -323,7 +324,7 @@ export class Interior {
   /** Stands there only to be made ready, see `expect`. */
   private model?: THREE.Group;
 
-  /** What people take into their hands, too small to be seen. */
+  /** What people take into their hands, only there to be made ready. */
   private readonly rack = new THREE.Group();
 
   /** To find out what they cost: nobody moves. */
@@ -475,6 +476,8 @@ export class Interior {
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
       cab?.decks.forEach((d, i) => (d.group.userData.lit = this.lit(p!, this.deckOf(l, i))));
       const stops = l.cells.filter((c) => c.lift);
+      // They show only where one sees their deck: without this their shaders would be made while one climbs.
+      this.ready.add(...discs);
       discs.forEach((o, i) => {
         const y = l.lift!.stops[i] ?? 0;
         const c = stops.reduce((a, b) => (Math.abs(b.a[1] - y) < Math.abs(a.a[1] - y) ? b : a));
