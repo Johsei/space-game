@@ -879,3 +879,26 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Ob es auf dem iPhone für 60 Bilder reicht, zeigt erst ein neuer Messflug.
 
 **Abnahme:** 🧑 Messflug auf beiden iPhones.
+
+## AP-73 Wer lenkt, behält die Nase `[x]` (Rückmeldung von Jojo, 27.12.2026)
+
+- **Ursache:** „Nase: Voraus“ (Bordcomputer oder Karte) blieb eingeschaltet. Der Stick unterbrach es nur, nach dem Loslassen drehte das Schiff zurück auf den Bewegungsvektor. Zu sehen war davon im Flug nichts
+- **Jetzt** beendet der rechte Stick das Ausrichten, wie er schon den Autopiloten beendet. Das gilt auch für „Ausrichten“ auf ein Ziel. Neben dem Tempo steht „Nase: …“, solange der Computer sie hält
+- **Ausgeschlossen:** Kern und Server. Mit Vollschub gedreht und losgelassen bleibt die Nase stehen, mit und ohne Rollen von Hand, für *Kestrel* und *Heron*, auch über einen Host
+- **Nebenbei:** Hochkant lag die Warnung unter der Kamerataste, sie weicht ihr jetzt aus
+- **Tests:** `sortie.test.ts`
+
+**Abnahme:** 🧑 mit Vollgas drehen und loslassen, dann dasselbe nach „Nase: Voraus“.
+
+## AP-74 Eine Sonne, die blendet `[x]` (Rückmeldung von Jojo, 27.12.2026)
+
+- **Vorher** war sie so groß wie in echt (0,53°) mit einem kleinen Schein und sah aus wie ein heller Stern
+- **Jetzt** wie im Foto: ausgebrannter Kern, weiter Schein, acht ungleich lange Strahlen und viele feine (`probe3d/sun.ts`). Der Schein entsteht in der Linse und liegt deshalb auch über dem Rand der Erde
+- **Untergang:** Die Luft färbt sie dicht über dem Boden erst golden, dann rot, gerechnet mit derselben Luft wie der Rand der Erde. Hinter der Erde ist sie weg
+- **Sterne** werden blasser, solange man in die Sonne schaut
+- **Weit draußen** schrumpfen Scheibe und Schein mit der Entfernung. Das gilt im Cockpit der Reise, der Flug bleibt bei Erde und Mond
+- **Tests:** Verdeckung und Farbe (`sun.test.ts`). Angesehen hoch und quer, mit WebGPU und WebGL, von außen und von der Brücke
+
+**Grenzen:** Schiff und Station schneiden den Schein hart ab. Das eigene Schiff blendet nicht, wenn es die Sonne spiegelt.
+
+**Abnahme:** 🧑 zur Sonne schauen, hoch am Himmel und beim Untergang. Stärke, Strahlen, Farbe?
