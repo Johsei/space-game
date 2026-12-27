@@ -264,7 +264,7 @@ const tree: Make = (k, w, _d, rnd) => {
   }
 };
 
-/** The foot of a spoke: a pillar up to the axis, with the rail of the capsules at its side. */
+/** The foot of a spoke: a pillar up to the axis, with the rail of the cabins at its side. */
 const pillar: Make = (k, w) => {
   const r = w / 2;
   k.lathe("pale", [[r + 0.9, 0], [r + 0.9, 0.35], [r + 0.75, 0.42], [r + 0.12, 0.5], [r, 0.9], [r, PILLAR]], [0, 0, 0], [0, 0, 0], 48);
@@ -274,13 +274,17 @@ const pillar: Make = (k, w) => {
     k.box("panel", 0.3, PILLAR, 0.16, [(r + 0.02) * Math.sin(a), PILLAR / 2, (r + 0.02) * Math.cos(a)], [0, a, 0], 0);
   }
   // The rail of the capsules, on the side where one gets in
-  k.box("panel", 0.14, PILLAR, 0.3, [r + 0.06, PILLAR / 2, 0], [0, 0, 0], 0);
-  for (const s of [1, -1]) k.box("strip", 0.012, PILLAR, 0.014, [r + 0.135, PILLAR / 2, s * 0.13], [0, 0, 0], 0);
+  k.box("panel", 0.1, PILLAR, 0.44, [RAIL_AT, PILLAR / 2, 0], [0, 0, 0], 0);
+  k.box("steel", 0.05, PILLAR, 0.14, [RAIL_AT + 0.05, PILLAR / 2, 0], [0, 0, 0], 0);
+  for (const s of [1, -1]) k.box("strip", 0.012, PILLAR, 0.014, [RAIL_AT + 0.055, PILLAR / 2, s * 0.19], [0, 0, 0], 0);
+  for (let y = 1.2; y < PILLAR; y += 3) for (const s of [1, -1]) k.box("steel", RAIL_AT - r + 0.1, 0.12, 0.08, [(RAIL_AT + r) / 2, y, s * 0.17], [0, 0, 0], 0);
   for (let y = 3; y < PILLAR; y += 6) {
     k.torus("steel", r + 0.05, 0.05, [0, y, 0], [Math.PI / 2, 0, 0], 8, 48);
     k.torus("white", r + 0.03, 0.03, [0, y + 0.3, 0], [Math.PI / 2, 0, 0], 6, 48);
   }
 };
+/** The rail of the cabins is so far from its middle, m: they reach to 2.46 m from there (sim::rail::SPOKE). */
+export const RAIL_AT = 2.36;
 /** So high it is drawn in the park, m; what is above belongs to the picture of the station. */
 export const PILLAR = 40;
 

@@ -12,7 +12,8 @@ import { buildCabinMaterials, type CabinMat, cabinSurfaces } from "../cabin";
 import { Display } from "../display";
 import { holoCone } from "../holo";
 import type { Board } from "../inside/board";
-import { type Afoot, type BridgePlace, Interior } from "../inside/interior";
+import { type Afoot, type BridgePlace, Interior, SIT_S } from "../inside/interior";
+import { SEATED } from "../inside/rail";
 import { LADDER } from "../inside/rooms";
 import type { Weapon } from "../inside/walkers";
 import { type Glow, Lit, RoomLight } from "../inside/light";
@@ -97,8 +98,6 @@ const EYES = { f: 1.6, m: 1.72 };
 const BOB = 0.018;
 /** To lose the floor and to stand on it again, s; and to get used to a new up: out of the seat, through a port. */
 const FLOAT_S = 0.6;
-/** Eyes of somebody who lies in a capsule, over the feet that the core gives, m. */
-const LIES = 1.12;
 const SLIP_S = 0.8;
 /** Farther than this nobody slips, m: they are somewhere else. */
 const SLIP_MOST = 4;
@@ -139,8 +138,14 @@ export class Bridge implements Inner {
   /** How much of the player floats, 0..1. */
   private floats = 0;
   /** The last view, and what is still left of it since up is somewhere else, 1..0. */
-  private last?: { place: string; seated: boolean; back: THREE.Matrix4; at: THREE.Vector3; turn: THREE.Quaternion };
+  private last?: { place: string; seated: boolean; rides: boolean; back: THREE.Matrix4; at: THREE.Vector3; turn: THREE.Quaternion };
   private readonly slip = { left: 0, at: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  /** On the way into the seat of a cabin or out of it: from where, through which door, and how much of it is done, 0..1. */
+  private boards?: { from: THREE.Vector3; done: number };
+  private seatIn?: THREE.Vector3;
+  private readonly door = new THREE.Vector3();
+  /** Their eyes when they stood last. */
+  private readonly stood = new THREE.Vector3();
   /** The player lies on the floor, 0..1. */
   private fallen = 0;
   private readonly weapon: Weapon = { pitch: 0, aimed: 0, lowered: 0, kick: 0, stride: 0 };
@@ -417,8 +422,13 @@ export class Bridge implements Inner {
       slip.left = 0;
       return;
     }
-    const now = { place: interior.place, seated: walk.foot.seated };
-    if (last && (last.place !== now.place || last.seated !== now.seated)) {
+    const now = { place: interior.place, seated: walk.foot.seated, rides: walk.foot.trip !== undefined };
+    if (last && now.rides && !last.rides) {
+      // They sit down looking where the seat does; the way there is that of the eyes.
+      slip.left = 1;
+      slip.at.setScalar(0);
+      slip.turn.copy(last.turn).multiply(turn.clone().invert());
+    } else if (last && !now.rides && (last.place !== now.place || last.seated !== now.seated)) {
       const there = interior.placed(last.place);
       if (there) {
         // The old eyes, in the axes that the scene has now
@@ -439,7 +449,19 @@ export class Bridge implements Inner {
   /** Eyes of somebody on foot, in the axes of the place. They stand up within a moment. */
   private eyes(w: Walk, dt: number): THREE.Vector3 {
     const { foot, at } = w;
-    if (foot.trip) return new THREE.Vector3(at.z, at.y + LIES, -at.x);
+    const { ride } = this.interior;
+    if (ride) {
+      const goal = new THREE.Vector3(ride.seat[0], ride.seat[1] + SEATED.up, ride.seat[2]).addScaledVector(new THREE.Vector3(-Math.sin(ride.looks), 0, -Math.cos(ride.looks)), SEATED.ahead);
+      if (!this.seatIn) this.boards = { from: this.stood.clone(), done: 0 };
+      this.seatIn = goal;
+      this.door.set(ride.door[0], ride.door[1] + 1.6, ride.door[2]);
+      this.standing = 1;
+      return this.step(goal, dt);
+    }
+    if (this.seatIn) {
+      this.boards = { from: this.seatIn, done: 0 };
+      this.seatIn = undefined;
+    }
     const speed = foot.adrift ? 0 : Math.hypot(foot.velocity.x, foot.velocity.z);
     this.stride += dt * (speed > 0.25 ? 5.2 + 1.5 * speed : 0);
     this.standing = Math.min(1, this.standing + dt / 0.7);
@@ -458,7 +480,17 @@ export class Bridge implements Inner {
     const { yaw, pitch } = w;
     const sight = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const afloat = new THREE.Vector3(at.z, at.y + 1, -at.x).addScaledVector(sight, 0.2);
-    return stands.lerp(afloat, THREE.MathUtils.smoothstep(this.floats, 0, 1));
+    return this.stood.copy(this.step(stands.lerp(afloat, THREE.MathUtils.smoothstep(this.floats, 0, 1)), dt));
+  }
+
+  /** On the way into a cabin or out of it: through its door, not through its wall. */
+  private step(goal: THREE.Vector3, dt: number): THREE.Vector3 {
+    const { boards } = this;
+    if (!boards) return goal;
+    boards.done += dt / SIT_S;
+    if (boards.done >= 1) this.boards = undefined;
+    const t = THREE.MathUtils.smootherstep(boards.done, 0, 1);
+    return boards.from.clone().lerp(this.door, t).lerp(this.door.clone().lerp(goal, t), t);
   }
 
   /** Whoever has just burnt their way in comes along the hole to where they stand. */
@@ -488,7 +520,7 @@ export class Bridge implements Inner {
   private around(w: Walk, dt: number, eye: THREE.Vector3, looks: number): void {
     const { group, room } = this.now!;
     const floats = THREE.MathUtils.smoothstep(this.floats, 0, 1);
-    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, climbs: THREE.MathUtils.smoothstep(this.climbs, 0, 1), slips: this.slip.left > 0.3 }, w.foot.seated ? looks : w.yaw, eye, this.camera);
+    this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, climbs: THREE.MathUtils.smoothstep(this.climbs, 0, 1), slips: this.slip.left > 0.3 || (this.boards !== undefined && this.boards.done < 0.85) }, w.foot.seated ? looks : w.yaw, eye, this.camera);
     this.lamps.stand(this.interior.persons.flatMap((g) => g.children.filter((p) => p.visible).map((p) => p.getWorldPosition(new THREE.Vector3()))));
     group.visible = this.interior.bridge;
     room.belts.visible = w.foot.seated;

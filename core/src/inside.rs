@@ -140,6 +140,8 @@ pub enum What {
     Water,
     /// A wall of the cab of a lift.
     Cab,
+    /// A cabin of the [`crate::rail`] that waits. Its middle is that of its foot.
+    Capsule,
 }
 
 impl What {
@@ -155,7 +157,7 @@ impl What {
             Self::Fixed => 1.1,
             Self::Console => 1.25,
             Self::Crate => 1.45,
-            Self::Suits | Self::Bunk => 2.2,
+            Self::Suits | Self::Bunk | Self::Capsule => 2.2,
             Self::Cab => 4.0,
             Self::Tree | Self::Spoke | Self::House | Self::Water => 6.0,
         }
@@ -503,6 +505,8 @@ const CARILLON: Plan = Plan {
         thing(What::Table, 22.6, -1.0, 4.6, (0.6, 0.0)),
         thing(What::Table, 22.6, -1.0, -4.6, (0.6, 0.0)),
         thing(What::Globe, 0.0, -1.0, 0.0, (5.0, 0.0)),
+        crate::rail::IN_ARMS[0],
+        crate::rail::IN_ARMS[1],
     ],
     lift: None,
     ladder: None,
@@ -1032,6 +1036,13 @@ impl Plan {
         (self.stand(p, |_| false) - p).norm() < 0.05
     }
 
+    /// Whether somebody at `p` stands in no thing, not even a little: behind one that is almost at the wall
+    /// [`Plan::stand`] gives a place, but nobody gets there.
+    fn fits(&self, p: Vec3) -> bool {
+        let (_, q) = self.fold(p);
+        self.around(q, 1.0).all(|t| flat(t.push(q) - q) < 0.01)
+    }
+
     /// Area `k` of way `n`: the nearest place in it, as in [`Area::nearest`], in the axes of the
     /// whole place.
     fn in_area(&self, (n, k): (u8, usize), p: Vec3) -> Vec3 {
@@ -1286,7 +1297,7 @@ impl Plan {
                     continue;
                 }
                 let real = self.stand(to, |_| false);
-                if flat(real - to) < 0.03 {
+                if flat(real - to) < 0.03 && self.fits(real) {
                     cells.push(Cell {
                         key: k,
                         at: real,
@@ -1326,7 +1337,14 @@ impl Plan {
 
     fn spots_of(&self, things: impl Iterator<Item = Thing>) -> Vec<Spot> {
         let mut all = Vec::new();
-        for t in things.filter(|t| !matches!(t.what, What::House | What::Water | What::Cab)) {
+        // Nobody stands around before the doors of a cabin.
+        let none = |t: &Thing| {
+            matches!(
+                t.what,
+                What::House | What::Water | What::Cab | What::Capsule
+            )
+        };
+        for t in things.filter(|t| !none(t)) {
             for n in 0..self.ways {
                 let (hx, hz) = t.half;
                 let round = hz == 0.0;

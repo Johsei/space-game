@@ -213,7 +213,7 @@ pub struct Person {
     pub seated: bool,
     /// On the lift or the ladder, to this height; which of them, says where they are.
     pub lift: Option<f64>,
-    /// In a capsule on rails, see [`crate::rail`]. Then `r` is [`MIDDLE`] below the middle of it.
+    /// In a cabin of the [`crate::rail`]. Then `r` is on the floor of it.
     pub trip: Option<Trip>,
     /// Where they look, up, rad.
     pub pitch: f64,
@@ -967,7 +967,7 @@ impl State {
         plan.stop(me.r, up).or(out.then_some(plan.port))
     }
 
-    /// Player `i` gets into the capsule beside them and is brought to stop `to`, see [`crate::rail`].
+    /// Player `i` gets into the cabin beside them and is brought to stop `to`, see [`crate::rail`].
     pub fn get_in(&mut self, i: usize, to: u8) {
         let me = self.flights[i].person;
         let free = !me.seated && me.lift.is_none() && me.trip.is_none() && me.out <= 0.0;
@@ -988,7 +988,7 @@ impl State {
         }
     }
 
-    /// One step in a capsule for player `i`.
+    /// One step in a cabin for player `i`.
     fn carry(&mut self, i: usize) {
         let mut me = self.flights[i].person;
         let Some(mut trip) = me.trip else {
@@ -996,15 +996,12 @@ impl State {
         };
         trip.gone += STEP.0;
         if let Some(seat) = rail::seat(me.place, &trip) {
-            let r = seat.at - MIDDLE;
-            if seat.place != me.place
-                && let Some(turn) = self.quarter_seen(me.place).map(|n| n.turn.inverse())
-            {
-                me.cross(seat.place, r, turn);
-            }
-            me.turned = wrapped(me.turned + seat.bends);
-            me.heading = wrapped(me.heading + seat.bends);
-            (me.r, me.v, me.trip) = (r, seat.v, Some(trip));
+            let r = seat.at - Vec3::new(0.0, rail::MIDDLE, 0.0);
+            // Within the cabin nothing changes where the cylinder begins, but the names of the axes.
+            let turns = rail::renamed(me.place, seat.place, seat.bends);
+            me.turned = wrapped(me.turned + turns);
+            me.heading = wrapped(me.heading + turns);
+            (me.place, me.r, me.v, me.trip) = (seat.place, r, seat.v, Some(trip));
         } else if let Some(stop) = rail::stop(me.place, trip.to) {
             (me.place, me.r, me.v, me.trip) = (stop.place, stop.foot, Vec3::ZERO, None);
         }

@@ -31,12 +31,13 @@
 
 | Frage | Paket |
 |---|---|
+| Kapseln, neu: Steigt man bequem ein, wirkt die Fahrt echt? Wird einem schlecht, wenn sich der Sitz unterwegs umdreht? Sind bis zu 77 s kurz genug? | AP-68, E-070 |
 | Leiter und Aufzug: Sieht das Klettern echt aus, bei anderen und in der eigenen Sicht? Passt das Tempo (1,3 m/s bei 1 g)? Reicht der *Kestrel* die Leiter? | AP-67, E-069 |
 | Tidewater, das Land im Zylinder: Stürzt es am Rand noch ab? Wirkt die Krümmung echt, läuft es flüssig, auch auf dem iPhone 14? Gefällt die Landschaft, und was fehlt (Häuser von innen, Fahrräder, Boote)? | AP-69, E-068 |
 | Aufstehen im Flug: Fühlt es sich jetzt richtig an? Ist 1,5 g die passende Grenze? | AP-66, E-067 |
 | Drohnen treffen wieder (seit PR #73 taten ihre Geschosse nichts). Ist das Gefecht auf „Leicht“ noch fair? | AP-65 |
 | Läuft es vor den Stationen und zu Fuß flüssiger, auf dem iPhone 14 (das iPhone 15 Pro ist gemessen)? Fällt an Schiffen oder Stationen auf, dass sie unterwegs gröber werden? Sehen die weichen Schatten in den Räumen gut aus? | AP-65, E-066 |
-| Tidewater von innen: Gefallen Docks und Kapselfahrt? Findet man sich zurecht? Ist die Fahrt mit bis zu 68 s noch kurz genug? Was soll als Nächstes dazu (Werft zum Betreten, laufende Griffe)? | AP-64, E-066 |
+| Tidewater von innen: Gefallen die Docks? Findet man sich zurecht? Was soll als Nächstes dazu (Werft zum Betreten, laufende Griffe)? | AP-64, E-066 |
 | Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → „Test: nach Tidewater“ | AP-63, E-066 |
 | Der Mond von nahem: Wirkt er echt, hell genug? Schärfere Krater wären mit der Höhenkarte der NASA möglich, dafür müsste der Host `assets.science.nasa.gov` freigegeben werden | AP-62, E-066 |
 | Schweben: Magnetschuhe aus, abstoßen, durch den Schacht. Kommt man ohne Erklärung zurecht, oder wird einem schlecht? Sind Tempo und Kraft richtig? | AP-60, E-066 |

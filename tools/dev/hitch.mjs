@@ -102,7 +102,7 @@ const WAYS = {
       for (let i = 0; i < 4; i++) (S.ride(true), pass(8));
       to(75, -150);
       S.getIn(25);
-      if (!S.now.foot.trip) throw new Error(`no capsule at ${JSON.stringify(S.now.foot.at)}`);
+      if (!S.now.foot.trip) throw new Error(`no cabin at ${JSON.stringify(S.now.foot.at)}`);
     });
     // The jump here, and what is made ready on the way
     await live(page, 40, 1 / 12);

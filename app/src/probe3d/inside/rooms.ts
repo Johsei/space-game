@@ -9,7 +9,7 @@ import { random } from "../textures";
 import type { Board } from "./board";
 import { FURNITURE, rail, type RoomKit, type RoomMat } from "./furniture";
 import { type Cell, type Layout, local, type Opening, type Portal, rolled, turnedAbout } from "./layout";
-import { runway } from "./rail";
+import { PIT } from "./rail";
 
 /** What the rooms of one ship or station have in common. */
 export interface Taste {
@@ -382,12 +382,11 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
         });
       }
       const hole = liftHole(l, c);
-      deck(o, c, far, hole);
+      deck(o, c, far, hole, pits(c));
       if (hole) shaft(k, c, hole, l.tower);
     });
   }
   if (c.cab) housing(o, c, l.cab!);
-  for (const r of c.rails) runway(k, r.from, r.to);
   for (const t of c.things) {
     const { at, halfX, halfZ, angle } = t;
     const round = halfZ === 0;
@@ -425,7 +424,7 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
 }
 
 /** Floor and ceiling of a straight room, in its frame. */
-function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
+function deck(o: Walls, c: Cell, L: number, hole: Hole | undefined, wells: readonly Rect[]): void {
   const { k, taste } = o;
   const [W, H] = [c.half, c.high];
   const n = Math.max(1, Math.round(L / BAY));
@@ -436,9 +435,13 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
   // The floor
   const plate = (mat: RoomMat, x: number, z: number, w: number, d: number, y: number) => {
     if (c.lift?.down && !free(x, z, w, d)) return;
-    k.box(mat, w, 0.03, d, [x, y - 0.015, z]);
+    lay(mat, x, y - 0.015, z, w, 0.03, d);
   };
-  if (!c.lift?.down) k.box("black", 2 * W + 0.1, 0.05, L + 0.1, [0, -0.05, L / 2]);
+  /** A slab with holes where a cabin comes up. */
+  const lay = (mat: RoomMat, x: number, y: number, z: number, w: number, h: number, d: number) => {
+    for (const r of left({ x: [x - w / 2, x + w / 2], z: [z - d / 2, z + d / 2] }, wells)) k.box(mat, r.x[1] - r.x[0], h, r.z[1] - r.z[0], [(r.x[0] + r.x[1]) / 2, y, (r.z[0] + r.z[1]) / 2]);
+  };
+  if (!c.lift?.down) lay("black", 0, -0.05, L / 2, 2 * W + 0.1, 0.05, L + 0.1);
   for (let i = 0; i < n; i++) {
     const z = (i + 0.5) * step;
     if (narrow) {
@@ -452,8 +455,8 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
   // Joints between the plates
   if (!c.lift?.down) {
     const rows = narrow ? [-0.45, 0.45] : Array.from({ length: across - 1 }, (_, j) => ((j + 1) * 2 * W) / across - W);
-    for (const x of rows) k.line("seam", [[x, 0.001, 0], [x, 0.001, L]], 0.024);
-    for (let i = 0; i <= n; i++) k.line("seam", [[-W, 0.001, i * step], [W, 0.001, i * step]], 0.024);
+    for (const x of rows) for (const r of left({ x: [x, x], z: [0, L] }, wells)) k.line("seam", [[x, 0.001, r.z[0]], [x, 0.001, r.z[1]]], 0.024);
+    for (let i = 0; i <= n; i++) for (const r of left({ x: [-W, W], z: [i * step, i * step] }, wells)) k.line("seam", [[r.x[0], 0.001, i * step], [r.x[1], 0.001, i * step]], 0.024);
   }
   // The ceiling: dark, ribs, pipes, and light
   if (!c.lift?.up) k.box("black", 2 * W + 0.1, 0.05, L + 0.1, [0, H + 0.03, L / 2]);
@@ -486,9 +489,9 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
     const m = Math.max(1, Math.round(L / 1.5));
     for (let i = 0; i <= m; i++) k.rod("steel", [x, H - 0.2, 0.16 + (i * (L - 0.32)) / m], [x, H - 0.02, 0.16 + (i * (L - 0.32)) / m], 0.011, 6);
   }
-  if (W > 1.7 && !(c.rails.length > 0 && W < 3)) {
+  if (W > 1.7) {
     // Big flat lamps
-    const rows = Math.max(c.rails.length > 0 ? 2 : 1, Math.round(W / 2.2));
+    const rows = Math.max(1, Math.round(W / 2.2));
     for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
       const x = rows === 1 ? 0 : ((j + 0.5) / rows - 0.5) * 2 * W * 0.8;
       const z = (i + 0.5) * step;
@@ -497,6 +500,35 @@ function deck(o: Walls, c: Cell, L: number, hole?: Hole): void {
       k.box("white", 0.3, 0.012, step * 0.54, [x, H - 0.134, z]);
     }
   }
+}
+
+/** From … to, across a room and along it. */
+interface Rect {
+  x: readonly [number, number];
+  z: readonly [number, number];
+}
+
+/** Where cabins come up through the floor of a room, in its frame. */
+function pits(c: Cell): Rect[] {
+  return c.things.filter((t) => t.kind === FurnitureKind.Capsule).map((t) => {
+    const { s, t: z } = local(c, t.at);
+    const [dx, , dz] = turnedAbout(t.halfZ > t.halfX ? [0, 0, 1] : [1, 0, 0], t.angle);
+    const along = Math.abs(dx * c.way[0] + dz * c.way[1]) > 0.7;
+    const [a, b] = along ? [PIT[1], PIT[0]] : PIT;
+    return { x: [s - a, s + a], z: [z - b, z + b] };
+  });
+}
+
+/** What is left of a rectangle without those of `wells`. */
+function left(r: Rect, wells: readonly Rect[]): Rect[] {
+  let all = [r];
+  for (const w of wells) all = all.flatMap((q): Rect[] => {
+    if (q.x[1] <= w.x[0] || q.x[0] >= w.x[1] || q.z[1] <= w.z[0] || q.z[0] >= w.z[1]) return [q];
+    const across: Rect["z"] = [Math.max(q.z[0], w.z[0]), Math.min(q.z[1], w.z[1])];
+    const parts: Rect[] = [{ x: q.x, z: [q.z[0], w.z[0]] }, { x: q.x, z: [w.z[1], q.z[1]] }, { x: [q.x[0], w.x[0]], z: across }, { x: [w.x[1], q.x[1]], z: across }];
+    return parts.filter((p) => p.x[1] - p.x[0] >= 0 && p.z[1] - p.z[0] >= 0 && (p.x[1] - p.x[0] > 0.01 || p.z[1] - p.z[0] > 0.01));
+  });
+  return all;
 }
 
 interface Hole {
