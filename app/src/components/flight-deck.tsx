@@ -257,10 +257,13 @@ export function FlightDeck({
   const manned = ready && begun && (free || berthed) && !menu;
   /** Out of the seat: nothing that steers the ship is within reach. */
   const onFoot = session.onFoot;
-  const heavy = Math.hypot(now.foot.weight.x, now.foot.weight.y, now.foot.weight.z);
+  const weighs = ({ x, y, z }: typeof now.foot.weight) => Math.hypot(x, y, z);
+  const heavy = weighs(now.foot.weight);
   const getUp = () => {
-    if (!now.foot.canStand) {
-      setBanner({ text: `Bei ${inG(heavy)} steht niemand auf – höchstens ${inG(standingLimitMPerS2())}`, bad: true });
+    // As it is by now, not as it was when this was drawn
+    const { canStand, weight } = session.now.foot;
+    if (!canStand) {
+      setBanner({ text: `Bei ${inG(weighs(weight))} steht niemand auf – höchstens ${inG(standingLimitMPerS2())}`, bad: true });
       clock.current.banner = performance.now() + 2600;
       return;
     }
