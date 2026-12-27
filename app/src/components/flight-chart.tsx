@@ -6,12 +6,12 @@ import { StyleSheet, Text, View } from "react-native";
 import { SCENE_NAMES } from "@/bodies";
 import { Scroll } from "@/components/scroll";
 import type { Passing } from "@/core/combat";
-import { SortieClearance, SortiePointing } from "@/core/sortie";
+import { SortieClearance, SortiePointing, SortieStation } from "@/core/sortie";
 import { STATION_LABELS } from "@/core/scene";
 import type { FlightChart } from "@/flight/chart";
-import { contactOf, hailed, markOf, stationOf, STATIONS_AT } from "@/flight/contacts";
+import { contactOf, hailed, markOf, stationKey, stationOf, STATIONS_AT } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
-import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
+import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { colors, space, typeface } from "@/theme";
@@ -52,13 +52,15 @@ export interface FlightChartViewProps {
   onGoal?: (key: FocusKey) => void;
   /** Ask this station for a port. */
   onAsk?: (key: FocusKey) => void;
+  /** Puts the ship at a berth of this station at once; only where that is allowed for testing. */
+  onTravel?: (station: SortieStation) => void;
   /** Turns the nose to what is picked, or lets it go again. */
   onAlign?: () => void;
   /** It has its picture. */
   onShown: () => void;
 }
 
-export function FlightChartView({ chart, open, pause, room, side, narrow = false, onGoal, onAsk, onAlign, onShown }: FlightChartViewProps) {
+export function FlightChartView({ chart, open, pause, room, side, narrow = false, onGoal, onAsk, onTravel, onAlign, onShown }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
   // What was picked in the flight's picture is so here, and the other way round.
@@ -150,6 +152,9 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
         {!narrow && <Scroll horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
           {[{ key: "own" as const, label: ship }, ...PLACES.filter(({ key }) => { const s = stationOf(key); return s === undefined || STATIONS_AT[session.now.body].includes(s); })].map((c) => (
             <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
+          ))}
+          {onTravel && ([SortieStation.Carillon, SortieStation.Tidewater] as const).filter((s) => !(session.docked && STATIONS_AT[session.now.body].includes(s))).map((s) => (
+            <TouchButton key={s} label={`Test: nach ${STATION_NAME[s]}`} testID={`travel-${stationKey(s)}`} height={36} onTap={() => onTravel(s)} />
           ))}
         </Scroll>}
       </View>}

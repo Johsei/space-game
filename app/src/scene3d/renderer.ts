@@ -1231,7 +1231,8 @@ export class SolarRenderer {
 
   /** Keeps what took long to make and gives back the memory of the picture. */
   private park() {
-    if (!this.opt.live) return;
+    // Somebody may have opened the map while it was still being made ready: then it keeps its size.
+    if (!this.opt.live || this.running) return;
     this.gl.setSize(2, 2, false);
     this.lines.width = this.lines.height = 1;
   }

@@ -414,6 +414,10 @@ export function FlightDeck({
           onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
           onAlign={flying ? () => session.align() : undefined}
           onAsk={session.pilot && flying ? (key) => session.ask(stationOf(key)!) : undefined}
+          onTravel={session.travels ? (s) => {
+            closeMap();
+            session.travel(s);
+          } : undefined}
           side={flying && <TouchButton icon="burn" label="Bahn ändern" testID="map-helm" width={44} height={44} active={helmOnMap} onTap={() => setHelmOnMap(!helmOnMap)} />} />
       )}
       {!ready && !problem?.fatal && (

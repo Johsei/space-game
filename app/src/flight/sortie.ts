@@ -75,8 +75,11 @@ export class SortieSession extends Flight {
     return this.now.body === SortieBody.Moon ? this.flight.sky() : undefined;
   }
 
-  /** To a berth of a station at the Earth or the Moon, for testing. */
-  travel(station: SortieStation): void {
+  override get travels(): boolean {
+    return this.pilot && !this.lesson && !this.hunt && !this.waves;
+  }
+
+  override travel(station: SortieStation): void {
     this.jumps++;
     this.become(this.flight.travel(station));
     this.arrive();

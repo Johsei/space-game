@@ -127,6 +127,14 @@ export abstract class Flight implements FightSource {
   private readonly gone = new Set<Grip>();
   private danger = false;
 
+  /** Whether one may be anywhere at once here, for testing. */
+  get travels(): boolean {
+    return false;
+  }
+
+  /** To a berth of a station at the Earth or the Moon; not under fire. */
+  travel(_: SortieStation): void {}
+
   abstract undock(): void;
   /** Chooses the station to dock at. */
   abstract aimFor(station: SortieStation): void;

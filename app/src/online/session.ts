@@ -317,8 +317,11 @@ export class UniverseSession extends OnlineSession {
     this.client.refit();
   }
 
-  /** To a berth at a station of the Earth or the Moon, for testing. */
-  travel(station: SortieStation): void {
+  override get travels(): boolean {
+    return true;
+  }
+
+  override travel(station: SortieStation): void {
     this.client.travel(station);
   }
 }
