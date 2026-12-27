@@ -181,6 +181,19 @@ Was daraus folgt:
 - **Draußen reicht es, an Bord nicht.** Das Eichmaß verdoppelt sich im Lauf wieder, auf der Brücke war das Handy schon gedrosselt.
 - **Folge:** Kommt ein Handy nicht mit, fallen jetzt zuerst die Kontaktschatten weg, ohne Neuaufbau des Bildes, und erst danach Bildpunkte (`AdaptiveScale.plain`). Nach einer flüssigen Minute gibt es einen neuen Versuch, danach immer seltener. Der Messflug selbst misst weiter das volle Bild, sieht die Anpassung also nicht.
 
+**Elfter Messflug, iPhone 15 Pro** (PR #80, 27.12.2026 vormittags, Stufe Hoch, 1917 × 884, 59 Hz, WebGPU, kein Verlust, kein ausgelassenes Bild), nach AP-65:
+
+| | Freier Flug | Vor der Station | Gefecht | Brücke | Halle |
+|---|---|---|---|---|---|
+| ms je Bild | 7,6 | 5,7 | 4,3 | 16,6 | 15,0 |
+| Bilder pro Sekunde | 60 | 60 | 60 | 48 | 60 |
+| davon Kontaktschatten, ms | – | – | – | 2,1 | 0,2 |
+| Eichmaß Grafikchip, ms | 70 | 71 | 143 | 182 | 179 |
+
+- **Die Halle läuft jetzt mit vollen 60 Bildern,** die vorab gerechneten Schatten sparen dort gut 2 ms.
+- **Die Brücke ist die letzte Stelle unter 60.** Dort kosten die Skripte 8,7 ms und die Kontaktschatten 2,1 ms.
+- Jojo: „Das Ruckeln bei der Karte ist echt weg!“
+
 ### Ruckler im echten Flug (AP-58, 26.12.2026)
 
 Der Messflug zeigt, was ein ruhiges Bild kostet. Ruckler entstehen, wenn etwas Neues dazukommt. Gezählt wurde deshalb, was ein Wechsel an den Grafikchip schickt:

@@ -7,7 +7,7 @@ use sim::boarding::{BURN, TAKING};
 use sim::folk::{Doing, Role};
 use sim::inside::{self, Kind, Plan, What};
 use sim::person::{EYES, GUN_LOAD, MAGAZINE, Neighbour, Place, Shot, TALL, Walk, Who};
-use sim::sortie::State;
+use sim::sortie::{State, Watch};
 
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{ShipModel, SortieStation};
@@ -628,6 +628,26 @@ pub struct RideView {
     pub burnt: Option<f64>,
 }
 
+/// What the ship does while its player is on foot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ShipWatch {
+    /// The ship's computer looks after it by itself: it brakes or docks.
+    Alone,
+    /// Engines off, on the course it had.
+    Coast,
+    /// It goes on pushing as it did.
+    Burn,
+    /// It comes to rest, as it was told before.
+    Stop,
+}
+
+/// How hard a ship may push for its crew to get up, m/s².
+#[must_use]
+#[uniffi::export]
+pub fn standing_limit_m_per_s2() -> f64 {
+    sim::helm::WALKING
+}
+
 /// The player as a person.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct FootView {
@@ -652,6 +672,10 @@ pub struct FootView {
     pub weight: Vector,
     /// The boots hold because the weight does not.
     pub booted: bool,
+    /// Seated, and the ship pushes gently enough to get up.
+    pub can_stand: bool,
+    /// What the ship goes on with.
+    pub watch: ShipWatch,
     /// Close enough to the own seat to take it.
     pub can_sit: bool,
     /// The lift goes up from here.
@@ -883,6 +907,13 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             .is_some_and(|p| p.in_reach(me.r + sim::person::MIDDLE)),
         weight: weight.into(),
         booted: !me.seated && !me.adrift && !me.loose && weight.y > -sim::person::HEAVY,
+        can_stand: s.can_get_up(i),
+        watch: match s.flights[i].watch {
+            Watch::Alone => ShipWatch::Alone,
+            Watch::Coast => ShipWatch::Coast,
+            Watch::Burn(_) => ShipWatch::Burn,
+            Watch::Stop => ShipWatch::Stop,
+        },
         can_sit: s.can_sit(i),
         can_ride_up: stop(true),
         can_ride_down: stop(false),

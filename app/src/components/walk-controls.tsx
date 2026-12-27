@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Scroll } from "@/components/scroll";
 import { ThumbStick, TouchButton } from "@/components/touch-controls";
 import type { Flight, Grip } from "@/flight/flight";
+import { SortiePhase } from "@/core/sortie";
 import { boardingNews, GRIPS, railGoals, STRIDES, tripWords, weightWords } from "@/flight/walk";
 import { colors, typeface } from "@/theme";
 
@@ -121,7 +122,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
         <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, " · Aufzug") : where}</Text>
-        <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose)}</Text>
+        <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
           <View style={styles.news} testID="walk-news">

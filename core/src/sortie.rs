@@ -47,6 +47,10 @@ pub const MEETING: Meters = Meters(15_000.0);
 const APART: f64 = 2_500.0;
 /// Above this there is no air worth calculating.
 pub const AIR_TOP: Meters = Meters(200e3);
+/// With nobody at the helm the computer takes over so long before the ship would reach air or ground …
+const FALL_AHEAD: Seconds = Seconds(900.0);
+/// … and from this speed on before a station.
+const FALL_SPEED: MetersPerSecond = MetersPerSecond(3.0);
 /// Below this height time runs at its own pace: here the ship starts to heat up.
 pub const WARP_FLOOR: Meters = Meters(130e3);
 /// An orbit whose lowest point is below this ends in the air: at 100 km the speed of an orbit
@@ -281,6 +285,20 @@ pub struct Orders {
     pub pointing: Pointing,
 }
 
+/// What the ship's computer goes on with when its player gets up from the helm in peace.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Watch {
+    /// It looks after the ship by itself: comes to rest, docks, see [`State::unattended`].
+    #[default]
+    Alone,
+    /// Engines off, the ship keeps its course: nobody on board weighs anything.
+    Coast,
+    /// The lever stays where it was, 0 to 1: the thrust makes a floor.
+    Burn(f64),
+    /// It comes to rest, as it was told before.
+    Stop,
+}
+
 /// The flight of one ship: where it is and what its computer does. The ship itself and its
 /// weapons are the [`combat::Craft`] at the same place in the list.
 #[derive(Clone, Debug, PartialEq)]
@@ -310,6 +328,8 @@ pub struct Flight {
     pub leaving: Option<Port>,
     /// The one who flies it: at the helm or on foot.
     pub person: Person,
+    /// What goes on while they are on foot.
+    pub watch: Watch,
     /// Nobody's: a computer opponent flies it, and there is only its crew on board.
     pub bot: bool,
     /// Seconds until the next pod or suit is ready.
@@ -336,6 +356,7 @@ impl Flight {
             origin: Vec3::ZERO,
             leaving: None,
             person: Person::at_helm(id),
+            watch: Watch::Alone,
             bot: false,
             hangar: 0.0,
             holding: 0.0,
@@ -1353,7 +1374,12 @@ impl State {
 
     /// Puts the ship's own pilot in the player's place where the player wants it.
     fn decide(&mut self, i: usize, mut x: Input) -> Input {
-        if !self.flights[i].person.seated {
+        if self.flights[i].person.seated {
+            self.flights[i].watch = Self::handed_over(&x);
+        } else {
+            if self.pressed(i) || self.ends_badly(i) {
+                self.flights[i].watch = Watch::Alone;
+            }
             x = Input {
                 walk: x.walk,
                 ..self.unattended(i, x.rules)
@@ -1401,6 +1427,56 @@ impl State {
         x
     }
 
+    /// What a ship with these orders goes on with when its player gets up now.
+    fn handed_over(x: &Input) -> Watch {
+        let c = &x.controls;
+        if x.orders.autopilot || x.orders.berth {
+            Watch::Alone
+        } else if c.stop || c.halt {
+            Watch::Stop
+        } else if matches!(x.rules.steering, Steering::Direct | Steering::Follow)
+            && c.throttle > 0.02
+        {
+            Watch::Burn(c.throttle.min(1.0))
+        } else {
+            Watch::Coast
+        }
+    }
+
+    /// Whether ship `i` must not go on by itself as it does: into a station, into the ground or the air
+    /// soon, or on its last fuel.
+    fn ends_badly(&self, i: usize) -> bool {
+        if self.flights[i].watch == Watch::Alone || self.flights[i].phase != Phase::Free {
+            return false;
+        }
+        let f = &self.flights[i];
+        let craft = &self.fight.crafts[i];
+        let body = self.body(i);
+        let orbit = self.orbit(i, 1);
+        let floor = match body {
+            Body::Earth => AIR_TOP,
+            Body::Moon => universe::LOW_AT_MOON,
+        };
+        let falls = orbit.low.0 < floor.0 && orbit.to_low.0 > 0.0 && orbit.to_low.0 < FALL_AHEAD.0;
+        // What lies in the way is seen only close by; a ship that turns gently needs longer.
+        let rules = Rules {
+            gentle: true,
+            ..craft.rules
+        };
+        let hits = body.stations().iter().any(|s| {
+            let (at, moves) = self.station(*s);
+            let (to, v) = (at - craft.ship.r, craft.ship.v - moves);
+            let room = s.size() + craft.ship.class.length();
+            let ahead = to.dot(v) / v.norm().max(1e-6);
+            let stop = helm::braking(&craft.ship, &rules, v).0;
+            let aside = (to.dot(to) - ahead * ahead).max(0.0).sqrt();
+            v.norm() > FALL_SPEED.0 && aside < room && ahead > 0.0 && ahead < room + 1.3 * stop
+        });
+        let off = self.universe.is_some() && !universe::is_safe(body, &orbit);
+        let dry = matches!(f.watch, Watch::Burn(_)) && craft.ship.fuel.0 < 0.1 * helm::TANK.0;
+        falls || hits || off || dry || matches!(f.warning, Warning::Brake | Warning::Collision)
+    }
+
     /// Whether the ship's computer keeps a floor under the feet of the people on board, see
     /// [`Rules::gentle`]: while its player walks about there in peace, and while they and the crew
     /// fight against boarders. Whoever is at the helm themselves may throw everybody about.
@@ -1427,6 +1503,16 @@ impl State {
         };
         x.orders.pointing = Pointing::Free;
         x.orders.defence = true;
+        let f = &self.flights[i];
+        let watched = f.person.place == Place::Ship(self.fight.crafts[i].id) && !f.person.seated;
+        if f.watch != Watch::Alone && watched {
+            match f.watch {
+                Watch::Burn(lever) => x.controls.throttle = lever,
+                Watch::Stop => x.controls.stop = true,
+                Watch::Alone | Watch::Coast => {}
+            }
+            return x;
+        }
         if self.universe.is_some() {
             // As in `Record::by`: near the stations it docks, on an orbit it goes on, unless that
             // ends badly.
@@ -1529,9 +1615,10 @@ impl State {
             self.dock_step(i, x, true)
         } else if x.orders.autopilot && !threatened {
             // Nothing to fight and no port to take: too fast for it, too far away or occupied.
-            // An autopilot that is on never lets the ship drift on; once slow, it docks.
+            // An autopilot that is on never lets the ship drift on; once slow, it docks. The
+            // thrusters alone would take minutes and lead through whatever lies ahead.
             let stop = Controls {
-                halt: true,
+                stop: true,
                 ..Controls::default()
             };
             self.free_step(i, &stop, &x.orders)

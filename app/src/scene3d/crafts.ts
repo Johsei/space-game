@@ -59,7 +59,7 @@ const SURFACES: Record<Mat, [color: string, metal?: number, glow?: string]> = {
   window: ["#0b0d11", 0.5, "#ffd9a0"], lamp: ["#e8f1ff", 0, "#f4f8ff"], red: ["#400", 0, "#ff3a2a"], green: ["#040", 0, "#3aff70"],
   shell: ["#c4c9d0"], bay: ["#aeb6c0", 0, "#5e554a"], panel: ["#223", 0, "#dcebff"], garden: ["#0d1f16", 0.3, "#223a24"],
   ember: ["#120904", 0, "#ff6a2a"], glass: ["#101c2b", 1], armor: ["#7f878e"], gun: ["#3a3f46", 0.4],
-  meadow: ["#6d8a45", 0, "#4c6230"], pane: ["#8fb0c8", 0.2],
+  meadow: ["#33452a", 0, "#222f1a"], pane: ["#8fb0c8", 0.2],
 };
 
 export interface Crafts {

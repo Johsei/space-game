@@ -1,5 +1,5 @@
 // Keys for walking, and words for what goes on around somebody on foot (E-064).
-import { railSeconds, SortiePhase, SortieStation } from "@/core/sortie";
+import { railSeconds, ShipWatch, SortiePhase, SortieStation } from "@/core/sortie";
 
 import type { Flight, Grip } from "./flight";
 import { metres, pace } from "./words";
@@ -16,13 +16,17 @@ export const GRIPS: Record<string, Grip | undefined> = {
 /** Standard gravity, m/s²: only to write a weight as a multiple of it. */
 const G = 9.80665;
 
+/** A weight as people say it. */
+export const inG = (weight: number) => `${(weight / G).toFixed(1).replace(".", ",")} g`;
+
 /** What the player weighs where they are and what keeps them on the floor; empty on the way to another ship. */
-export function weightWords(foot: Flight["now"]["foot"], loose: boolean): string {
+export function weightWords(foot: Flight["now"]["foot"], loose: boolean, flying = false): string {
   if (foot.ride || foot.trip || foot.outS > 0) return "";
   const { x, y, z } = foot.weight;
   const g = Math.hypot(x, y, z) / G;
   const much = g < 0.02 ? "Schwerelos" : `${g.toFixed(g < 0.095 ? 2 : 1).replace(".", ",")} g`;
   if (foot.adrift) return g < 0.02 ? `${much} · ${foot.inReach ? "Griff in Reichweite" : "kleine Gasdüse"}` : `${much} · du fällst`;
+  if (foot.atHome && flying && g >= 0.02) return `${much} · ${foot.watch === ShipWatch.Burn ? "Schub bleibt an" : "Schiff bremst"}`;
   if (foot.booted) return `${much} · Magnetschuhe halten`;
   return loose ? `${much} · Magnetschuhe aus` : much;
 }

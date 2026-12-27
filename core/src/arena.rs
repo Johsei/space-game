@@ -13,7 +13,7 @@ use crate::class::Class;
 use crate::condition::{Crew, Gear};
 use crate::helm::{Jets, Rules, Steering};
 use crate::pilot::{Port, STEP, Station};
-use crate::sortie::{Input, Parked, Phase, Pointing, Start, State};
+use crate::sortie::{Input, Parked, Phase, Pointing, Start, State, Watch};
 use crate::time::et_to_unix;
 use crate::units::{Et, Seconds};
 use crate::universe::{Record, Whereabouts};
@@ -427,7 +427,10 @@ impl Arena {
                     let own = given.iter().find(|g| g.0 == s.id);
                     fair(own.map_or_else(|| let_go(&self.world, i), |g| g.1))
                 }
-                Pilot::Computer => fair(alone(&self.world, i)),
+                Pilot::Computer => {
+                    self.world.flights[i].watch = Watch::Alone;
+                    fair(alone(&self.world, i))
+                }
                 Pilot::Bot(skill) => {
                     let (x, shot) = if self.setup.mode == Mode::Together {
                         waves::attack(&self.world, i, skill, middle)

@@ -475,7 +475,9 @@ impl State {
                 };
                 let c = &self.fight.crafts[i];
                 let (all, bridge) = crew(c.ship.class);
-                (all, bridge, c.team, Role::Crew)
+                // Whoever gets up on their own bridge has just seen who is there.
+                let own = !self.flights[i].bot && self.flights[i].person.place == place;
+                (all, if own { 0 } else { bridge }, c.team, Role::Crew)
             }
             Place::Station(Station::Tidewater) => (DOCKERS, 0, 0, Role::Local),
             Place::Quarter => (26, 0, 0, Role::Local),

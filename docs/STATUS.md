@@ -31,8 +31,9 @@
 
 | Frage | Paket |
 |---|---|
+| Aufstehen im Flug: Fühlt es sich jetzt richtig an? Ist 1,5 g die passende Grenze? | AP-66, E-067 |
 | Drohnen treffen wieder (seit PR #73 taten ihre Geschosse nichts). Ist das Gefecht auf „Leicht“ noch fair? | AP-65 |
-| Läuft es vor den Stationen und zu Fuß flüssiger, am besten mit einem neuen Messflug (iPhone und iPhone 14, ohne Stromsparmodus)? Fällt an Schiffen oder Stationen auf, dass sie unterwegs gröber werden? Sehen die weichen Schatten in den Räumen gut aus? | AP-65, E-066 |
+| Läuft es vor den Stationen und zu Fuß flüssiger, auf dem iPhone 14 (das iPhone 15 Pro ist gemessen)? Fällt an Schiffen oder Stationen auf, dass sie unterwegs gröber werden? Sehen die weichen Schatten in den Räumen gut aus? | AP-65, E-066 |
 | Tidewater von innen: Gefallen Docks, Kapselfahrt und Park, am Tag und bei Nacht? Findet man sich zurecht? Ist die Fahrt mit bis zu 68 s noch kurz genug? Was soll als Nächstes dazu (Werft zum Betreten, mehr vom Zylinder, laufende Griffe)? | AP-64, E-066 |
 | Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → „Test: nach Tidewater“ | AP-63, E-066 |
 | Der Mond von nahem: Wirkt er echt, hell genug? Schärfere Krater wären mit der Höhenkarte der NASA möglich, dafür müsste der Host `assets.science.nasa.gov` freigegeben werden | AP-62, E-066 |
@@ -40,7 +41,6 @@
 | Schiffe als Turm: Findest du dich auf den Decks und auf der Brücke zurecht, auf der der Sitz über dir liegt? | AP-61, E-066 |
 | Entern ist durch die Schwere schwerer geworden. Noch schaffbar? | AP-59, E-066 |
 | Entern: Kommst du ohne Erklärung hinüber und bis zur Brücke? Fühlen sich Laufen, Zielen und Schießen auf dem Handy gut an? Sind die Besatzungen zu leicht oder zu schwer? | AP-55, E-064 |
-| Wechsel zwischen außen, Brücke und Karte: Geht es jetzt ohne Hängen, auch beim ersten Mal? Falls noch etwas ruckelt: Einstellungen → Messflug → „Ruckler abschicken“, ohne die Seite vorher neu zu laden | AP-58, E-066 |
 | iPhone 14: Läuft es auf der Brücke und in der Halle jetzt flüssig? | AP-57 |
 | Durchbrennen und Einbruch, neu: Wirkt es jetzt echt und flüssig, von der Kapsel, im Anzug und wenn du selbst geentert wirst? | AP-56, E-065 |
 | Raketenvorrat: Reichen 18, 32 und 60 Raketen, lädt es schnell genug nach? | AP-56, E-065 |

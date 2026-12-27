@@ -540,7 +540,7 @@ impl State {
                 .filter(|_| c.alive());
             if team.is_some() && self.whereabouts(k).seated {
                 // They are pulled out of the seat.
-                self.get_up(k);
+                self.leave_seat(k);
             }
             let team = team.filter(|&t| !self.bridge_held(c.id, t));
             let losing = &mut self.flights[k].losing;
