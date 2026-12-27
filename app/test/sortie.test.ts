@@ -44,6 +44,17 @@ describe("one flight", () => {
     assert.ok(s.now.bumpMPerS < 0.7 && s.view.fuel === 1);
   });
 
+  it("lets go of the nose for good once the player steers", () => {
+    const s = new SortieSession(1, SortieStart.Approach);
+    const idle = IDLE;
+    s.order({ pointing: SortiePointing.Ahead });
+    s.setInput("touch", { ...idle, throttle: 1 });
+    assert.equal(s.orders.pointing, SortiePointing.Ahead, "the lever does not turn");
+    s.setInput("touch", { ...idle, throttle: 1, yaw: 0.6 });
+    s.setInput("touch", { ...idle, throttle: 1 });
+    assert.equal(s.orders.pointing, SortiePointing.Free);
+  });
+
   it("lets the player get up in the berth, walk and take the helm again", () => {
     const s = new SortieSession(1, SortieStart.Docked);
     assert.ok(!s.manned && !s.mayWalk);

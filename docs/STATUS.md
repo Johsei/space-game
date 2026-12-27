@@ -31,6 +31,8 @@
 
 | Frage | Paket |
 |---|---|
+| Sonne: Blendet sie genug, oder zu sehr? Gefallen Strahlen und Farbe beim Untergang? | AP-74 |
+| Mit Vollgas drehen und loslassen: Bleibt die Nase jetzt stehen? Dass auch „Ausrichten“ auf ein Ziel endet, sobald man lenkt: gut so? | AP-73 |
 | Lenken direkt nach dem Ablegen: Dreht das Schiff jetzt sofort? | AP-70 |
 | Auswahl und Funk: Findet man den Funkknopf? Passt der Platz neben dem Hologramm, hoch und quer? Lässt sich alles abwählen? | AP-70, E-071 |
 | Kamera frei oder am Schiff: Ist das Symbol verständlich? Welche Einstellung soll Standard sein? | AP-70, E-071 |

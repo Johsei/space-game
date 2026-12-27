@@ -92,6 +92,9 @@ export function surroundings(a: SortieView, b: SortieView, t: number): Surroundi
   };
 }
 
+/** Stick this far out is steering, not a thumb that rests on it. */
+const BY_HAND = 0.05;
+
 export abstract class Flight implements FightSource {
   readonly scene: CombatScene = combatScene();
   readonly place: SortieScene = sortieScene();
@@ -320,6 +323,10 @@ export abstract class Flight implements FightSource {
     this.inputs.set(source, input);
     this.decoyAsked ||= input.decoy;
     // The weapons may be used while the pilot flies; everything else takes over.
+    // Whoever steers takes the nose from the computer for good, or it would turn back as soon as the stick is let go.
+    if (this.orders.pointing !== SortiePointing.Free && Math.max(Math.abs(input.yaw), Math.abs(input.pitch)) > BY_HAND) {
+      this.order({ pointing: SortiePointing.Free });
+    }
     if (this.orders.autopilot && !isIdle({ ...input, decoy: false, fire: false, missile: false })) this.order({ autopilot: false });
     if ((input.throttle > 0 || input.boost || this.stopping) && (this.orders.berth || this.warp > 1)) {
       this.warp = 1;

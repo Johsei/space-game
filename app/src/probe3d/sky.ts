@@ -15,6 +15,7 @@ import { COLS, FADE_S, RAD, ROWS, TILE, tilesBelow } from "@/scene3d/tiles-below
 import { SUN_LIGHT } from "./backdrop";
 import { nightHaze, nightRim, VEIL } from "./night-air";
 import { Stars } from "./stars";
+import { besideSun, Sun, SUN_DEG, sunlightPast } from "./sun";
 import { noiseTexture } from "./textures";
 import { KEEP_NORMALS } from "./normals";
 
@@ -47,7 +48,7 @@ export class Sky {
   private readonly earth = new THREE.Group();
   private readonly moon: THREE.Mesh;
   private readonly air: THREE.Mesh;
-  private readonly disc: THREE.Mesh;
+  private readonly shine = new Sun(CLIP);
   private readonly dots = new Map<SceneKey, THREE.Mesh>();
   private readonly patches = new Map<string, Patch>();
   private readonly loader = new THREE.TextureLoader();
@@ -154,17 +155,11 @@ export class Sky {
     })();
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 80), moonMat);
 
-    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS, depthWrite: false });
-    discMat.colorNode = Fn(() => {
-      const d = length(uv().sub(0.5)).mul(2);
-      const core = smoothstep(0.047, 0.04, d).mul(60);
-      const halo = exp(d.mul(-22)).mul(2.2).add(exp(d.mul(-6)).mul(0.16)).mul(smoothstep(1, 0.6, d));
-      return vec3(1, 0.95, 0.88).mul(core.add(halo));
-    })();
-    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), discMat);
-    this.disc.renderOrder = -30;
-    for (const m of [this.air, this.moon, this.disc]) m.frustumCulled = false;
-    this.group.add(this.disc, this.moon, this.air, this.earth);
+    this.trash.push(this.shine);
+    this.shine.disc.renderOrder = -30;
+    this.shine.glow.renderOrder = -5;
+    for (const m of [this.air, this.moon]) m.frustumCulled = false;
+    this.group.add(this.shine.disc, this.shine.glow, this.moon, this.air, this.earth);
 
     for (const [key, [color, size]] of Object.entries(PLANETS)) {
       const c = new THREE.Color(color);
@@ -198,9 +193,6 @@ export class Sky {
 
     const sunRel = rel(body("sun").position);
     const sun = sunRel.clone().normalize();
-    this.disc.position.copy(sun).multiplyScalar(CLIP);
-    this.disc.quaternion.copy(face);
-    this.disc.scale.setScalar((2 * CLIP * (body("sun").equatorialRadiusM / UNIT / sunRel.length())) / 0.044);
     for (const [key, mesh] of this.dots) {
       mesh.position.copy(rel(body(key).position).normalize().multiplyScalar(CLIP));
       mesh.quaternion.copy(face);
@@ -241,7 +233,9 @@ export class Sky {
     const near = m.rim > e.rim ? m : e;
     // Eyes adapt: a bright body in the sky drowns the stars.
     const glare = Math.min(1, (near.rim / (Math.PI / 2)) * near.lit * 2.2);
-    this.starLight.value = 1 - 0.85 * glare;
+    const past = sunlightPast(sun, seen.map((b) => ({ at: rel(body(b.key).position).multiplyScalar(UNIT / 1000), radius: body(b.key).equatorialRadiusM / 1000, air: b.key === "earth" })));
+    const wide = Math.atan(body("sun").equatorialRadiusM / UNIT / sunRel.length()) / (SUN_DEG * RAD);
+    this.starLight.value = (1 - 0.85 * glare) * besideSun(this.shine.place(sun, face, wide, past));
     const sunlight = Math.min(...seen.map((b) => THREE.MathUtils.smoothstep(b.above, -0.3, b.key === "earth" ? 1.2 : 0.3)));
     return { sun, sunlight, near: { key: near.key, dir: near.dir, fill: (1 - Math.cos(near.rim)), lit: near.lit } };
   }

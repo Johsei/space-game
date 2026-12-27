@@ -19,6 +19,7 @@ import { KEEP_NORMALS } from "./normals";
 import { AIR, AIR_H, ALONG, nightHaze, nightRim, VEIL } from "./night-air";
 import type { Quality } from "./quality";
 import { Stars } from "./stars";
+import { besideSun, Sun, sunlightPast } from "./sun";
 
 /** Of the ball below, km. The Moon is drawn just as big from accordingly farther away: that looks the same. */
 export const EARTH_R = 6371;
@@ -86,10 +87,12 @@ export class Backdrop {
   private readonly maps: EarthMaps;
   private readonly over = new THREE.Vector3();
   private readonly starLight = uniform(1);
+  /** Without the Sun in the picture. */
+  private starsHere = 1;
   private readonly earth: THREE.Mesh;
   private readonly start = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
-  private readonly disc: THREE.Mesh;
+  private readonly shine = new Sun(8000);
   private readonly rim: THREE.Mesh;
   private readonly moon: MoonGlobe;
   private readonly farEarth: FarEarth;
@@ -246,26 +249,16 @@ export class Backdrop {
     this.farEarth = new FarEarth(textures, EARTH_R, SUN_LIGHT, onError);
     this.trash.push(this.moon, this.farEarth);
 
-    const discMat = new THREE.MeshBasicNodeMaterial({ blending: THREE.AdditiveBlending, mrtNode: KEEP_NORMALS });
-    discMat.colorNode = Fn(() => {
-      const d = length(uv().sub(0.5)).mul(2);
-      const core = smoothstep(0.047, 0.04, d).mul(60);
-      const halo = exp(d.mul(-22)).mul(2.2).add(exp(d.mul(-6)).mul(0.16)).mul(smoothstep(1, 0.6, d));
-      return vec3(1, 0.95, 0.88).mul(core.add(halo));
-    })();
-    // The disc is 0.53 degrees wide as from the Earth, the quad carries the glare around it.
-    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), discMat);
-    this.disc.scale.setScalar(2 * 8000 * Math.tan((0.265 * Math.PI) / 180) / 0.044);
-
-    this.group.add(this.disc, rim, this.earth, this.farEarth.mesh, this.moon.mesh);
+    this.group.add(this.shine.disc, this.shine.glow, rim, this.earth, this.farEarth.mesh, this.moon.mesh);
     // Behind everything near.
     this.farEarth.mesh.renderOrder = -36;
     this.moon.mesh.renderOrder = -35;
     rim.renderOrder = -30;
-    // Mostly glare in the lens, which no air dims.
-    this.disc.renderOrder = -20;
+    this.shine.disc.renderOrder = -20;
+    this.shine.glow.renderOrder = -5;
+    this.trash.push(this.shine);
     this.earth.renderOrder = -10;
-    for (const mesh of [this.disc, rim, this.earth]) {
+    for (const mesh of [rim, this.earth]) {
       const mat = mesh.material as THREE.Material;
       mat.depthWrite = false;
       mesh.frustumCulled = false;
@@ -285,12 +278,22 @@ export class Backdrop {
     this.start.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (heading * Math.PI) / 180));
     this.sunAtStart.copy(sun).normalize();
     this.sun.value.copy(this.sunAtStart);
-    this.starLight.value = stars;
+    this.starsHere = stars;
     this.starsAtStart.copy(starsFor(new THREE.Vector3(0, 1, 0).applyQuaternion(this.start), this.sunAtStart));
   }
 
   set starlight(x: number) {
-    this.starLight.value = x;
+    this.starsHere = x;
+  }
+
+  /** Runs `f` without the glow of the lens: what is mirrored has none. */
+  bare<T>(f: () => T): T {
+    this.shine.glow.visible = false;
+    try {
+      return f();
+    } finally {
+      this.shine.glow.visible = true;
+    }
   }
 
   update(gl: THREE.WebGPURenderer, t: number, camera: THREE.Camera, spare = true): void {
@@ -324,8 +327,9 @@ export class Backdrop {
       ball.position.copy(this.down.value).multiplyScalar(this.scale);
       ball.scale.setScalar(this.scale);
     }
-    this.disc.position.copy(this.sun.value).multiplyScalar(8000);
-    this.disc.quaternion.copy(camera.quaternion);
+    // Whatever is below: the Moon is drawn as big as the Earth, but has no air. What lies far away hides it too rarely.
+    const past = sunlightPast(this.sun.value, [{ at: this.down.value, radius: EARTH_R, air: !place?.moon }]);
+    this.starLight.value = this.starsHere * besideSun(this.shine.place(this.sun.value, camera.quaternion, 1, past));
   }
 
   /** The Moon, near or far, and the Earth when it is far. */

@@ -351,9 +351,13 @@ export function FlightDeck({
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
     auto: session.orders.autopilot || session.orders.berth, show: guide?.show ?? advice?.show,
   };
+  /** Where the computer holds the nose, if it does. */
+  const held = session.orders.pointing === SortiePointing.Free ? undefined
+    : pointings(now.body).find(([p]) => p === session.orders.pointing)?.[1] ?? "auf Ziel";
   const dialNotes = map ? [] : [
     ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
     berthed ? `an ${STATION_NAME[now.dockedAt!]}` : now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
+    ...(held && free ? [`Nase: ${held}`] : []),
   ];
 
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
@@ -519,7 +523,7 @@ export function FlightDeck({
       </View>
 
       {begun && !menu && (free || banner || warning) && (
-        <View style={[styles.alarm, { top: alarmTop }, wide && !map && !onFoot && !guide && between]} pointerEvents="box-none">
+        <View style={[styles.alarm, { top: alarmTop }, wide && !map && !onFoot && !guide && between, !wide && rig && !guide && { [mirrored ? "left" : "right"]: 46 }]} pointerEvents="box-none">
           {guide && (
             <View style={styles.coach} testID="coach">
               <View style={styles.between}>

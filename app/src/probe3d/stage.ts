@@ -1060,7 +1060,7 @@ export abstract class Stage extends View {
     const { up, height } = this.sky;
     this.mirror ??= new Mirror(this.gl);
     const { mirror } = this;
-    this.scene.environment = qualityOf(this.opt.quality).cinema ? mirror.sky(this.backdrop.group) : mirror.plain(l, up, height, dir);
+    this.scene.environment = qualityOf(this.opt.quality).cinema ? this.backdrop.bare(() => mirror.sky(this.backdrop.group)) : mirror.plain(l, up, height, dir);
   }
 
   /** Whether one is somewhere without a view of what lies in the Sun, or a far one at most. */
