@@ -194,6 +194,20 @@ Was daraus folgt:
 - **Die Brücke ist die letzte Stelle unter 60.** Dort kosten die Skripte 8,7 ms und die Kontaktschatten 2,1 ms.
 - Jojo: „Das Ruckeln bei der Karte ist echt weg!“
 
+**Danach, AP-72:** Gezählt wurde auf der Brücke der *Heron* (Hoch, `perf.mjs`), was ein Bild braucht:
+
+| | Vorher | Jetzt |
+|---|---|---|
+| Zeichenaufträge | 263 | 192 |
+| Ecken, Tausend | 2547 | 2023 |
+| Bewegt je Bild, MB | 135 | 111 |
+| Uploads | 330 | 274 |
+| Müll, kB | 1111 | 839 |
+
+- **Gezeichnet, obwohl es niemand sieht:** der eigene Rumpf um die Brücke und die Klappen des Schachts auf allen Decks. Gefunden mit einem Zähler an `onBeforeRender` jedes Teils.
+- **Kontaktschatten im Raum** entstehen nur jedes zweite Bild, solange die Kamera im Raum stillsteht, der Schatten des Schiffs draußen von innen nur jedes dritte.
+- Auf dem iPhone noch nicht gemessen.
+
 ### Ruckler im echten Flug (AP-58, 26.12.2026)
 
 Der Messflug zeigt, was ein ruhiges Bild kostet. Ruckler entstehen, wenn etwas Neues dazukommt. Gezählt wurde deshalb, was ein Wechsel an den Grafikchip schickt:

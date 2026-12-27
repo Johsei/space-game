@@ -1596,8 +1596,8 @@ impl State {
         let craft = &mut self.fight.crafts[i];
         craft.defence = x.orders.defence;
         craft.rules = x.rules;
-        // Turning alone does not stop the ship from backing out, and has to wait until its bow is
-        // through the door.
+        // Turning alone does not stop the ship from backing out. It waits only until there is room
+        // for it, see [`Self::may_turn`].
         let push = Controls {
             yaw: 0.0,
             pitch: 0.0,
@@ -1608,7 +1608,7 @@ impl State {
             self.flights[i].leaving = None;
         }
         if self.flights[i].leaving.is_some() && !threatened {
-            self.back_out(i, &x.orders)
+            self.back_out(i, &x.controls, &x.orders)
         } else if x.orders.berth && self.can_berth(i) {
             self.dock_step(i, x, x.orders.autopilot)
         } else if x.orders.autopilot && !threatened && self.can_autopilot(i) {
@@ -1642,59 +1642,70 @@ impl State {
         ship.r = ship.r + (before + ship.v) * (STEP.0 / 2.0);
     }
 
-    /// The way out of the port it has just left.
-    fn back_out(&mut self, i: usize, orders: &Orders) -> Moved {
+    /// Whether a ship that is leaving can turn to any side without touching a wall or a neighbour.
+    fn may_turn(&self, i: usize, p: &pilot::State, station: Station) -> bool {
+        let around = p.class.length() / 2.0 + 2.0;
+        let walls = crate::station::solids(station, p.steps, p.site.sun);
+        station.room(&walls, (p.r, around)).0 > 0.0
+            && self
+                .neighbours(i, p)
+                .iter()
+                .all(|&(at, radius, _)| (at - p.r).norm() > radius + around)
+    }
+
+    /// The way out of the port it has just left. The player may turn the ship meanwhile.
+    fn back_out(&mut self, i: usize, c: &Controls, orders: &Orders) -> Moved {
         let p = self.local(i);
-        let port = self.flights[i].leaving;
-        let from = port.map_or(p.port(), Port::place);
-        if let Some(port) = port.filter(|p| p.station == Station::Tidewater) {
-            return self.sidle_out(i, orders, &p, port);
-        }
-        let out = (p.port() - from).norm() > BACK_OUT;
+        let Some(port) = self.flights[i].leaving else {
+            return self.free_step(i, c, orders);
+        };
+        // Of its middle, which stays where it is when the ship turns.
+        let way = p.r - pilot::State::docked(p.class, port).r;
+        let (wish, out) = if port.station == Station::Tidewater {
+            Self::aside(way, port)
+        } else {
+            let out = way.norm() > BACK_OUT;
+            (if out { Vec3::ZERO } else { port.axis() }, out)
+        };
         // The fine control backs the ship out quickly and holds it there.
         let rules = &mut self.fight.crafts[i].rules;
         rules.steering = helm::Steering::Direct;
         rules.fine = true;
-        let back = Controls {
-            forward: if out { 0.0 } else { -1.0 },
+        let stick = p.attitude.inverse().apply(wish);
+        let turn = if self.may_turn(i, &p, port.station) {
+            1.0
+        } else {
+            0.0
+        };
+        let c = Controls {
+            forward: stick.x,
+            up: stick.y,
+            right: stick.z,
+            yaw: c.yaw * turn,
+            pitch: c.pitch * turn,
+            roll: c.roll * turn,
             ..Controls::default()
         };
-        let moved = self.free_step(i, &back, orders);
+        let moved = self.free_step(i, &c, orders);
         if out && p.v.norm() < 0.05 {
             self.flights[i].leaving = None;
         }
         moved
     }
 
-    /// The same between Tidewater's tubes, where a ship's length behind the port the next one lies:
-    /// a little back, then sideways out of the row, to the side that is nearer to free space.
-    fn sidle_out(&mut self, i: usize, orders: &Orders, p: &pilot::State, port: Port) -> Moved {
-        let way = p.port() - port.place();
+    /// Where to push between Tidewater's tubes, where a ship's length behind the port the next one
+    /// lies, and whether that is done: a little back, then sideways out of the row, to the side that
+    /// is nearer to free space.
+    fn aside(way: Vec3, port: Port) -> (Vec3, bool) {
         let back = way.dot(port.axis());
-        let done = way.z.abs() > SIDLE;
-        let rules = &mut self.fight.crafts[i].rules;
-        rules.steering = helm::Steering::Direct;
-        rules.fine = true;
+        if way.z.abs() > SIDLE {
+            return (Vec3::ZERO, true);
+        }
         // Gently at first; the last metres of the way back overlap with the way out.
         let aside = ((back - 4.0) / 8.0).clamp(0.0, 1.0);
-        let wish = if done {
-            Vec3::ZERO
-        } else {
-            port.axis() * ((16.0 - back) / 6.0).clamp(0.0, 1.0)
-                + Vec3::new(0.0, 0.0, if way.z < -0.1 { -aside } else { aside })
-        };
-        let stick = p.attitude.inverse().apply(wish);
-        let c = Controls {
-            forward: stick.x,
-            up: stick.y,
-            right: stick.z,
-            ..Controls::default()
-        };
-        let moved = self.free_step(i, &c, orders);
-        if done && p.v.norm() < 0.05 {
-            self.flights[i].leaving = None;
-        }
-        moved
+        let wish = port.axis() * ((16.0 - back) / 6.0).clamp(0.0, 1.0)
+            + Vec3::new(0.0, 0.0, if way.z < -0.1 { -aside } else { aside });
+        (wish, false)
     }
 
     /// The docking computer has the thrusters: the stick asks for a speed, the nose lines up.

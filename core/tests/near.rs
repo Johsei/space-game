@@ -138,6 +138,7 @@ fn no_steering_with_a_speed_of_its_own_crashes_into_the_station() {
 fn after_undocking_turning_is_only_turning() {
     for steering in ALL {
         let mut s = State::new(1, Start::Docked(Port::HIGHWATCH));
+        let docked = s.local(0).attitude.nose();
         s.undock(0);
         // Turning at once must neither stop the ship in the door nor make it drift.
         let turn = Controls {
@@ -154,6 +155,13 @@ fn after_undocking_turning_is_only_turning() {
         }
         run(&mut s, &turn, &with(steering), &ORDERS, 1.0);
         let (before, nose) = (s.local(0).r, s.local(0).attitude.nose());
+        assert!(nose.dot(docked) < 0.6, "it has turned on its way out");
+        // Back again: held on, the nose would by now point straight up and stay there.
+        let turn = Controls {
+            yaw: -0.6,
+            pitch: -0.3,
+            ..Controls::default()
+        };
         run(&mut s, &turn, &with(steering), &ORDERS, 3.0);
         assert!(s.flights[0].fine);
         assert!(s.local(0).attitude.nose().dot(nose) < 0.6, "it turns");

@@ -158,7 +158,7 @@ describe("bridges: the displays", () => {
     const s = real();
     const now = structuredClone(s.now);
     const f = {
-      now, around: structuredClone(s.around), orders: { ...s.orders }, place: s.place, scene: s.scene, nameOf: () => "", armed: false, guns: true, stopping: false,
+      now, around: structuredClone(s.around), orders: { ...s.orders }, place: s.place, scene: s.scene, nameOf: () => "", armed: false, guns: true, stopping: false, seeks: true, picked: "carillon",
       get view() {
         return this.now.fight;
       },

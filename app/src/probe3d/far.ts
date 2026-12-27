@@ -17,6 +17,8 @@ const MIDDLE = 0.2;
 /** On the layer `FULL` stations are as well as they can be told apart from the ship, on `PLAIN` as from afar. Shadows and
  *  small pictures only need the latter. */
 export const [PLAIN, FULL] = [1, 2];
+/** On this one is what throws shadows and is seen by the camera at the bow, but not by the player: the hull around them. */
+export const HULL = 3;
 
 /** So many pictures long everything is drawn as if it were near, even behind the camera: what a model needs on the chip is
  *  ready then, and nothing stops when somebody comes closer or turns around. */

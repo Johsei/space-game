@@ -22,6 +22,7 @@ import { Bridge, ROOM_TURN } from "./bridge/bridge";
 import { buildCarillon, type Carillon, CARILLON_LEVELS } from "./carillon";
 import { type Body, CombatRenderer, type CombatOptions } from "./combat";
 import type { Flying } from "./missiles";
+import { HULL } from "./far";
 import { Fleet, FOE, FRIEND } from "./fleet";
 import { guide, Harbour } from "./harbour";
 import { AimMarks } from "./inside/aim";
@@ -85,6 +86,8 @@ const SEEN: Record<SortieStation, number> = { [MAIN]: 60_000, [WATCH]: 60_000, [
 const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000, [TIDE]: 5200 };
 /** Names of civil vessels are shown from the one distance to the other, m, and how many. */
 const NAMED: readonly [number, number, number] = [70, 1800, 3];
+/** So long the camera takes to get back behind the ship, s. */
+const GIVE_BACK_S = 0.7;
 /** How far a station reaches around its middle, m; for where its name goes. */
 const STATION_M: Record<SortieStation, number> = { [MAIN]: 660, [WATCH]: 200, [SHORE]: 60, [TIDE]: 2420 };
 /** How near its middle has to be for its ports and walls to matter, m. */
@@ -168,6 +171,12 @@ export class SortieRenderer extends CombatRenderer {
   /** How far the camera is at that: 0 = behind the ship as in flight. */
   private aside = 0;
   private gaze: Look = { ...STRAIGHT };
+  /** See `unseen`. */
+  private unseenHull?: THREE.Object3D;
+  /** From outside the camera keeps its direction while the ship turns under it. */
+  private free = false;
+  /** Where ahead and up were when it was let go, and how far it still holds to that, 1 to 0. */
+  private rig?: { dir: THREE.Vector3; up: THREE.Vector3; share: number };
   /** Where the player looks on foot, and whether they are. */
   private stroll: Look = { ...STRAIGHT };
   private strolling = false;
@@ -364,7 +373,26 @@ export class SortieRenderer extends CombatRenderer {
     }
   }
 
+  /** Whether the camera outside keeps its direction, or turns with the ship. */
+  setFree(on: boolean): void {
+    this.free = on;
+  }
+
+  /** How the camera outside is turned against one that follows the ship. */
+  private hold(dt: number): THREE.Quaternion {
+    const now = { dir: this.dir.clone(), up: this.up.clone() };
+    if (this.cam !== "chase" || this.opt.session.now.phase !== SortiePhase.Free) this.rig = undefined;
+    else if (this.free) this.rig = { ...(this.rig ?? now), share: 1 };
+    else if (this.rig && (this.rig.share -= dt / GIVE_BACK_S) <= 0) this.rig = undefined;
+    const { rig } = this;
+    if (!rig) return new THREE.Quaternion();
+    const axes = ({ dir, up }: typeof now) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir, up, dir.clone().cross(up)));
+    const all = axes(rig).multiply(axes(now).invert());
+    return new THREE.Quaternion().slerp(all, THREE.MathUtils.smoothstep(rig.share, 0, 1));
+  }
+
   resetLook(): void {
+    this.rig = undefined;
     this.gaze = { ...STRAIGHT };
     this.opt.onLook(false);
   }
@@ -446,14 +474,28 @@ export class SortieRenderer extends CombatRenderer {
     else if (this.onScope(x, y)) this.opt.onScope(false);
     else {
       // Right before a station its name is gone, but the station itself is big enough to hit.
-      const px = this.host.clientHeight / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
-      const walls = this.stations.map((s) => ({ key: stationKey(s), p: vec(session.around.stations[s]), r: STATION_M[s] }))
-        .filter(({ p, r }) => p.length() < 4 * r).map(({ key, p, r }) => ({ key, mark: this.mark(p), r: (0.8 * r * px) / p.length() }));
-      const other = nearest(this.contacts, 44) ?? walls.find(({ mark, r }) => mark.inside && Math.hypot(mark.x - x, mark.y - y) < Math.max(44, r));
-      session.picked = session.picked === other?.key ? undefined : other?.key;
-      return other !== undefined;
+      const key = nearest(this.contacts, 44)?.key ?? this.wall(x, y);
+      session.pick(session.picked === key ? undefined : key);
+      return key !== undefined;
     }
     return foe !== undefined;
+  }
+
+  /** The station whose walls are under a finger, looked for along the way of the light. */
+  private wall(x: number, y: number): string | undefined {
+    const { camera, host } = this;
+    const way = new THREE.Vector3((2 * x) / host.clientWidth - 1, 1 - (2 * y) / host.clientHeight, 0.5).unproject(camera).sub(camera.position).normalize();
+    const back = this.stationTurn().invert();
+    const near = this.stations.map((s) => ({ s, to: vec(this.opt.session.around.stations[s]).sub(camera.position) })).filter(({ s, to }) => to.length() < 4 * STATION_M[s])
+      .sort((a, b) => a.to.length() - b.to.length());
+    for (const { s, to } of near) {
+      // Longshore is no more than its docks.
+      if (s === SHORE && way.angleTo(to) < Math.atan(STATION_M[s] / to.length())) return stationKey(s);
+      for (let far = 5; far < to.length() + 1.1 * STATION_M[s]; far += Math.max(3, far * 0.02)) {
+        if (this.inside(s, way.clone().multiplyScalar(far).sub(to).applyQuaternion(back))) return stationKey(s);
+      }
+    }
+    return undefined;
   }
 
   protected override get manned(): boolean {
@@ -792,6 +834,7 @@ export class SortieRenderer extends CombatRenderer {
     if (jumps !== this.jumps) {
       this.jumps = jumps;
       this.placed = false;
+      this.rig = undefined;
       this.clearSparks();
     }
     super.moveCamera(view, nose, thrust, dt);
@@ -812,6 +855,7 @@ export class SortieRenderer extends CombatRenderer {
       this.camera.clearViewOffset();
     }
     if (!this.aboard) {
+      this.unseen(false);
       this.showShip(dt);
       // Once the picture runs the bridge is made ready, so that going there does not take a second.
       if (!this.prepared && this.time > REHEARSE_S && this.manned) {
@@ -821,6 +865,7 @@ export class SortieRenderer extends CombatRenderer {
       }
     } else {
       this.sit(view, thrust, dt);
+      this.unseen(this.bridge!.atBridge);
       this.setInner(this.bridge);
       return;
     }
@@ -830,9 +875,10 @@ export class SortieRenderer extends CombatRenderer {
       return;
     }
     const { yaw, pitch, zoom } = this.gaze;
-    const turned = new THREE.Quaternion();
+    const turned = this.hold(dt);
+    const { rig } = this;
     if (yaw || pitch) {
-      turned.setFromAxisAngle(this.up, yaw)
+      turned.multiply(new THREE.Quaternion().setFromAxisAngle(this.up, yaw))
         .multiply(new THREE.Quaternion().setFromAxisAngle(this.dir.clone().cross(this.up), pitch));
     }
     if (this.cam === "nose") {
@@ -844,7 +890,7 @@ export class SortieRenderer extends CombatRenderer {
       this.camera.quaternion.premultiply(turned);
       this.camera.fov = 62;
       this.camera.updateProjectionMatrix();
-    } else if (yaw || pitch || zoom !== 1) {
+    } else if (rig || yaw || pitch || zoom !== 1) {
       this.camera.position.multiplyScalar(zoom).applyQuaternion(turned);
       this.camera.quaternion.premultiply(turned);
     }
@@ -852,6 +898,16 @@ export class SortieRenderer extends CombatRenderer {
     else if (!yaw && !pitch && zoom === 1) this.lastRide();
     if (this.cam === "chase") this.keepOut();
     this.camera.updateMatrixWorld();
+  }
+
+  /** From the bridge the hull around it only showed as beams across the windows, for a dozen draws: there it only throws
+   *  its shadows. */
+  private unseen(on: boolean): void {
+    const hull = on ? this.body : undefined;
+    if (hull === this.unseenHull) return;
+    this.unseenHull?.traverse((o) => o.layers.set(0));
+    hull?.traverse((o) => o.layers.set(HULL));
+    this.unseenHull = hull;
   }
 
   /** Whether the player looks out of the bridge: not at the wreck, nor while choosing a ship. */
@@ -1169,7 +1225,7 @@ export class SortieRenderer extends CombatRenderer {
     const { at } = this.goal();
     const d = now.approach.distanceM;
     // In a fight only what shoots matters.
-    if (!now.threatened && d > 12) {
+    if (!now.threatened && d > 12 && session.seeks) {
       const far = at.length() > 9000 ? at.setLength(9000) : at;
       const mark = this.mark(far);
       const key = stationKey(now.goal);
@@ -1213,7 +1269,7 @@ export class SortieRenderer extends CombatRenderer {
     const vessels = found.sort((a, b) => Number(b.first) - Number(a.first) || a.far - b.far).splice(0).slice(0, most);
     for (const s of this.stations) {
       // The port to dock at has a mark of its own.
-      if (s === now.goal && session.running) continue;
+      if (s === now.goal && session.running && session.seeks) continue;
       const p = vec(around.stations[s]);
       add(stationKey(s), p, STATION_M[s], passingStation(session, s), "station", STATION_NAME[s], p.length() > 3 * STATION_M[s] && p.length() < SEEN[s]);
     }
@@ -1234,7 +1290,8 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override moreScope(s: Scope, map: (p: THREE.Vector3) => THREE.Vector3, turn: (v: THREE.Vector3) => THREE.Vector3,
     range: number): void {
-    const { now, around } = this.opt.session;
+    const { session } = this.opt;
+    const { now, around } = session;
     const back = this.stationTurn();
     /** A circle about an axis of the station frame, seen on the map. */
     const circle = (centre: THREE.Vector3, r: number, across: THREE.Vector3, other: THREE.Vector3, angle: number, color: THREE.Color, corners = 12) => {
@@ -1250,7 +1307,7 @@ export class SortieRenderer extends CombatRenderer {
     for (const station of this.stations) {
       const c = vec(around.stations[station]);
       if (c.length() > range * 1.02) continue;
-      const color = station === now.goal ? GOAL : LINE;
+      const color = session.picked === stationKey(station) ? GOAL : LINE;
       const at = map(c);
       s.stalk(at, color);
       if (station === MAIN) {
@@ -1276,7 +1333,7 @@ export class SortieRenderer extends CombatRenderer {
       const p = vec(around.traffic[i]);
       if (p.length() < range) s.dot(map(p), 0.022, CIVIL, 1.1);
     });
-    if (now.approach.distanceM > 12 && now.approach.distanceM < range) s.dot(map(this.goal().at), 0.03, GOAL, 1.8);
+    if (session.seeks && now.approach.distanceM > 12 && now.approach.distanceM < range) s.dot(map(this.goal().at), 0.03, GOAL, 1.8);
     const here = vec(this.opt.session.view.position);
     // Boarders blink in a colour of their own.
     for (const b of around.boats) {

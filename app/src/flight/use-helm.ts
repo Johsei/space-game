@@ -103,9 +103,9 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     setLever(x);
   };
 
-  /** Where the player looks from. Changes nothing about what the hands are doing. */
-  const look = (view: HelmSetup["view"]) => {
-    const next = { ...setup, view };
+  /** Where the player looks from, and how. Changes nothing about what the hands are doing. */
+  const look = (part: Partial<Pick<HelmSetup, "view" | "cameraFree">>) => {
+    const next = { ...setup, ...part };
     storeSetup(next);
     setSetup(next);
   };

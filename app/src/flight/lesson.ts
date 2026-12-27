@@ -56,7 +56,7 @@ export function coach(f: Flight, { step, fastMPerS }: Lesson, setup: HelmSetup, 
       return { n: 5, title: "Übungsdrohne", show: "fire", text: `Sie ist vor dem Bug: Drück „Rakete“${key("V")}. Bei mehreren Gegnern tippst du vorher an, wen du meinst.` };
     case LessonStep.Ask:
       if (now.clearance === SortieClearance.Asked) return { n: 6, title: "Andocken", text: "Highwatch prüft, ob ein Platz frei ist …" };
-      return { n: 6, title: "Andocken", show: "ask", text: `Ohne Erlaubnis lässt dich keine Station herein. Tipp auf „Andocken anfragen“${key("H")}.` };
+      return { n: 6, title: "Andocken", show: "ask", text: `Ohne Erlaubnis lässt dich keine Station herein. Tipp oben auf das Funkzeichen und dann auf „Andocken anfragen“${key("H")}.` };
     case LessonStep.Dock:
       if (f.orders.autopilot) return { n: 6, title: "Andocken", text: "Der Autopilot bringt dich ins Dock. Ein Finger auf die Steuerung, und du fliegst wieder selbst." };
       if (now.berthing) return { n: 6, title: "Andocken", text: "Die Andockhilfe hält das Schiff gerade. Schieben musst du.", autopilot: true };

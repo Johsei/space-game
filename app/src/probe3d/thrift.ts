@@ -10,6 +10,8 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { HULL, PLAIN } from "./far";
+
 type Picture = THREE.Node<"vec4">;
 
 /** What the edges are found in: already the colours of the screen, which fit into 4 bytes. */
@@ -154,8 +156,9 @@ export function thriftyShadow(sun: THREE.DirectionalLight, wide?: Wide): void {
       made.depthTexture.type = THREE.UnsignedShortType;
       return made;
     };
-    // Layer 1 is only for shadows, see `Afar.cast`.
-    light.shadow.camera.layers.enable(1);
+    // Two layers are only for shadows, see `far.ts`.
+    light.shadow.camera.layers.enable(PLAIN);
+    light.shadow.camera.layers.enable(HULL);
     return node;
   });
   (sun.shadow as unknown as { shadowNode: unknown }).shadowNode = !far ? near : Fn(() => {

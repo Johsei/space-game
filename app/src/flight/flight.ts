@@ -6,12 +6,12 @@ import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene,
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
-  type BoatView, footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
+  type BoatView, footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieClearance, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
   sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView, type TripView,
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
-import { boardersOf, markOf } from "./contacts";
+import { boardersOf, inCall, markOf, stationKey, stationOf, STATIONS_AT } from "./contacts";
 import { hunted } from "./stealth";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
 
@@ -334,7 +334,10 @@ export abstract class Flight implements FightSource {
   }
 
   order(o: Partial<SortieOrders>): void {
-    if (o.autopilot || o.berth) this.inputs.release();
+    if (o.autopilot || o.berth) {
+      this.inputs.release();
+      if (!this.now.threatened) this.picked = stationKey(this.now.goal);
+    }
     // Both turn the nose: the way into the port comes first.
     Object.assign(this.orders, o, o.berth && { pointing: SortiePointing.Free });
     this.onChange();
@@ -365,6 +368,33 @@ export abstract class Flight implements FightSource {
     if (markOf(this, this.picked)) return this.picked;
     const { aim } = this.view;
     return this.armed && aim && (!this.hunt || hunted(this.hunt)) ? this.keyOf(aim.id) : undefined;
+  }
+
+  /** Chooses anything in sight by its name on the map, or nothing. A station becomes the one the ship's pilot flies to,
+   *  unless another one has already been asked for a port. */
+  pick(key: string | undefined): void {
+    if (key === undefined) this.marked.clear();
+    this.picked = key;
+    const station = key === undefined ? undefined : stationOf(key);
+    if (station !== undefined && station !== this.now.goal && this.pilot && this.lesson === undefined
+      && this.now.clearance === SortieClearance.None && STATIONS_AT[this.now.body].includes(station)) this.aimFor(station);
+    this.onChange();
+  }
+
+  /** Whether the station the ship's pilot would fly to is what the player has chosen. */
+  get seeks(): boolean {
+    return this.picked !== undefined && this.picked === stationKey(this.now.goal);
+  }
+
+  /** Whether a station would hear a call. */
+  hears(station: SortieStation): boolean {
+    return inCall(this.now, station);
+  }
+
+  /** Permission to dock was given before the player could ask for it: then that station is chosen from the start.
+   *  Otherwise nothing is, also after undocking. */
+  protected expected(): void {
+    if (this.running && this.now.clearance !== SortieClearance.None) this.picked = stationKey(this.now.goal);
   }
 
   /** The nose goes to it and stays there; again, and it is free. */
@@ -419,6 +449,8 @@ export abstract class Flight implements FightSource {
     this.marked.clear();
     this.staying = false;
     if (this.running) this.lastWords.clear();
+    else this.picked = undefined;
+    this.expected();
     this.onChange();
   }
 }

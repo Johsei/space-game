@@ -27,6 +27,8 @@ export interface HelmSetup {
   holoAxes: "ship" | "orbit" | "ecliptic";
   /** Where the player looks from: behind the ship, its bridge or the bow. */
   view: "chase" | "bridge" | "nose";
+  /** From outside: the camera turns with the ship, or stays as it is while the ship turns. */
+  cameraFree: boolean;
   /** What speed is measured against, and what "Stopp" stops against. */
   reference: "auto" | "orbit" | "station";
   /** Names beside the symbols of the controls. */
@@ -41,7 +43,7 @@ export interface HelmSetup {
 
 export const DEFAULT_SETUP: HelmSetup = {
   control: "free", stick: "height", stopTurning: true, jets: "agile", roll: false, invert: false, fine: true,
-  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", reference: "auto", names: false, bowCamera: true, frameRate: true,
+  engineBurn: 1, jetBurn: 0.1, holo: "small", holoPlace: "right", holoAxes: "ship", view: "chase", cameraFree: false, reference: "auto", names: false, bowCamera: true, frameRate: true,
 };
 
 /** Whom one can be, by the number that others are told; keys of `probe3d/people`. */

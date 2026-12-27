@@ -42,11 +42,12 @@ B612 für Überschriften, Werte und Tasten, die Schrift des Geräts für Text zu
 | Ort | Was |
 |---|---|
 | oben links | Zustand: Tempo, Hülle, Tank, Crew, Waffen; darunter Raketenrohre als Striche und der Vorrat; daneben Menü und Blick |
-| oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte. Kurz vor dem Dock die Bugkamera |
+| oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte. Kurz vor dem Dock die Bugkamera. Darunter klein: Kamera am Schiff oder frei |
+| links neben dem Hologramm (hochkant darunter) | was gewählt ist: Name, Entfernung, Annäherung, Freigabe. Darunter der Funkknopf, der aufklappt, was man sagen kann (E-071) |
 | oben Mitte | Warnungen und Meldungen |
 | links unten | Schub: Hebel, darunter „Stopp“, daneben der Stick für die kleinen Düsen |
 | rechts unten | Lenken |
-| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete. Darüber, was zur Markierung gehört: „Andocken anfragen“, „Ausrichten“. Im Gefecht ist „Ausrichten“ auch ohne Markierung da und nimmt den Feind, der der Nase am nächsten ist |
+| über dem rechten Stick | was der Moment braucht: Andockhilfe, Köder, Rakete. Darüber, was zur Markierung gehört: „Ausrichten“. Im Gefecht ist „Ausrichten“ auch ohne Markierung da und nimmt den Feind, der der Nase am nächsten ist |
 
 Links ist alles, was das Schiff bewegt, rechts alles, was es dreht. Wer das Hologramm nach links legt, bekommt Zustand und Menü rechts.
 

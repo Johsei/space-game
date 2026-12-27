@@ -5,6 +5,7 @@ import type { Moment } from "@/combat/session";
 import type { CrewGear } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
 import type { ShipModel, SortieOrbit, SortieStation, SortieView } from "@/core/sortie";
+import { stationKey } from "@/flight/contacts";
 import { Flight, surroundings } from "@/flight/flight";
 
 import type { Player } from "./link";
@@ -184,11 +185,13 @@ export abstract class OnlineSession extends Flight {
 
   aimFor(station: SortieStation): void {
     this.client.aimFor(station);
+    this.picked = stationKey(station);
     this.onChange();
   }
 
   ask(station: SortieStation): void {
     this.client.ask(station);
+    this.picked = stationKey(station);
     this.onChange();
   }
 

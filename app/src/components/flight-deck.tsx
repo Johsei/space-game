@@ -18,11 +18,12 @@ import { WalkControls } from "@/components/walk-controls";
 import { SortieView } from "@/components/sortie-view";
 import { Scroll } from "@/components/scroll";
 import { StealthGauge } from "@/components/stealth-gauge";
+import { TargetPanel } from "@/components/target-panel";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { factsOf, type SortieOrbit, SortieClearance, SortiePhase, SortiePointing, SortieBody, SortieReference, ShipWatch, standingLimitMPerS2 } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortiePhase, SortiePointing, SortieBody, SortieReference, ShipWatch, standingLimitMPerS2 } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
-import { hailed, stationOf, STATIONS_AT } from "@/flight/contacts";
+import { contactOf, hailed, stationKey, stationOf, STATIONS_AT } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
 import { coach, LESSONS } from "@/flight/lesson";
 import { WARPS } from "@/flight/sortie";
@@ -115,6 +116,7 @@ export function FlightDeck({
   const [fold, setFold] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [bar, setBar] = useState(0);
+  const [targetHeight, setTargetHeight] = useState(0);
   const [orbit, setOrbit] = useState<SortieOrbit>();
   const [banner, setBanner] = useState<Banner>();
   const [problem, setProblem] = useState<{ text: string; fatal: boolean }>();
@@ -164,7 +166,7 @@ export function FlightDeck({
   session.orders.reference = REFERENCE[setup.reference];
   if (session.alone) session.figure = figureOf(setup.figure, "");
   const camera = setup.view;
-  const setCamera = (view: HelmSetup["view"]) => helm.look(view);
+  const setCamera = (view: HelmSetup["view"]) => helm.look({ view });
   const toggleBridge = () => setCamera(camera === "bridge" ? "chase" : "bridge");
 
   const now = session.now;
@@ -282,18 +284,24 @@ export function FlightDeck({
   const warning = !begun ? undefined : free ? status ?? alarm(now, hunt ? undefined : orbit) : berthed ? status : undefined;
   const guide = flying && !map && session.lesson ? coach(session, session.lesson, setup, keyboard) : undefined;
   const hint = docking && (!guide || now.berthing) ? dockHint(now, bow !== undefined) : undefined;
-  const heard = flying && !map && !docking && !now.threatened ? clearance(now) : undefined;
-  const target = flying && !hunt && session.pilot && !now.threatened && !session.orders.autopilot ? hailed(session) : undefined;
-  /** There is somebody to ask who has not said yes yet. */
-  const asking = target !== undefined && (!guide || guide.show === "ask");
+  const contact = flying && !map && !hunt && session.picked !== undefined && (!guide || guide.show === "ask" || session.seeks) ? contactOf(session, session.picked) : undefined;
+  // What is chosen says so itself.
+  const heard = flying && !map && !docking && !now.threatened && !(contact && session.seeks) ? clearance(now) : undefined;
   const heading = flying ? session.heading : undefined;
   const mirrored = setup.holo !== "off" && setup.holoPlace === "left";
+  /** What stands in the corner with the hologram, and beside it (below it on a narrow phone) what is chosen. */
+  const box = bow ? { width: bow.width, height: bow.height + 38 } : corner && setup.holoPlace !== "bottom" ? { width: corner.size, height: corner.size } : { width: 0, height: 10 };
+  const edge = mirrored ? insets.left : insets.right;
+  const rig = flying && !map && camera === "chase";
+  const targetAt = wide ? { top: insets.top + 8 + (box.width ? 0 : 10), side: edge + (box.width ? box.width + 18 : rig ? 60 : 12), width: 158 }
+    : { top: insets.top + 14 + box.height, side: edge + (rig ? 58 : 12), width: 150 };
+  const targetEnd = contact ? targetAt.top + targetHeight + 6 : 0;
   // On a narrow phone it stands below the buttons beside the dial: four of them once one can get up.
-  const alarmTop = onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
-    : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0));
+  const alarmTop = Math.max(targetEnd, onFoot && !map ? insets.top + 100 : map ? insets.top + (wide ? 12 : 210)
+    : insets.top + (wide ? 12 : Math.max(session.armed && session.mayWalk && (camera === "bridge" || now.intruders) ? 210 : 150, corner && setup.holoPlace !== "bottom" ? 16 + corner.size : 0)));
   /** Beside the buttons at the dial, before the hologram. */
   const canStand = (camera === "bridge" || berthed || now.intruders) && !onFoot && session.mayWalk;
-  const taken = 132 + 52 * [true, canStand, true, session.armed && flying, looked].filter(Boolean).length;
+  const taken = 132 + 52 * [true, canStand, true, session.armed && flying, looked || (rig && setup.cameraFree)].filter(Boolean).length;
   const between = mirrored ? { left: insets.left + 190, right: insets.right + taken } : { left: insets.left + taken, right: insets.right + 190 };
   const need = alerts(fight);
   const arcs: Arc[] = [
@@ -338,7 +346,7 @@ export function FlightDeck({
   /** Room for them down to the edge; what is longer scrolls. */
   const below = height - besideTop - insets.bottom - 12;
   /** Above the row of symbols between the sticks. */
-  const row = insets.bottom + (asking || heading !== undefined ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
+  const row = insets.bottom + (heading !== undefined ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
     setup, view: fight, throttle, onThrottle: helm.grab, onStop: helm.stop, stopping: session.stopping,
     auto: session.orders.autopilot || session.orders.berth, show: guide?.show ?? advice?.show,
@@ -364,7 +372,8 @@ export function FlightDeck({
       <>
         {session.pilot && <Row title="Ziel">
           {STATIONS_AT[now.body].map((p) => (
-            <TouchButton key={p} label={STATION_NAME[p]} testID={`goal-${p}`} height={40} active={now.goal === p} onTap={() => session.aimFor(p)} />
+            <TouchButton key={p} label={STATION_NAME[p]} testID={`goal-${p}`} height={40} active={session.picked === stationKey(p)}
+              onTap={() => (session.picked === stationKey(p) ? session.pick(undefined) : session.aimFor(p))} />
           ))}
         </Row>}
         {free && <Row title="Nase">
@@ -406,7 +415,7 @@ export function FlightDeck({
     <Named value={named}>
     <View style={styles.root}>
       {visible && (
-        <SortieView key={picture} session={session} quality={quality} full={graphics.full} profile={graphics.profile} light={light} camera={camera} map={covered}
+        <SortieView key={picture} session={session} quality={quality} full={graphics.full} profile={graphics.profile} light={light} camera={camera} free={setup.cameraFree} map={covered}
           scope={spot} bow={bow} cover={cover} onLook={setLooked} onScope={(long) => (long ? toggleMap() : setZoom((z) => z + 1))} onFrame={frame}
           onProblem={(text, fatal) => setProblem({ text, fatal })} onStrain={graphics.strained} onLost={graphics.lost}
           onReady={(r) => {
@@ -450,10 +459,6 @@ export function FlightDeck({
         <HelmControls {...engine} wide={wide} width={width} height={height} bottom={insets.bottom} fine={now.fine} onInput={thumbs} marked={<>
           {docking && !setup.bowCamera && (
             <TouchButton icon="camera" label="Bugkamera" testID="bow-open" height={46} onTap={() => helm.change({ ...setup, bowCamera: true })} />
-          )}
-          {asking && (
-            <TouchButton icon="hail" label="Andocken anfragen" testID="flight-ask" height={46} lit={guide?.show === "ask"}
-              active={target === now.goal && now.clearance === SortieClearance.Asked} onTap={hail} />
           )}
           {!hunt && session.mayWalk && session.prey !== undefined && ([["pod", "Enterkapsel", true], ["suit", "Enteranzug", false]] as const).map(([icon, name, pod]) => (
             <TouchButton key={icon} icon={icon} label={name} testID={`board-${icon}`} height={46} fight disabled={now.readyS > 0}
@@ -502,7 +507,7 @@ export function FlightDeck({
                   <TouchButton icon="helmet" label="Gefechtsstand" testID="flight-battle-open" active={panel === "battle"}
                     onTap={() => openPanel(panel === "battle" ? undefined : "battle")} />
                 )}
-                {looked && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
+                {(looked || (rig && setup.cameraFree)) && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
               {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
               {wide && map && orbit && !hunt && <OrbitTable orbit={orbit} body={now.body} />}
@@ -550,6 +555,21 @@ export function FlightDeck({
       {bow && manned && (
         <View style={{ position: "absolute", left: bow.x, top: bow.y }} pointerEvents="box-none">
           <BowCamera session={session} width={bow.width} height={bow.height} onClose={() => helm.change({ ...setup, bowCamera: false })} />
+        </View>
+      )}
+
+      {contact && (
+        <TargetPanel session={session} contact={contact} right={!mirrored} width={targetAt.width} lit={guide?.show === "ask"} onHeight={setTargetHeight}
+          style={{ top: targetAt.top, [mirrored ? "left" : "right"]: targetAt.side }} />
+      )}
+      {rig && (
+        <View style={{ position: "absolute", top: insets.top + 14 + box.height, [mirrored ? "left" : "right"]: edge + 10 }}>
+          <TouchButton icon={setup.cameraFree ? "cameraFree" : "cameraShip"} label={setup.cameraFree ? "Kamera frei" : "Kamera am Schiff"} testID="flight-rig" width={40} height={38}
+            active={setup.cameraFree} onTap={() => {
+              helm.look({ cameraFree: !setup.cameraFree });
+              setBanner({ text: setup.cameraFree ? "Kamera folgt dem Schiff" : "Kamera frei: Das Schiff dreht sich unter ihr", bad: false });
+              clock.current.banner = performance.now() + 1800;
+            }} />
         </View>
       )}
 

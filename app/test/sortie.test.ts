@@ -371,8 +371,10 @@ describe("what is marked", () => {
     const s = new SortieSession(1, SortieStart.Docked);
     s.undock();
     assert.equal(s.now.goal, SortieStation.Highwatch);
-    assert.equal(hailed(s), SortieStation.Highwatch, "nothing marked: the goal");
-    s.picked = stationKey(SortieStation.Longshore);
+    assert.equal(s.picked, undefined, "nothing is chosen after undocking");
+    assert.equal(hailed(s), undefined, "so there is nobody to call");
+    s.pick(stationKey(SortieStation.Longshore));
+    assert.ok(s.seeks, "the ship's pilot would fly there, too");
     assert.equal(hailed(s), SortieStation.Longshore);
     s.ask(SortieStation.Longshore);
     wait(s, 1);
@@ -383,6 +385,10 @@ describe("what is marked", () => {
     assert.match(clearance(s.now)!.text, /Longshore: Andocken frei/);
     assert.equal(s.now.guided, false, "still 8 km away");
     assert.equal(hailed(s), undefined, "it has answered");
+    s.pick(stationKey(SortieStation.Highwatch));
+    assert.equal(s.now.goal, SortieStation.Longshore, "looking at another one does not give the permission away");
+    s.pick(undefined);
+    assert.equal(s.now.clearance, SortieClearance.Granted);
   });
 
   it("the nose finds stations and ships in sight, nothing else", () => {

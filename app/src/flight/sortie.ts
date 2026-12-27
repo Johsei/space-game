@@ -8,6 +8,7 @@ import type { RoomSkill, RoomSky } from "@/core/room";
 import { botName } from "@/online/words";
 
 import { blend, turn } from "./blend";
+import { stationKey } from "./contacts";
 import { Flight, surroundings } from "./flight";
 
 /** Steps of the time-lapse. */
@@ -37,6 +38,7 @@ export class SortieSession extends Flight {
     this.lesson = this.flight.lesson();
     this.hunt = this.flight.hunt();
     this.armed = start === SortieStart.Raid || level !== undefined;
+    this.expected();
   }
 
   /** A fight against wave after wave of real ships. */
@@ -90,10 +92,12 @@ export class SortieSession extends Flight {
   }
 
   aimFor(station: SortieStation): void {
+    this.picked = stationKey(station);
     this.become(this.flight.aimFor(station));
   }
 
   ask(station: SortieStation): void {
+    this.picked = stationKey(station);
     this.become(this.flight.ask(station));
   }
 
@@ -223,7 +227,10 @@ export class SortieSession extends Flight {
     if (this.lesson) {
       const step = this.lesson.step;
       this.lesson = next.lesson();
-      if (this.lesson!.step !== step) this.armed = this.lesson!.step === LessonStep.Shoot;
+      if (this.lesson!.step !== step) {
+        this.armed = this.lesson!.step === LessonStep.Shoot;
+        if (this.lesson!.step === LessonStep.Ask) this.picked = stationKey(this.now.goal);
+      }
     }
     if (!smooth && this.warp === 1) this.onChange();
   }

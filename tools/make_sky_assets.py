@@ -8,9 +8,9 @@ and credits: app/public/textures/CREDITS.md), stars.8.json from github.com/ofroh
 stars down to magnitude 8, BSD-3) and point_map.fits from the bucket stpubdata, gaia/gaia_dr3/public/hats/gaia
 (ESA/Gaia/DPAC: how many of its 1.8 billion stars stand in each of 786432 equal pieces of the sky).
 Output: textures/*.jpg (equirectangular, longitude -180 deg at the left edge, north up), stars-8m.bin and
-textures/milky-way.webp. Needs Pillow and numpy.
+textures/milky-way-4k.webp. Needs Pillow and numpy.
 
-milky-way.webp: ecliptic of J2000, longitude -180 deg at the left edge, north up; grey is the logarithm of the
+milky-way-4k.webp: ecliptic of J2000, longitude -180 deg at the left edge, north up; grey is the logarithm of the
 number of stars, black 1.5 thousand and white 1.5 million per square degree.
 
 stars-8m.bin: 8 bytes per star, brightest first, little endian: int16 x, y, z (unit vector
@@ -109,7 +109,7 @@ def nested(order: int, z: np.ndarray, phi: np.ndarray) -> np.ndarray:
 def milky_way(src: pathlib.Path, out: pathlib.Path) -> None:
     raw = (src / "point_map.fits").read_bytes()
     count = np.frombuffer(raw[-(len(raw) - FITS_HEAD):], ">i8", 12 * 4 ** 8).astype(np.float64)
-    w, h = 6144, 3072
+    w, h = 8192, 4096
     lon = ((np.arange(w) + 0.5) / w * 2 - 1) * np.pi
     lat = (0.5 - (np.arange(h) + 0.5) / h)[:, None] * np.pi
     x, y, z = np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.broadcast_to(np.sin(lat), (h, w))
@@ -118,15 +118,15 @@ def milky_way(src: pathlib.Path, out: pathlib.Path) -> None:
     per = count[nested(8, z, np.arctan2(y, x))] / (41252.96 / count.size)
     grey = np.log(np.maximum(per, 1) / 1500) / math.log(1_500_000 / 1500)
     # Two fields in Auriga that the catalogue goes much deeper in: bright patches with straight edges.
-    box = grey[980:1130, 4330:4510]
+    box = grey[1307:1507, 5773:6013]
     deep = box > 0.565
     box[deep] -= np.median(box[deep]) - np.median(box[~deep])
     img = Image.fromarray((np.clip(grey, 0, 1) * 255).astype(np.uint8))
-    img.filter(ImageFilter.GaussianBlur(4)).resize((3072, 1536), Image.LANCZOS).save(out, quality=78, method=6)
+    img.filter(ImageFilter.GaussianBlur(3.2)).resize((4096, 2048), Image.LANCZOS).save(out, quality=93, method=6)
 
 
 if __name__ == "__main__":
     source, public = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     textures(source, public / "textures")
     stars(source, public / "stars-8m.bin")
-    milky_way(source, public / "textures/milky-way.webp")
+    milky_way(source, public / "textures/milky-way-4k.webp")

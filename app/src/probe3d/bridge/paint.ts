@@ -62,7 +62,7 @@ const flight: Painter = (g, d, c, time) => {
     write(g, "Ziel", 560, 168, 38, c.dim);
     write(g, d.goal, 560, 232, 62, c.text, 700, "left", W - 612);
     write(g, d.distance, 560, 318, 74, c.accent, 700, "left", W - 612);
-    write(g, `Annäherung ${d.closing}`, 560, 376, 38, c.dim, 500, "left", W - 612);
+    if (d.closing) write(g, `Annäherung ${d.closing}`, 560, 376, 38, c.dim, 500, "left", W - 612);
   }
   write(g, "Höhe", 52, 400, 38, c.dim);
   write(g, d.height, 52, 462, 60, c.text, 650, "left", 440);
