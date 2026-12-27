@@ -118,6 +118,10 @@ export interface Inner {
   /** How bright it is drawn, whatever the light outside asks for. */
   readonly exposure: number;
   readonly contactRadius: number;
+  /** Its soft shadows were worked out beforehand (inside/floors.ts); `soften` says how much it should show of them: all where
+   *  the picture has none of its own. */
+  readonly softened: boolean;
+  soften(share: number): void;
 }
 
 /** Where a small second picture lies over the first, CSS pixels. */
@@ -468,6 +472,7 @@ export abstract class View implements Bench {
   }
 
   private get contactGoal(): number {
+    if (this.inner?.softened && !qualityOf(this.opt.quality).cinema) return 0;
     return this.adaptive.plain || (this.inner !== undefined && this.opt.profile?.bare === true && !this.halted) ? 0 : 1;
   }
 
@@ -791,6 +796,7 @@ export abstract class View implements Bench {
     const { contactShare, contactGoal } = this;
     contactShare.value += THREE.MathUtils.clamp(contactGoal - contactShare.value, -dt / FADE_S, dt / FADE_S);
     if (this.halted) contactShare.value = contactGoal;
+    this.inner?.soften(this.shadowed ? 1 - contactShare.value : 1);
     if (this.leftAt !== undefined && this.time - this.leftAt > KEPT_S) {
       this.leftAt = undefined;
       this.room!.pass.setSize(8, 8);
