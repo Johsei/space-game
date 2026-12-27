@@ -380,7 +380,6 @@ export class SolarRenderer {
       }
     });
 
-    this.starScene.add(buildSky(opt.starsUrl));
     // Colours are used as they are (the shaders write display values), so no conversion.
     const loader = new THREE.TextureLoader();
     const load = (file: string, done?: () => void) => {
@@ -393,6 +392,7 @@ export class SolarRenderer {
       this.textures.push(t);
       return t;
     };
+    this.starScene.add(buildSky(opt.starsUrl, load("milky-way-4k.webp")));
     const sphere = new THREE.SphereGeometry(1, 96, 64);
     // Sun
     const sunMat = new THREE.ShaderMaterial({

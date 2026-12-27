@@ -1,20 +1,21 @@
 // The real sky around the ship: every star down to magnitude 8 at its place, in its brightness and colour, and behind
 // them the Milky Way as the Gaia satellite counted it, 1.8 billion stars with the dark clouds of dust before them
-// (tools/make_sky_assets.py). Axes: ecliptic of J2000; whoever uses it turns the group.
+// (tools/make_sky_assets.py), with a grain of stars too faint for the catalogue (`star-field.ts`). Axes: ecliptic of J2000; whoever uses it turns the group.
 import {
-  attribute, cameraProjectionMatrix, exp, Fn, length, max, mix, modelViewMatrix, normalize, positionGeometry, positionLocal, screenSize,
-  smoothstep, texture, uv, vec2, vec3, vec4,
+  abs, attribute, cameraProjectionMatrix, dFdx, dFdy, exp, Fn, length, log2, max, mix, modelViewMatrix, normalize, positionGeometry,
+  positionLocal, screenSize, select, smoothstep, step, texture, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { BAND, GRAIN, grain } from "../star-field";
 import { starColor } from "./heavens";
 import { KEEP_NORMALS } from "./normals";
 
 /** Files in app/public. */
 const STARS = "/stars-8m.bin";
-const GALAXY = "milky-way.webp";
+const GALAXY = "milky-way-4k.webp";
 /** Smallest width of a star's quad in pixels; about half of it glows. */
-const LEAST_PX = 3.7;
+const LEAST_PX = 3.3;
 /** In a picture of fewer lines than this the quads are bigger, and the stars have to be as much fainter. */
 const FULL_LINES = 800;
 
@@ -30,21 +31,34 @@ export class Stars {
     map.generateMipmaps = false;
     map.minFilter = THREE.LinearFilter;
     map.wrapS = THREE.RepeatWrapping;
+    const faint = new THREE.DataTexture(grain(), GRAIN.size, GRAIN.size, THREE.RedFormat);
+    faint.wrapS = faint.wrapT = THREE.RepeatWrapping;
+    faint.magFilter = THREE.LinearFilter;
+    faint.minFilter = THREE.LinearMipmapLinearFilter;
+    faint.generateMipmaps = true;
+    faint.needsUpdate = true;
     const mat = this.glow();
     mat.side = THREE.BackSide;
     mat.colorNode = Fn(() => {
       const d = normalize(positionLocal).toVar();
       const v = texture(map, vec2(d.y.atan(d.x).div(2 * Math.PI).add(0.5), d.z.clamp(-1, 1).asin().div(Math.PI).add(0.5))).r.toVar();
-      // The map holds the logarithm, over a range of 1000; eyes squeeze that to about 60. The dark sky
-      // between the stars stays black.
-      const b = max(exp(v.sub(1).mul(4.1)).sub(0.045), 0);
-      return mix(vec3(0.55, 0.66, 1), vec3(1, 0.82, 0.64), smoothstep(0.4, 0.8, v)).mul(b).mul(0.42).mul(light);
+      const b = max(exp(v.sub(1).mul(BAND.steep)).sub(BAND.floor), 0).mul(BAND.power);
+      const haze = mix(vec3(...BAND.thin), vec3(...BAND.dense), smoothstep(BAND.from, BAND.to, v)).mul(b);
+      // The grain lies on a cube, the least stretched of simple ways; no seam in its sharpness, as that follows the direction
+      const a = abs(d).toVar();
+      const onZ = step(a.x, a.z).mul(step(a.y, a.z));
+      const onY = step(a.x, a.y);
+      const face = select(onZ.greaterThan(0.5), vec3(d.x, d.y, d.z), select(onY.greaterThan(0.5), vec3(d.z, d.x, d.y), vec3(d.y, d.z, d.x))).toVar();
+      const size = max(length(dFdx(d)), length(dFdy(d))).mul(GRAIN.tiles * GRAIN.size / 2);
+      const seed = texture(faint, face.xy.div(face.z).mul(GRAIN.tiles / 2)).level(max(log2(size), 0)).r;
+      const far = seed.mul(exp(v.sub(1).mul(GRAIN.steep)).mul(GRAIN.many).add(GRAIN.few));
+      return haze.add(vec3(0.82, 0.89, 1).mul(far)).add(vec3(...BAND.dark)).mul(light);
     })();
     const dome = new THREE.Mesh(new THREE.SphereGeometry(far, 48, 32), mat);
     dome.renderOrder = -45;
     dome.frustumCulled = false;
     this.group.add(dome);
-    this.trash.push(map, dome.geometry);
+    this.trash.push(map, faint, dome.geometry);
     fetch(STARS)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((b) => !this.gone && this.add(new DataView(b)))
@@ -66,7 +80,7 @@ export class Stars {
       for (let k = 0; k < 3; k++) dir[3 * i + k] = data.getInt16(8 * i + 2 * k, true) / 32767;
       // Light falls by 100^(1/5) per magnitude; eyes squeeze that range together.
       const flux = Math.pow(2.512, 2 - (data.getUint8(8 * i + 6) / 25 - 2));
-      const b = 1.25 * Math.pow(flux, 0.66);
+      const b = 3.2 * Math.pow(flux, 0.62);
       const [r, g, bl] = starColor(data.getUint8(8 * i + 7) * 100);
       look.set([b * r, b * g, b * bl, 0.9 + 0.6 * Math.pow(flux, 0.33)], 4 * i);
     }

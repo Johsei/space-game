@@ -1,9 +1,11 @@
 // The sky behind everything: the 41,411 stars down to magnitude 8 at their real
-// places, brightness and colour (tools/make_sky_assets.py), and a hint of the Milky Way along
-// the real galactic plane. Decoration on real data: parallax is far below a pixel anywhere in
+// places, brightness and colour (tools/make_sky_assets.py), and the Milky Way as Gaia counted it,
+// the same as in flight (`probe3d/stars.ts`, `star-field.ts`). Decoration on real data: parallax is far below a pixel anywhere in
 // the solar system. Frame: ecliptic of J2000, like the scene.
 
 import * as THREE from "three";
+
+import { BAND, GRAIN, grain } from "../star-field";
 
 const STAR_VERTEX = /* glsl */ `
 attribute float aMag;
@@ -39,33 +41,25 @@ void main() {
 }
 `;
 
-// Galactic north pole at ecliptic longitude 180.02 deg, latitude 29.81 deg; galactic centre at
-// 266.84 deg, -5.54 deg (J2000).
+const num = (x: number) => x.toFixed(5);
+const rgb = (c: readonly number[]) => `vec3(${c.map(num).join(", ")})`;
+
+// The same sums as in `probe3d/stars.ts`; the map holds the logarithm of the count. Display values here, light there.
 const BAND_FRAGMENT = /* glsl */ `
 varying vec3 vDir;
-const vec3 POLE = vec3(-0.86767, -0.00030, 0.49714);
-const vec3 CENTRE = vec3(-0.05487, -0.99383, -0.09654);
-float hash(vec3 p) {
-  p = fract(p * 0.3183099 + 0.1) * 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-float noise(vec3 x) {
-  vec3 i = floor(x);
-  vec3 f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
+uniform sampler2D uMap;
+uniform sampler2D uGrain;
 void main() {
   vec3 d = normalize(vDir);
-  float b = dot(d, POLE);
-  float c = dot(d, CENTRE) * 0.5 + 0.5;
-  float n = 0.55 * noise(d * 6.0) + 0.3 * noise(d * 15.0) + 0.15 * noise(d * 37.0);
-  float width = mix(0.10, 0.19, c * c);
-  float glow = exp(-(b * b) / (width * width)) * mix(0.35, 1.0, c * c) * (0.45 + 0.9 * n);
-  float dust = exp(-(b * b) / 0.0025) * smoothstep(0.42, 0.68, n) * 0.6;
-  vec3 col = mix(vec3(0.55, 0.65, 0.95), vec3(1.0, 0.86, 0.68), c);
-  gl_FragColor = vec4(col * glow * (1.0 - dust) * 0.2, 1.0);
+  float v = textureLod(uMap, vec2(atan(d.y, d.x) / 6.2831853 + 0.5, asin(clamp(d.z, -1.0, 1.0)) / 3.1415927 + 0.5), 0.0).r;
+  vec3 col = mix(${rgb(BAND.thin)}, ${rgb(BAND.dense)}, smoothstep(${num(BAND.from)}, ${num(BAND.to)}, v))
+    * max(exp((v - 1.0) * ${num(BAND.steep)}) - ${num(BAND.floor)}, 0.0) * ${num(BAND.power)};
+  vec3 a = abs(d);
+  vec3 f = a.z >= a.x && a.z >= a.y ? d : (a.y >= a.x ? d.zxy : d.yzx);
+  float size = max(length(dFdx(d)), length(dFdy(d))) * ${num(GRAIN.tiles * GRAIN.size / 2)};
+  float seed = textureLod(uGrain, f.xy / f.z * ${num(GRAIN.tiles / 2)}, max(log2(size), 0.0)).r;
+  col += vec3(0.82, 0.89, 1.0) * seed * (exp((v - 1.0) * ${num(GRAIN.steep)}) * ${num(GRAIN.many)} + ${num(GRAIN.few)});
+  gl_FragColor = vec4(pow(col * 0.34 + ${rgb(BAND.dark)} * 0.12, vec3(0.5)), 1.0);
 }
 `;
 
@@ -78,13 +72,23 @@ function starColor(k: number): [number, number, number] {
 }
 
 /** Milky Way at once, stars as soon as the catalogue is loaded. */
-export function buildSky(starsUrl: string): THREE.Group {
+export function buildSky(starsUrl: string, map: THREE.Texture): THREE.Group {
   const group = new THREE.Group();
+  map.wrapS = THREE.RepeatWrapping;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  const faint = new THREE.DataTexture(grain(), GRAIN.size, GRAIN.size, THREE.RedFormat);
+  faint.wrapS = faint.wrapT = THREE.RepeatWrapping;
+  faint.magFilter = THREE.LinearFilter;
+  faint.minFilter = THREE.LinearMipmapLinearFilter;
+  faint.generateMipmaps = true;
+  faint.needsUpdate = true;
   const band = new THREE.Mesh(
     new THREE.SphereGeometry(6, 48, 32),
     new THREE.ShaderMaterial({
       vertexShader: BAND_VERTEX,
       fragmentShader: BAND_FRAGMENT,
+      uniforms: { uMap: { value: map }, uGrain: { value: faint } },
       side: THREE.BackSide,
       depthTest: false,
       depthWrite: false,

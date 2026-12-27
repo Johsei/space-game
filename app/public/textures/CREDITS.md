@@ -20,6 +20,6 @@ Erzeugt mit `tools/make_sky_assets.py` (verkleinert, neu komprimiert).
 | `../people/*` (`tools/make_people.py`) | Menschen: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft. Uniform umgefärbt, Köpfe und Bewegungen neu gepackt | MIT, Text in `../people/LICENSE.txt` |
 | `../fonts/b612-*.woff2` | Schrift B612, © 2012 The B612 Project Authors (Airbus, ENAC, Université de Toulouse), über das npm-Paket `@fontsource/b612` | SIL Open Font License 1.1, Text in `../fonts/OFL.txt` |
 | `../stars-8m.bin` | [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn, nach dem Katalog XHIP (Anderson, Francis 2012) | BSD-3-Clause, Text in `LICENSE-d3-celestial.txt` |
-| `milky-way.webp` | ESA/Gaia/DPAC, Gaia DR3: Zahl der Sterne je Himmelsstück, selbst gezeichnet | frei nutzbar mit Nennung: ESA/Gaia/DPAC |
+| `milky-way-4k.webp` | ESA/Gaia/DPAC, Gaia DR3: Zahl der Sterne je Himmelsstück, selbst gezeichnet | frei nutzbar mit Nennung: ESA/Gaia/DPAC |
 
 Venus, Europa, Kallisto, Titan und Titania zeichnet die App ohne Bild (`src/scene3d/shaders.ts`).
