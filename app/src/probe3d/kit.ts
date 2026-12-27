@@ -291,7 +291,7 @@ export class Kit<M extends string> {
   }
 
   /** One mesh for every material; the kit is empty afterwards. Parts smaller than `fine` m across go into meshes of their own,
-   *  which cast no shadow and which [`detail`] can hide from afar. */
+   *  which cast no shadow and which are hidden from afar (far.ts). */
   build(materials: Record<M, THREE.Material>, shadows = true, fine = 0): THREE.Group {
     const group = new THREE.Group();
     for (const [name, list] of this.parts) {
