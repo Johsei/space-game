@@ -54,12 +54,6 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Du planst auf dem Handy eine Reise „Ankunft morgen 19:30“, bekommst die Wende als Benachrichtigung, liest am Morgen den Bericht, und die Karte zeigt die Position plausibel zur Uhrzeit.
 
-## AP-58 bis AP-65 Schwere, Turm-Schiffe und Mondstation (E-066)
-
-AP-58 bis AP-64 sind fertig, die Mondstation innen in einer ersten Fassung. Es fehlt AP-65.
-
-- **AP-65 Weniger Arbeit pro Bild** `[ ]`: Kontaktschatten vorab ausgerechnet, sparsameres Leuchten, weniger Dreiecke.
-
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
 - Die Reise zum Mond beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz, mit demselben Schiff, Tank und derselben Brücke

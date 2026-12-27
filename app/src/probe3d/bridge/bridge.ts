@@ -86,6 +86,8 @@ export interface Walk extends Omit<Afoot, "weapon" | "floats" | "slips"> {
   yaw: number;
 }
 
+/** Shadows of people follow them in so many pictures. */
+const STIR_EVERY = 3;
 /** Half the width of what the Sun throws shadows in for somebody on foot, m. Farther away it does not shine at all:
  *  without shadows it would come through the walls. */
 const SUN_REACH = 16;
@@ -160,11 +162,17 @@ export class Bridge implements Inner {
     return [...this.interior.persons, ...[...this.rooms.values(), ...this.theirCrews].map((r) => r.crew.group)];
   }
 
+  /** Somebody in the room has moved. Its shadow follows some pictures later: one who only breathes had all shadows of a hall
+   *  drawn again with every picture. */
+  private stirs = false;
+  private readonly stir = () => void (this.stirs = true);
+  private shadowAge = 0;
+
   constructor(private readonly quality: QualityKey) {
     this.people = new People(qualityOf(quality).texels);
     this.surfaces = cabinSurfaces(qualityOf(quality).texels);
     this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
-      () => (this.sun.shadow.needsUpdate = true), this.glow);
+      this.stir, this.glow);
     this.scene.add(this.interior.group);
     this.sun.castShadow = true;
     const { color, around, reach } = this.sunlight;
@@ -268,7 +276,7 @@ export class Bridge implements Inner {
       const cone = holoCone(size * 0.2, size * 0.42, at.y - size * 0.3 - foot);
       cone.position.copy(at).y = foot;
       group.add(cone);
-      const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, () => (this.sun.shadow.needsUpdate = true), true);
+      const crew = new Crew(this.people, room.crew, cloth, room.tall.eye, room.sights, this.quality, this.stir, true);
       group.add(crew.group);
       group.userData.lit = new Lit(`bridge-${model}`, group, this.glow);
       own = { room, group, free: dispose, displays, crew };
@@ -362,7 +370,11 @@ export class Bridge implements Inner {
     this.sunlight.color.value.copy(w.sun.color).multiplyScalar(this.interior.sunny ? w.sun.intensity : 0);
     this.sunlight.around.value.copy(eye);
     this.sunlight.reach.value = afoot ? SUN_REACH : 1e3;
-    if (this.interior.sunny && (sun.angleTo(this.sunWas) > 0.003 || (onFoot && eye.distanceTo(this.shadowAt) > 0.4))) {
+    this.shadowAge++;
+    const shines = this.interior.sunny && w.sun.visible && w.sun.intensity > 0;
+    if (shines && (sun.angleTo(this.sunWas) > 0.003 || (onFoot && eye.distanceTo(this.shadowAt) > 0.4) || (this.stirs && this.shadowAge >= STIR_EVERY))) {
+      this.stirs = false;
+      this.shadowAge = 0;
       this.sunWas.copy(sun);
       this.shadowAt.copy(eye);
       this.sun.shadow.needsUpdate = true;
@@ -464,6 +476,7 @@ export class Bridge implements Inner {
     const { group, room } = this.now!;
     const floats = THREE.MathUtils.smoothstep(this.floats, 0, 1);
     this.interior.update(dt, { ...w, weapon: w.foot.armed ? this.weapon : undefined, floats, slips: this.slip.left > 0.3 }, w.foot.seated ? looks : w.yaw, eye, this.camera);
+    this.lamps.stand(this.interior.persons.flatMap((g) => g.children.filter((p) => p.visible).map((p) => p.getWorldPosition(new THREE.Vector3()))));
     group.visible = this.interior.bridge;
     room.belts.visible = w.foot.seated;
     group.position.setFromMatrixPosition(this.interior.home);
@@ -501,6 +514,15 @@ export class Bridge implements Inner {
   open(way: THREE.Vector3, attitude: THREE.Quaternion): boolean {
     const dir = way.clone().normalize().applyQuaternion(attitude.clone().multiply(ROOM_TURN).invert());
     return new THREE.Raycaster(this.camera.position, dir).intersectObject(this.now!.room.glass).length > 0;
+  }
+
+  /** A bridge has too many nooks at the height of the eyes for a map of its floor. */
+  get softened(): boolean {
+    return !this.atBridge;
+  }
+
+  soften(share: number): void {
+    this.lamps.soft.value = share;
   }
 
   /** Where the hologram stands in the picture: middle and width as shares of its height; undefined

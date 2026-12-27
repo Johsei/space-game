@@ -26,15 +26,18 @@ test("far away a model is one mesh, and what turns in it another", () => {
   const small = box(hull, 5);
   small.userData.fine = true;
   model.add(ring, small);
-  model.position.set(1e6, 0, 0);
+  // Distances count from the ball around the ship's body: 7.3 m in reach, 5 m off its middle.
   const show = (d: number) => {
+    model.position.set(0, 0, -d - 7.3);
     afar.begin(camera);
-    afar.show(model, d, 100);
+    afar.show(model, 100);
     return visible(model);
   };
   // What it needs later is drawn once while the picture is still loading.
   assert.equal(show(10_000).length, 5);
   assert.equal(show(10_000).length, 5);
+  // One form is put together in a picture, the ring's with the next.
+  assert.equal(show(10_000).length, 3);
   const far = show(10_000);
   assert.equal(far.length, 2);
   const [body] = far.filter((m) => m.parent === model);

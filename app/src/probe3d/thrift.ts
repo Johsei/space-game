@@ -5,8 +5,8 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fsr1 } from "three/addons/tsl/display/FSR1Node.js";
 import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import {
-  float, floor, Fn, If, ivec2, lightShadowMatrix, max, min, mix, positionWorld, rtt, sample, shadow, smoothstep, textureLoad, textureSize,
-  unpackRGBToNormal, uv, vec2, vec4,
+  float, floor, Fn, If, ivec2, lightShadowMatrix, luminance, max, min, mix, positionWorld, rtt, sample, shadow, smoothstep, textureLoad, textureSize,
+  unpackRGBToNormal, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -86,9 +86,33 @@ export function enlarged(of: ReturnType<typeof asOnScreen>, on: THREE.Node<"bool
   return node as unknown as Picture;
 }
 
-/** Glow in pictures of 4 bytes, where the chip can draw into them. */
-export function glow(of: Picture, gl: THREE.WebGPURenderer, strength: number, radius: number, threshold: number) {
-  const node = bloom(of, strength, radius, threshold);
+/** How wide each of the five blurs of `bloom` is, and how much it counts: about 0.6 each at a radius of 0.55. */
+const WIDTHS = [6, 10, 14, 18, 22];
+const COUNTS = [0.56, 0.58, 0.6, 0.62, 0.64];
+
+/** Glow around whatever is brighter than `threshold`, in pictures of 4 bytes where the chip can draw into them. Of the five
+ *  blurs three.js makes, the first alone, at half the size of the picture, has three quarters of all pixels. Here the second is
+ *  the first, at a quarter of the size, and counts for both: the glow looks alike and moves 7 MB less a picture (AP-65).
+ *  `of` is the picture at a place in it, moved by so many pixels. Four such places a pixel, each held against the threshold by
+ *  itself: small lamps glow as before and do not flicker on their way from one large pixel to the next. */
+export function glow(of: (x: number, y: number) => Picture, gl: THREE.WebGPURenderer, strength: number, threshold: number) {
+  const node = bloom(of(0, 0), strength, 0.55, threshold);
+  const inside = node as unknown as {
+    highPassFn: (o: { threshold: THREE.Node<"float">; smoothWidth: THREE.Node<"float"> }) => THREE.Node;
+    _getSeparableBlurMaterial(c: unknown, width: number): unknown;
+  };
+  inside.highPassFn = ({ threshold: from, smoothWidth }) => Fn(() => {
+    const sum = vec3(0).toVar();
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const c = of(x, y).rgb.toVar();
+      sum.addAssign(c.mul(smoothstep(from, from.add(smoothWidth), luminance(c))));
+    }
+    return vec4(sum.mul(0.25), 1);
+  })();
+  const blur = inside._getSeparableBlurMaterial.bind(node);
+  inside._getSeparableBlurMaterial = (c, width) => blur(c, WIDTHS[Math.min(WIDTHS.indexOf(width) + 1, 4)]);
+  node.bloomTintColors.forEach((v, i) => v.setScalar((i === 0 ? COUNTS[0] + COUNTS[1] : (COUNTS[i + 1] ?? 0)) / COUNTS[i]));
+  node.setResolutionScale(0.25);
   if (!(gl.backend as { device?: GPUDevice }).device?.features.has("rg11b10ufloat-renderable")) return node;
   const { _renderTargetBright: bright, _renderTargetsHorizontal: a, _renderTargetsVertical: b } = node as unknown as
     { _renderTargetBright: THREE.RenderTarget; _renderTargetsHorizontal: THREE.RenderTarget[]; _renderTargetsVertical: THREE.RenderTarget[] };

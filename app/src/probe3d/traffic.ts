@@ -70,7 +70,7 @@ export class Traffic {
       g.visible = d < HULL_NEAR;
       place(g, p);
       g.quaternion.copy(turnOf(v.attitude)).multiply(MODEL_TURN);
-      this.afar.show(g, d, DETAIL_NEAR * this.quality.detail);
+      this.afar.show(g, DETAIL_NEAR * this.quality.detail);
       const look = VESSELS[v.kind];
       // Red to port, green to starboard, a white flash behind: whoever sees them knows which way
       // the vessel points.

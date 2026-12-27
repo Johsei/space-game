@@ -778,3 +778,18 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Es gibt ein Wohnviertel, der Rest des Zylinders ist Kulisse. Der Boden des Viertels ist eben gerechnet, in Wahrheit krümmt er sich am Rand des Parks um gut 2 m. An jedem Halt wartet immer eine Kapsel. Laufende Griffe für kurze Wege fehlen noch. In die Kammern der Werft kommt man nicht, man sieht sie durch Fenster. Andere in schnellen Kapseln können im Bild etwas nachhinken. Gemessen wurde ohne echtes Handy.
 
 **Abnahme:** 🧑 vom Schiff ohne Anleitung in den Park und zurück.
+
+## AP-65 Weniger Arbeit pro Bild `[x]` (Wunsch von Jojo, 26.12.2026, E-066)
+
+- **Weniger Dreiecke:** Schiffe und Stationen haben jetzt drei Stufen statt zwei: nah, mittel mit gut der Hälfte der Dreiecke, fern als ein einziges Netz. Jeder Abschnitt einer großen Station entscheidet für sich, ebenso jeder drehende Teil. Schattenkarten und die kleine Bugkamera nehmen die einfache Form, solange der Port weiter als 160 m weg ist. Sterne sind Dreiecke statt Vierecke
+- **Weiche Schatten in Räumen vorab ausgerechnet:** eine Karte aller Böden (365 kB, `scripts/bake-floors.ts`, läuft mit `npm run light`). In Räumen rechnet Hoch sie nicht mehr in jedem Bild, Ultra weiterhin. Mittel und Niedrig hatten bisher keine
+- **Sparsameres Leuchten:** ein Viertel der Größe, gleich im Bild
+- **Schatten der Sonne an Bord:** werden für einen, der nur dasteht und atmet, nicht mehr in jedem Bild neu gezeichnet, sondern in jedem dritten
+- **Gemessen** (Hoch, iPhone-Größe, gezählt, gegen den Stand vor dem Paket): vor der Station 55 % weniger Ecken, 7 % weniger bewegte Daten, 10 % weniger Puffer. In der Halle 8 % weniger Ecken und Daten, zwei Durchgänge weniger. Speicher gleich
+- **Fehler im Kampf gefunden:** Seit dem Entern (PR #73) flogen die Geschosse der Drohnen durch jedes Schiff hindurch, ohne zu treffen: „von niemandem geentert“ und „gehört zu keiner Seite“ waren dieselbe Zahl. Aufgefallen ist es, weil im Rucklertest ein Schiff nicht mehr untergehen wollte. Behoben, mit Test (`combat.rs`). Drohnen sind damit wieder so gefährlich wie am 26.12. morgens
+- **Fehler gefunden:** Werte, die für alle Dinge zugleich gelten, kommen bei ruhenden Dingen nur an, wenn sie zum Bild gehören (`setGroup(renderGroup)`)
+- **Tests:** Stufen und Abstände (`far.test.ts`), Bodenkarte passt zu den Räumen und ist an den Wänden dunkel (`light.test.ts`). Alt und neu nebeneinander angesehen: Anflug, Docks, Zylinder, Triebwerk, Halle, Räume
+
+**Grenzen:** Auf den Brücken rechnet Hoch die Kontaktschatten weiter in jedem Bild. Neben dem drehenden Zylinder von *Tidewater* entsteht die nahe Schattenkarte weiter in jedem Bild, kostet aber nur noch ein Viertel. Gemessen wurde ohne echtes Handy. TAAU und verkleinerte Texturen kommen später.
+
+**Abnahme:** 🧑 Messflug auf einem iPhone, dazu ein Blick auf Schiffe und Räume.

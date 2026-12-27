@@ -6,6 +6,7 @@ import { before, describe, it } from "node:test";
 import * as THREE from "three/webgpu";
 
 import { initCore } from "@/core";
+import { FLOORS, spread } from "@/probe3d/inside/floors";
 import { intoTexture, type Plan, unpack } from "@/probe3d/inside/light";
 import plan from "@/probe3d/inside/light.json";
 
@@ -41,6 +42,21 @@ describe("light of the rooms", () => {
       }
       const middle = green.sort((a, b) => a - b)[green.length >> 1];
       if (!key.startsWith("bridge")) assert.ok(middle > 0.7 && middle < 4, `${key}: ${middle}`);
+    }
+  });
+
+  it("has a map of every floor: dark along the walls, free in the middle", () => {
+    const now = sites().filter((s) => s.corners.length > 0 && !s.key.startsWith("bridge")).map((s) => [s.key, s.of]);
+    assert.deepEqual(FLOORS.blocks.map((b) => [b.key, b.of]), now, "a room has changed: npm run light (in app/)");
+    const [W, D] = FLOORS.size;
+    const all = new Uint8Array(W * D);
+    spread(new Uint8Array(fs.readFileSync(new URL(`../public${FLOORS.file}`, import.meta.url))), FLOORS, all);
+    for (const { key, at, n } of FLOORS.blocks) {
+      const row = (z: number) => all.subarray(at[0] + W * (at[1] + z), at[0] + n[0] + W * (at[1] + z));
+      const along = Array.from({ length: n[1] }, (_, z) => row(z));
+      const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+      const [edge, whole] = [mean(along.map((r) => Math.min(r[0], r[1]))), mean(along.map((r) => mean([...r])))];
+      assert.ok(whole > 170 && edge < whole, `${key}: ${edge} at the wall, ${whole} on the whole`);
     }
   });
 

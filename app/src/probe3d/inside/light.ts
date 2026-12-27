@@ -4,9 +4,10 @@
 //
 // Two texels per point: the mean light in colour, and which way it mostly comes from (length 0..2, 2: all of it from one
 // side). After the example of three.js' `LightProbeGrid`, which has one light and seven texels for a single upright box.
-import { cameraViewMatrix, cross, dot, int, length, max, mix, normalWorldGeometry, positionWorld, smoothstep, texture3D, uniform, vec3, vec4 } from "three/tsl";
+import { cameraViewMatrix, cross, dot, float, Fn, If, int, length, Loop, max, mix, normalWorldGeometry, positionWorld, renderGroup, smoothstep, texture, texture3D, uniform, uniformArray, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { FLOOR_OF, floorMap, FLOORS, spread } from "./floors";
 import plan from "./light.json";
 
 type Three = readonly [number, number, number];
@@ -56,6 +57,13 @@ export interface Glow {
   red: number;
 }
 
+/** So far the soft shadows reach where surfaces meet, m, and what is left of the light in the darkest corner; both as in the
+ *  shadows worked out in the picture (stage.ts, `contact`). */
+const REACH = 0.3;
+const LEAST = 0.25;
+/** So many people have one under their feet. */
+const FEET = 12;
+
 const STEADY: Glow = { power: 1, red: 0 };
 
 /** The light of a room for everything that stands in the axes of `frame`; to be hung on its objects as `userData.lit`. */
@@ -67,6 +75,10 @@ export class Lit {
   /** How the frame lies in the scene: a quaternion. */
   readonly turn = new THREE.Vector4(0, 0, 0, 1);
   readonly glow = new THREE.Vector2(1, 0);
+  /** From the texture of the light into that of the floors: scale and shift across, then along; x is 0 without a floor. */
+  readonly floor = new THREE.Vector4(0, 0, 0, 0);
+  /** From the texture to metres over the floor: scale and shift. */
+  readonly rise = new THREE.Vector2(0, 99);
   private readonly into?: THREE.Matrix4;
   private readonly now = new THREE.Matrix4();
   private at = -1;
@@ -81,7 +93,15 @@ export class Lit {
       this.low.setComponent(i, (at[i] + 0.5) / size[i]);
       this.high.setComponent(i, (at[i] + n[i] - 0.5) / size[i]);
     }
-    if (b) this.into = intoTexture(b, PLAN.size);
+    if (!b) return;
+    this.into = intoTexture(b, PLAN.size);
+    const f = FLOOR_OF.get(key);
+    if (!f) return;
+    const [w, d] = FLOORS.size;
+    // Half a texel inside, or the neighbour would shine through.
+    const [sx, sz] = [(f.n[0] / n[0]) * (W / w), (f.n[1] / n[2]) * ((2 * D) / d)];
+    this.floor.set(sx, f.at[0] / w - (at[0] / W) * sx, sz, f.at[1] / d - (at[2] / (2 * D)) * sz);
+    this.rise.set((b.size[1] / n[1]) * H, b.low[1] - (b.size[1] / n[1]) * at[1]);
   }
 
   /** As it stands in this picture. */
@@ -133,10 +153,36 @@ class RoomLightNode extends THREE.AnalyticLightNode<RoomLight> {
     const [W, H, D] = PLAN.size;
     const out = vec3(...(rows.map((r) => dot(r.xyz.div(length(r.xyz).max(1e-6)), normalWorldGeometry)) as [never, never, never])).mul(vec3(0.5 / W, 0.5 / H, 0.25 / D));
     const at = vec3(...(rows.map((r) => dot(r, here)) as [never, never, never])).add(out).clamp(low, high).toVar();
+    // Where surfaces meet less light gets in. Floors have that from a map, walls and furniture are darker right over them.
+    const { floors, soft, feet } = this.light!;
+    const plane = uniform(new THREE.Vector4()).onObjectUpdate(of((l) => l.floor));
+    const rise = uniform(new THREE.Vector2()).onObjectUpdate(of((l) => l.rise));
+    const upright = dot(rows[1].xyz.div(length(rows[1].xyz).max(1e-6)), normalWorldGeometry);
+    const left = Fn(() => {
+      const kept = float(1).toVar();
+      If(soft.greaterThan(0).and(plane.x.greaterThan(0)), () => {
+        const [u, v, w] = rows.map((r) => dot(r, here));
+        const high = v.mul(rise.x).add(rise.y).toVar();
+        If(upright.greaterThan(0.7), () => {
+          If(high.lessThan(0.1), () => {
+            kept.assign(texture(floors, vec2(u.mul(plane.x).add(plane.y), w.mul(plane.z).add(plane.w))).level(int(0)).r);
+            Loop({ start: int(0), end: int(FEET), type: "int", condition: "<" }, ({ i }) => {
+              const away = (feet.element(i) as unknown as THREE.Node<"vec4">).xyz.sub(positionWorld).toVar();
+              kept.mulAssign(dot(away, away).mul(-14).exp().mul(0.55).oneMinus());
+            });
+          });
+        }).ElseIf(upright.greaterThan(-0.5), () => {
+          const near = high.div(REACH).clamp(0, 1).oneMinus().toVar();
+          kept.assign(near.mul(near).mul(0.5).oneMinus());
+        });
+        kept.assign(mix(1, mix(LEAST, 1, kept), soft));
+      });
+      return kept;
+    })();
     const map = texture3D(this.light!.map);
     const mean = map.sample(at).level(int(0)).rgb.toVar();
     const from = map.sample(at.add(vec3(0, 0, 0.5))).level(int(0)).xyz.toVar();
-    const all = mix(mean, RED.mul(dot(mean, vec3(0.2126, 0.7152, 0.0722))).mul(2.2), glow.y).mul(glow.x).toVar();
+    const all = mix(mean, RED.mul(dot(mean, vec3(0.2126, 0.7152, 0.0722))).mul(2.2), glow.y).mul(glow.x).mul(left).toVar();
     const much = length(from).toVar();
     // The one-sided share as a lamp far away, which models shapes and shines in metal; the rest from all around.
     const share = much.mul(0.5).min(1).toVar();
@@ -161,6 +207,13 @@ class RoomLightNode extends THREE.AnalyticLightNode<RoomLight> {
 /** Lights everything in the scene by its `Lit`. */
 export class RoomLight extends THREE.Light {
   readonly map: THREE.Data3DTexture;
+  readonly floors = floorMap();
+  /** How much of the soft shadows from the map is shown: none while the picture has better ones (contact.ts). Both of the picture, not of
+   *  things: three.js hands values of their own over to things only when they move. */
+  readonly soft = uniform(0).setGroup(renderGroup);
+  /** Where people stand, in the scene. */
+  private readonly standing = Array.from({ length: FEET }, () => new THREE.Vector4(0, 1e6, 0, 0));
+  readonly feet = uniformArray(this.standing, "vec4").setGroup(renderGroup);
 
   constructor() {
     super("#fff", 1);
@@ -176,14 +229,26 @@ export class RoomLight extends THREE.Light {
   }
 
   async load(): Promise<void> {
-    const r = await fetch(PLAN.file);
-    if (!r.ok) throw new Error(`${PLAN.file}: ${r.status}`);
-    unpack(new Uint16Array(await r.arrayBuffer()), PLAN, this.map.image.data as unknown as Uint16Array);
+    const get = async (file: string) => {
+      const r = await fetch(file);
+      if (!r.ok) throw new Error(`${file}: ${r.status}`);
+      return r.arrayBuffer();
+    };
+    const [light, floors] = await Promise.all([get(PLAN.file), get(FLOORS.file)]);
+    unpack(new Uint16Array(light), PLAN, this.map.image.data as unknown as Uint16Array);
     this.map.needsUpdate = true;
+    spread(new Uint8Array(floors), FLOORS, this.floors.image.data as unknown as Uint8Array);
+    this.floors.needsUpdate = true;
+  }
+
+  /** Who stands around; the nearest come first. */
+  stand(at: readonly THREE.Vector3[]): void {
+    this.standing.forEach((v, i) => (i < at.length ? v.set(at[i].x, at[i].y, at[i].z, 0) : v.set(0, 1e6, 0, 0)));
   }
 
   dispose(): void {
     super.dispose();
+    this.floors.dispose();
     this.map.dispose();
   }
 }

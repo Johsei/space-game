@@ -6,15 +6,42 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { attribute, renderGroup, uniformArray, varying } from "three/tsl";
 import * as THREE from "three/webgpu";
 
-import { detail } from "./kit";
+import { coarse } from "./kit";
 import type { Materials } from "./models";
 
 /** Farther away than this many times where small parts vanish, a model is drawn in one stroke. */
 const FAR = 1.6;
+/** Farther away than this many times that, round parts have fewer corners: nothing is off by more than a pixel. */
+const MIDDLE = 0.2;
+
+/** On the layer `FULL` stations are as well as they can be told apart from the ship, on `PLAIN` as from afar. Shadows and
+ *  small pictures only need the latter. */
+export const [PLAIN, FULL] = [1, 2];
 
 /** So many pictures long everything is drawn as if it were near, even behind the camera: what a model needs on the chip is
  *  ready then, and nothing stops when somebody comes closer or turns around. */
 const FIRST = 2;
+
+/** What of a model moves as one, or is looked at by itself. */
+interface Part {
+  root: THREE.Object3D;
+  /** All of its surfaces, and those that were not hidden from the beginning. */
+  all: THREE.Mesh[];
+  near: THREE.Mesh[];
+  /** Instead of those they have fewer corners in the middle. */
+  middles?: Map<THREE.Mesh, THREE.Mesh>;
+  afar?: THREE.Mesh;
+  /** Whether it was tried. */
+  merged: boolean;
+  /** The ball around it, in the axes of `root`. */
+  middle: THREE.Vector3;
+  reach: number;
+  as?: "near" | "middle" | "far";
+  small?: boolean;
+}
+
+const AT = new THREE.Vector3();
+const TO = new THREE.Matrix4();
 
 /** Means of a picture as `textures.ts` works them out; without one everything counts fully. */
 const mean = (t: THREE.Texture | null): readonly [number, number, number] => (t?.userData.mean as [number, number, number] | undefined) ?? [1, 1, 1];
@@ -31,6 +58,8 @@ export class Afar {
   private busy = false;
   /** How much nearer things seem than to the plain eye. */
   private lens = 1;
+  private readonly eye = new THREE.Vector3();
+  private readonly known = new WeakMap<THREE.Object3D, Part[]>();
 
   constructor(materials: Materials) {
     this.all = Object.values(materials);
@@ -54,6 +83,7 @@ export class Afar {
    *  through a longer lens. */
   begin(camera: THREE.PerspectiveCamera): void {
     this.busy = false;
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.lens = Math.min(1, Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(22.5)));
     this.glow();
   }
@@ -65,40 +95,54 @@ export class Afar {
     });
   }
 
-  /** From now on this model throws its shadows as the one mesh it is from afar, whatever is shown of it: a station has a
-   *  hundred meshes, and all of its shadow has to be drawn again whenever something of it turns. */
+  /** From now on this model throws its shadows as the few meshes it is from afar, whatever is shown of it: a station has a
+   *  hundred meshes, and all of its shadow has to be drawn again whenever something of it turns. Pictures for which it is
+   *  enough (`PLAIN` without `FULL`) show it like that, too. */
   cast(model: THREE.Object3D): void {
-    model.userData.farReady = model.userData.casts = true;
-    model.updateMatrixWorld(true);
-    this.merge(model);
-    model.traverse((o) => {
-      if (o.userData.near) o.castShadow = false;
-      if (o.userData.afar) o.layers.set(1);
-    });
+    model.userData.casts = true;
+    for (const p of this.partsOf(model)) {
+      this.merge(p, false);
+      for (const o of p.near) {
+        o.castShadow = false;
+        o.layers.set(FULL);
+      }
+      p.afar?.layers.set(PLAIN);
+    }
   }
 
-  /** Shows a model as well as it can be told apart at this distance; small parts vanish at `fine`. */
-  show(model: THREE.Object3D, distance: number, fine: number): void {
+  /** Shows a model as well as it can be told apart, every part of it (`userData.turns`, `userData.chunk`) for itself: small
+   *  things vanish at `fine`, m. */
+  show(model: THREE.Object3D, fine: number): void {
+    const parts = this.partsOf(model);
     if (this.first(model)) return;
-    const d = distance * this.lens;
-    const far = d > FAR * fine;
-    if (!far) {
-      if (model.userData.far) {
-        this.swap(model, false);
-        model.userData.detail = undefined;
+    for (const p of parts) {
+      if (!p.root.visible) continue;
+      p.root.updateWorldMatrix(true, false);
+      const d = Math.max(0, AT.copy(p.middle).applyMatrix4(p.root.matrixWorld).distanceTo(this.eye) - p.reach) * this.lens;
+      const far = d > FAR * fine && (p.merged || !this.busy);
+      if (far && !p.merged) {
+        this.busy = true;
+        this.merge(p);
       }
-      detail(model, d < fine);
-    } else if (!model.userData.far && (model.userData.farReady || !this.busy)) this.swap(model, true);
+      const as = far ? "far" : d > MIDDLE * fine ? "middle" : "near";
+      if (as === "middle" && !p.middles) this.coarsen(p);
+      const small = d < fine;
+      if (as === p.as && small === p.small) continue;
+      [p.as, p.small] = [as, small];
+      for (const o of p.near) o.visible = as === "near" && (small || !o.userData.fine) || as === "middle" && !p.middles!.has(o) && (small || !o.userData.fine);
+      p.middles?.forEach((o) => (o.visible = as === "middle" && (small || !o.userData.fine)));
+      if (!p.afar) continue;
+      if (model.userData.casts) p.afar.layers.set(far ? 0 : PLAIN);
+      else p.afar.visible = far;
+    }
   }
 
   /** Puts together what a model is from afar, before anybody sees one. */
   prepare(model: THREE.Object3D): void {
-    model.userData.farReady = true;
-    model.updateMatrixWorld(true);
-    this.merge(model);
-    model.traverse((o) => {
-      if (o.userData.afar) o.visible = false;
-    });
+    for (const p of this.partsOf(model)) {
+      this.merge(p);
+      if (p.afar) p.afar.visible = false;
+    }
   }
 
   private first(model: THREE.Object3D): boolean {
@@ -115,57 +159,92 @@ export class Afar {
     return false;
   }
 
-  private swap(model: THREE.Object3D, far: boolean): void {
-    model.userData.far = far;
-    if (far && !model.userData.farReady) {
-      model.userData.farReady = this.busy = true;
-      model.updateMatrixWorld(true);
-      this.merge(model);
-    }
-    model.traverse((o) => {
-      if (o.userData.afar && model.userData.casts) o.layers.set(far ? 0 : 1);
-      else if (o.userData.afar) o.visible = far;
-      else if (o.userData.near) o.visible = !far;
-    });
+  /** What moves or is looked at by itself (`userData.turns`, `userData.chunk`); what comes and goes by itself
+   *  (`userData.apart`) stays as it is. */
+  private partsOf(model: THREE.Object3D): Part[] {
+    const known = this.known.get(model);
+    if (known) return known;
+    const all: Part[] = [];
+    model.updateMatrixWorld(true);
+    const collect = (root: THREE.Object3D) => {
+      const part: Part = { root, near: [], all: [], middle: new THREE.Vector3(), reach: 0, merged: false };
+      const back = root.matrixWorld.clone().invert();
+      const box = new THREE.Box3();
+      const inner: THREE.Object3D[] = [];
+      const visit = (o: THREE.Object3D) => {
+        if (o.userData.apart) return;
+        if (o !== root && (o.userData.turns || o.userData.chunk)) {
+          inner.push(o);
+          return;
+        }
+        if (o.userData.afar) {
+          // A copy of a model that was put together before
+          part.afar = o as THREE.Mesh;
+          part.merged = true;
+        } else if (o instanceof THREE.Mesh) {
+          const g = o.geometry as THREE.BufferGeometry;
+          if (!g.boundingBox) g.computeBoundingBox();
+          box.union(g.boundingBox!.clone().applyMatrix4(TO.multiplyMatrices(back, o.matrixWorld)));
+          part.all.push(o);
+          if (o.visible) part.near.push(o);
+        }
+        o.children.forEach(visit);
+      };
+      visit(root);
+      if (!box.isEmpty()) {
+        box.getCenter(part.middle);
+        part.reach = box.getSize(AT).length() / 2;
+        all.push(part);
+      }
+      inner.forEach(collect);
+    };
+    collect(model);
+    this.known.set(model, all);
+    return all;
   }
 
-  /** What turns within a model (`userData.turns`) gets a mesh of its own, and what comes and goes by itself
-   *  (`userData.apart`) stays as it is. */
-  private merge(root: THREE.Object3D): void {
-    const parts: { mesh: THREE.Mesh; number: number }[] = [];
-    const turning: THREE.Object3D[] = [];
-    const visit = (o: THREE.Object3D) => {
-      if (o.userData.apart) return;
-      if (o !== root && o.userData.turns) {
-        turning.push(o);
-        return;
-      }
-      if (o instanceof THREE.Mesh) {
-        const number = this.numbers.get(o.material as THREE.Material);
-        // Names on the hull cannot be read from there.
-        if (number !== undefined && !o.userData.fine) parts.push({ mesh: o, number });
-        o.userData.near = true;
-      }
-      o.children.forEach(visit);
-    };
-    visit(root);
-    if (parts.length > 0) {
-      const back = root.matrixWorld.clone().invert();
-      const at = parts.map(({ mesh }) => back.clone().multiply(mesh.matrixWorld));
-      const key = parts.map(({ mesh, number }, i) => `${mesh.geometry.id} ${number} ${at[i].elements.map((x) => x.toFixed(2)).join()}`).join("|");
-      let form = this.forms.get(key);
-      if (!form) this.forms.set(key, form = mergeGeometries(parts.map(({ mesh, number }, i) => this.plain(mesh, at[i], number))));
-      const mesh = new THREE.Mesh(form, this.material);
-      mesh.userData.afar = true;
-      mesh.castShadow = mesh.receiveShadow = true;
-      root.add(mesh);
+  /** The same surfaces with fewer corners. */
+  private coarsen(p: Part): void {
+    p.middles = new Map();
+    for (const o of p.near) {
+      const form = coarse(o.geometry as THREE.BufferGeometry);
+      if (form === o.geometry) continue;
+      const mesh = new THREE.Mesh(form, o.material);
+      mesh.userData.fine = o.userData.fine;
+      mesh.layers.mask = o.layers.mask;
+      [mesh.castShadow, mesh.receiveShadow] = [o.castShadow, o.receiveShadow];
+      p.middles.set(o, mesh);
+      // It stands where the other one stands, and moves with it.
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix = o.matrix;
+      o.parent!.add(mesh);
     }
-    turning.forEach((o) => this.merge(o));
+  }
+
+  /** `rough`: only seen from afar. What throws shadows on something close by has to be a little better. */
+  private merge(p: Part, rough = true): void {
+    p.merged = true;
+    const { root } = p;
+    const parts = p.near.flatMap((mesh) => {
+      const number = this.numbers.get(mesh.material as THREE.Material);
+      // Names on the hull cannot be read from there.
+      return number !== undefined && !mesh.userData.fine ? [{ mesh, number }] : [];
+    });
+    if (parts.length === 0) return;
+    const back = root.matrixWorld.clone().invert();
+    const at = parts.map(({ mesh }) => back.clone().multiply(mesh.matrixWorld));
+    const key = `${rough} ` + parts.map(({ mesh, number }, i) => `${mesh.geometry.id} ${number} ${at[i].elements.map((x) => x.toFixed(2)).join()}`).join("|");
+    let form = this.forms.get(key);
+    if (!form) this.forms.set(key, form = mergeGeometries(parts.map(({ mesh, number }, i) => this.plain(mesh, at[i], number, rough))));
+    p.afar = new THREE.Mesh(form, this.material);
+    p.afar.userData.afar = true;
+    p.afar.castShadow = p.afar.receiveShadow = true;
+    root.add(p.afar);
   }
 
   /** Place, direction and number of the material: 16 bytes for a corner. */
-  private plain(mesh: THREE.Mesh, at: THREE.Matrix4, number: number): THREE.BufferGeometry {
-    const from = mesh.geometry as THREE.BufferGeometry;
+  private plain(mesh: THREE.Mesh, at: THREE.Matrix4, number: number, rough: boolean): THREE.BufferGeometry {
+    const from = coarse(mesh.geometry as THREE.BufferGeometry, rough);
     const pos = from.getAttribute("position").clone().applyMatrix4(at);
     const dir = from.getAttribute("normal").clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(at));
     const twice = this.all[number].side === THREE.DoubleSide;

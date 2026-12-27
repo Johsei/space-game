@@ -9,7 +9,7 @@ import * as THREE from "three";
 
 import type { YardChamber } from "@/core/sortie";
 
-import { Kit, type V3 } from "./kit";
+import { chunk, coarse, Kit, type V3 } from "./kit";
 import { decal, FINE, type Mat, type Materials } from "./models";
 import { lookOf } from "./ships";
 import { random } from "./textures";
@@ -369,7 +369,7 @@ function halfBuilt(m: Materials, ship: THREE.Group, done: number, seed: number):
   const box = new THREE.Box3();
   ship.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o.userData.fine || !Object.values(m).includes(o.material as THREE.MeshStandardMaterial)) return;
-    const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+    const g = coarse(o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
     g.computeBoundingBox();
     box.union(g.boundingBox!);
     all.push({ g, material: o.material as THREE.Material });
@@ -465,7 +465,7 @@ export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tide
   const part = (build: (k: Kit<Mat>) => void) => {
     const k = new Kit<Mat>(true);
     build(k);
-    group.add(k.build(m, true, FINE.carillon));
+    group.add(chunk(k.build(m, true, FINE.carillon)));
   };
   part(spine);
   TUBES.forEach((_, i) => part((k) => docks(k, i)));
@@ -475,7 +475,7 @@ export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tide
   yard.forEach(({ at, model, done }, i) => {
     if (model === undefined) return;
     const look = lookOf(model);
-    const ship = halfBuilt(m, look.build(m), done, i);
+    const ship = chunk(halfBuilt(m, look.build(m), done, i));
     // Its bow points away from the axis.
     ship.position.set(at.x, at.y, at.z);
     ship.rotation.z = at.x > 0 ? -Math.PI / 2 : Math.PI / 2;
