@@ -303,9 +303,9 @@ const fn dock_areas() -> [Area; DOCK_AREAS] {
     all
 }
 
-/// Of every hall at two berths: suits, freight, a bench and plants; of every crossing plants and
+/// Of every hall at two berths: suits, freight, a bench, a desk and a cabin; of every crossing plants and
 /// benches; in the office of the yard desks.
-const DOCK_THINGS: usize = 4 * (6 * 4 + 4) + 10;
+const DOCK_THINGS: usize = 4 * (6 * 5 + 4) + 11;
 
 const fn dock_things() -> [Thing; DOCK_THINGS] {
     let mut all = [NOTHING; DOCK_THINGS];
@@ -344,7 +344,8 @@ const fn dock_things() -> [Thing; DOCK_THINGS] {
                 z - side * 2.9,
                 (1.4, 0.4),
             );
-            n += 4;
+            all[n + 4] = crate::rail::in_docks(k, z);
+            n += 5;
             k += 1;
         }
         all[n] = thing(What::Planter, 6.0, FLOOR, z + 2.8, (1.8, 0.4));
@@ -364,7 +365,8 @@ const fn dock_things() -> [Thing; DOCK_THINGS] {
     }
     all[n] = thing(What::Globe, 0.0, FLOOR, 1_474.0, (1.4, 0.0));
     all[n + 1] = thing(What::Table, 0.0, FLOOR, 1_488.0, (0.7, 0.0));
-    n += 2;
+    all[n + 2] = crate::rail::IN_YARD;
+    n += 3;
     assert!(n == DOCK_THINGS);
     all
 }
@@ -538,6 +540,8 @@ pub static QUARTER: Plan = Plan {
         thing(What::Planter, -9.0, LOFT, 2.9, (1.8, 0.4)),
         // In the park: the foot of the spoke, woods at the edge, a place with tables
         thing(What::Spoke, 0.0, 0.0, 0.0, (1.5, 0.0)),
+        crate::rail::IN_CYLINDER[0],
+        crate::rail::IN_CYLINDER[1],
         // The other spokes; those on the far side stand where z begins anew, so on both sides of it.
         spoke_foot(-1.0, 0.0),
         spoke_foot(1.0, 0.0),

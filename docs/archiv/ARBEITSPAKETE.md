@@ -830,3 +830,17 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die Kabine wartet auf jedem Deck, zwei Menschen können also gleichzeitig auf verschiedenen Decks einsteigen.
 
 **Abnahme:** 🧑 in der *Heron* einmal mit der Leiter und einmal mit dem Aufzug von der Brücke zur Luke.
+
+## AP-68 Kapseln zum Einsteigen `[x]` (Rückmeldung von Jojo, 27.12.2026, E-070)
+
+- **Auf dem Boden statt an der Decke:** An jedem Halt steht eine mannshohe Kapsel mit zwei Sitzen und Türen auf beiden Seiten. Vorher hing eine flache Schale unter der Decke, in die niemand passte
+- **Fahrt:** einsteigen, hinsetzen, Türen zu, durch die Luke in den Tunnel sinken, fahren, auftauchen, aufstehen. Der Sitz dreht sich auf halber Strecke, der Schub drückt immer in die Lehne
+- **In den Zylinder** geht es außen an der Speiche hinunter, mit Blick über das Land
+- **Kern (`rail.rs`):** eine Strecke aus geraden Stücken, je mit Tempo, Schub und Drehung. Wartende Kapseln sind Hindernisse, um die alle herumgehen
+- **Bild (`inside/rail.ts`):** Kapsel, Luke und Tunnel sind einmal gebaut und werden auf Vorrat gezeichnet. Andere sieht man in ihren Kapseln sitzen
+- **Fehler gefunden:** Zwischen Kapsel und Gangwand blieben 5 cm frei, dort wollten Menschen hindurch und hingen fest. Die Wegsuche nimmt solche Spalte jetzt nicht mehr. Zivile Schiffe wurden nicht vorab fertig gemacht, das erste nahe ließ das Bild kurz stehen
+- **Tests:** Fahrzeit in *Carillon* von Hand nachgerechnet, Schub von jedem Halt zu jedem anderen immer im Rücken, keine Sprünge, Halte frei erreichbar (`gateway.rs`, `inside.rs`). Angesehen hoch und quer in *Tidewater* und *Carillon*
+
+**Grenzen:** An jedem Halt wartet immer eine leere Kapsel, sie begegnen einander nie. Der Tunnel führt gerade durch die Stelle, an der sich der Zylinder zu drehen beginnt.
+
+**Abnahme:** 🧑 von den Docks in den Park und zurück, dazu einmal durch einen Arm von *Carillon*.

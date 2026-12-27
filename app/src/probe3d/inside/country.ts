@@ -20,7 +20,7 @@ import { qualityOf, type QualityKey } from "../quality";
 import { noiseTexture, random } from "../textures";
 import { MOONLIT } from "../tidewater";
 import type { Board } from "./board";
-import { FURNITURE, type RoomMat } from "./furniture";
+import { FURNITURE, PILLAR, RAIL_AT, type RoomMat } from "./furniture";
 import { PARK, rolled } from "./layout";
 
 type F = THREE.Node<"float">;
@@ -538,9 +538,14 @@ export class Country {
         for (let a = 0; a < 4; a++) k.box("steel", 0.3, g - 13, 0.12, [1.5 * Math.sin(a * 1.571 + 0.78), -(g + 11.5) / 2, 1.5 * Math.cos(a * 1.571 + 0.78)], [0, a * 1.571 + 0.78, 0]);
         for (let y = 14; y < g - 8; y += 30) k.torus("steel", 1.55, 0.12, [0, -y, 0], FLAT, 3, 14);
       });
-      if (i === 0) k.torus("steel", 14, 3, [0, g, z], [0, 0, 0], 8, 32);
+      if (i === 0) k.torus("steel", 14, 2.3, [0, g, z], [0, 0, 0], 8, 32);
     }
-    k.tube("light", 4.5, 4.5, 2 * REACH - 60, [0, g, 0], FLAT, 20, true);
+    // The rail of the cabins goes on where the pillar of the park ends (furniture.ts), up to where they come out of the
+    // tube of light.
+    k.box("steel", 0.44, g - 6 - PILLAR, 0.12, [0, (g - 6 + PILLAR) / 2, -RAIL_AT]);
+    for (let y = PILLAR + 1; y < g - 7; y += 12) k.box("steel", 0.3, 0.3, RAIL_AT - 1.5, [0, y, -(RAIL_AT + 1.5) / 2]);
+    for (const [a, b] of [[30 - REACH, -5.7], [-2.1, REACH - 30]]) k.tube("light", 4.5, 4.5, b - a, [0, g, (a + b) / 2], FLAT, 20, true);
+    k.box("dark", 4, 0.1, 3.6, [0, g - 1.7, -3.9]);
     for (const e of [1, -1]) k.within([0, g, e * REACH], [0, 0, 0], () => {
       for (let i = 0; i < 12; i++) k.within([0, 0, 0], [0, 0, (i * Math.PI) / 6], () => k.box("dark", 4.5, g - 26, 5, [0, (g + 26) / 2, 0]));
       for (const r of [120, 210, 300]) k.torus("steel", r, 1.6, [0, 0, 0], [0, 0, 0], 5, 72);

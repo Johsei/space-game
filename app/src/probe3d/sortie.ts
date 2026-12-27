@@ -225,7 +225,7 @@ export class SortieRenderer extends CombatRenderer {
     this.scene.add(this.cabin, this.cut, this.molten.mesh);
     this.soon.add(this.cabin, this.cut, this.molten.mesh);
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
-    this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality));
+    this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality), (o) => this.soon.add(o));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.soon.add(...this.fleet.gas, ...this.traffic.gases.map((g) => g.mesh));
     this.lit(this.opt.light);
@@ -913,10 +913,7 @@ export class SortieRenderer extends CombatRenderer {
     return this.bridge?.whereabouts ?? "";
   }
 
-  private lies = false;
-  /** Left of the turn of the head into a capsule, 1..0. */
-  private turns = 0;
-  /** The same for the turn towards a ladder, and which way they climb. */
+  /** Left of the turn of the head towards a ladder, 1..0, and which way they climb. */
   private takes = 0;
   private climbs?: boolean;
 
@@ -937,17 +934,6 @@ export class SortieRenderer extends CombatRenderer {
     if (this.rides && !this.rode) this.stroll.yaw = 0;
     if (this.rides !== this.rode) this.stroll.pitch = 0;
     this.rode = this.rides;
-    // In a capsule one lies with the feet ahead: the eyes come round to there, and are free again.
-    const trip = session.now.foot.trip !== undefined;
-    if (trip && !this.lies) this.turns = 1;
-    this.lies = trip;
-    if (this.turns > 0) {
-      const rest = Math.max(0, this.turns - dt / 0.7);
-      const k = THREE.MathUtils.smootherstep(rest, 0, 1) / THREE.MathUtils.smootherstep(this.turns, 0, 1);
-      this.stroll.yaw = Math.atan2(Math.sin(this.stroll.yaw), Math.cos(this.stroll.yaw)) * k;
-      this.stroll.pitch *= k;
-      this.turns = rest;
-    }
     // Whoever takes hold of a ladder looks at it, and where it leads. Then the eyes are free again.
     const { climbsUp, turnedRad, tippedRad } = session.now.foot;
     if (climbsUp !== undefined && climbsUp !== this.climbs) this.takes = 1;
@@ -1022,7 +1008,7 @@ export class SortieRenderer extends CombatRenderer {
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
     }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect, {
       foot, at: feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
-      yaw: this.stroll.yaw + now.foot.turnedRad, pitch: this.stroll.pitch + now.foot.tippedRad,
+      yaw: this.stroll.yaw + now.foot.turnedRad + session.around.lag, trip: session.around.trip, pitch: this.stroll.pitch + now.foot.tippedRad,
       enters: this.hole && !this.rides ? { ...this.hole, t: (this.time - this.hole.at) / ENTER_S } : undefined,
       shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });

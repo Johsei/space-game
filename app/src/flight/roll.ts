@@ -7,8 +7,8 @@ import { type FootView, type GunShot, quarterScene } from "@/core/sortie";
 
 import type { Surroundings } from "./flight";
 
-/** Above it one is in the hub, below it under the ground, m: rooms there are small and flat. */
-const [LOW, HIGH] = [-1, 340];
+/** Above it one is in the hub or in the tunnel under it, below it under the ground, m: rooms there are small and flat. */
+const [LOW, HIGH] = [-1, 367.7];
 
 export interface Rolled {
   foot: FootView;

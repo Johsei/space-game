@@ -97,6 +97,8 @@ pub enum FurnitureKind {
     Water,
     /// A wall of the cab of a lift, see [`PlanShaft::walls`].
     Cab,
+    /// A waiting cabin, see [`rail_stops`].
+    Capsule,
 }
 
 /// A thing that stands on the floor.
@@ -208,6 +210,7 @@ impl From<What> for FurnitureKind {
             What::House => Self::House,
             What::Water => Self::Water,
             What::Cab => Self::Cab,
+            What::Capsule => Self::Capsule,
         }
     }
 }
@@ -427,8 +430,8 @@ pub struct RailStop {
     pub quarter: bool,
     /// Where one stands, m.
     pub foot: Vector,
-    /// Middle of the capsule that waits there, m.
-    pub hangs: Vector,
+    /// Middle of the cabin that waits there, m.
+    pub waits: Vector,
 }
 
 /// A straight piece of the rail, m.
@@ -450,7 +453,7 @@ pub fn rail_stops(station: SortieStation) -> Vec<RailStop> {
     all.map(|s| RailStop {
         quarter: s.place == Place::Quarter,
         foot: s.foot.into(),
-        hangs: s.hangs.into(),
+        waits: s.waits.into(),
     })
     .collect()
 }
@@ -479,7 +482,18 @@ pub fn rail_parts(station: SortieStation, quarter: bool) -> Vec<RailPart> {
     sim::rail::rails(place).into_iter().map(part).collect()
 }
 
-/// The player in a capsule.
+/// The cabin of somebody else on their way, see [`TripView`].
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CabinView {
+    /// Which way its seat looks, rad …
+    pub course_rad: f64,
+    /// … and the cabin itself.
+    pub cabin_rad: f64,
+    /// How far its doors are open, 0..1.
+    pub open: f64,
+}
+
+/// The player in a cabin.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct TripView {
     /// Number of the stop where it ends.
@@ -488,8 +502,17 @@ pub struct TripView {
     pub left_s: f64,
     /// See [`TripView::left_s`].
     pub lasts_s: f64,
-    /// Which way the feet point, rad.
+    /// Which way the seat looks, rad …
     pub course_rad: f64,
+    /// … and the cabin around it, whose two ends are alike.
+    pub cabin_rad: f64,
+    /// How far its doors are open, 0..1.
+    pub open: f64,
+    /// How far the tunnel lies behind it, up to where it begins, and before it, to where it ends or meets
+    /// another one, m; nothing on the way up or down.
+    pub behind_m: Option<f64>,
+    /// See [`TripView::behind_m`].
+    pub ahead_m: Option<f64>,
 }
 
 /// What somebody on foot wants.
@@ -681,8 +704,8 @@ pub struct NearPerson {
     pub loading: bool,
     /// At the helm.
     pub seated: bool,
-    /// In a capsule on rails; [`NearPerson::at`] is 1 m below its middle.
-    pub rides: bool,
+    /// They sit in a cabin of the rail; [`NearPerson::at`] is on its floor.
+    pub rides: Option<CabinView>,
     /// They float or fall: [`NearPerson::at`] is 1 m below the middle of the body.
     pub adrift: bool,
     /// On a ladder, and whether up.
@@ -999,7 +1022,14 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             health: q.health,
             loading: q.gun.loading > 0.0,
             seated: q.seated,
-            rides: q.trip.is_some(),
+            rides: q
+                .trip
+                .and_then(|t| sim::rail::seat(q.place, &t))
+                .map(|s| CabinView {
+                    course_rad: s.course,
+                    cabin_rad: s.cabin,
+                    open: s.open,
+                }),
             adrift: q.adrift,
             climbs_up: p.climbs,
             turn: p.turn.into(),
@@ -1062,11 +1092,21 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         stop: (still && me.trip.is_none())
             .then(|| sim::rail::stop_at(me.place, me.r))
             .flatten(),
-        trip: me.trip.map(|t| TripView {
-            to: t.to,
-            left_s: sim::rail::lasts(me.place, t.from, t.to) - t.gone,
-            lasts_s: sim::rail::lasts(me.place, t.from, t.to),
-            course_rad: sim::rail::seat(me.place, &t).map_or(0.0, |s| s.course),
+        trip: me.trip.map(|t| {
+            let (seat, all) = (
+                sim::rail::seat(me.place, &t),
+                sim::rail::lasts(me.place, t.from, t.to),
+            );
+            TripView {
+                to: t.to,
+                left_s: all - t.gone,
+                lasts_s: all,
+                course_rad: seat.map_or(0.0, |s| s.course),
+                cabin_rad: seat.map_or(0.0, |s| s.cabin),
+                open: seat.map_or(1.0, |s| s.open),
+                behind_m: seat.and_then(|s| s.along).map(|a| a.0),
+                ahead_m: seat.and_then(|s| s.along).map(|a| a.1),
+            }
         }),
         daylight: sim::gateway::daylight(s.date + s.time),
         places: near.iter().copied().map(place).collect(),

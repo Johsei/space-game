@@ -7,7 +7,7 @@ import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
   type BoatView, footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
-  sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView,
+  sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView, type TripView,
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
@@ -24,6 +24,10 @@ export interface Surroundings {
   parked: readonly Vector[];
   /** The player's feet in the axes of the place they are in, and that place: its origin from the ship. */
   feet: { at: Vector; origin: Vector; attitude: Quaternion };
+  /** Their way in a cabin, and what is left of the turn of the last step, rad: over a hundred metres in a second and round
+   *  in the middle, one would see every step of the core. */
+  trip?: TripView;
+  lag: number;
   /** The other ships as they are at this moment, and the pods and suits at them: whoever looks at them from two metres
    *  away sees every step of the core. */
   ships: readonly SortieShip[];
@@ -37,16 +41,33 @@ export type Grip = "sprint" | "jump" | "duck" | "aim" | "fire" | "load";
 /** Nobody walks this far in a step, m: they went through a port or sat down. */
 const STRIDE = 0.5;
 
+/** The same angle between -π and π. */
+const around = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** A cabin between two steps. Its two ends are alike, and at a bend another stretch begins. */
+function along(a: TripView, b: TripView, t: number): TripView {
+  const u = t - 1;
+  const bends = around(b.cabinRad - a.cabinRad);
+  const goes = b.behindM !== undefined && a.behindM !== undefined && b.behindM >= a.behindM ? u * (b.behindM - a.behindM) : 0;
+  return {
+    ...b, leftS: b.leftS + u * (b.leftS - a.leftS), courseRad: b.courseRad + u * around(b.courseRad - a.courseRad),
+    cabinRad: b.cabinRad + u * (Math.abs(bends) > 1 ? 0 : bends), open: b.open + u * (b.open - a.open),
+    ...(b.behindM !== undefined && { behindM: b.behindM + goes, aheadM: b.aheadM! - goes }),
+  };
+}
+
 /** The surroundings the share `t` of the way from one step to the next. */
 export function surroundings(a: SortieView, b: SortieView, t: number): Surroundings {
   const between = (p: Vector, q: Vector) => (t === 1 ? q : blend(p, q, t));
   const [f, g] = [a.foot, b.foot];
-  // Capsules on rails are faster.
-  const most = f.trip && g.trip ? 6 : STRIDE;
-  const same = f.turnedRad === g.turnedRad && Math.hypot(f.at.x - g.at.x, f.at.y - g.at.y, f.at.z - g.at.z) < most;
+  // Cabins are faster, and turn. Where the cylinder begins their axes have other names.
+  const rides = f.trip !== undefined && g.trip !== undefined && f.places[0]?.quarter === g.places[0]?.quarter;
+  const most = rides ? 6 : STRIDE;
+  const same = (rides || f.turnedRad === g.turnedRad) && Math.hypot(f.at.x - g.at.x, f.at.y - g.at.y, f.at.z - g.at.z) < most;
   return {
     feet: same ? { at: between(f.at, g.at), origin: between(f.origin, g.origin), attitude: t === 1 ? g.attitude : turn(f.attitude, g.attitude, t) }
       : { at: g.at, origin: g.origin, attitude: g.attitude },
+    ...(rides && same && t < 1 ? { trip: along(f.trip!, g.trip!, t), lag: (1 - t) * around(f.turnedRad - g.turnedRad) } : { trip: g.trip, lag: 0 }),
     stations: {
       [SortieStation.Carillon]: between(a.carillon, b.carillon), [SortieStation.Highwatch]: between(a.highwatch, b.highwatch),
       [SortieStation.Longshore]: between(a.longshore, b.longshore), [SortieStation.Tidewater]: between(a.tidewater, b.tidewater),

@@ -37,7 +37,9 @@ export class Traffic {
   private readonly hulls = new Map<VesselKind, THREE.Group>();
   private readonly flames = Array.from({ length: WITH_GAS }, () => ({ gas: new Plumes([], SOFT, MOST_NOZZLES), of: "" }));
 
-  constructor(private readonly scene: THREE.Scene, private readonly materials: Materials, private readonly afar: Afar, private readonly quality: Quality) {
+  /** `made`: gets the first vessel of each kind while it is still far away, to have it drawn once unseen. */
+  constructor(private readonly scene: THREE.Scene, private readonly materials: Materials, private readonly afar: Afar, private readonly quality: Quality,
+    private readonly made: (o: THREE.Object3D) => void) {
     for (const f of this.flames) scene.add(f.gas.mesh);
   }
 
@@ -50,7 +52,13 @@ export class Traffic {
     let g = this.vessels.get(name);
     if (g) return g;
     let hull = this.hulls.get(kind);
-    if (!hull) this.hulls.set(kind, hull = buildVessel(this.materials, kind));
+    if (!hull) {
+      this.hulls.set(kind, hull = buildVessel(this.materials, kind));
+      this.afar.prepare(hull);
+      hull.visible = false;
+      this.scene.add(hull);
+      this.made(hull);
+    }
     g = hull.clone();
     g.add(vesselName(kind, name));
     this.vessels.set(name, g);

@@ -1,9 +1,9 @@
-//! Tidewater from inside and the capsules on rails (AP-64).
+//! Tidewater from inside and the cabins in their tunnels (AP-64, AP-68).
 
 use sim::arena::{Order, obey};
 use sim::class::Class;
 use sim::country::{COUNTRY, END, ROUND, off_way};
-use sim::gateway::{QUARTER, daylight, quarter_axes, quarter_from_docks};
+use sim::gateway::{QUARTER, daylight, quarter_axes};
 use sim::inside::{Kind, Leg, Plan, What, station};
 use sim::person::{MIDDLE, Person, Place, Walk};
 use sim::pilot::{Port, STEP, Station};
@@ -132,9 +132,9 @@ fn whoever_walks_on_around_the_country_comes_back_from_the_other_side() {
     let (mut far, mut n, mut away) = (0.0, 0, 0.0_f64);
     let mut last = s.flights[0].person.r;
     while far < ROUND {
-        // On along the middle way, around the spokes that stand on it
+        // On beside the middle way: on it stand the spokes and a cabin
         let me = s.flights[0].person;
-        let left = QUARTER.gap(me.r, Vec3::new(3.4, 0.0, me.r.z + 6.0));
+        let left = QUARTER.gap(me.r, Vec3::new(9.0, 0.0, me.r.z + 6.0));
         let facing = libm::atan2(-left.z, left.x);
         step(
             &mut s,
@@ -199,18 +199,8 @@ fn from_the_park_one_gets_into_every_room_of_the_quarter() {
     }
 }
 
-/// Where a place in the docks or the quarter is in the axes of the docks, the cylinder standing still.
-fn seen(place: Place, p: Vec3) -> Vec3 {
-    let (at, turn) = quarter_from_docks(Radians(0.4));
-    if place == Place::Quarter {
-        turn.apply(p) + at
-    } else {
-        p
-    }
-}
-
 #[test]
-fn a_capsule_runs_smoothly_from_every_stop_to_every_other_in_about_a_minute() {
+fn a_cabin_runs_smoothly_from_every_stop_to_every_other_in_little_more_than_a_minute() {
     let mut longest = 0.0_f64;
     for place in [Place::Station(Station::Carillon), DOCKS, Place::Quarter] {
         for from in 0..rail::stops(place) {
@@ -219,41 +209,87 @@ fn a_capsule_runs_smoothly_from_every_stop_to_every_other_in_about_a_minute() {
                     rail::stop(place, from).unwrap(),
                     rail::stop(place, to).unwrap(),
                 );
-                let mut last = (seen(a.place, a.hangs), 0.0);
+                let mut last = rail::seat(
+                    a.place,
+                    &Trip {
+                        from,
+                        to,
+                        gone: 0.0,
+                    },
+                )
+                .unwrap();
+                assert!((last.at - a.waits).norm() < 1e-9 && last.open == 1.0);
                 let mut trip = Trip {
                     from,
                     to,
                     gone: 0.0,
                 };
-                let mut now = a.place;
+                let what = format!("{from} to {to}");
                 loop {
                     trip.gone += STEP.0;
-                    let Some(seat) = rail::seat(now, &trip) else {
+                    let Some(seat) = rail::seat(last.place, &trip) else {
                         break;
                     };
-                    now = seat.place;
-                    let at = seen(now, seat.at);
-                    let v = seat.v.norm();
-                    let moved = (at - last.0).norm() / STEP.0;
-                    // Between the speeds at the two ends of the step; the rail bends a little at the ring.
-                    assert!(
-                        moved < v.max(last.1) * 1.03 + 0.2,
-                        "{from} to {to}: {moved} {v}"
-                    );
-                    assert!(
-                        (v - last.1).abs() < 8.01 * STEP.0 + 1e-6,
-                        "{from} to {to}: {v} m/s"
-                    );
-                    last = (at, v);
+                    let moved = seat.at - last.at;
+                    if seat.place == last.place {
+                        // Between the speeds at the two ends of the step
+                        let (v, w) = (seat.v.norm(), last.v.norm());
+                        assert!(moved.norm() / STEP.0 < v.max(w) + 0.1, "{what}");
+                        assert!((v - w).abs() < 9.82 * STEP.0 + 1e-6, "{what}: {v} m/s");
+                        // Never from the side, and always into the back of the seat
+                        let push = (seat.v - last.v) / STEP.0;
+                        let level = Vec3::new(push.x, 0.0, push.z);
+                        let ahead = Vec3::new(libm::cos(seat.course), 0.0, -libm::sin(seat.course));
+                        let turns = libm::sin(seat.course - seat.cabin).abs() > 0.02;
+                        if level.norm() > 1.6 && !turns {
+                            assert!(level.dot(ahead) > 0.99 * level.norm(), "{what}: {seat:?}");
+                        }
+                        // Down the spoke one looks over the country.
+                        if seat.v.y.abs() > 3.0 {
+                            assert!(seat.course.abs() < 1e-6, "{what}: {seat:?}");
+                        }
+                        if let (Some(a), Some(b)) = (last.along, seat.along)
+                            && b.0 > a.0
+                        {
+                            assert!((a.0 + a.1 - b.0 - b.1).abs() < 1e-6, "{what}");
+                        }
+                        // It stands with open doors, and turns only where it stands.
+                        assert!(seat.open == 0.0 || v.min(w) == 0.0, "{what}");
+                        let round = libm::sin(seat.cabin - last.cabin).abs();
+                        assert!(round < 1e-9 || v.min(w) == 0.0, "{what}: {seat:?}");
+                    }
+                    last = seat;
                 }
-                assert_eq!(now, b.place);
-                let end = seen(b.place, b.hangs);
-                assert!((last.0 - end).norm() < 0.05, "{from} to {to}: {:?}", last.0);
+                assert_eq!(last.place, b.place);
+                assert!((last.at - b.waits).norm() < 0.01, "{what}: {:?}", last.at);
+                assert!(last.open > 0.98, "{what}");
                 longest = longest.max(trip.gone);
             }
         }
     }
-    assert!((60.0..70.0).contains(&longest), "{longest} s");
+    assert!((65.0..80.0).contains(&longest), "{longest} s");
+}
+
+#[test]
+fn one_gets_in_beside_a_cabin_and_out_there() {
+    for place in [Place::Station(Station::Carillon), DOCKS, Place::Quarter] {
+        for n in 0..rail::stops(place) {
+            let s = rail::stop(place, n).unwrap();
+            let plan = match s.place {
+                Place::Station(which) => station(which),
+                _ => &QUARTER,
+            };
+            let floor = s.waits - Vec3::new(0.0, rail::MIDDLE, 0.0);
+            let across = floor - (s.foot - floor);
+            // In the arms of Carillon the other side is at the wall.
+            let both = s.place != Place::Station(Station::Carillon);
+            for side in [s.foot, across].into_iter().take(if both { 2 } else { 1 }) {
+                assert!(plan.free(side), "{n}: {side:?}");
+                assert_eq!(rail::stop_at(s.place, side), Some(n));
+            }
+            assert!(!plan.free(floor), "{n}: one walks through the cabin");
+        }
+    }
 }
 
 #[test]
@@ -380,9 +416,10 @@ fn the_quarter_turns_with_the_cylinder_and_keeps_the_hours_of_the_earth() {
 }
 
 #[test]
-fn in_carillon_a_capsule_takes_a_few_seconds_along_an_arm() {
+fn in_carillon_a_cabin_takes_a_few_seconds_along_an_arm() {
     let place = Place::Station(Station::Carillon);
-    // 113 m at up to 15 m/s with 8 m/s²: 113/15 + 15/8 = 9.41 s.
-    assert!((rail::lasts(place, 4, 5) - 9.41).abs() < 0.01);
+    // Doors 2.2 s; 2.9 m down with 1.5 m/s² to 2 m/s: 2.9/2 + 2/1.5 = 2.783 s; 113 m at up to 25 m/s
+    // with 9.81 m/s²: 113/25 + 25/9.81 = 7.068 s; up again; doors 1.2 s: 16.035 s.
+    assert!((rail::lasts(place, 4, 5) - 16.035).abs() < 0.01);
     assert!(!rail::leads(place, 4, 7));
 }

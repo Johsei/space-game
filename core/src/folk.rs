@@ -256,7 +256,8 @@ const fn task(what: What) -> Doing {
         | What::Spoke
         | What::House
         | What::Water
-        | What::Cab => Doing::Look,
+        | What::Cab
+        | What::Capsule => Doing::Look,
     }
 }
 
