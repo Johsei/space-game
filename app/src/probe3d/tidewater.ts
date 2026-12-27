@@ -7,8 +7,9 @@
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 
-import type { YardChamber } from "@/core/sortie";
+import { FurnitureKind, type YardChamber } from "@/core/sortie";
 
+import { countryPicture, plan, REACH } from "./countryside";
 import { chunk, coarse, Kit, type V3 } from "./kit";
 import { decal, FINE, type Mat, type Materials } from "./models";
 import { lookOf } from "./ships";
@@ -45,10 +46,6 @@ function within(g: THREE.BufferGeometry): THREE.BufferGeometry {
   for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   return g;
 }
-
-/** Around the foot of the middle spoke on this side there is a park to walk in (rooms.ts): nothing of the country stands
- *  there. Half its size, m. */
-const CLEARING = 58;
 
 /** What turns: skin, windows, the glass ends, and the country inside. */
 function living(m: Materials): THREE.Group {
@@ -107,35 +104,23 @@ function living(m: Materials): THREE.Group {
 
   // The country inside: ground, woods, houses, and the terraces towards the glass
   const country = new THREE.CylinderGeometry(ground, ground, to - from - 10, 96, 1, true);
-  const uv = country.getAttribute("uv");
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 3);
+  const [uv, at] = [country.getAttribute("uv"), country.getAttribute("position")];
+  // Turned so that x of the picture begins at the middle spoke, which points along x (sim::gateway::quarter_axes)
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 1.25 - uv.getX(i), 0.5 + at.getY(i) / (2 * REACH));
   const land = new Kit<Mat>(true);
   land.add("meadow", within(country), [0, (from + to) / 2, 0]);
-  const clear = (angle: number, y: number) => {
-    // Its spoke points along x.
-    const off = Math.abs(((angle - TAU / 4 + 1.5 * TAU) % TAU) - TAU / 2) * ground;
-    return Math.hypot(off, y - (from + to) / 2) < CLEARING;
-  };
-  for (let i = 0; i < 230; i++) {
-    const y = from + 40 + rnd() * (to - from - 80);
-    const row = Math.round(rnd() * 11) / 12;
-    const angle = row * TAU + 0.05 + rnd() * 0.16;
-    if (clear(angle, y)) continue;
-    land.within([0, 0, 0], [0, angle, 0], () => {
-      const h = 5 + 12 * rnd() * rnd();
-      const [mat, w, l]: [Mat, number, number] = [rnd() < 0.7 ? "bay" : "sand", 9 + 12 * rnd(), 9 + 16 * rnd()];
-      const turned: V3 = [0, 0, rnd() < 0.5 ? 0 : 0.5];
-      land.box(mat, w, l, h, [0, y, ground - h / 2], turned);
-      for (let z = 2.4; z < h - 1; z += 4) land.box("window", w + 0.3, l * 0.55, 1.1, [0, y, ground - z], turned);
+  const middle = (from + to) / 2;
+  // The same houses and trees as those one walks between (countryside.ts); from here only the larger ones count.
+  plan().things.forEach(({ kind, at: p, halfXM, halfZM }, i) => {
+    const angle = TAU / 4 - p.z / ground;
+    if (kind === FurnitureKind.House) land.within([0, 0, 0], [0, angle, 0], () => {
+      const h = 4 + (i % 3) * 2.9;
+      land.box(i % 4 ? "bay" : "sand", 2 * halfZM, 2 * halfXM, h, [0, middle + p.x, ground - h / 2]);
     });
-  }
-  for (let i = 0; i < 520; i++) {
-    const y = from + 25 + rnd() * (to - from - 50);
-    const r = 3 + 4.5 * rnd();
-    const angle = Math.round(rnd() * 17) / 18 * TAU + 0.13 * rnd();
-    if (clear(angle, y)) continue;
-    k.within([0, 0, 0], [0, angle, 0], () => land.add("garden", mergeVertices(new THREE.IcosahedronGeometry(r, 0)), [0, y, ground - r * 0.7]));
-  }
+    if (kind === FurnitureKind.Tree && i % 3 === 0) land.within([0, 0, 0], [0, angle, 0], () => {
+      land.add("garden", mergeVertices(new THREE.IcosahedronGeometry(4.6, 0)), [0, middle + p.x, ground - 5]);
+    });
+  });
   // Lifts from the weightless axis out to the ground, and the tube that makes day and night
   for (const y of [from + 170, (from + to) / 2, to - 170]) {
     around(k, 4, () => {
@@ -169,7 +154,7 @@ function living(m: Materials): THREE.Group {
 function countryside(land: Kit<Mat>, m: Materials): THREE.Group {
   if (!(m.meadow instanceof THREE.MeshStandardMaterial)) return land.build(m, false);
   const lit = (map: THREE.Texture | null, color: string) => new THREE.MeshBasicMaterial({ map, color, vertexColors: true });
-  const lights = { meadow: lit(m.meadow.map, "#c6c0b2"), garden: lit(null, "#35502a"), bay: lit(m.bay.map, "#c9c4b8"), sand: lit(m.sand.map, "#a58f6c") };
+  const lights = { meadow: lit(countryPicture(), "#c6c0b2"), garden: lit(null, "#35502a"), bay: lit(m.bay.map, "#c9c4b8"), sand: lit(m.sand.map, "#a58f6c") };
   const group = land.build({ ...m, ...lights }, false);
   group.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshBasicMaterial)) return;

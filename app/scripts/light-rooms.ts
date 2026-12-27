@@ -115,7 +115,7 @@ export function sites(): Site[] {
       if (c.like !== c.index || c.kind === RoomKind.Bridge) continue;
       if (c.kind === RoomKind.Park) {
         const box = { a: c.a, way: c.way, slope: 0, low: [-c.half, 0, -c.half], size: [2 * c.half, c.high, 2 * c.half] } as const;
-        const open = { light: "#fff4e2", power: 1.25, from: 1.5 };
+        const open = { light: "#fff4e2", power: 2.15, from: 0.62 };
         all.push({ key: `${key}/${c.index}`, corners: [], made: [], colors: [], lamps: [], plain: 0, ...box, open, of: `open-${open.light.slice(1)}-${open.power}-${open.from}` });
         continue;
       }

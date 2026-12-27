@@ -17,6 +17,16 @@ const fn mix(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+const fn share(bits: u64) -> f64 {
+    (bits >> 11) as f64 * (1.0 / (1_u64 << 53) as f64)
+}
+
+/// The next state of a generator and its number in [0, 1), for what is made up when the core is compiled.
+pub(crate) const fn toss(state: u64) -> (u64, f64) {
+    let next = state.wrapping_add(GAMMA);
+    (next, share(mix(next)))
+}
+
 const GAMMA: u64 = 0x9e37_79b9_7f4a_7c15;
 
 impl Rng {
@@ -37,7 +47,7 @@ impl Rng {
 
     /// Uniform in [0, 1) with 53 bits.
     pub fn next_f64(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1_u64 << 53) as f64)
+        share(self.next_u64())
     }
 
     /// Uniform in [lo, hi).

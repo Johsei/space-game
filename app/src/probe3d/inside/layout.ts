@@ -4,7 +4,7 @@
 //
 // Axes: those of the bridges, x to the right, y up, z aft, with the origin of the plan. So x is the
 // plan's z and z its -x.
-import { type FloorPlan, FurnitureKind, type PlanArea, quarterPlan, railParts, RoomKind, SortieStation, stationPlan } from "@/core/sortie";
+import { type FloorPlan, FurnitureKind, type PlanArea, quarterPlan, quarterScene, railParts, RoomKind, SortieStation, stationPlan } from "@/core/sortie";
 
 export type V3 = readonly [number, number, number];
 
@@ -104,8 +104,24 @@ export function local(c: Cell, p: V3): { s: number; h: number; t: number } {
   return { s: d[0] * c.way[1] - d[1] * c.way[0], h: p[1] - c.a[1] - slope * Math.min(c.long, Math.max(0, t)), t };
 }
 
+/** So far around the middle spoke things of the plan belong to the room `Park`, m; what is farther away is up to the
+ *  country (country.ts). */
+export const PARK = 60;
+
+/** Something at an unrolled place on the ground of Tidewater's cylinder, as it is: the ground is round about z, and the
+ *  origin lies on it. */
+export function rolled(p: V3): V3 {
+  const g = quarterScene().groundM;
+  return [(g - p[1]) * Math.sin(p[0] / g), g - (g - p[1]) * Math.cos(p[0] / g), p[2]];
+}
+
 /** Whether somebody at `p` is in this room; `slack` m past the walls still count. */
 export function within(c: Cell, p: V3, slack = 0.05): boolean {
+  if (c.kind === RoomKind.Park) {
+    const g = quarterScene().groundM;
+    const h = g - Math.hypot(p[0], g - p[1]);
+    return h > -0.6 && h < c.high && Math.abs(p[2]) < c.long / 2 + slack;
+  }
   const { s, h, t } = local(c, p);
   if (h < -0.6 || h > c.high) return false;
   if (c.long === 0) return Math.hypot(s, t) < c.half + slack;
@@ -256,7 +272,8 @@ export function layout(plan: FloorPlan, rails: readonly (readonly [V3, V3])[] = 
     for (const t of plan.things.filter((x) => x.kind !== FurnitureKind.Fixed)) {
       const angle = (2 * Math.PI * arm) / plan.ways;
       const at = turnedAbout(toRoom(t.at), angle);
-      const c = find([at[0], at[1] + 0.02, at[2]]);
+      const c = find([at[0], at[1] + 0.02, at[2]]) ?? find(rolled([at[0], at[1] + 0.02, at[2]]));
+      if (c?.kind === RoomKind.Park && Math.hypot(at[0], at[2]) > PARK) continue;
       if (c && (arm === 0 || Math.hypot(at[0], at[2]) > 0.1)) c.things.push({ kind: t.kind, at, halfX: t.halfZM === 0 ? t.halfXM : t.halfZM, halfZ: t.halfZM === 0 ? 0 : t.halfXM, angle });
     }
   }

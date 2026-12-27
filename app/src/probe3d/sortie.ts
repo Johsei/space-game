@@ -8,7 +8,8 @@ import { type CombatView, Danger, type Passing } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieBody, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { boatName, passingStation, stationKey, STATIONS_AT } from "@/flight/contacts";
-import type { Flight } from "@/flight/flight";
+import type { Flight, Surroundings } from "@/flight/flight";
+import { Roll, type Rolled } from "@/flight/roll";
 import { BOARDERS, type SignShape } from "@/flight/signs";
 import { hunted, MOOD_COLOR, MOOD_NAME } from "@/flight/stealth";
 import { isStill, metres, nearing, pace, STATION_NAME, VESSEL_KIND } from "@/flight/words";
@@ -520,6 +521,8 @@ export class SortieRenderer extends CombatRenderer {
   private atWork({ living, fields, works, daylight }: Tidewater, turn: THREE.Quaternion): void {
     const { now, around } = this.opt.session;
     living.rotation.y = now.cylinderRad;
+    // Who is in there sees it from within (inside/country.ts).
+    living.visible = !(this.aboard && this.bridge?.outside);
     fields.rotation.y = now.fieldsRad;
     daylight(now.foot.daylight);
     const middle = vec(around.stations[TIDE]);
@@ -954,7 +957,7 @@ export class SortieRenderer extends CombatRenderer {
     if (this.strolling) {
       // The decks of the own ship lie across its axes, in which the scene of the bridge is.
       const p = bridge.eyeInPlace;
-      const { attitude: a, origin } = this.opt.session.around.feet;
+      const { attitude: a, origin } = this.afoot.feet;
       camera.position.set(-p.z, p.y, p.x).applyQuaternion(new THREE.Quaternion(a.x, a.y, a.z, a.w)).add(vec(origin));
     } else camera.position.copy(look.seat).applyQuaternion(attitude);
     // Behind closed walls there is no need to draw the world outside.
@@ -965,10 +968,20 @@ export class SortieRenderer extends CombatRenderer {
     camera.updateMatrixWorld();
   }
 
+  private readonly roll = new Roll();
+  private was?: { around: Surroundings; as: Rolled };
+
+  /** The player on foot and what is around them, the country in Tidewater rolled up as it is. */
+  private get afoot(): Rolled {
+    const { now, around, shots } = this.opt.session;
+    if (this.was?.around !== around) this.was = { around, as: this.roll.of(now.foot, around.feet, shots) };
+    return this.was.as;
+  }
+
   /** How the ship or station lies in which the player is. */
   private placeAttitude(view: CombatView): THREE.Quaternion {
     const { foot } = this.opt.session.now;
-    const a = this.strolling && !foot.atHome ? this.opt.session.around.feet.attitude : view.attitude;
+    const a = this.strolling && !foot.atHome ? this.afoot.feet.attitude : view.attitude;
     return new THREE.Quaternion(a.x, a.y, a.z, a.w);
   }
 
@@ -987,14 +1000,15 @@ export class SortieRenderer extends CombatRenderer {
     bridge.setData(bridgeData(session, look.enginePush, this.route.picture, this.route.path));
     const attitude = this.placeAttitude(view);
     const { now } = session;
+    const { foot, feet, shots } = this.afoot;
     bridge.update(dt, {
       attitude, sun: this.sun, sunAt: this.backdrop.sun.value, up: this.sky.up, earth: this.earthshine.groundColor,
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
     }, gaze.yaw, gaze.pitch, gaze.zoom, camera.aspect, {
-      foot: now.foot, at: session.around.feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
+      foot, at: feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
       yaw: this.stroll.yaw + now.foot.turnedRad, pitch: this.stroll.pitch + now.foot.tippedRad,
       enters: this.hole && !this.rides ? { ...this.hole, t: (this.time - this.hole.at) / ENTER_S } : undefined,
-      shots: session.shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
+      shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });
   }
 

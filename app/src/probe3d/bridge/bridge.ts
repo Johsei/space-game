@@ -172,7 +172,7 @@ export class Bridge implements Inner {
     this.people = new People(qualityOf(quality).texels);
     this.surfaces = cabinSurfaces(qualityOf(quality).texels);
     this.interior = new Interior(this.people, quality, this.surfaces, STYLES, (m) => this.placeOf(m), (m, board) => this.other(m, board),
-      this.stir, this.glow);
+      this.stir, this.glow, this.lamps.feet as unknown as THREE.Node);
     this.scene.add(this.interior.group);
     this.sun.castShadow = true;
     const { color, around, reach } = this.sunlight;
@@ -198,6 +198,11 @@ export class Bridge implements Inner {
   /** Whether the Sun gets in where the player is. */
   get sunny(): boolean {
     return this.interior.sunny;
+  }
+
+  /** They are over the ground in Tidewater's cylinder. */
+  get outside(): boolean {
+    return this.interior.open;
   }
 
   get atBridge(): boolean {
@@ -352,7 +357,7 @@ export class Bridge implements Inner {
       .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
     const [far, near] = SIGHT[aspect < 1 ? "tall" : "wide"];
     this.camera.fov = THREE.MathUtils.clamp(onFoot ? THREE.MathUtils.lerp(far, near, THREE.MathUtils.smoothstep(aimed, 0, 1)) : view.fov * zoom, 22, 96);
-    this.camera.far = onFoot ? 220 : 40;
+    this.camera.far = !onFoot ? 40 : this.interior.open ? 1300 : 220;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();

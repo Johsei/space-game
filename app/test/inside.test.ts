@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
 import { type FloorPlan, FurnitureKind, quarterPlan, RoomKind, ShipModel, shipPlan, SortieStation, stationPlan } from "@/core/sortie";
-import { cellAt, layout, type Layout, seen, stationLayout, toRoom, turnedAbout, type V3, within } from "@/probe3d/inside/layout";
+import { cellAt, layout, type Layout, PARK, seen, stationLayout, toRoom, turnedAbout, type V3, within } from "@/probe3d/inside/layout";
 
 import { initCore } from "@/core";
 
@@ -37,7 +37,9 @@ describe("rooms of a plan", () => {
       // With all doors closed there is an end at each of them.
       assert.ok(seen(l, [0], l.cells[0].a, () => false).size < l.cells.length);
       // All furniture has a room, and every room of an arm is the turned one of the first.
-      const loose = plan.things.filter((t) => t.kind !== FurnitureKind.Fixed);
+      // The country in the cylinder draws its own (country.ts).
+      const far = (t: { at: { x: number; y: number; z: number } }) => name === "its cylinder" && Math.abs(t.at.y) < 0.5 && Math.hypot(t.at.x, t.at.z) > PARK;
+      const loose = plan.things.filter((t) => t.kind !== FurnitureKind.Fixed && !far(t));
       const middle = loose.filter((t) => Math.hypot(t.at.x, t.at.z) < 0.1).length;
       const things = (loose.length - middle) * plan.ways + middle;
       assert.equal(l.cells.reduce((n, c) => n + c.things.length, 0), things);

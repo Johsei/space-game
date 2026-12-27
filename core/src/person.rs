@@ -1076,6 +1076,7 @@ impl State {
             self.make_room(i, &mut me, plan);
         }
         self.pass(&mut me, plan);
+        me.r = self.plan(me.place).map_or(me.r, |p| p.once(me.r));
         self.flights[i].person = me;
         if shot && !self.fight.mirror {
             let team = self.fight.crafts[i].team;
@@ -1101,7 +1102,7 @@ impl State {
             if p.place != me.place || p.seated || rides || p.health <= 0.0 {
                 continue;
             }
-            let off = Vec3::new(to.x - p.r.x, 0.0, to.z - p.r.z);
+            let off = plan.gap(p.r, Vec3::new(to.x, p.r.y, to.z));
             let gap = off.norm();
             let over = (to.y + me.up - p.r.y - p.up).abs() > 1.2;
             if gap < APART && gap > 1e-6 && !over {
@@ -1340,11 +1341,18 @@ impl State {
     #[must_use]
     pub fn people_near(&self, i: usize) -> Vec<Someone> {
         let me = self.whereabouts(i);
+        let plan = self.plan(me.place);
         let mut all = Vec::new();
         for n in self.neighbours_of(i) {
             let see = |who, team, doing, p: Person| {
+                // Around the country the shorter way counts.
+                let r = if n.place == me.place {
+                    me.r + plan.map_or(p.r - me.r, |x| x.gap(me.r, p.r))
+                } else {
+                    n.turn.apply(p.r) + n.at
+                };
                 let person = Person {
-                    r: n.turn.apply(p.r) + n.at,
+                    r,
                     v: n.turn.apply(p.v),
                     ..p
                 };

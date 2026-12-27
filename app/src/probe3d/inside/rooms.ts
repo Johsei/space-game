@@ -2,13 +2,13 @@
 // plan (layout.ts) from a few kinds of bays. Real sizes in metres, axes as in `layout`.
 import * as THREE from "three/webgpu";
 
-import { FurnitureKind, RoomKind } from "@/core/sortie";
+import { FurnitureKind, quarterScene, RoomKind } from "@/core/sortie";
 
 import { Kit, type V3 } from "../kit";
 import { random } from "../textures";
 import type { Board } from "./board";
 import { FURNITURE, rail, type RoomKit, type RoomMat } from "./furniture";
-import { type Cell, type Layout, local, type Opening, type Portal, turnedAbout } from "./layout";
+import { type Cell, type Layout, local, type Opening, type Portal, rolled, turnedAbout } from "./layout";
 import { runway } from "./rail";
 
 /** What the rooms of one ship or station have in common. */
@@ -255,78 +255,12 @@ function sleeve(k: RoomKit, long: number, half: number, high: number, floor: Roo
 /** Colour of the lamps in a room. How much light they give follows from their size (scripts/bake-light.ts). */
 export const lampColor = (c: Cell, taste: Taste) => (WARM.includes(c.kind) ? taste.warm : taste.cool);
 
-/** Ground and hedges of the park at the foot of a spoke. What lies behind belongs to the picture of the station from
- *  outside (tidewater.ts): the hedge hides where both meet. */
-function park(o: Walls, c: Cell, lift: Hole): void {
-  const { k, rnd } = o;
-  const R = c.half;
-  // The lift comes up through the ground.
-  const around = (r: number) => {
-    const s = new THREE.Shape().absarc(0, 0, r, 0, 2 * Math.PI, false);
-    s.holes.push(new THREE.Path().absarc(lift.x, -lift.z, lift.r + 0.06, 0, 2 * Math.PI, true));
-    return new THREE.ShapeGeometry(s, 64);
-  };
-  const disc = (mat: RoomMat, r0: number, r1: number, y: number, tile: number, from = 0, long = 2 * Math.PI) => {
-    const g = r0 > 0 ? new THREE.RingGeometry(r0, r1, 96, 3, from, long) : around(r1);
-    const [uv, p] = [g.getAttribute("uv"), g.getAttribute("position")];
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile);
-    k.add(mat, g, [0, y, 0], [-Math.PI / 2, 0, 0]);
-  };
-  disc("grass", 0, R + 2.5, 0, 9);
-  // Paths: around the spoke, along the axis, to the tables, and a round one between the trees
-  disc("deck", 2.4, 6.6, 0.012, 3);
-  disc("deck", 22.6, 24.8, 0.01, 3);
-  for (const [x0, z0, x1, z1, wide] of [[6, 0, R + 1, 0, 2.6], [-6, 0, -R - 1, 0, 2.6], [0, 6, 0, lift.z - lift.r - 1, 1.7], [0, lift.z + lift.r + 1, 0, 23, 1.7], [0, -6, 0, -23, 1.7], [5, -5, 21, -20, 1.6]] as const) {
-    const long = Math.hypot(x1 - x0, z1 - z0);
-    k.box("deck", long, 0.02, wide, [(x0 + x1) / 2, 0.004, (z0 + z1) / 2], [0, -Math.atan2(z1 - z0, x1 - x0), 0], 0);
-    for (const s of [1, -1]) k.box("pale", long, 0.05, 0.07, [(x0 + x1) / 2 - (s * wide * (z1 - z0)) / (2 * long), 0.012, (z0 + z1) / 2 + (s * wide * (x1 - x0)) / (2 * long)], [0, -Math.atan2(z1 - z0, x1 - x0), 0], 0);
-  }
-  const plate = new THREE.RingGeometry(lift.r + 0.05, lift.r + 1.3, 48);
-  k.add("panel", plate, [lift.x, 0.016, lift.z], [-Math.PI / 2, 0, 0]);
+/** Around the lift that comes up through the ground of the park. The ground itself belongs to the country (country.ts). */
+function park(o: Walls, lift: Hole): void {
+  const { k } = o;
+  k.add("panel", new THREE.RingGeometry(lift.r + 0.05, lift.r + 1.3, 48), [lift.x, 0.016, lift.z], [-Math.PI / 2, 0, 0]);
   k.torus("orange", lift.r + 0.12, 0.03, [lift.x, 0.02, lift.z], [Math.PI / 2, 0, 0], 6, 48);
-  for (const r of [6.63, 22.57, 24.83]) k.torus("pale", r, 0.04, [0, 0.015, 0], [Math.PI / 2, 0, 0], 4, 96);
-  // Low lamps along the ways
-  for (const [x, z] of [[10, 1.6], [16, -1.6], [28, 1.6], [34, -1.6], [-10, 1.6], [-16, -1.6], [-28, 1.6], [-34, -1.6], [1.2, 10], [-1.2, 18.5], [1.2, -12], [-1.2, -18]]) {
-    k.rod("panel", [x, 0, z], [x, 0.85, z], 0.035, 8);
-    k.tube("white", 0.06, 0.06, 0.12, [x, 0.92, z], [0, 0, 0], 12);
-    k.tube("panel", 0.09, 0.09, 0.03, [x, 0.995, z], [0, 0, 0], 12);
-  }
-  // Hedge and shrubs
-  const leaf = new THREE.PlaneGeometry(1, 1);
-  const bush = (at: V3, r: number, n: number) => {
-    for (let i = 0; i < n; i++) {
-      const up = rnd();
-      const b = rnd() * 6.28;
-      const flat = Math.sqrt(1 - up * up * 0.8);
-      const s = r * (0.36 + 0.3 * rnd());
-      k.add("leaf", leaf.clone().scale(s, s * 1.2, s), [at[0] + r * flat * Math.sin(b), at[1] + r * up, at[2] + r * flat * Math.cos(b)], [rnd() * 3, rnd() * 6.28, rnd() * 3]);
-    }
-  };
-  const n = 150;
-  for (let i = 0; i < n; i++) {
-    const a = (i * 2 * Math.PI) / n;
-    bush([(R + 1.2) * Math.sin(a), 0.1, (R + 1.2) * Math.cos(a)], 0.95 + 0.4 * rnd(), 13);
-  }
-  for (let i = 0; i < 34; i++) {
-    const [a, r] = [i * 2.4, 9 + 30 * Math.sqrt(rnd())];
-    const [x, z] = [r * Math.sin(a), r * Math.cos(a)];
-    const way = Math.abs(z) < 2.4 || (Math.abs(x) < 1.8 && Math.abs(z) < 26) || Math.abs(r - 23.7) < 2 || (x > 4 && z < -4 && Math.abs(x + z) < 8 && r < 30);
-    if (!way) bush([x, 0, z], 0.45 + 0.35 * rnd(), 22);
-  }
-  // Tufts, so that the ground is not a carpet
-  for (let i = 0; i < 520; i++) {
-    const [a, r] = [i * 2.399, 7.4 + 33 * Math.sqrt(rnd())];
-    const [x, z] = [r * Math.sin(a), r * Math.cos(a)];
-    if (Math.abs(z) < 1.6 || (Math.abs(x) < 1.2 && r < 25) || Math.abs(r - 23.7) < 1.5) continue;
-    if (Math.hypot(x - lift.x, z - lift.z) < lift.r + 1.5) continue;
-    for (let j = 0; j < 3; j++) {
-      // As bright as the ground it grows from
-      const blade = new THREE.ConeGeometry(0.022, 0.16 + 0.14 * rnd(), 3, 1, true);
-      const n = blade.getAttribute("normal");
-      for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
-      k.add("grass", blade, [x + 0.1 * rnd(), 0.07, z + 0.1 * rnd()], [0, rnd() * 6.28, 0]);
-    }
-  }
+  k.torus("pale", lift.r + 1.3, 0.03, [lift.x, 0.012, lift.z], [Math.PI / 2, 0, 0], 6, 48);
 }
 
 /** A round hall with a dome. Around it, between the ways in, stands a wall with a bench of plants. */
@@ -418,7 +352,7 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
   const [W, H, L] = [c.half, c.high, c.long];
   const titles = (list: readonly Opening[]) => list.map((x) => name(l.portals[x.portal], c));
   const named = (x: Opening) => l.portals[x.portal].kind !== "port" && ![Corridor, Gallery].includes(c.kind) || l.portals[x.portal].kind === "door";
-  if (c.kind === Park) k.within(c.a, [0, 0, 0], () => park(o, c, { x: l.lift!.at[0] - c.a[0], z: l.lift!.at[2] - c.a[2], r: l.lift!.radius }));
+  if (c.kind === Park) park(o, { x: l.lift!.at[0], z: l.lift!.at[2], r: l.lift!.radius });
   else if (L === 0) {
     k.within(c.a, [0, 0, 0], () => round(o, c, titles([...c.openings].sort((a, b) => a.at - b.at))));
   } else {
@@ -460,7 +394,10 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
     const middle = turnedAbout(L === 0 ? c.a : [(c.a[0] + c.b[0]) / 2, 0, (c.a[2] + c.b[2]) / 2], -angle);
     const own = turnedAbout(at, -angle);
     const to: V3 = halfX > halfZ && !round ? [0, 0, Math.sign(middle[2] - own[2]) || 1] : [Math.sign(middle[0] - own[0]) || 1, 0, 0];
-    k.frame(at, turnedAbout([to[2], 0, -to[0]], angle), turnedAbout(to, angle),
+    // In the park the ground is round.
+    const lean = c.kind === Park ? at[0] / quarterScene().groundM : 0;
+    const tilt = ([x, y, z]: V3): V3 => [x * Math.cos(lean) - y * Math.sin(lean), x * Math.sin(lean) + y * Math.cos(lean), z];
+    k.frame(lean ? rolled(at) : at, tilt(turnedAbout([to[2], 0, -to[0]], angle)), tilt(turnedAbout(to, angle)),
       () => FURNITURE[t.kind]?.(k, 2 * Math.max(halfX, halfZ), round ? 0 : 2 * Math.min(halfX, halfZ), rnd, board));
     if (t.kind === FurnitureKind.Globe) globes.push({ at: [at[0], at[1] + 1.1 + 0.82 * halfX, at[2]], r: 0.72 * halfX });
   }

@@ -75,6 +75,39 @@ const WAYS = {
   traffic: { ship: "Kestrel", start: "flight-start-dock", act: (page) => page.evaluate(() => S.setInput("tool", {
     yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 0, halt: true, stop: false, boost: false, brake: false, drift: false, decoy: false, fire: false, missile: false,
   })), s: 30, dt: 0.2 },
+  // By capsule into the cylinder of Tidewater, through the park, over the country and back to the lift (AP-69).
+  park: { ship: "Kestrel", start: "flight-stay", act: async (page) => {
+    await page.evaluate(() => {
+      const pass = (s) => { for (let i = 0; i < s * 20; i++) S.advance(0.05); };
+      window.go = (x, z, most = 900) => {
+        const { at, turnedRad } = S.now.foot;
+        const way = Math.hypot(x - at.x, z - at.z);
+        const yaw = Math.atan2(at.z - z, x - at.x) - turnedRad;
+        Object.assign(S.walk, { ahead: way < 0.4 ? 0 : Math.min(1, way), aside: 0, facingRad: yaw });
+        R.stroll.yaw = yaw;
+        return way < 0.4 || --most <= 0;
+      };
+      S.toHelm();
+      S.travel(3);
+      pass(1);
+      S.stay();
+      S.getUp();
+      const to = (x, z) => { for (let i = 0; i < 4000 && !go(x, z); i++) S.advance(1 / 60); };
+      to(0, 0);
+      for (let i = 0; i < 4; i++) (S.ride(true), pass(8));
+      to(75, -150);
+      S.getIn(25);
+      if (!S.now.foot.trip) throw new Error(`no capsule at ${JSON.stringify(S.now.foot.at)}`);
+    });
+    // The jump here, and what is made ready on the way
+    await live(page, 40, 1 / 12);
+  }, s: 110, dt: 1 / 12, end: (page) => page.evaluate(() => {
+    const { foot } = S.now;
+    if (foot.trip || foot.seated) return false;
+    window.goals ??= [[20, 2], [60, 30], [160, 60], [163, -190]];
+    if (goals.length && go(...goals[0])) goals.shift();
+    return goals.length === 0;
+  }) },
   // The map is made ready while one flies: when it opens nothing may be missing (AP-58).
   map: { ship: "Kestrel", start: "flight-start", act: async (page) => {
     await page.getByTestId("flight-chart-ahead").waitFor({ state: "attached" });

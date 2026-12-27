@@ -25,6 +25,7 @@ pub mod class;
 pub mod combat;
 pub mod condition;
 pub mod constants;
+pub mod country;
 pub mod determinism;
 pub mod ephemeris;
 pub mod flight;

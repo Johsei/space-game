@@ -19,7 +19,9 @@ export async function instrument(page, { stacks = false } = {}) {
   // code gives the same count.
   await page.addInitScript(() => {
     const chance = Math.random;
-    Math.random = () => (/\/flug-/.test(new Error().stack ?? "") ? 0.25 : chance());
+    // Nobody begins a flight in the middle of a picture. A stack for every number of a big model would take ten times as long
+    // as the model.
+    Math.random = () => (!window.drawing && /\/flug-/.test(new Error().stack ?? "") ? 0.25 : chance());
   });
   // React works in messages the page sends to itself.
   await page.addInitScript(() => {
@@ -109,7 +111,9 @@ export const live = (page, frames, dt = 1 / 60) => page.evaluate(async ([frames,
     let from = real();
     // Nobody tells the renderer in between that a picture is through: it would wait for the chip and leave some out.
     R.queue.under = 0;
+    window.drawing = true;
     R.loop(window.clock);
+    window.drawing = false;
     cancelAnimationFrame(R.raf);
     time.picture = real() - from;
     // React works between the pictures, and the browser puts the page in order before the next.

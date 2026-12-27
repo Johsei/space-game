@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { gunRing, silos } from "./arms";
 import type { WoundPlace } from "./damage";
 import { Kit, type V3 } from "./kit";
-import { country, foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
+import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
 export type Mat =
   | "hull" | "dark" | "steel" | "orange" | "blue" | "sand" | "foil" | "gold" | "radiator" | "solar"
@@ -44,8 +44,8 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   bay.emissiveMap = hull.map;
   bay.emissiveIntensity = 0.42;
   bay.side = THREE.DoubleSide;
-  // Its light comes from tidewater.ts.
-  const meadow = new THREE.MeshStandardMaterial({ map: country(5, size / 2), roughness: 0.95 });
+  // Its picture and its light come from tidewater.ts.
+  const meadow = new THREE.MeshStandardMaterial({ color: "#56703a", roughness: 0.95 });
   const pane = new THREE.MeshStandardMaterial({ color: "#8fb0c8", roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
   const materials: Materials = {
     hull: painted(hull, "#e9eaec"),
@@ -79,7 +79,6 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   return {
     materials,
     dispose: () => {
-      meadow.map!.dispose();
       for (const s of [hull, calm, foilMaps, cells]) for (const t of Object.values(s)) t.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },

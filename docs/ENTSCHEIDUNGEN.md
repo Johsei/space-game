@@ -68,6 +68,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-065](entscheidungen/E-065.md) Raketenvorrat je Schiff, Computergegner entern, Kapseln als Ziel, echtes Loch in der Hülle
 - [E-066](entscheidungen/E-066.md) Schwerelosigkeit, Schiffe als Turm, Mondstation *Tidewater*, festes Grafikprofil je Gerät
 - [E-067](entscheidungen/E-067.md) Aufstehen im Flug: Schub und Kurs bleiben, über 1,5 g bleibt man sitzen
+- [E-068](entscheidungen/E-068.md) *Tidewater*: Das Land im Zylinder ist ganz rund und ganz begehbar
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 
