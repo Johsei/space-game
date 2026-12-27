@@ -245,7 +245,7 @@ fn beside_the_ferry(from: Vec3, speed: f64) -> State {
     }
     let boat = s.vessels[0].r;
     let (o, v) = s.station(Station::Highwatch);
-    let q = s.station_attitude();
+    let q = s.station_attitude(sim::body::Body::Earth);
     s.fight.crafts[0].ship.r = o + q.apply(boat + from);
     s.fight.crafts[0].ship.v = v + q.apply(from * (-speed / from.norm()));
     s

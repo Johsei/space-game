@@ -69,10 +69,10 @@ export interface RendererOptions {
   rings: { innerM: number; outerM: number; cassiniInnerM: number; cassiniOuterM: number };
   names: Record<FixedKey, string>;
   colors: Record<SceneKey, string>;
-  /** The own ship's orbit around the Earth. */
+  /** The own ship's orbit, from the centre of what it goes round. */
   ownOrbit?: (et: number) => SortieOrbit | undefined;
-  /** The orbit through a place with a velocity, both from the centre of the Earth. */
-  path?: (position: Vec, velocity: Vec) => SortieOrbit;
+  /** The orbit through a place with a velocity, both from the centre of this body. */
+  path?: (body: "earth" | "moon", position: Vec, velocity: Vec) => SortieOrbit;
   /** Orbits that come lower than this end in the air, m. */
   burnHeightM?: number;
   /** A flight that is going on: asked for every picture, from the centre of the Earth. In place of
@@ -141,7 +141,10 @@ const NEAR_MOON_M = 6.6e7;
 /** Ships and stations are built once the camera is this close to one of them, km. */
 const CRAFT_RANGE_KM = 4_000;
 /** The size of the stations, for labels, km. */
-const STATION_KM: Record<StationKey, number> = { carillon: 0.66, highwatch: 0.17, longshore: 0.05 };
+const STATION_KM: Record<StationKey, number> = { carillon: 0.66, highwatch: 0.17, longshore: 0.05, tidewater: 2.45 };
+/** The camera may come so close to the middle of a station, km. */
+const STATION_NEAR_KM: Record<StationKey, number> = { carillon: 1.05, highwatch: 0.27, longshore: 0.08, tidewater: 0.9 };
+const isStation = (key: FocusKey | LabelKey): key is StationKey => (STATION_KEYS as readonly string[]).includes(key);
 const UP = new THREE.Vector3(0, 0, 1);
 const ORIGIN = new THREE.Vector3();
 /** The camera never comes closer to the middle of the Earth, km. */
@@ -153,7 +156,7 @@ const BLIP_NAMES_KM = 60;
 /** Arrows only as far as they mean something: rings wider than this belong to orbits, km. */
 const ARROWS_KM = 200;
 /** What has its name in a small picture. */
-const IN_PICTURE = /^(own|other-.*|carillon|highwatch|longshore)$/;
+const IN_PICTURE = /^(own|other-.*|carillon|highwatch|longshore|tidewater)$/;
 /** Milliseconds between two looks at an orbit, from outside and under way. */
 const ORBIT_AGAIN = { still: 15_000, live: 200 };
 
@@ -206,19 +209,20 @@ const lerpCraft = <T extends CraftSnapshot>(a: T, b: T, t: number): T => {
 const lerpAngle = (a: number, b: number, t: number) => a + (THREE.MathUtils.euclideanModulo(b - a + Math.PI, 2 * Math.PI) - Math.PI) * t;
 
 function lerpNear(a: NearSnapshot, b: NearSnapshot, t: number): NearSnapshot {
-  const { carillon, highwatch, longshore } = b.stations;
   return {
+    body: b.body,
     // Between two looks a ship can cast off, but its place does not jump.
     own: a.own && b.own ? lerpCraft(a.own, b.own, t) : b.own,
     others: b.others.map((s, i) => (a.others[i]?.name === s.name ? lerpCraft(a.others[i], s, t) : s)),
-    stations: {
-      carillon: lerpCraft(a.stations.carillon, carillon, t),
-      highwatch: lerpCraft(a.stations.highwatch, highwatch, t),
-      longshore: lerpCraft(a.stations.longshore, longshore, t),
-    },
+    stations: Object.fromEntries(STATION_KEYS.flatMap((k) => {
+      const [from, to] = [a.stations[k], b.stations[k]];
+      return to ? [[k, from ? lerpCraft(from, to, t) : to]] : [];
+    })),
     blips: b.blips,
     ringRad: lerpAngle(a.ringRad, b.ringRad, t),
     levelsRad: b.levelsRad.map((x, i) => lerpAngle(a.levelsRad[i], x, t)),
+    cylinderRad: lerpAngle(a.cylinderRad, b.cylinderRad, t),
+    fieldsRad: lerpAngle(a.fieldsRad, b.fieldsRad, t),
   };
 }
 
@@ -257,6 +261,7 @@ export class SolarRenderer {
   /** Lines and signs over the picture. */
   private readonly lines: HTMLCanvasElement;
   /** Way of the own ship around the Earth, and of the one that was picked. */
+  private tide?: THREE.Group;
   private own?: { at: number; path?: SortieOrbit };
   private other?: { at: number; id: string; path: SortieOrbit };
   private plane?: PlaneKey;
@@ -688,8 +693,7 @@ export class SolarRenderer {
     if (key === "own") return f.near?.own?.position ?? f.bodies.get("earth")!.position;
     // Whoever is gone leaves the middle to the own ship.
     if (isCraft(key)) return this.craft(key, f)?.position ?? this.positionOf("own", f);
-    if (key === "carillon" || key === "longshore") return (f.near?.stations[key] ?? f.bodies.get("earth")!).position;
-    if (key === "highwatch" && f.near) return f.near.stations.highwatch.position;
+    if (isStation(key) && (key !== "highwatch" || f.near?.stations.highwatch)) return (f.near?.stations[key] ?? f.bodies.get("earth")!).position;
     const body = f.bodies.get(key as SceneKey);
     if (body) return body.position;
     return f.places.get(key as PlaceKey)!;
@@ -715,7 +719,7 @@ export class SolarRenderer {
       const c = this.craft(key, f);
       return ((c && "lengthM" in c ? c.lengthM : 60) / 1000) * 4 * wide;
     }
-    if (key === "carillon" || key === "longshore" || (key === "highwatch" && f.near)) return STATION_KM[key] * 3.4 * wide;
+    if (isStation(key) && (key !== "highwatch" || f.near)) return STATION_KM[key] * (key === "tidewater" ? 2.2 : 3.4) * wide;
     if (key === "sun") return 4.5e6;
     const body = f.bodies.get(key as SceneKey);
     if (body) return (body.eqR / 1000) * (key === "earth" ? 3.6 : key === "saturn" ? 7 : 4.5);
@@ -735,11 +739,10 @@ export class SolarRenderer {
    *  body stays below and its ground passes underneath. Elsewhere the ecliptic. */
   private axes(key: FocusKey, f: Frame): THREE.Quaternion {
     if (this.plane) return this.planeAxes(f);
-    const hangs = key === "ship" ? f.ship : key === "own" ? f.near?.own : key === "carillon" || key === "longshore" ? f.near?.stations[key] : undefined;
+    const hangs = key === "ship" ? f.ship : key === "own" ? f.near?.own : isStation(key) ? f.near?.stations[key] : undefined;
     if (!hangs) return new THREE.Quaternion();
     const p = hangs.position;
-    const fromMoon = sub(p, f.bodies.get("moon")!.position);
-    const away = len(fromMoon) < NEAR_MOON_M ? fromMoon : sub(p, f.bodies.get("earth")!.position);
+    const away = sub(p, f.bodies.get(bodyOf(p, f))!.position);
     const z = new THREE.Vector3(away.x, away.y, away.z).normalize();
     // Any fixed direction will do for the rest; the orbit's plane never contains this one long.
     const x = new THREE.Vector3(0, 0, 1).cross(z);
@@ -758,7 +761,7 @@ export class SolarRenderer {
       // The body has its nose along x and up along y.
       return new THREE.Quaternion(x, y, z, w).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
     }
-    const rider = own ?? f.near?.stations.carillon;
+    const rider = own ?? f.near?.stations.carillon ?? f.near?.stations.tidewater;
     if (this.plane === "ecliptic" || !rider) return new THREE.Quaternion();
     const z = away(rider.position, f).cross(new THREE.Vector3(rider.velocity.x, rider.velocity.y, rider.velocity.z)).normalize();
     if (z.lengthSq() < 0.5) return new THREE.Quaternion();
@@ -779,31 +782,32 @@ export class SolarRenderer {
       // Ship: over its stern, like the hologram. Near the Earth: from outside with the ground behind,
       // and from astern, so that what lies ahead on the same orbit is up in the picture.
       if (this.plane === "ship") return dir.set(-1, 0, 0).applyQuaternion(q).addScaledVector(up, 0.7).normalize();
-      const out = key === "earth" && f.near?.own ? away(f.near.own.position, f) : key === "earth" || key === "sun" ? toSun : away(p, f);
+      const body = key === "earth" || key === "moon";
+      const out = body && f.near?.own && f.near.body === key ? away(f.near.own.position, f) : body || key === "sun" ? toSun : away(p, f);
       out.addScaledVector(up, -out.dot(up));
       if (out.lengthSq() < 1e-6) out.set(1, 0, 0).applyQuaternion(q);
-      if (this.plane === "orbit" && key !== "earth" && key !== "sun") {
+      if (this.plane === "orbit" && !body && key !== "sun") {
         out.normalize();
         out.addScaledVector(up.clone().cross(out), -1.3);
       }
-      return dir.copy(out.normalize()).addScaledVector(up, key === "earth" ? 1.6 : 0.85).normalize();
+      return dir.copy(out.normalize()).addScaledVector(up, body ? 1.6 : 0.85).normalize();
     }
     const { own, stations } = f.near ?? {};
-    if ((key === "own" && own) || key === "carillon" || key === "longshore") {
-      const earth = f.bodies.get("earth")!.position;
-      const away = new THREE.Vector3(p.x - earth.x, p.y - earth.y, p.z - earth.z).normalize();
+    const port = own?.docked && key === "own" && (f.near!.body === "moon" ? stations!.tidewater : stations!.carillon);
+    if ((key === "own" && own) || (isStation(key) && key !== "highwatch")) {
+      const middle = f.bodies.get(bodyOf(p, f))!.position;
+      const away = new THREE.Vector3(p.x - middle.x, p.y - middle.y, p.z - middle.z).normalize();
       // Docked: from outside, with the station behind the ship. Else towards the lit side.
-      const out = own?.docked && key === "own"
-        ? new THREE.Vector3(p.x - stations!.carillon.position.x, p.y - stations!.carillon.position.y, p.z - stations!.carillon.position.z).normalize()
+      const out = port
+        ? new THREE.Vector3(p.x - port.position.x, p.y - port.position.y, p.z - port.position.z).normalize()
           .addScaledVector(toSun, 0.35)
         : toSun.clone().applyAxisAngle(away, 0.9);
       out.addScaledVector(away, -out.dot(away));
       if (out.lengthSq() < 1e-4) out.set(-away.y, away.x, 0);
       dir.copy(out.normalize()).addScaledVector(away, 0.26);
-    } else if (key === "earth" && own) {
+    } else if ((key === "earth" || key === "moon") && own && f.near!.body === key) {
       // So that the ship is on the near side, and some of the day to be seen.
-      const earth = f.bodies.get("earth")!.position;
-      dir.set(own.position.x - earth.x, own.position.y - earth.y, own.position.z - earth.z).normalize();
+      dir.copy(away(own.position, f));
       // From above or below its orbit, or that would be nothing but a line.
       const normal = dir.clone().cross(new THREE.Vector3(own.velocity.x, own.velocity.y, own.velocity.z)).normalize();
       dir.addScaledVector(normal, normal.dot(toSun) < 0 ? -0.7 : 0.7).addScaledVector(toSun, 0.45);
@@ -1046,20 +1050,22 @@ export class SolarRenderer {
     const picked = this.picked && isCraft(this.picked) ? this.craft(this.picked, f) : undefined;
     if (!picked || !("velocity" in picked) || picked.docked || !this.opt.path) this.other = undefined;
     else if (this.other?.id !== picked.id || clock - this.other.at > 1000) {
-      const { earth } = { earth: f.bodies.get("earth")!.position };
-      this.other = { at: clock, id: picked.id, path: this.opt.path(sub(picked.position, earth), picked.velocity) };
+      this.other = { at: clock, id: picked.id, path: this.opt.path(bodyOf(picked.position, f), sub(picked.position, f.bodies.get(bodyOf(picked.position, f))!.position), picked.velocity) };
     }
 
-    const earthR = f.bodies.get("earth")!.eqR / 1000;
-    const about = (p: Vec) => new THREE.Vector3(p.x / 1000, p.y / 1000, p.z / 1000).add(earthRel);
+    /** What the own ship flies round. */
+    const home = near?.body ?? "earth";
+    const homeRel = rel(f.bodies.get(home)!.position);
+    const homeR = f.bodies.get(home)!.eqR / 1000;
+    const about = (p: Vec) => new THREE.Vector3(p.x / 1000, p.y / 1000, p.z / 1000).add(homeRel);
     const paths: Path[] = [];
     const add = (path: SortieOrbit | undefined, at: Vec | undefined, color: string) => {
       // Close by the line would be visibly off the ship: it is as old as the last look.
       const strength = at && path ? smoothstep(150, 2000, rel(at).distanceTo(this.camera.position)) : 0;
       if (strength < 0.02 || !path) return;
-      const low = path.points.map((p) => len(p) - earthR * 1000);
+      const low = path.points.map((p) => len(p) - homeR * 1000);
       const ground = low.findIndex((x) => x < 0);
-      paths.push({ points: path.points.slice(0, ground < 0 ? undefined : ground).map(about), color, strength, burns: (i) => low[i] < burnHeightM });
+      paths.push({ points: path.points.slice(0, ground < 0 ? undefined : ground).map(about), color, strength, burns: (i) => home === "earth" && low[i] < burnHeightM });
     };
     add(this.other?.path, picked?.position, picked && "foe" in picked && picked.foe ? FOE_COLOR : OTHER_COLOR);
     add(this.own.path, own?.position, SHIP_COLOR);
@@ -1069,7 +1075,7 @@ export class SolarRenderer {
     // On a circle neither point means anything; from nearby they are out of the picture.
     if (o && !fps && paths.length > 0 && camDist > 2_000 && camDist < 400_000 && (o.highM === undefined || o.highM - o.lowM > 10_000)) {
       const when = (s: number | undefined) => (s === undefined || s < 0 || !this.opt.time ? [] : [this.opt.time(s)]);
-      if (o.lowM > 0) notes.push({ at: about(o.lowAt), lines: [`Tiefster ${length(o.lowM)}`, ...when(o.toLowS)], burns: o.lowM < burnHeightM });
+      if (o.lowM > 0) notes.push({ at: about(o.lowAt), lines: [`Tiefster ${length(o.lowM)}`, ...when(o.toLowS)], burns: home === "earth" && o.lowM < burnHeightM });
       if (o.highAt) notes.push({ at: about(o.highAt), lines: [`Höchster ${length(o.highM!)}`, ...when(o.toHighS)], burns: false });
     }
 
@@ -1083,9 +1089,9 @@ export class SolarRenderer {
       arrows = live && main.step <= ARROWS_KM * 1000 ? arrowTime(main.step) : undefined;
       const compass: { to: THREE.Vector3; text: string }[] = [];
       if (this.plane === "ship") compass.push({ to: x, text: "Bug" });
-      else if (this.plane === "orbit" && earthRel.length() > earthR && earthRel.length() < 1e6) {
-        const down = earthRel.clone().normalize();
-        compass.push({ to: down, text: "Erde" }, { to: down.clone().cross(z), text: "Flugrichtung" });
+      else if (this.plane === "orbit" && homeRel.length() > homeR && homeRel.length() < 1e6) {
+        const down = homeRel.clone().normalize();
+        compass.push({ to: down, text: this.opt.names[home] }, { to: down.clone().cross(z), text: "Flugrichtung" });
       }
       plane = { x, y, z, rings: rings.map((r) => ({ km: r.step / 1000, strength: r.strength })), compass, text: (km) => length(km * 1000) };
       this.tell(main.step, arrows);
@@ -1106,7 +1112,10 @@ export class SolarRenderer {
         const color = b.kind === "vessel" ? VESSEL_COLOR : b.kind === "pod" && b.foe ? BOARDERS : b.foe ? FOE_COLOR : SHIP_COLOR;
         signs.push(sign(`craft:${b.id}`, b.kind, b, color, 0, {}));
       }
-      for (const k of STATION_KEYS) signs.push(sign(k, "station", near.stations[k], PLACE_COLOR, STATION_KM[k], {}));
+      for (const k of STATION_KEYS) {
+        const s = near.stations[k];
+        if (s) signs.push(sign(k, "station", s, PLACE_COLOR, STATION_KM[k], {}));
+      }
       for (const s of near.others) {
         signs.push(sign(`craft:${s.id}`, "ship", s, s.color ?? (s.foe ? FOE_COLOR : OTHER_COLOR), s.lengthM / 1000, { nose: nose(s), quiet: s.docked || !s.there }));
       }
@@ -1137,14 +1146,30 @@ export class SolarRenderer {
       void this.buildCrafts(() => Promise.resolve());
     }
     if (!this.crafts) return;
-    this.crafts.light(sunRel, earthRel, f.bodies.get("earth")!.eqR / 1000);
+    // Whose shadow and shine falls on them: that of the body beside which the camera is.
+    const moon = f.bodies.get("moon")!;
+    const atMoon = rel(moon.position).distanceTo(this.camera.position) * 1000 < NEAR_MOON_M;
+    this.crafts.light(sunRel, atMoon ? rel(moon.position) : earthRel, (atMoon ? moon : f.bodies.get("earth")!).eqR / 1000);
     const place = (group: THREE.Group, c: CraftSnapshot, km: number) => {
       group.position.copy(rel(c.position));
       group.quaternion.set(c.attitude.x, c.attitude.y, c.attitude.z, c.attitude.w);
       // Smaller than a pixel nobody misses it.
       group.visible = group.position.distanceTo(this.camera.position) < km * 2500;
     };
-    for (const key of STATION_KEYS) place(this.crafts[key].group, near.stations[key], STATION_KM[key]);
+    for (const key of ["carillon", "highwatch", "longshore"] as const) {
+      const s = near.stations[key];
+      if (s) place(this.crafts[key].group, s, STATION_KM[key]);
+      else this.crafts[key].group.visible = false;
+    }
+    const tide = near.stations.tidewater;
+    if (this.tide || (tide && rel(tide.position).distanceTo(this.camera.position) < CRAFT_RANGE_KM)) {
+      const { group, living, fields } = this.crafts.tidewater();
+      if (!this.tide) this.scene.add(this.tide = group);
+      if (tide) place(group, tide, STATION_KM.tidewater);
+      else group.visible = false;
+      living.rotation.y = near.cylinderRad;
+      fields.rotation.y = near.fieldsRad;
+    }
     this.crafts.highwatch.spin.rotation.y = near.ringRad;
     this.crafts.carillon.levels.forEach((g, i) => {
       g.rotation.y = near.levelsRad[i];
@@ -1174,7 +1199,7 @@ export class SolarRenderer {
       return;
     }
     this.crafts = crafts;
-    this.scene.add(...STATION_KEYS.map((k) => crafts[k].group));
+    this.scene.add(...(["carillon", "highwatch", "longshore"] as const).map((k) => crafts[k].group));
   }
 
   /** Makes everything ready that the first picture needs, in small pieces, while something else is being looked at: without
@@ -1206,7 +1231,8 @@ export class SolarRenderer {
 
   /** Keeps what took long to make and gives back the memory of the picture. */
   private park() {
-    if (!this.opt.live) return;
+    // Somebody may have opened the map while it was still being made ready: then it keeps its size.
+    if (!this.opt.live || this.running) return;
     this.gl.setSize(2, 2, false);
     this.lines.width = this.lines.height = 1;
   }
@@ -1234,7 +1260,7 @@ export class SolarRenderer {
       const c = this.craft(key, f);
       return (1.1 * (c && "lengthM" in c ? c.lengthM : 60)) / 1000;
     }
-    if (key === "carillon" || key === "longshore" || (key === "highwatch" && f.near)) return STATION_KM[key] * 1.6;
+    if (isStation(key) && (key !== "highwatch" || f.near)) return STATION_NEAR_KM[key];
     if (key === "ship") return 0.07;
     const body = f.bodies.get(key as SceneKey);
     if (body) return (body.eqR / 1000) * (key === "sun" ? 1.6 : 1.12);
@@ -1296,6 +1322,7 @@ export class SolarRenderer {
     add("ship", SHIP_COLOR, 100);
     for (let i = 0; i < OTHERS; i++) add(`other-${i}`, OTHER_COLOR, 70);
     add("carillon", PLACE_COLOR, 45);
+    add("tidewater", PLACE_COLOR, 44);
     add("longshore", PLACE_COLOR, 15);
     // Among the planets everybody looks for home first.
     add("earth", this.opt.colors.earth, 90);
@@ -1351,7 +1378,7 @@ export class SolarRenderer {
         // From far away the name of the Earth says more.
         if (nearEarth) craft = f.near?.own;
         radius = (f.near?.own?.lengthM ?? 0) / 2000;
-      } else if (item.key === "carillon" || item.key === "longshore" || (item.key === "highwatch" && f.near)) {
+      } else if (isStation(item.key) && (item.key !== "highwatch" || f.near)) {
         if (nearEarth) craft = f.near?.stations[item.key];
         radius = STATION_KM[item.key];
       } else if (item.key.startsWith("other-")) {
@@ -1471,9 +1498,12 @@ function say(el: HTMLElement, text: string) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-/** From the Earth to a place; of length 1. */
+/** What a place belongs to. */
+const bodyOf = (p: Vec, f: Frame): "earth" | "moon" => (len(sub(p, f.bodies.get("moon")!.position)) < NEAR_MOON_M ? "moon" : "earth");
+
+/** Away from the body a place belongs to; of length 1. */
 function away(p: Vec, f: Frame): THREE.Vector3 {
-  const d = sub(p, f.bodies.get("earth")!.position);
+  const d = sub(p, f.bodies.get(bodyOf(p, f))!.position);
   const v = new THREE.Vector3(d.x, d.y, d.z);
   return v.lengthSq() > 0 ? v.normalize() : v.set(1, 0, 0);
 }
@@ -1481,10 +1511,9 @@ function away(p: Vec, f: Frame): THREE.Vector3 {
 /** What is told from the centre of the Earth, from the Sun. */
 function around(n: NearSnapshot, earth: Vec): NearSnapshot {
   const at = <T extends { position: Vec }>(c: T): T => ({ ...c, position: { x: earth.x + c.position.x, y: earth.y + c.position.y, z: earth.z + c.position.z } });
-  const { carillon, highwatch, longshore } = n.stations;
   return {
     ...n, own: n.own && at(n.own), others: n.others.map(at), blips: n.blips.map(at), reaches: n.reaches?.map(at),
-    stations: { carillon: at(carillon), highwatch: at(highwatch), longshore: at(longshore) },
+    stations: Object.fromEntries(Object.entries(n.stations).map(([k, s]) => [k, at(s)])),
   };
 }
 

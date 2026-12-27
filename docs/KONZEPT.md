@@ -868,7 +868,7 @@ Keine Begriffe aus *The Expanse* (Namen von Antrieben, Schiffen, Orten, Kreolspr
 
 ## 13. Offene Entscheidungen
 
-Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revier Erde–Mond, Expo, Regisseur, Designregeln 9–12, Arbeitstitel *Lichtminuten* und die Ortsnamen Highwatch, Moorings, Fulcrum und Selene (beide vorerst, englisch seit E-048). Startwerte der Orte: Highwatch 400 km bei 51,6°, Moorings geostationär über 10° Ost, Fulcrum im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn. Vor einer Veröffentlichung braucht der Titel eine Markenrecherche bei DPMA und EUIPO. Wortlaut und verworfene Alternativen: [`archiv/KONZEPT-ENTSCHIEDEN.md`](archiv/KONZEPT-ENTSCHIEDEN.md), technische Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).
+Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revier Erde–Mond, Expo, Regisseur, Designregeln 9–12, Arbeitstitel *Lichtminuten* und die Ortsnamen Highwatch, Moorings, Fulcrum und Selene (beide vorerst, englisch seit E-048). Startwerte der Orte: Highwatch 400 km bei 51,6°, Moorings geostationär über 10° Ost, Fulcrum im Lagrange-Punkt L1, Selene 100 km über dem Mond auf polarer Bahn. Dazu kommt die große Mondstation *Tidewater* (Arbeitstitel) 3.000 km über dem Mond, 30° geneigt (E-066). Vor einer Veröffentlichung braucht der Titel eine Markenrecherche bei DPMA und EUIPO. Wortlaut und verworfene Alternativen: [`archiv/KONZEPT-ENTSCHIEDEN.md`](archiv/KONZEPT-ENTSCHIEDEN.md), technische Entscheidungen: [`ENTSCHEIDUNGEN.md`](ENTSCHEIDUNGEN.md).
 
 **Offen:**
 

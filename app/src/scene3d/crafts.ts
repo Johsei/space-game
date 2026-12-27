@@ -2,11 +2,12 @@
 // because the map draws with WebGL and the flight with WebGPU. Loaded only when the map is close enough.
 import * as THREE from "three";
 
-import { ShipModel } from "@/core/sortie";
+import { ShipModel, sortieScene } from "@/core/sortie";
 import { buildAlbatross } from "@/probe3d/albatross";
 import { buildCarillon } from "@/probe3d/carillon";
 import { buildHeron } from "@/probe3d/heron";
 import { buildLongshore, buildShip, buildStation, type Mat, type Materials } from "@/probe3d/models";
+import { buildTidewater } from "@/probe3d/tidewater";
 
 import { SPHERE_VERTEX } from "./shaders";
 
@@ -58,6 +59,7 @@ const SURFACES: Record<Mat, [color: string, metal?: number, glow?: string]> = {
   window: ["#0b0d11", 0.5, "#ffd9a0"], lamp: ["#e8f1ff", 0, "#f4f8ff"], red: ["#400", 0, "#ff3a2a"], green: ["#040", 0, "#3aff70"],
   shell: ["#c4c9d0"], bay: ["#aeb6c0", 0, "#5e554a"], panel: ["#223", 0, "#dcebff"], garden: ["#0d1f16", 0.3, "#223a24"],
   ember: ["#120904", 0, "#ff6a2a"], glass: ["#101c2b", 1], armor: ["#7f878e"], gun: ["#3a3f46", 0.4],
+  meadow: ["#6d8a45", 0, "#4c6230"], pane: ["#8fb0c8", 0.2],
 };
 
 export interface Crafts {
@@ -66,6 +68,8 @@ export interface Crafts {
   carillon: { group: THREE.Group; levels: THREE.Group[] };
   highwatch: { group: THREE.Group; spin: THREE.Group };
   longshore: { group: THREE.Group };
+  /** Built when somebody first looks at it; its cylinder and fields turn, too. */
+  tidewater(): { group: THREE.Group; living: THREE.Group; fields: THREE.Group };
   /** Bodies' places change with the map's origin: before every picture. */
   light(sun: THREE.Vector3, earth: THREE.Vector3, earthR: number): void;
   dispose(): void;
@@ -110,6 +114,8 @@ export async function buildCrafts(pause: () => Promise<unknown>): Promise<Crafts
   await pause();
   const longshore = buildLongshore(surfaces);
   longshore.rotation.z = -Math.PI / 2;
+  surfaces.pane.visible = false; // the map has no glass one could see through
+  let tidewater: ReturnType<Crafts["tidewater"]> | undefined;
   const build = { [ShipModel.Kestrel]: buildShip, [ShipModel.Heron]: buildHeron, [ShipModel.Albatross]: buildAlbatross };
   const ships = new Map<ShipModel, THREE.Group>();
   const first = (model: ShipModel): THREE.Group => {
@@ -130,6 +136,13 @@ export async function buildCrafts(pause: () => Promise<unknown>): Promise<Crafts
     carillon: { group: finish(carillon.group), levels: carillon.levels },
     highwatch: { group: finish(highwatch.group), spin: highwatch.spin },
     longshore: { group: finish(longshore) },
+    tidewater: () => {
+      if (!tidewater) {
+        const { group, living, fields } = buildTidewater(surfaces, sortieScene().yard);
+        tidewater = { group: finish(group), living, fields };
+      }
+      return tidewater;
+    },
     light: (sun, earth, earthR) => {
       shared.uSunPos.value.copy(sun);
       shared.uEarthPos.value.copy(earth);

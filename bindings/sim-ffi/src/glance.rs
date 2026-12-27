@@ -2,22 +2,27 @@
 //! without taking part. Translation only.
 
 use net::book::{Member, identity};
+use sim::body::sunward;
 use sim::helm::{self, TANK};
 use sim::sortie::Orbit;
-use sim::station::{LEVELS, Station, level_angle, ring_angle};
+use sim::station::{LEVELS, Station, cylinder_angle, field_angle, level_angle, ring_angle};
 use sim::time::{et_to_unix, unix_to_et};
 use sim::units::UnixTime;
 use sim::universe::{Seen, Whereabouts, station_on_map};
 
 use crate::pilot::{Quaternion, Vector};
-use crate::sortie::{ShipModel, SortieOrbit, SortieStation, orbit_view};
+use crate::sortie::{ShipModel, SortieBody, SortieOrbit, SortieStation, orbit_view};
 
-/// Something on the map: from the centre of the Earth, in the axes of the 3D view.
+/// Something on the map: in the axes of the 3D view.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct MapPlace {
-    /// Place, m.
+    /// What it flies round.
+    pub body: SortieBody,
+    /// Place from the centre of that body, m.
+    pub near: Vector,
+    /// Place from the centre of the Earth, m.
     pub position: Vector,
-    /// Velocity, m/s.
+    /// Velocity round the body, m/s.
     pub velocity: Vector,
     /// How it is turned: of ships from the axes of the body, of stations from the station frame.
     pub attitude: Quaternion,
@@ -26,6 +31,8 @@ pub struct MapPlace {
 impl From<Seen> for MapPlace {
     fn from(s: Seen) -> Self {
         Self {
+            body: s.body.into(),
+            near: s.near.into(),
             position: s.r.into(),
             velocity: s.v.into(),
             attitude: s.attitude.into(),
@@ -72,7 +79,7 @@ pub struct ShipGlance {
     pub latitude_rad: f64,
     /// Longitude of the ground below, rad, east is positive.
     pub longitude_rad: f64,
-    /// Its orbit, in the axes of [`MapPlace`].
+    /// Its orbit, in the axes of [`MapPlace`] and from the centre of the body.
     pub orbit: SortieOrbit,
 }
 
@@ -87,10 +94,16 @@ pub struct UniverseGlance {
     pub highwatch: MapPlace,
     /// The freight depot.
     pub longshore: MapPlace,
+    /// The station at the Moon.
+    pub tidewater: MapPlace,
     /// How far Highwatch's ring has turned, rad.
     pub ring_rad: f64,
     /// How far Carillon's levels have turned, from the top, rad.
     pub levels_rad: Vec<f64>,
+    /// How far Tidewater's cylinder and its solar fields have turned, rad.
+    pub cylinder_rad: f64,
+    /// See above.
+    pub fields_rad: f64,
 }
 
 /// Steps since midnight, UTC. Every flight counts from its own beginning, so ring and levels
@@ -144,7 +157,7 @@ pub fn glance(
             height_m: at.height().0,
             latitude_rad: latitude.0,
             longitude_rad: longitude.0,
-            orbit: orbit_view(Orbit::of(at.r, at.v, points)),
+            orbit: orbit_view(at.body, Orbit::of(at.body, at.near, at.v, points)),
         }
     };
     let station = |s: Station| station_on_map(s, now).into();
@@ -156,10 +169,13 @@ pub fn glance(
         carillon: station(Station::Carillon),
         highwatch: station(Station::Highwatch),
         longshore: station(Station::Longshore),
+        tidewater: station(Station::Tidewater),
         ring_rad: ring_angle(steps(unix_s)).0,
         levels_rad: (0..LEVELS.len())
             .map(|i| level_angle(i, steps(unix_s)).0)
             .collect(),
+        cylinder_rad: cylinder_angle(steps(unix_s)).0,
+        fields_rad: field_angle(sunward(now)).0,
     }
 }
 

@@ -246,7 +246,7 @@ describe("bridges: the displays", () => {
     // A tilted circle: the ship at -y, flying towards z
     const point = (a: number) => ({ x: 0, y: -r * Math.cos(a), z: r * Math.sin(a) });
     const orbit = { points: [0, Math.PI / 2, Math.PI].map(point), lowM: 4e5, highM: 4.1e5, periodS: 5554, burns: false } as unknown as SortieOrbit;
-    const p = orbitPicture(orbit, point(0), { x: 0, y: 0, z: 7669 }, earth)!;
+    const p = orbitPicture(orbit, point(0), { x: 0, y: 0, z: 7669 }, earth, "der Erde")!;
     const k = r / earth;
     [[k, 0], [0, k], [-k, 0]].forEach(([x, y], i) => {
       near(p.path[i][0], x);

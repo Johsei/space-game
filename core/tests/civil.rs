@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
+use sim::body::Body;
 use sim::civil::{Kind, OUT_OF_SIGHT, Vessel, vessels};
 use sim::class::Class;
 use sim::pilot::State;
 use sim::sortie::MEETING;
-use sim::station::{Port, Station, solids};
+use sim::station::solids;
 use sim::{Seconds, Vec3};
 
 /// Longer than two rounds of the slowest route, s.
@@ -29,7 +30,7 @@ fn there_is_always_something_going_on() {
     let mut kinds = BTreeMap::new();
     let mut busy = 0;
     for t in (0..LONG).step_by(20) {
-        let all = vessels(Seconds(f64::from(t)));
+        let all = vessels(Body::Earth, Seconds(f64::from(t)));
         let moving = all.iter().filter(|x| x.v.norm() > 1.0).count();
         assert!(all.len() >= 10 && moving >= 1, "{t}: {moving}");
         busy += moving;
@@ -55,10 +56,17 @@ fn hulls_are_as_long_as_they_say() {
 /// Velocity is the change of place, and no piece of the way needs more than the engines have.
 #[test]
 fn nobody_jumps_and_nobody_is_stronger_than_the_engines() {
+    // Near the Earth and at the Moon
+    Body::ALL
+        .into_iter()
+        .for_each(nobody_jumps_and_nobody_is_stronger_than_the_engines_at);
+}
+
+fn nobody_jumps_and_nobody_is_stronger_than_the_engines_at(body: Body) {
     let dt = 0.02;
     for t in 0..LONG {
         let t = f64::from(t) + 0.37;
-        let (a, b) = (vessels(Seconds(t)), vessels(Seconds(t + dt)));
+        let (a, b) = (vessels(body, Seconds(t)), vessels(body, Seconds(t + dt)));
         for x in &a {
             let Some(y) = b.iter().find(|y| y.name == x.name) else {
                 assert!(x.r.norm() > OUT_OF_SIGHT - 100.0);
@@ -85,9 +93,16 @@ fn nobody_jumps_and_nobody_is_stronger_than_the_engines() {
 
 #[test]
 fn nobody_comes_near_anybody_else() {
+    // Near the Earth and at the Moon
+    Body::ALL
+        .into_iter()
+        .for_each(nobody_comes_near_anybody_else_at);
+}
+
+fn nobody_comes_near_anybody_else_at(body: Body) {
     let mut least: BTreeMap<(&str, &str), (f64, u32)> = BTreeMap::new();
     for t in 0..3 * LONG {
-        let all = vessels(Seconds(f64::from(t)));
+        let all = vessels(body, Seconds(f64::from(t)));
         for (i, a) in all.iter().enumerate() {
             for b in &all[..i] {
                 if (a.r - b.r).norm() > 400.0 {
@@ -98,9 +113,10 @@ fn nobody_comes_near_anybody_else() {
                 let slow = |x: &Vessel| x.docked || x.engine == 0.0 && x.v.norm() < 12.0;
                 if slow(a)
                     && slow(b)
-                    && Station::ALL
+                    && body
+                        .stations()
                         .iter()
-                        .any(|s| (a.r - s.centre()).norm() < 300.0)
+                        .any(|s| (a.r - s.centre()).norm() < s.size().max(300.0))
                 {
                     assert!(gap > 15.0, "{} {} {t}: {gap}", a.name, b.name);
                     gap += 25.0;
@@ -115,19 +131,28 @@ fn nobody_comes_near_anybody_else() {
     for (who, (gap, t)) in &least {
         println!("{who:?}: {gap:.0} m at {t} s");
         // A tug beside its freighter is there on purpose.
-        let beside = who.0 == "Cassiopeia" || who.0 == "Halcyon";
+        let beside = ["Cassiopeia", "Halcyon", "Long Harvest"].contains(&who.0);
         assert!(*gap > if beside { 15.0 } else { 40.0 }, "{who:?} {gap} {t}");
     }
 }
 
 #[test]
 fn nobody_touches_a_wall_or_leaves_a_plume_on_one() {
+    // Near the Earth and at the Moon
+    Body::ALL
+        .into_iter()
+        .for_each(nobody_touches_a_wall_or_leaves_a_plume_on_one_at);
+}
+
+fn nobody_touches_a_wall_or_leaves_a_plume_on_one_at(body: Body) {
     let mut least: BTreeMap<&str, (f64, u32)> = BTreeMap::new();
     // Every other second, for as long as it takes the slow turning walls to stand anywhere.
     for t in (0..2 * LONG).step_by(2) {
-        let walls = Station::ALL.map(|s| solids(s, t * 60));
-        for x in vessels(Seconds(f64::from(t))) {
-            for (station, walls) in Station::ALL.into_iter().zip(&walls) {
+        let sun = Vec3::new(1.0, 0.0, 0.0);
+        let stations = body.stations();
+        let walls: Vec<_> = stations.iter().map(|&s| solids(s, t * 60, sun)).collect();
+        for x in vessels(body, Seconds(f64::from(t))) {
+            for (station, walls) in stations.iter().zip(&walls) {
                 if (x.r - station.centre()).norm() > station.size() + 300.0 {
                     continue;
                 }
@@ -160,14 +185,19 @@ fn nobody_touches_a_wall_or_leaves_a_plume_on_one() {
 /// The corridor before every port belongs to the players, and so does the meeting place.
 #[test]
 fn nobody_crosses_the_way_to_a_port() {
+    // Near the Earth and at the Moon
+    Body::ALL
+        .into_iter()
+        .for_each(nobody_crosses_the_way_to_a_port_at);
+}
+
+fn nobody_crosses_the_way_to_a_port_at(body: Body) {
+    let meeting =
+        |r: Vec3| body == Body::Earth && (r - Vec3::new(MEETING.0, 0.0, 0.0)).norm() < 6_000.0;
     for t in 0..2 * LONG {
-        for x in vessels(Seconds(f64::from(t))) {
-            assert!(
-                (x.r - Vec3::new(MEETING.0, 0.0, 0.0)).norm() > 6_000.0,
-                "{} {t}",
-                x.name
-            );
-            for port in Port::all() {
+        for x in vessels(body, Seconds(f64::from(t))) {
+            assert!(!meeting(x.r), "{} {t}", x.name);
+            for port in body.stations().iter().flat_map(|s| s.ports()) {
                 if (x.r - port.place()).norm() > 700.0 {
                     continue;
                 }
@@ -186,5 +216,5 @@ fn nobody_crosses_the_way_to_a_port() {
 #[test]
 fn the_same_time_gives_the_same_picture() {
     let t = Seconds(1_234.5);
-    assert_eq!(vessels(t), vessels(t));
+    assert_eq!(vessels(Body::Earth, t), vessels(Body::Earth, t));
 }

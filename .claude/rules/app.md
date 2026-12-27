@@ -84,3 +84,6 @@ paths:
 - **Größe der Seite** nur mit `usePageSize` (`page-size.ts`), nie mit `useWindowDimensions`: Das fragt `visualViewport`, und Safari auf dem iPhone nannte dort einmal eine Höhe nahe 0. Hebel und Hologramm waren weg, der Rest stand richtig. Der Browser-Test `touch` stellt das nach.
 - **An Bord des eigenen Schiffs** hat die Szene die Achsen der Brücke, sonst die des Orts. `Interior.frame` und `back` rechnen um. Was in Ortsachsen gemeint ist (Gehen, Türen, Menschen), nie direkt mit der Kamera vergleichen.
 - **Crew steht dort, wo man aufsteht?** Vor der Suche nach einem Fehler im eigenen Körper `S.now.foot.people` ansehen.
+- **Zwei Himmelskörper:** `now.position` zählt vom Mittelpunkt dessen, um den man fliegt (`now.body`), die Karte immer von der Erde aus. Gebaut werden nur die Stationen dort (`raise()`), die des anderen kommen beim Sprung dazu.
+- **Nah liegende Flächen an kilometergroßen Modellen flimmern:** Aus 3 km Entfernung unterscheidet der Tiefenpuffer keine 2 m. Fenster 2 m vor die Wand, Rückseiten als eigene, nach hinten gedrehte Fläche (`tidewater.ts`).
+- **Bilder der Karte im Werkzeug:** `setRunning(false)` gibt das Bild frei. Für ein Foto nur die nächste Zeichnung absagen (`shoot` in `flight.mjs`).

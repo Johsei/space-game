@@ -2,6 +2,7 @@
 //! that anybody can read (`docs/FORMATE.md`).
 
 use sha2::{Digest, Sha256};
+use sim::body::Body;
 use sim::class::Class;
 use sim::helm::TANK;
 use sim::pilot::{Attitude, Port, Station};
@@ -146,12 +147,14 @@ pub fn identity(key: &str) -> String {
     hash.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+const BODIES: [(&str, Body); 2] = [("Earth", Body::Earth), ("Moon", Body::Moon)];
 const CLASSES: [(&str, Class); 3] = [
     ("Kestrel", Class::Kestrel),
     ("Heron", Class::Heron),
     ("Albatross", Class::Albatross),
 ];
-const STATIONS: [(&str, Station); 3] = [
+const STATIONS: [(&str, Station); 4] = [
+    ("Tidewater", Station::Tidewater),
     ("Carillon", Station::Carillon),
     ("Highwatch", Station::Highwatch),
     ("Longshore", Station::Longshore),
@@ -212,11 +215,13 @@ impl Member {
                 ));
             }
             Whereabouts::Free {
+                body,
                 r,
                 v,
                 attitude: a,
                 goal,
             } => lines.extend([
+                format!("near {}", name(&BODIES, &body)),
                 format!("place {}", three(r)),
                 format!("speed {}", three(v)),
                 format!("attitude {} {}", a.w, three(a.v)),
@@ -255,6 +260,9 @@ impl Member {
             let v = Vec3::new(x, y, z);
             let n = (w * w + v.dot(v)).sqrt();
             Some(Whereabouts::Free {
+                body: get("near")
+                    .and_then(|x| named(&BODIES, x))
+                    .unwrap_or(Body::Earth),
                 r: three("place")?,
                 v: three("speed")?,
                 attitude: (n > 0.5).then(|| Attitude { w: w / n, v: v / n })?,

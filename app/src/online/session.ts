@@ -317,8 +317,11 @@ export class UniverseSession extends OnlineSession {
     this.client.refit();
   }
 
-  /** Back to a berth at Carillon, for testing. */
-  home(): void {
-    this.client.home();
+  override get travels(): boolean {
+    return true;
+  }
+
+  override travel(station: SortieStation): void {
+    this.client.travel(station);
   }
 }

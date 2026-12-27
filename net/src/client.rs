@@ -17,7 +17,7 @@ use sim::sortie::{Input, Phase, State};
 use sim::{Seconds, Vec3};
 
 use crate::book::{Member, identity};
-use crate::host::{STEPS_PER_TICK, station_middle};
+use crate::host::STEPS_PER_TICK;
 use crate::message::{Ask, Hello, Place, Refusal, Roster, Snapshot, Step, Tell, clean, rounded};
 
 /// Without answers the own ship flies on alone for this many steps at most.
@@ -359,7 +359,7 @@ impl Client {
                     Some(i) => new.fight.crafts[i].ship.r + self.off(id).place + off,
                     None => continue,
                 },
-                Place::Station(r) => new.station_attitude().apply(r + station_middle()),
+                Place::Station(body, r) => new.frame(body).out(r, Vec3::ZERO).0,
             };
             self.events.push(Event {
                 what: n.what,

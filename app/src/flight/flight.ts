@@ -17,7 +17,7 @@ import { DEFAULT_SETUP, rulesOf } from "./setup";
 
 /** What the picture needs besides the fight: where things are at this very moment, from the ship, m. */
 export interface Surroundings {
-  /** Centres of the stations. */
+  /** Centres of the stations; those at the other body are far off and nothing to look at. */
   stations: Record<SortieStation, Vector>;
   /** The civil vessels and the player's ships that lie docked, in the order of the view. */
   traffic: readonly Vector[];
@@ -47,7 +47,7 @@ export function surroundings(a: SortieView, b: SortieView, t: number): Surroundi
       : { at: g.at, origin: g.origin, attitude: g.attitude },
     stations: {
       [SortieStation.Carillon]: between(a.carillon, b.carillon), [SortieStation.Highwatch]: between(a.highwatch, b.highwatch),
-      [SortieStation.Longshore]: between(a.longshore, b.longshore),
+      [SortieStation.Longshore]: between(a.longshore, b.longshore), [SortieStation.Tidewater]: between(a.tidewater, b.tidewater),
     },
     traffic: b.traffic.map(({ name, position }, i) => (a.traffic[i]?.name === name ? between(a.traffic[i].position, position) : position)),
     parked: b.parked.map(({ model, position }, i) => (a.parked[i]?.model === model ? between(a.parked[i].position, position) : position)),
@@ -126,6 +126,14 @@ export abstract class Flight implements FightSource {
   private readonly due = new Set<Grip>();
   private readonly gone = new Set<Grip>();
   private danger = false;
+
+  /** Whether one may be anywhere at once here, for testing. */
+  get travels(): boolean {
+    return false;
+  }
+
+  /** To a berth of a station at the Earth or the Moon; not under fire. */
+  travel(_: SortieStation): void {}
 
   abstract undock(): void;
   /** Chooses the station to dock at. */

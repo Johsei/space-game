@@ -68,7 +68,7 @@ describe("a flight on the map", () => {
       // On some days this orbit does not go as deep into the night as in the picture.
       const { position, velocity } = near.own!;
       const deepest = -90 + Math.abs(90 - angle(toSun, cross(position, velocity)));
-      close(90 - angle(toSun, near.stations.highwatch.position), Math.max(SUN_HEIGHT[light], deepest), 0.5, light);
+      close(90 - angle(toSun, near.stations.highwatch!.position), Math.max(SUN_HEIGHT[light], deepest), 0.5, light);
     }
   });
 
@@ -86,7 +86,7 @@ describe("a flight on the map", () => {
     const { pole } = sceneAt(et).bodies.find((b) => b.key === "earth")!;
     close(angle(cross(own.position, own.velocity), pole), 51.6, 0.5, "tilt");
     for (const [key, k] of [["carillon", SortieStation.Carillon], ["highwatch", SortieStation.Highwatch], ["longshore", SortieStation.Longshore]] as const) {
-      close(from(near, near.stations[key].position), len(s.around.stations[k]), 0.01, key);
+      close(from(near, near.stations[key]!.position), len(s.around.stations[k]), 0.01, key);
       assert.equal(stationOf(key), k);
     }
     assert.equal(near.blips.length, s.now.traffic.length);

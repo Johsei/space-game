@@ -897,8 +897,9 @@ export abstract class Stage extends View {
   /** Shadows stay as they are. */
   private dimmed = false;
   private readonly haze = new THREE.Color();
-  /** Away from the Earth and height in km, for all light. */
-  protected readonly sky = { up: new THREE.Vector3(0, 1, 0), height: 400 };
+  /** Away from the Earth and height in km, for all light. At the Moon there is no air, and the height is that over an
+   *  Earth which looks as big. */
+  protected readonly sky = { up: new THREE.Vector3(0, 1, 0), height: 400, air: true };
 
   constructor(host: HTMLElement, protected override readonly opt: StageOptions) {
     super(host, opt);
@@ -1016,9 +1017,10 @@ export abstract class Stage extends View {
   /** Sunlight as it comes through or past the air at the rim: gone below it, red just above. */
   private shine(): void {
     const height = sunHeight(this.backdrop.sun.value, this.sky.up, this.sky.height);
-    const up = THREE.MathUtils.smoothstep(height, -0.4, 0.8);
+    const { air } = this.sky;
+    const up = air ? THREE.MathUtils.smoothstep(height, -0.4, 0.8) : THREE.MathUtils.smoothstep(height, -0.27, 0.27);
     this.sun.intensity = SUN_LIGHT * up;
-    this.sun.color.set("#ffb070").lerp(WHITE_SUN, THREE.MathUtils.smoothstep(height, 0, 9));
+    this.sun.color.set("#ffb070").lerp(WHITE_SUN, air ? THREE.MathUtils.smoothstep(height, 0, 9) : 1);
     // Gas scatters a small part of the light evenly.
     this.haze.copy(this.sun.color).multiplyScalar(0.2 * this.sun.intensity).addScalar(0.05);
     for (const g of this.gases) g.light.value.copy(this.haze);

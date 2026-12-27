@@ -1,6 +1,6 @@
 # Status
 
-*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 26.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 27.12.2026*
 
 ## Aktueller Stand
 
@@ -9,7 +9,7 @@
   - *Universum:* Das eigene Schiff gibt es genau einmal, sein Stand liegt auf dem Server. Freunde kommen mit einem Code dazu.
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
-  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
+  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater* (vorerst per Schnellreise), ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Gerade im Bau:** der Mond als Ort und die Mondstation (AP-62 bis AP-65, E-066).
+- **Gerade im Bau:** die Mondstation von innen (AP-64) und weniger Arbeit pro Bild (AP-65, E-066).
 - **Danach:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
@@ -32,6 +32,8 @@
 
 | Frage | Paket |
 |---|---|
+| Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → „Test: nach Tidewater“ | AP-63, E-066 |
+| Der Mond von nahem: Wirkt er echt, hell genug? Schärfere Krater wären mit der Höhenkarte der NASA möglich, dafür müsste der Host `assets.science.nasa.gov` freigegeben werden | AP-62, E-066 |
 | Schweben: Magnetschuhe aus, abstoßen, durch den Schacht. Kommt man ohne Erklärung zurecht, oder wird einem schlecht? Sind Tempo und Kraft richtig? | AP-60, E-066 |
 | Schiffe als Turm: Findest du dich auf den Decks und auf der Brücke zurecht, auf der der Sitz über dir liegt? | AP-61, E-066 |
 | Entern ist durch die Schwere schwerer geworden. Noch schaffbar? | AP-59, E-066 |

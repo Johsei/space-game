@@ -407,7 +407,8 @@ impl State {
                 let (all, bridge) = crew(c.ship.class);
                 (all, bridge, c.team, Role::Crew)
             }
-            Place::Pod(_) => return,
+            // Nobody gets in there yet (AP-64).
+            Place::Station(Station::Tidewater) | Place::Pod(_) => return,
         };
         let spots = plan.spots();
         // A small cockpit has room for nobody but whoever gets out of its seat.

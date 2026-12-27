@@ -36,7 +36,7 @@ fn turn(world: &State, way: Vec3, c: &mut Controls) -> f64 {
 /// hunter would come close. Loud: full thrust, straight on.
 fn pilot(world: &State, s: &Stealth, quiet: bool, braking: &mut bool) -> Controls {
     let me = world.local(0);
-    let back = world.station_attitude();
+    let back = world.station_attitude(sim::body::Body::Earth);
     let to = Station::Carillon.centre() - me.r;
     let far = to.norm() - HARBOUR.0;
     let along = to / to.norm();
@@ -120,7 +120,7 @@ fn says_when_to_brake() {
     assert!(!s.brakes(&world), "at rest");
     let mut at = |km: f64, speed: f64| {
         let r = Station::Carillon.centre() + Vec3::new(HARBOUR.0 + km * 1e3, 0.0, 0.0);
-        let (r, v) = world.by_wheel(r, Vec3::new(-speed, 0.0, 0.0));
+        let (r, v) = world.by_wheel(sim::body::Body::Earth, r, Vec3::new(-speed, 0.0, 0.0));
         (world.fight.crafts[0].ship.r, world.fight.crafts[0].ship.v) = (r, v);
         s.brakes(&world)
     };
@@ -209,7 +209,7 @@ fn a_decoy_draws_them() {
     // Seven kilometres beside a hunter, in the dark.
     let k = world.fight.index(s.watches[0].id).unwrap();
     let aside = world.local(k).r + Vec3::new(0.0, 7_000.0, 0.0);
-    let at = world.by_wheel(aside, Vec3::ZERO);
+    let at = world.by_wheel(sim::body::Body::Earth, aside, Vec3::ZERO);
     let ship = &mut world.fight.crafts[0].ship;
     (ship.r, ship.v) = at;
     let drop = Controls {
@@ -231,7 +231,11 @@ fn only_a_slow_ship_is_safe_in_the_harbour() {
     ] {
         let (mut world, mut s) = Stealth::begin(5, Class::Kestrel, Level::Calm);
         let out = Vec3::new(HARBOUR.0 - 200.0, 0.0, 0.0);
-        let (r, v) = world.by_wheel(harbour + out, Vec3::new(-speed, 0.0, 0.0));
+        let (r, v) = world.by_wheel(
+            sim::body::Body::Earth,
+            harbour + out,
+            Vec3::new(-speed, 0.0, 0.0),
+        );
         let ship = &mut world.fight.crafts[0].ship;
         (ship.r, ship.v) = (r, v);
         s.step(&mut world, input(Controls::default()));

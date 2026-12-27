@@ -6,11 +6,12 @@
 
 use std::collections::VecDeque;
 
-use sim::Et;
 use sim::arena::{Arena, Mode, Order, Pilot, SEATS, Setup};
+use sim::body::Body;
 use sim::person::Walk;
 use sim::sortie::{Input, Phase};
 use sim::universe::{Whereabouts, is_near};
+use sim::{Et, Vec3};
 
 use crate::book::{Book, Member, identity};
 use crate::message::{
@@ -484,14 +485,15 @@ impl Host {
     /// Whether a ship of a universe is about to dock.
     fn is_docking(&self, id: u32) -> bool {
         let world = &self.arena.world;
-        let near = |i: usize| world.flights[i].phase == Phase::Free && is_near(world.local(i).r);
+        let near = |i: usize| {
+            world.flights[i].phase == Phase::Free && is_near(world.body(i), world.local(i).r)
+        };
         self.book.is_some() && self.arena.index(id).is_some_and(near)
     }
 
     /// Remembers what happened in the step so that it can be shown in the right place later.
     fn gather(&self, news: &mut Vec<News>) {
         let s = &self.arena.world;
-        let back = s.station_attitude().inverse();
         for e in &s.fight.happenings {
             // Whatever has to do with a ship moves on with it.
             let ship = s.fight.index(e.to).map(|i| s.fight.crafts[i].ship.r);
@@ -499,7 +501,10 @@ impl Host {
                 what: e.what,
                 at: match ship {
                     Some(r) => Place::Ship(e.to, e.at - r),
-                    None => Place::Station(back.apply(e.at) - station_middle()),
+                    None => {
+                        let body = Body::at(e.at);
+                        Place::Station(body, s.frame(body).back(e.at, Vec3::ZERO).0)
+                    }
                 },
                 to: e.to,
                 by: e.by,
@@ -538,9 +543,4 @@ fn playable(setup: Setup) -> Setup {
         return Setup::default();
     }
     setup
-}
-
-/// The middle of the station frame, seen from the centre of the Earth and turned with it.
-pub(crate) fn station_middle() -> sim::Vec3 {
-    sim::Vec3::new(0.0, sim::sortie::orbit_radius().0, 0.0)
 }

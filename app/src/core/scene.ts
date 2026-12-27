@@ -16,6 +16,7 @@ import {
   placeState,
   saturnRings,
   SceneBody,
+  SortieBody,
   sceneBodies,
   sceneFromRegion,
   sceneOrbit,
@@ -110,8 +111,10 @@ export interface ContactSnapshot {
 }
 
 /** The stations of the flight. Highwatch is a place of the voyages, too. */
-export const STATION_KEYS = ["carillon", "highwatch", "longshore"] as const;
+export const STATION_KEYS = ["carillon", "highwatch", "longshore", "tidewater"] as const;
 export type StationKey = (typeof STATION_KEYS)[number];
+/** Those no voyage goes to, by name. */
+export const STATION_LABELS = { carillon: "Carillon", longshore: "Longshore", tidewater: "Tidewater" } as const;
 
 /** Something with a model of its own. */
 export interface CraftSnapshot {
@@ -160,14 +163,20 @@ export interface Blip {
 
 /** The universe the player's own ship is in (AP-35), or the flight it is on (AP-37). */
 export interface NearSnapshot {
+  /** What the own ship, or whoever looks, flies round. */
+  body: "earth" | "moon";
   own?: OwnSnapshot;
   others: OwnSnapshot[];
   blips: Blip[];
   reaches?: Reach[];
-  stations: Record<StationKey, CraftSnapshot>;
+  /** In a flight only those at the same body. */
+  stations: Partial<Record<StationKey, CraftSnapshot>>;
   /** How far Highwatch's ring and Carillon's levels have turned, rad. */
   ringRad: number;
   levelsRad: number[];
+  /** The same of Tidewater's cylinder and solar fields. */
+  cylinderRad: number;
+  fieldsRad: number;
 }
 
 export interface SceneSnapshot {
@@ -194,12 +203,15 @@ function nearOf(g: UniverseGlance, earth: Vec): NearSnapshot {
     ({ ...craft(s.place), id: s.name, name: s.name, model: s.model, lengthM: shipLength(s.model), there: s.there, docked: s.dockedAt !== undefined });
   const own = g.ships.find((s) => s.own);
   return {
+    body: own?.place.body === SortieBody.Moon ? "moon" : "earth",
     own: own && ship(own),
     others: g.ships.filter((s) => !s.own).map(ship),
     blips: [],
-    stations: { carillon: craft(g.carillon), highwatch: craft(g.highwatch), longshore: craft(g.longshore) },
+    stations: { carillon: craft(g.carillon), highwatch: craft(g.highwatch), longshore: craft(g.longshore), tidewater: craft(g.tidewater) },
     ringRad: g.ringRad,
     levelsRad: g.levelsRad,
+    cylinderRad: g.cylinderRad,
+    fieldsRad: g.fieldsRad,
   };
 }
 

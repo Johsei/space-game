@@ -87,8 +87,8 @@ pub enum Order {
     Launch(u32),
     /// Fill up and mend the ship; in the universe only.
     Refit,
-    /// Bring the ship to Carillon, for testing; in the universe only.
-    Home,
+    /// Bring the ship to a station at the Earth or at the Moon, for testing.
+    Travel(Station),
     /// Get up from the helm.
     GetUp,
     /// Take the helm again, standing beside it.
@@ -165,7 +165,9 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::Launch(target) => world.launch(i, target),
         Order::Refit if world.universe.is_some() => world.refit(i),
         Order::Refit => {}
-        Order::Home => world.home(i),
+        Order::Travel(station) if world.universe.is_some() => world.travel(i, station),
+        // In a room that would be a way out of a fight.
+        Order::Travel(_) => {}
         Order::GetUp => world.get_up(i),
         Order::SitDown => world.sit_down(i),
         Order::ToHelm => world.to_helm(i),
@@ -229,6 +231,7 @@ impl Arena {
             },
         );
         a.world.universe = Some(now);
+        a.world.date = now;
         // What is fired is gone until the next port.
         a.world.fight.reload = Seconds(f64::INFINITY);
         a.world

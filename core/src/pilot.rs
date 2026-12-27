@@ -16,9 +16,9 @@
 //! The state is a plain value and [`step`] a pure function with a fixed time step: the host
 //! keeps the state, the core keeps nothing. The same inputs give the same flight everywhere.
 
+use crate::body::Body;
 use crate::class::{Ball, Class};
-use crate::constants::{GM_EARTH, PI, R_EARTH};
-use crate::region::HIGHWATCH_ALTITUDE;
+use crate::constants::PI;
 pub use crate::station::{Port, Station};
 use crate::station::{Solid, solids};
 use crate::units::{Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds};
@@ -233,6 +233,41 @@ pub enum Status {
     Wrecked,
 }
 
+/// What a station frame is like at a moment, see [`crate::body`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Site {
+    /// Whose stations it is about.
+    pub body: Body,
+    /// Away from the body, length 1.
+    pub up: Vec3,
+    /// Direction to the Sun; matters only at Tidewater, whose solar fields follow it.
+    pub sun: Vec3,
+}
+
+impl Site {
+    /// At the three stations near the Earth, where nothing depends on the Sun.
+    pub const EARTH: Self = Self {
+        body: Body::Earth,
+        up: Vec3::new(0.0, 1.0, 0.0),
+        sun: Vec3::new(1.0, 0.0, 0.0),
+    };
+
+    /// The same at a body whose stations stand still in the picture, for tests and for ships that
+    /// are only drawn.
+    #[must_use]
+    pub const fn of(body: Body) -> Self {
+        Self {
+            body,
+            ..Self::EARTH
+        }
+    }
+
+    /// Every port here.
+    pub fn ports(&self) -> impl Iterator<Item = Port> + use<> {
+        self.body.stations().iter().flat_map(|s| s.ports())
+    }
+}
+
 /// Complete state of a flight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct State {
@@ -260,6 +295,8 @@ pub struct State {
     pub burning: bool,
     /// Thrusters in the last step, as in [`Controls::push`].
     pub push: Vec3,
+    /// What the station frame is like here and now.
+    pub site: Site,
     /// Somebody on board is on their feet: the ship turns no harder than boots bear, see
     /// [`crate::helm::GENTLE`].
     pub soft: bool,
@@ -282,6 +319,7 @@ impl State {
             bump: MetersPerSecond::ZERO,
             burning: false,
             push: Vec3::ZERO,
+            site: Site::of(port.station.body()),
             soft: false,
         }
     }
@@ -316,7 +354,8 @@ impl State {
     #[must_use]
     pub fn engine_free(&self) -> bool {
         let lock = ENGINE_LOCK.0 + self.class.port() - Class::Kestrel.port();
-        Port::all().all(|p| (self.r - p.place()).norm() > lock)
+        let mut ports = self.site.ports();
+        ports.all(|p| (self.r - p.place()).norm() > lock)
     }
 }
 
@@ -376,17 +415,22 @@ pub fn approach(s: &State, port: Port) -> Approach {
 /// Mean motion of the stations' orbit, rad/s.
 #[must_use]
 pub fn mean_motion() -> f64 {
-    let a = R_EARTH + HIGHWATCH_ALTITUDE.0;
-    (GM_EARTH / (a * a * a)).sqrt()
+    Body::Earth.mean_motion()
 }
 
-/// Clohessy–Wiltshire: gravity gradient and Coriolis acceleration in the station frame.
-fn tide(r: Vec3, v: Vec3, n: f64) -> Vec3 {
-    Vec3::new(
-        -2.0 * n * v.y,
-        3.0 * n * n * r.y + 2.0 * n * v.x,
-        -n * n * r.z,
-    )
+/// Acceleration of something that falls freely, in the station frame. Near the Earth, where the
+/// frame turns with the orbit, that is Clohessy–Wiltshire: gravity gradient and Coriolis
+/// acceleration. At the Moon it does not turn, and only the gradient is left.
+fn tide(site: &Site, r: Vec3, v: Vec3) -> Vec3 {
+    let n = site.body.mean_motion();
+    match site.body {
+        Body::Earth => Vec3::new(
+            -2.0 * n * v.y,
+            3.0 * n * n * r.y + 2.0 * n * v.x,
+            -n * n * r.z,
+        ),
+        Body::Moon => (site.up * (3.0 * r.dot(site.up)) - r) * (n * n),
+    }
 }
 
 /// One step of [`STEP`] seconds.
@@ -400,7 +444,6 @@ pub fn step(s: &State, c: &Controls) -> State {
         return out;
     }
     let dt = STEP.0;
-    let n = mean_motion();
     out.steps = s.steps.saturating_add(1);
 
     // Turning: the assist asks for a rate, the thrusters follow as fast as they can.
@@ -429,7 +472,7 @@ pub fn step(s: &State, c: &Controls) -> State {
     let force = out.attitude.apply(thrust);
 
     // Runge–Kutta of fourth order with constant thrust during the step.
-    let f = |r: Vec3, v: Vec3| (v, tide(r, v, n) + force);
+    let f = |r: Vec3, v: Vec3| (v, tide(&s.site, r, v) + force);
     let (r1, v1) = f(s.r, s.v);
     let (r2, v2) = f(s.r + r1 * (dt / 2.0), s.v + v1 * (dt / 2.0));
     let (r3, v3) = f(s.r + r2 * (dt / 2.0), s.v + v2 * (dt / 2.0));
@@ -446,7 +489,7 @@ pub fn step(s: &State, c: &Controls) -> State {
 /// Thrusters under flight assist, see [`Controls::assist`].
 fn assisted(s: &State, c: &Controls, push: Vec3, burning: bool) -> Vec3 {
     let to_body = s.attitude.inverse();
-    let pull = tide(s.r, s.v, mean_motion());
+    let pull = tide(&s.site, s.r, s.v);
     let full = THRUSTER_ACCELERATION.0;
     let near = (s.target.place() - s.port()).norm() <= ENGINE_LOCK.0;
     if !burning && (near || s.v.norm() <= CRUISING.0) {
@@ -514,7 +557,7 @@ fn map2(a: Vec3, b: Vec3, f: impl Fn(f64, f64) -> f64) -> Vec3 {
 
 /// Closes the latches when a port is reached within the limits.
 pub(crate) fn latch(s: &mut State) -> bool {
-    for port in Port::all() {
+    for port in s.site.ports() {
         let a = approach(s, port);
         let closing = -s.v.dot(port.axis());
         if a.ahead.0.abs() <= 0.12
@@ -527,6 +570,7 @@ pub(crate) fn latch(s: &mut State) -> bool {
             docked.steps = s.steps;
             docked.spent = s.spent;
             docked.bump = s.bump;
+            docked.site = s.site;
             *s = docked;
             return true;
         }
@@ -544,11 +588,11 @@ fn reach(class: Class) -> f64 {
 #[must_use]
 pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
     let mut best: Option<(f64, Vec3)> = None;
-    for station in Station::ALL {
+    for &station in s.site.body.stations() {
         if (s.r - station.centre()).norm() > SENSOR_RANGE.0 + station.size() {
             continue;
         }
-        let walls = solids(station, s.steps);
+        let walls = solids(station, s.steps, s.site.sun);
         let hull = s.class.hull().iter();
         let hull: Vec<Ball> = hull.map(|b| (s.r + s.attitude.apply(b.0), b.1)).collect();
         let room = station.nearest(&walls, (s.r, reach(s.class)), &hull);
@@ -561,13 +605,13 @@ pub fn clearance(s: &State) -> Option<(Meters, Vec3)> {
 
 /// Pushes the ship out of anything it touches; too fast, and it is wrecked.
 pub(crate) fn collide(s: &mut State) {
-    for station in Station::ALL {
+    for &station in s.site.body.stations() {
         let near = station.size() + reach(s.class);
         if (s.r - station.centre()).norm() > near {
             continue;
         }
         // Only what the ship can reach at all.
-        let mut walls: Vec<Solid> = solids(station, s.steps);
+        let mut walls: Vec<Solid> = solids(station, s.steps, s.site.sun);
         station.keep_near(&mut walls, (s.r, reach(s.class)));
         for &(at, radius) in s.class.hull() {
             let (gap, out) = station.room(&walls, (s.r + s.attitude.apply(at), radius));
@@ -602,6 +646,9 @@ const GLIDE: f64 = 30.0;
 const BEND: f64 = 20.0;
 /// The autopilot turns in towards the axis only this far before a port.
 const GATE: f64 = 40.0;
+/// Between Tidewater's tubes ships move sideways so far before the ports, m: two of the biggest
+/// tail to tail have 40 m between them.
+const SIDEWAYS: f64 = 14.0;
 
 /// Speed for a distance to go, so that half the thrusters' power is enough to stop.
 fn easy(distance: f64, most: f64) -> f64 {
@@ -616,25 +663,40 @@ fn keep_out(station: Station, class: Class) -> f64 {
     let more = class.length() / 2.0;
     more + match station {
         Station::Carillon => 480.0,
+        // The solar fields reach out farthest.
+        Station::Tidewater => 620.0,
         Station::Highwatch => 270.0,
         Station::Longshore => 120.0,
     }
 }
 
-/// Where the approach begins: how far before a port the nose has to be, clear of [`keep_out`].
-fn door(station: Station) -> f64 {
-    match station {
-        Station::Carillon => 370.0,
-        Station::Highwatch | Station::Longshore => 260.0,
+/// Where the approach begins: the place of the ship's middle, clear of [`keep_out`]. Between
+/// Tidewater's tubes ships come in sideways, a few metres before the port.
+fn door(s: &State) -> Vec3 {
+    let (port, axis) = (s.target, s.target.axis());
+    let before = |far: f64| port.place() + axis * (far + s.class.port());
+    match port.station {
+        Station::Carillon => before(370.0),
+        Station::Highwatch | Station::Longshore => before(260.0),
+        Station::Tidewater => {
+            let clear = keep_out(port.station, s.class) + 60.0;
+            before(SIDEWAYS) + Vec3::new(0.0, 0.0, beside(s.r) * clear)
+        }
     }
+}
+
+/// Tidewater's docks are open to both sides: 1 for the one towards +z, −1 for the other.
+fn beside(r: Vec3) -> f64 {
+    if r.z < 0.0 { -1.0 } else { 1.0 }
 }
 
 /// From the middle of a station to `p`, as far as [`keep_out`] counts it.
 fn off_centre(station: Station, p: Vec3) -> Vec3 {
     let d = p - station.centre();
-    match station {
-        Station::Carillon => Vec3::new(d.x, 0.0, d.z),
-        Station::Highwatch | Station::Longshore => d,
+    if station.upright() {
+        Vec3::new(d.x, 0.0, d.z)
+    } else {
+        d
     }
 }
 
@@ -645,7 +707,7 @@ fn crossing(s: &State, goal: Vec3) -> Vec3 {
     // The first station in the way, where the straight line comes nearest to it.
     let mut first: Option<(f64, Station, Vec3)> = None;
     let mut most = CRUISE;
-    for station in Station::ALL {
+    for &station in s.site.body.stations() {
         let from = off_centre(station, s.r);
         let line = off_centre(station, goal) - from;
         let room = keep_out(station, s.class);
@@ -677,7 +739,13 @@ fn crossing(s: &State, goal: Vec3) -> Vec3 {
         Vec3::new(0.0, 0.0, 1.0)
     };
     if out < room - 40.0 {
-        // Too near to turn aside: straight out first, at the same height.
+        // Too near to turn aside: straight out first, at the same height. Between the tubes only
+        // to the side, along x lie other ships.
+        let away = if station == Station::Tidewater {
+            Vec3::new(0.0, 0.0, beside(s.r))
+        } else {
+            away
+        };
         return away * easy(room - out + 40.0, BEND).max(2.0);
     }
     // Past it on the nearer side, just outside.
@@ -693,7 +761,7 @@ fn crossing(s: &State, goal: Vec3) -> Vec3 {
     };
     let way = near + aside * (room + 60.0 - near.norm()) - from;
     // The height goes along with the rest of the way.
-    let way = if station == Station::Carillon {
+    let way = if station.upright() {
         way + Vec3::new(0.0, whole.y * (way.norm() / far).min(1.0), 0.0)
     } else {
         way
@@ -711,6 +779,13 @@ fn at_the_door(s: &State, ahead: f64, off: f64) -> bool {
     match s.target.station {
         // Other ships lie to the right and left.
         Station::Carillon => ahead > -5.0 && ahead < 450.0 && off < 30.0 + 0.1 * ahead,
+        Station::Tidewater => {
+            let nose = s.port() - s.target.place();
+            let lined = nose.x.abs() < 25.0 && (s.attitude.nose() + s.target.axis()).norm() < 0.1;
+            let far = keep_out(s.target.station, s.class) + 150.0;
+            let inside = nose.x.abs() < 25.0 && nose.z.abs() < 200.0;
+            ahead > -5.0 && ahead < 60.0 && off < far && (lined || inside)
+        }
         _ => ahead < 500.0 && (ahead > GATE - 5.0 && off < 450.0 || ahead > -25.0 && off < 60.0),
     }
 }
@@ -728,17 +803,22 @@ pub fn autopilot(s: &State) -> Controls {
     let mut c = Controls::default();
 
     // First straight back out of the port just left.
-    for left in Port::all().filter(|&p| p != s.target) {
+    for left in s.site.ports().filter(|&p| p != s.target) {
         let behind = s.port() - left.place();
         let out = behind.dot(left.axis());
-        if out < 60.0 && out > -25.0 && (behind - left.axis() * out).norm() < 60.0 {
+        let far = if left.station == Station::Tidewater {
+            SIDEWAYS
+        } else {
+            60.0
+        };
+        if out < far && out > -25.0 && (behind - left.axis() * out).norm() < 60.0 {
             steer(&mut c, s, left.axis() * (0.6 + 0.1 * out.max(0.0)).min(6.0));
             return c;
         }
     }
 
     if !at_the_door(s, ahead, off) {
-        let wanted = crossing(s, port + axis * (door(s.target.station) + s.class.port()));
+        let wanted = crossing(s, door(s));
         let missing = wanted - s.v;
         // The thrusters do little things, the main engine great ones. Nobody turns round
         // for the last bit of a burn.
@@ -762,7 +842,16 @@ pub fn autopilot(s: &State) -> Controls {
     }
 
     // Final approach along the axis: first get in line, then close in, slower and slower.
-    let gate = if off > 1.0 + 0.05 * ahead { GATE } else { 0.0 };
+    let before = if s.target.station == Station::Tidewater {
+        SIDEWAYS
+    } else {
+        GATE
+    };
+    let gate = if off > 1.0 + 0.05 * ahead {
+        before
+    } else {
+        0.0
+    };
     let gap = ahead - gate;
     let along = if gate > 0.0 {
         easy(gap, GLIDE).max(-1.5)
@@ -790,7 +879,7 @@ pub fn autopilot(s: &State) -> Controls {
 
 /// Sets the thrusters so that the velocity becomes `wanted`.
 fn steer(c: &mut Controls, s: &State, wanted: Vec3) {
-    let missing = (wanted - s.v) * 1.5 - tide(s.r, s.v, mean_motion());
+    let missing = (wanted - s.v) * 1.5 - tide(&s.site, s.r, s.v);
     let body = s.attitude.inverse().apply(missing) / THRUSTER_ACCELERATION.0;
     c.push = map2(body, Vec3::ZERO, |p, _| p.clamp(-1.0, 1.0));
 }

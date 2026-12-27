@@ -4,9 +4,9 @@ import { dateToEt } from "@/core";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { type RoomSky, skyForLight } from "@/core/room";
 import { type Blip, type CraftSnapshot, type NearSnapshot, type OwnSnapshot, type Reach, shipLength, type Vec } from "@/core/scene";
-import { SortiePhase, SortieStation, type ShipModel, type SortieOrbit } from "@/core/sortie";
+import { SortieBody, SortiePhase, SortieStation, type ShipModel, type SortieOrbit } from "@/core/sortie";
 
-import { boatName, stationOf } from "./contacts";
+import { boatName, passingStation, stationKey, stationOf, STATIONS_AT } from "./contacts";
 import type { Flight } from "./flight";
 import { MOOD_COLOR, MOOD_NAME } from "./stealth";
 import { AWAY } from "./signs";
@@ -20,7 +20,7 @@ const STEALTH_REACH = 46_000;
 /** Where hunters look for the ship, as a circle, m. */
 const GUESS = 500;
 
-/** What the map shows of a flight; everything from the centre of the Earth, m. */
+/** What the map shows of a flight; everything from the centre of the Earth, m; the own orbit from that of the body it goes round. */
 export interface LiveMap {
   et: number;
   near: NearSnapshot;
@@ -57,12 +57,13 @@ export class FlightChart {
   }
 
   /** Date and time on board, and the turn from the axes of the flight to those of the map. */
-  private get sky(): { et: number; turn: Quaternion } {
+  private get sky(): { et: number; turn: Quaternion; other: Vec } {
     const { sky, now } = this.session;
     const { x, y, z, w } = (sky ?? this.began).stars;
     return {
       et: dateToEt(new Date(1000 * (sky ? sky.unixS : this.began.unixS + now.timeS))),
       turn: { x: -x, y: -y, z: -z, w },
+      other: (sky ?? this.began).other,
     };
   }
 
@@ -72,9 +73,12 @@ export class FlightChart {
 
   now(): LiveMap {
     const { session } = this;
-    const { et, turn } = this.sky;
+    const { sky } = this;
+    const { et, turn } = sky;
     const { now, around, view } = session;
-    const at = now.position;
+    const moon = now.body === SortieBody.Moon;
+    // The map counts from the middle of the Earth.
+    const at = moon ? minus(now.position, sky.other) : now.position;
     const place = (fromShip: Vector) => apply(turn, plus(at, fromShip));
     const fight = (p: Vector) => place(minus(p, view.position));
     // Drones and missiles are told against the ship's reference; close by, that is the same as their own.
@@ -105,6 +109,7 @@ export class FlightChart {
     return {
       et,
       near: {
+        body: moon ? "moon" : "earth",
         reaches,
         own: {
           ...ship(now.model), id: "own", name: SHIP_NAME[now.model], docked: session.docked,
@@ -123,11 +128,11 @@ export class FlightChart {
             position: place(around.traffic[i]), drift: apply(turn, v.velocity),
           })),
         ],
-        stations: {
-          carillon: station(SortieStation.Carillon), highwatch: station(SortieStation.Highwatch), longshore: station(SortieStation.Longshore),
-        },
+        stations: Object.fromEntries(STATIONS_AT[now.body].map((s) => [stationKey(s), station(s)])),
         ringRad: now.ringRad,
         levelsRad: now.levelsRad,
+        cylinderRad: now.cylinderRad,
+        fieldsRad: now.fieldsRad,
       },
     };
   }
@@ -144,9 +149,11 @@ export class FlightChart {
     const foes = [...view.missiles, ...view.drones, ...now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free)]
       .map((x) => x.passing!.distanceM).filter((d) => d < 20_000);
     if (now.threatened && foes.length > 0) return Math.max(3_000, 3 * Math.max(...foes));
-    const [first, second] = now.passingStations.map((p) => p.distanceM).sort((a, b) => a - b);
+    const radius = now.body === SortieBody.Moon ? place.moonRadiusM : place.earthRadiusM;
+    const [first, second] = STATIONS_AT[now.body].map((s) => passingStation(this.session, s).distanceM).sort((a, b) => a - b);
+    if (now.body === SortieBody.Moon) return first < 100_000 ? Math.max(9_000, 3 * first) : 2.6 * (radius + Math.max(now.heightM, 0));
     if (second < 20_000) return Math.max(5_000, 3 * second);
-    return first < 100_000 ? Math.max(5_000, 3 * first) : 2.6 * (place.earthRadiusM + Math.max(now.heightM, 0));
+    return first < 100_000 ? Math.max(5_000, 3 * first) : 2.6 * (radius + Math.max(now.heightM, 0));
   }
 
   /** The own ship's orbit, in the axes of the map. */

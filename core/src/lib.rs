@@ -16,6 +16,7 @@
 pub mod arena;
 pub mod arsenal;
 pub mod boarding;
+pub mod body;
 pub mod bots;
 pub mod chart;
 pub mod chebyshev;

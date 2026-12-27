@@ -9,6 +9,8 @@ Erzeugt mit `tools/make_sky_assets.py` (verkleinert, neu komprimiert).
 | `earth-day-4k.jpg`, `earth/*.jpg` (`tools/make_earth_region.py`) | Land: © ESA WorldCover project 2021, enthält veränderte Copernicus-Sentinel-Daten (2021), verarbeitet vom ESA-WorldCover-Konsortium; Meer und Eisschilde: NASA Visible Earth, Blue Marble Next Generation (gemeinfrei), über `three-globe`. Farben angepasst, verkleinert | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `clouds/*.webp`, `earth-clouds-4k.jpg` (`tools/make_earth_clouds.py`) | NOAA-20 VIIRS, optische Dicke der Wolken (JPSS Risk Reduction), 01.10.2026 | gemeinfrei (NOAA) |
 | `mercury.jpg`, `mars.jpg`, `moon.jpg`, `saturn.jpg`, `uranus.jpg` | Solar System Scope, www.solarsystemscope.com/textures, bezogen über github.com/qt/qt3d | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `moon-relief.jpg` (`tools/make_moon_assets.py`) | selbst gerechnet: Neigungen aus `moon.jpg`, dazu erfundene Krater in der Größenverteilung der echten | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) wie `moon.jpg` |
+| `earth-far.jpg` (`tools/make_moon_assets.py`) | aus `earth-day-4k.jpg` und `earth-clouds-4k.jpg` verkleinert | CC BY 4.0, siehe dort |
 | `jupiter.jpg` | Askaniy Anpilogov, Björn Jónsson, NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM, aus CelestiaContent | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `ganymede.jpg` | Askaniy Anpilogov, NASA/JPL-Caltech/ASI/USGS, Björn Jónsson, SwRI/MSSS/Brian Swift, aus CelestiaContent | CC BY 3.0 |
 | `triton.jpg` | Askaniy Anpilogov, NASA/JPL-Caltech/ASI/USGS, aus CelestiaContent | CC BY 3.0 |

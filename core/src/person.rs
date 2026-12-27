@@ -717,6 +717,9 @@ impl State {
         let Phase::Docked(port) = self.flights[i].phase else {
             return None;
         };
+        if !port.station.is_open() {
+            return None;
+        }
         let class = self.fight.crafts[i].ship.class;
         Some((port, Joint::new(class, port.station, port.berth)))
     }
@@ -726,7 +729,7 @@ impl State {
         match place {
             Place::Ship(id) => {
                 let i = self.fight.index(id);
-                i.is_some_and(|i| matches!(self.flights[i].phase, Phase::Docked(_)))
+                i.is_some_and(|i| self.joint(i).is_some())
             }
             Place::Station(station) => self.docked_at(Port { station, berth: n }).is_some(),
             Place::Pod(_) => false,
@@ -1261,8 +1264,8 @@ impl State {
                 let (at, angle) = s.hall();
                 let turn = Attitude::about(Vec3::new(0.0, 1.0, 0.0), angle);
                 Some((
-                    self.by_wheel(at, Vec3::ZERO).0,
-                    self.station_attitude().times(turn),
+                    self.by_wheel(s.body(), at, Vec3::ZERO).0,
+                    self.station_attitude(s.body()).times(turn),
                 ))
             }
         }

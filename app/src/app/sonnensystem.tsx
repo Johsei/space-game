@@ -17,7 +17,7 @@ import { loadPlayer } from "@/online/link";
 import { around } from "@/online/universe";
 import { useStoredUniverse } from "@/online/use-universe";
 import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
-import { orbitMotion } from "@/core/scene";
+import { orbitMotion, STATION_LABELS } from "@/core/scene";
 import { dateTime, distance, duration, speed } from "@/format";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { loadSave } from "@/save";
@@ -41,11 +41,12 @@ export default function SolarSystemScreen() {
   const where = focus === "own" && own ? orbitWords(own) : focus === "ship" && save ? whereabouts(save, now) : undefined;
 
   const names = useMemo((): Record<FixedKey, string> => ({
-    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff", own: ownName ?? "", carillon: "Carillon", longshore: "Longshore",
+    ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff", own: ownName ?? "", ...STATION_LABELS,
   }), [shipName, ownName]);
   const chips: Chip[] = [
     ...(ownName ? [{ key: "own" as const, label: ownName }] : []),
     { key: "carillon", label: "Carillon" },
+    { key: "tidewater", label: "Tidewater" },
     ...(shipName ? [{ key: "ship" as const, label: shipName }] : []),
     { key: "earth", label: "Erde" },
     { key: "moon", label: "Mond" },
