@@ -1991,7 +1991,9 @@ impl State {
         };
         for i in 0..self.crafts.len() {
             let c = self.crafts[i];
-            if c.team == p.team || !c.alive() || c.shelter || c.boarded == p.team {
+            // Drones and debris have no side, 0, as a ship has none on board that nobody has boarded.
+            let held = p.team != 0 && c.boarded == p.team;
+            if c.team == p.team || !c.alive() || c.shelter || held {
                 continue;
             }
             let Some((off, way)) = passes(c.was.0, c.ship.r) else {

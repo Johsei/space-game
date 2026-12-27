@@ -213,3 +213,27 @@ fn attacks_are_announced() {
             && s.crafts[0].ship.attitude.nose().norm() - 1.0 < 1e-9
     );
 }
+
+#[test]
+fn drones_hit_a_ship_that_holds_still() {
+    let mut s = State::new(1);
+    // Its own guns are out of order.
+    s.crafts[0].ship.damage.mounts = !0;
+    while s.drones.is_empty() {
+        s.missiles.clear();
+        s.step(&[Controls::default()]);
+    }
+    s.call_off();
+    let before = s.crafts[0].ship.hull;
+    for _ in 0..(40.0 / STEP.0) as u32 {
+        s.missiles.clear();
+        s.step(&[Controls::default()]);
+    }
+    // Every shell that arrives takes a sixtieth of the hull. For a day all of them flew through
+    // it: "boarded by nobody" and "of no side" were the same number.
+    assert!(
+        s.crafts[0].ship.hull < before - 0.05,
+        "{}",
+        s.crafts[0].ship.hull
+    );
+}
