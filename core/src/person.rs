@@ -46,8 +46,11 @@ pub const DUCKED: f64 = 1.9;
 pub const AIMED: f64 = 2.3;
 /// How quickly the feet follow the wish, 1/s; in the air a tenth of that.
 const GRIP: f64 = 9.0;
-/// Speed of the lifts, m/s.
-pub const LIFT: f64 = 5.0;
+/// Speed of the lifts, m/s, and how they gain and lose it, m/s².
+const LIFT: (f64, f64) = (5.0, 2.5);
+/// The same for somebody on a ladder who weighs what they weigh at home or less, and the speed of those
+/// who weigh nothing and only pull.
+const CLIMB: (f64, f64, f64) = (1.3, 5.0, 2.0);
 /// People farther away than this are not in sight, m.
 const SIGHT: f64 = 60.0;
 /// From this far one can take the seat at the helm, m: from where one stands after getting up, and
@@ -81,6 +84,8 @@ const HAUL: f64 = 4.0;
 pub const GAS: (f64, f64) = (0.8, 2.0);
 /// Above this somebody who hits a wall is hurt, m/s, and this much more takes all of their health.
 const BLOW: (f64, f64) = (5.0, 14.0);
+/// Whoever is this near to the shaft while on the way up or down is on the ladder, m.
+const AT_LADDER: f64 = 0.35;
 /// Below this, m/s², nothing drags anybody anywhere: hatches are open, boots can catch.
 const CALM: f64 = 0.5;
 /// So long after letting go the boots do not catch, s.
@@ -206,7 +211,7 @@ pub struct Person {
     pub tipped: f64,
     /// At the helm of their own ship.
     pub seated: bool,
-    /// On the lift, to this height.
+    /// On the lift or the ladder, to this height; which of them, says where they are.
     pub lift: Option<f64>,
     /// In a capsule on rails, see [`crate::rail`]. Then `r` is [`MIDDLE`] below the middle of it.
     pub trip: Option<Trip>,
@@ -316,6 +321,8 @@ pub struct Someone {
     pub person: Person,
     /// … heading and pitch in those of their own place, which lies like this here.
     pub turn: Attitude,
+    /// On a ladder, and whether up.
+    pub climbs: Option<bool>,
 }
 
 /// An angle between -π and π.
@@ -491,15 +498,7 @@ impl Person {
         open: impl Fn(u8) -> bool,
     ) -> f64 {
         if let Some(stop) = self.lift {
-            let way = LIFT * STEP.0;
-            let left = stop - self.r.y;
-            self.v = Vec3::ZERO;
-            if left.abs() <= way {
-                self.r.y = stop;
-                self.lift = None;
-            } else {
-                self.r.y += way.copysign(left);
-            }
+            self.rise_to(stop, plan, motion);
             return 0.0;
         }
         if self.adrift {
@@ -568,6 +567,60 @@ impl Person {
         0.0
     }
 
+    /// Whether they are on the ladder of their place, or stand where one takes hold of it.
+    #[must_use]
+    pub fn at_ladder(&self, plan: &Plan) -> bool {
+        plan.in_shaft(self.r, AT_LADDER)
+    }
+
+    /// Whether they climb, and then whether up.
+    #[must_use]
+    pub fn climbs(&self, plan: &Plan) -> Option<bool> {
+        let to = self.lift.filter(|_| self.at_ladder(plan))?;
+        Some(to > self.r.y)
+    }
+
+    /// One step in a lift, or on the rungs of the ladder.
+    fn rise_to(&mut self, stop: f64, plan: &Plan, motion: &Motion) {
+        let dt = STEP.0;
+        let mut side = Vec3::ZERO;
+        let (mut most, gains) = if self.at_ladder(plan) {
+            let weight = self.felt(motion).norm();
+            if let Some(to) = plan.rungs() {
+                let to = Vec3::new(to.x - self.r.x, 0.0, to.z - self.r.z);
+                side = to * (1.0 / dt).min(1.2 / to.norm().max(1e-9));
+            }
+            // More than hands can bear, and they only hold on.
+            let share = ((HANDS - weight) / (HANDS - G0)).clamp(0.0, 1.0);
+            let most = if weight < HEAVY { CLIMB.2 } else { CLIMB.0 };
+            (most * share, CLIMB.1)
+        } else {
+            // Softly at first, while its doors close.
+            (LIFT.0, LIFT.1 * (0.12 + self.v.y.abs() / 0.6).min(1.0))
+        };
+        if side.norm() > 0.5 {
+            // First they take hold of it.
+            most = 0.0;
+        }
+        let left = stop - self.r.y;
+        let brake = gains.max(LIFT.1);
+        let most = most.min((2.0 * brake * left.abs()).sqrt()).copysign(left);
+        let by = most - self.v.y;
+        let gains = if by * self.v.y < 0.0 {
+            1.5 * brake
+        } else {
+            gains
+        };
+        let speed = self.v.y + by.clamp(-gains * dt, gains * dt);
+        self.low = (self.low - dt / DUCKING).max(0.0);
+        self.v = Vec3::new(side.x, speed, side.z);
+        self.r = self.r + self.v * dt;
+        if (stop - self.r.y).abs() < 0.004 || (stop - self.r.y) * left < 0.0 {
+            self.r.y = stop;
+            (self.lift, self.v) = (None, Vec3::ZERO);
+        }
+    }
+
     /// One step of somebody whom nothing holds.
     fn drift(
         &mut self,
@@ -583,7 +636,7 @@ impl Person {
         self.v = self.v + felt * dt;
         self.since += dt;
         self.low = (self.low + dt / DUCKING / 2.0).min(1.0);
-        let shaft = plan.in_shaft(at);
+        let shaft = plan.in_shaft(at, 0.0);
         let below = plan.floor_below(at);
         let mut idle = false;
         if let Some(w) = wish {
@@ -886,8 +939,8 @@ impl State {
         self.boats.retain(|b| b.on != id);
     }
 
-    /// The lift under player `i` starts, if there is one with a stop that way. While it is on its
-    /// way there it goes on to the stop after that.
+    /// Player `i` climbs the ladder they stand at to the next deck, or their lift starts, if there is a
+    /// stop that way. Asked again on the way they go on to the one after that, or turn back.
     pub fn ride(&mut self, i: usize, up: bool) {
         let me = self.flights[i].person;
         if me.seated || me.adrift || me.trip.is_some() || me.out > 0.0 || me.up > 0.0 {
@@ -898,23 +951,19 @@ impl State {
         }
     }
 
-    /// Where the lift under somebody goes, if there is one with a stop that way. On a docked ship it
-    /// goes on from the highest deck to the port.
+    /// Where the lift or the ladder brings somebody, if there is a stop that way. On a docked ship the
+    /// ladder goes on from the highest deck to the port.
     #[must_use]
     pub fn next_stop(&self, me: &Person, up: bool) -> Option<f64> {
         let plan = self.plan(me.place)?;
         let mut me = *me;
         if let Some(y) = me.lift {
-            if (y > me.r.y) != up {
-                return None;
-            }
-            me.r.y = y;
+            // Farther the same way, or back to the deck just left, however near it still is.
+            let back = if up { -0.1 } else { 0.1 };
+            me.r.y = if (y > me.r.y) == up { y } else { me.r.y + back };
         }
-        let out = up
-            && me.r.y < plan.port
-            && plan.tower
-            && plan.on_lift(me.r)
-            && self.passable(me.place, 0);
+        let out =
+            up && me.r.y < plan.port - 0.1 && me.at_ladder(plan) && self.passable(me.place, 0);
         plan.stop(me.r, up).or(out.then_some(plan.port))
     }
 
@@ -1071,6 +1120,15 @@ impl State {
             }
         });
         let place = me.place;
+        if let (Some(up), Some(w)) = (me.climbs(plan), walk)
+            && w.ahead.abs() > 0.5
+            && up != (w.ahead > 0.0)
+            && (up || me.lift != plan.ladder.and_then(|l| l.stops.last().copied()))
+        {
+            // On the ladder the stick means up and down. Whoever has just come in through the port
+            // still holds it forwards, and does not want to go back out.
+            me.lift = self.next_stop(&me, w.ahead > 0.0).or(me.lift);
+        }
         let blow = me.go(plan, wish.as_ref(), &motion, |n| self.passable(place, n));
         if me.lift.is_none() {
             self.make_room(i, &mut me, plan);
@@ -1211,7 +1269,7 @@ impl State {
     }
 
     /// Over the sill of a port, for whoever has just come to it. The decks of a ship lie across those of
-    /// a station: who comes on their feet is taken over by the lift, who floats just floats on.
+    /// a station: who comes on their feet climbs on along the ladder, who floats just floats on.
     fn pass(&self, me: &mut Person, plan: &Plan) {
         match me.place {
             Place::Ship(id) => {
@@ -1260,7 +1318,7 @@ impl State {
                         let r = Vec3::new(0.0, ship.port - MIDDLE.y - 0.1, 0.0);
                         (me.place, me.r, me.v) = (to, r, Vec3::ZERO);
                         (me.up, me.rise) = (0.0, 0.0);
-                        me.lift = ship.lift.and_then(|l| l.stops.last().copied());
+                        me.lift = ship.ladder.and_then(|l| l.stops.last().copied());
                         me.look(PI, 0.0);
                     }
                 }
@@ -1344,6 +1402,7 @@ impl State {
         let plan = self.plan(me.place);
         let mut all = Vec::new();
         for n in self.neighbours_of(i) {
+            let there = self.plan(n.place);
             let see = |who, team, doing, p: Person| {
                 // Around the country the shorter way counts.
                 let r = if n.place == me.place {
@@ -1362,6 +1421,7 @@ impl State {
                     doing,
                     person,
                     turn: n.turn,
+                    climbs: there.and_then(|x| p.climbs(x)),
                 }
             };
             let folk = self.folk.iter().filter(|f| f.me.place == n.place);

@@ -56,8 +56,17 @@ export interface Cell {
   rails: { from: V3; to: V3 }[];
   /** Under the ground: there is nothing to look at behind the walls. */
   blind?: boolean;
-  /** The lift goes through here: through the floor, through the ceiling. */
+  /** The ladder or the platform goes through here: through the floor, through the ceiling. */
   lift?: { down: boolean; up: boolean };
+  /** The walls around the cab of a ship's lift, which stops here; its doors open to +z. */
+  cab?: Block[];
+}
+
+/** Something that stands on the floor: the middle of its foot and half its measures along x and z. */
+export interface Block {
+  at: V3;
+  halfX: number;
+  halfZ: number;
 }
 
 /** A way from one room into another: `from` and `to` lie in the planes of their walls. */
@@ -78,7 +87,10 @@ export interface Portal {
 export interface Layout {
   cells: Cell[];
   portals: Portal[];
+  /** The shaft through all decks: with a ladder in a ship, with a platform in a station. */
   lift?: { at: V3; radius: number; stops: number[]; end: number };
+  /** The lift of a bigger ship; `radius` is half its width inside, `door` half that of its doors. */
+  cab?: { at: V3; radius: number; stops: number[]; door: number };
   /** Decks one above the other: a ship. */
   tower: boolean;
   /** So far one sees from room to room, m. */
@@ -165,7 +177,7 @@ function looksLike(l: Layout, c: Cell): string {
   });
   const things = c.things.map((t) => [t.kind, ...own(t.at), ...(along ? [t.halfX, t.halfZ] : [t.halfZ, t.halfX]).map((x) => rough(x))].join());
   const rails = c.rails.map((r) => [own(r.from).join(), own(r.to).join()].sort().join());
-  return JSON.stringify([c.kind, ...[c.long, c.half, c.high, c.b[1] - c.a[1]].map((x) => rough(x)), openings.sort(), things.sort(), rails, c.lift, c.blind]);
+  return JSON.stringify([c.kind, ...[c.long, c.half, c.high, c.b[1] - c.a[1]].map((x) => rough(x)), openings.sort(), things.sort(), rails, c.lift, c.cab, c.blind]);
 }
 
 /** Rooms that are the same but for their place are built once. */
@@ -278,10 +290,11 @@ export function layout(plan: FloorPlan, rails: readonly (readonly [V3, V3])[] = 
     }
   }
   let lift: Layout["lift"];
-  if (plan.lift) {
-    const at = toRoom(plan.lift.at);
-    const stops = plan.lift.stopsM;
-    lift = { at, radius: plan.lift.radiusM, stops, end: plan.lift.endM };
+  const way = plan.ladder ?? plan.lift;
+  if (way) {
+    const at = toRoom(way.at);
+    const stops = way.stopsM;
+    lift = { at, radius: way.radiusM, stops, end: way.endM };
     stops.forEach((y, i) => {
       const c = find([at[0], y + 0.02, at[2]]);
       if (c) c.lift = { down: i > 0, up: plan.tower || i < stops.length - 1 };
@@ -293,8 +306,17 @@ export function layout(plan: FloorPlan, rails: readonly (readonly [V3, V3])[] = 
       portals.push({ index: portals.length, kind: "port", from, to: from, half: lift.radius, high: 2 * lift.radius, cells: [top.index, undefined], arm: 0, flat: true });
     }
   }
+  let cab: Layout["cab"];
+  if (plan.lift && plan.lift.walls.length > 0) {
+    const { at, radiusM, stopsM, doorM, walls } = plan.lift;
+    cab = { at: toRoom(at), radius: radiusM, stops: stopsM, door: doorM };
+    for (const y of stopsM) {
+      const c = find([cab.at[0], y + 0.02, cab.at[2]]);
+      if (c) c.cab = walls.filter((w) => Math.abs(w.at.y - y) < 0.01).map((w) => ({ at: toRoom(w.at), halfX: w.halfZM, halfZ: w.halfXM }));
+    }
+  }
   for (const c of cells) c.rails = rails.flatMap((r) => through(c, r) ?? []);
-  const l: Layout = { cells, portals, lift, tower: plan.tower, bridge, reach: 75 };
+  const l: Layout = { cells, portals, lift, cab, tower: plan.tower, bridge, reach: 75 };
   if (plan.ways === 1 && !plan.tower) share(l);
   return l;
 }

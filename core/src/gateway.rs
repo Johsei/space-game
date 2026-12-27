@@ -22,7 +22,7 @@
 
 use crate::constants::PI;
 use crate::country::{COUNTRY, END, PLOT, ROUND};
-use crate::inside::{Area, Kind, Lift, Plan, Thing, What};
+use crate::inside::{Area, Kind, Plan, Shaft, Thing, What};
 use crate::pilot::Attitude;
 use crate::station::{BERTHS, CYLINDER, CYLINDER_RATE, TUBES, spoke};
 use crate::units::{Et, Radians};
@@ -377,6 +377,7 @@ pub static DOCKS: Plan = Plan {
     areas: &AREAS,
     things: &THINGS,
     lift: None,
+    ladder: None,
     helm: None,
     breaches: &[],
     ways: 1,
@@ -642,12 +643,13 @@ pub static QUARTER: Plan = Plan {
         thing(What::Console, 18.0, LEVELS[0], -8.0, (1.6, 0.4)),
         thing(What::Crate, 21.0, LEVELS[0], -5.0, (0.7, 0.9)),
     ],
-    lift: Some(Lift {
+    lift: Some(Shaft {
         at: v(WELL, 0.0, 0.0),
         radius: 1.2,
         stops: LEVELS,
         end: 3.0,
     }),
+    ladder: None,
     helm: None,
     breaches: &[],
     ways: 1,

@@ -299,7 +299,8 @@ fn from_the_ship_to_the_park_and_back() {
         let now = s.flights[0].person;
         assert!(!now.adrift && (now.r - me.r).norm() > 5.0, "{now:?}");
         // The people of the quarter are there, and stay on the floor.
-        for f in s.folk.iter().filter(|f| f.me.place == Place::Quarter) {
+        let on_foot = |f: &&sim::folk::Folk| f.me.place == Place::Quarter && f.me.lift.is_none();
+        for f in s.folk.iter().filter(on_foot) {
             let off = (QUARTER.stand(f.me.r, |_| true) - f.me.r).norm();
             assert!(off < 0.05, "{f:?}");
         }

@@ -386,6 +386,7 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
       if (hole) shaft(k, c, hole, l.tower);
     });
   }
+  if (c.cab) housing(o, c, l.cab!);
   for (const r of c.rails) runway(k, r.from, r.to);
   for (const t of c.things) {
     const { at, halfX, halfZ, angle } = t;
@@ -521,26 +522,55 @@ function ring(k: RoomKit, mat: RoomMat, W: number, L: number, y: number, hole: H
 
 /** So far the ladder stands from the edge of the shaft, m, and between its rungs. */
 export const LADDER = { off: 0.07, rung: 0.3 };
+/** The hatches leave it so much room, m: along x from the edge of the shaft, and to both sides. */
+export const NOTCH = [0.17, 0.27] as const;
+/** So high is the door of a cab, m, and the cab itself inside. */
+export const CAB = { door: 2.05, high: 2.2 };
 
-/** A ladder from `y0` to `y1`, its middle at `at`, climbed from the side of `to` (level, length 1). */
-export function ladder(k: RoomKit, at: readonly [number, number], to: readonly [number, number], y0: number, y1: number): void {
+/** The walls around the cab of a lift, with the frame of its door and a sign over it. */
+function housing(o: Walls, c: Cell, cab: NonNullable<Layout["cab"]>): void {
+  const { k, taste } = o;
+  const [y, high] = [c.a[1], c.high];
+  for (const { at: [x, , z], halfX, halfZ } of c.cab!) {
+    k.box(taste.wall, 2 * halfX, high, 2 * halfZ, [x, y + high / 2, z]);
+    k.box("black", 2 * halfX + 0.02, 0.12, 2 * halfZ + 0.02, [x, y + 0.06, z]);
+  }
+  const front = Math.max(...c.cab!.map((w) => w.at[2] + w.halfZ));
+  const wall = front - cab.at[2] - cab.radius;
+  const x = cab.at[0];
+  k.box(taste.wall, 2 * cab.door, high - CAB.door, wall, [x, y + (high + CAB.door) / 2, front - wall / 2]);
+  for (const s of [1, -1]) k.box("steel", 0.05, CAB.door, wall + 0.03, [x + s * (cab.door + 0.02), y + CAB.door / 2, front - wall / 2], [0, 0, 0], 0.008);
+  k.box("steel", 2 * cab.door + 0.09, 0.05, wall + 0.03, [x, y + CAB.door + 0.02, front - wall / 2], [0, 0, 0], 0.008);
+  k.box("strip", 2 * cab.door - 0.1, 0.012, 0.012, [x, y + CAB.door + 0.052, front + 0.012]);
+  // Where one calls it
+  k.box("black", 0.09, 0.2, 0.02, [x + cab.door + 0.1, y + 1.15, front + 0.008], [0, 0, 0], 0.006);
+  k.box("orange", 0.045, 0.045, 0.012, [x + cab.door + 0.1, y + 1.19, front + 0.02], [0, 0, 0], 0.004);
+  k.box("strip", 0.045, 0.012, 0.012, [x + cab.door + 0.1, y + 1.1, front + 0.02]);
+  if (high > CAB.door + 0.26) {
+    k.box("black", 0.76, 0.14, 0.03, [x, y + CAB.door + 0.15, front + 0.012], [0, 0, 0], 0.008);
+    k.add("screen", o.board.sign("Aufzug", 0.7), [x, y + CAB.door + 0.15, front + 0.03]);
+  }
+}
+
+/** A ladder from `y0` to `y1`, its middle at `at`, climbed from the side of `to` (level, length 1). Its rungs lie at the
+ *  same steps through all decks, or nobody's hands would find them; `floor`: how high y = 0 is on board. */
+export function ladder(k: RoomKit, at: readonly [number, number], to: readonly [number, number], y0: number, y1: number, floor = 0): void {
   const [ax, az] = [to[1] * 0.2, -to[0] * 0.2];
   for (const s of [1, -1]) k.rod("steel", [at[0] + s * ax, y0, at[1] + s * az], [at[0] + s * ax, y1, at[1] + s * az], 0.02, 8);
-  const n = Math.max(1, Math.round((y1 - y0) / LADDER.rung));
-  for (let i = 0; i < n; i++) {
-    const y = y0 + ((i + 0.5) * (y1 - y0)) / n;
+  for (let i = Math.ceil((y0 + floor + 0.02) / LADDER.rung); i * LADDER.rung - floor < y1 - 0.02; i++) {
+    const y = i * LADDER.rung - floor;
     k.rod("orange", [at[0] - ax, y, at[1] - az], [at[0] + ax, y, at[1] + az], 0.014, 6);
   }
 }
 
-/** Frame of the lift: rings in floor and ceiling, posts to hold on to, and in a ship the ladder through all decks. */
+/** The shaft in a room: rings in floor and ceiling, and in a ship the ladder through all decks. */
 function shaft(k: RoomKit, c: Cell, hole: Hole, climbs: boolean): void {
   const { x, z, r } = hole;
   if (c.lift!.down) ring(k, "panel", c.half, c.long, -0.03, hole);
   for (const y of [0.004, c.high - 0.02]) k.torus("strip", r + 0.03, 0.014, [x, y, z], [Math.PI / 2, 0, 0], 8, 48);
   k.torus("steel", r + 0.09, 0.03, [x, c.high - 0.03, z], [Math.PI / 2, 0, 0], 8, 48);
   // On the starboard side of every deck, however its room runs
-  if (climbs) ladder(k, [x + c.way[1] * (r + LADDER.off), z], [-c.way[1], 0], 0, c.high);
+  if (climbs) ladder(k, [x + c.way[1] * (r - LADDER.off), z], [-c.way[1], 0], 0, c.high, c.a[1]);
 }
 
 function merged(list: THREE.BufferGeometry[]): THREE.BufferGeometry {

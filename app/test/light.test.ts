@@ -7,7 +7,7 @@ import * as THREE from "three/webgpu";
 
 import { initCore } from "@/core";
 import { FLOORS, spread } from "@/probe3d/inside/floors";
-import { intoTexture, type Plan, unpack } from "@/probe3d/inside/light";
+import { intoTexture, type Plan, spare, unpack } from "@/probe3d/inside/light";
 import plan from "@/probe3d/inside/light.json";
 
 import { sites } from "../scripts/light-rooms";
@@ -43,6 +43,9 @@ describe("light of the rooms", () => {
       const middle = green.sort((a, b) => a - b)[green.length >> 1];
       if (!key.startsWith("bridge")) assert.ok(middle > 0.7 && middle < 4, `${key}: ${middle}`);
     }
+    // What stands in no room takes its even light from a texel of nobody.
+    const [x, y, z] = spare(PLAN);
+    assert.ok(!taken.has(x + W * (y + H * z)));
   });
 
   it("has a map of every floor: dark along the walls, free in the middle", () => {

@@ -27,9 +27,9 @@ import type { RoomMat } from "./furniture";
 import { type Cell, cellAt, layout, type Layout, type Portal, seen, stationLayout, toRoom, turnedAbout, type V3 } from "./layout";
 import { type Glow, Lit } from "./light";
 import { canopy, capsule } from "./rail";
-import { buildRoom, type Built, hasWindows, LADDER, ladder, PORT_WALL, ROOM_NAME, type Taste } from "./rooms";
+import { buildRoom, type Built, hasWindows, LADDER, ladder, PORT_WALL, ROOM_NAME, type Taste, CAB, NOTCH } from "./rooms";
 import { buildHole, DEEPEST, HOLE, layPlate, MIDDLE, Skirmish, type Wound } from "./skirmish";
-import { OwnBody, type Seat, type Someone, Walkers, type Weapon } from "./walkers";
+import { OwnBody, type Seat, type Someone, Walkers, type Weapon, TO_LADDER } from "./walkers";
 
 /** How the rooms of a ship or station look. */
 export interface Style extends Taste {
@@ -116,12 +116,23 @@ export interface Afoot {
   /** Where they look, up, rad, and how much of them floats, 0..1. */
   pitch: number;
   floats: number;
+  /** How firmly the player holds a ladder, 0..1. */
+  climbs: number;
   /** Their eyes are still on the way to where they belong, and would see their own collar. */
   slips: boolean;
 }
 
 /** What enemies wear: dark, also their suits, so that nobody takes them for friends. */
 const FOE = { cloth: "#4a2024", mark: "#d0342c", suitCloth: "#3a3b41" };
+
+/** Of a ship's lift: a cab with doors of its own, and one more pair on every deck (AP-67). */
+interface Cab {
+  group: THREE.Group;
+  leaves: readonly THREE.Object3D[];
+  decks: { group: THREE.Group; leaves: readonly THREE.Object3D[]; open: number }[];
+  /** Its own lamp: the light of the rooms was worked out without it. */
+  lit: Lit;
+}
 
 /** All of one kind share their rooms. */
 interface Kind {
@@ -169,6 +180,8 @@ interface Place {
   /** Hatches of the lift at its stops, and how far they are open. */
   discs: THREE.Object3D[];
   ajar: number[];
+  /** The cab of the lift, and its doors on every deck. */
+  cab?: Cab;
   /** Of the hull, by the number of the pod or suit. */
   holes: Map<number, Hole>;
   /** Those who sit at their desks there, if nobody else is on that bridge. */
@@ -301,7 +314,7 @@ export class Interior {
     const p = this.known.get(this.here);
     const c = p?.kind.layout.cells[this.cell];
     if (!p || !c) return "";
-    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? (c.kind === RoomKind.Park && this.country?.whereabouts(this.me)) || whichLevel(c, this.height) : ROOM_NAME[c.kind] ?? ""}`;
+    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? (c.kind === RoomKind.Park && this.country?.whereabouts(this.me)) || whichLevel(c, this.height) : nameOf(p.kind.layout, c)}`;
   }
 
   private kind(near: Pick<NearPlace, "station" | "model" | "quarter">): Kind {
@@ -347,7 +360,7 @@ export class Interior {
       const back = Math.hypot(c.a[0], c.a[2]) + Math.hypot(c.b[0], c.b[2]) < Math.hypot(from.a[0], from.a[2]) + Math.hypot(from.b[0], from.b[2]);
       return back ? (k.layout.cells.some((x) => x.kind === RoomKind.Hall) ? "Zur Halle" : "Weiter ins Innere") : "Zur Schleuse";
     }
-    return ROOM_NAME[c.kind] ?? "";
+    return nameOf(k.layout, c);
   }
 
   /** The same in Tidewater. */
@@ -418,10 +431,12 @@ export class Interior {
       });
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
-      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, cabs: [], lits: [] };
+      const cab = l.cab && this.lift(kind, l.cab, root, own, `ship-${near.model}`);
+      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), cab, holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, cabs: [], lits: [] };
       if (near.station !== undefined) p.cabs = this.stops(l, near.station, near.quarter);
       if (near.quarter) root.add(p.hatch = this.hatch(kind));
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
+      cab?.decks.forEach((d, i) => (d.group.userData.lit = this.lit(p!, this.deckOf(l, i))));
       const stops = l.cells.filter((c) => c.lift);
       discs.forEach((o, i) => {
         const y = l.lift!.stops[i] ?? 0;
@@ -517,11 +532,86 @@ export class Interior {
     return g;
   }
 
+  /** The room in which the cab stops for the i-th time. */
+  private deckOf(l: Layout, i: number): number {
+    const y = l.cab!.stops[i];
+    return l.cells.find((c) => c.cab && Math.abs(c.a[1] - y) < 0.1)!.index;
+  }
+
+  /** The cab of a ship's lift, and the doors before it on every deck. */
+  private lift(k: Kind, { at, radius: r, stops, door }: NonNullable<Layout["cab"]>, root: THREE.Group, own: boolean, light: string): Cab {
+    const kit = new Kit<RoomMat>();
+    const [H, w] = [CAB.high, 2 * r - 0.01];
+    kit.box("deck", w, 0.02, w, [0, 0.005, 0]);
+    kit.box("black", w, 0.04, w, [0, H + 0.02, 0]);
+    // Light from two bars in the ceiling
+    kit.box("panel", w, 0.02, w, [0, H - 0.01, 0]);
+    for (const s of [1, -1]) kit.box("white", 0.07, 0.012, w - 0.3, [s * 0.55 * r, H - 0.025, 0]);
+    for (const [x, z, a] of [[0, -r, 0], [-r, 0, Math.PI / 2], [r, 0, -Math.PI / 2]] as const) {
+      kit.within([x, 0, z], [0, a, 0], () => {
+        kit.box("panel", w, H - 1.02, 0.02, [0, (H + 1.02) / 2, 0.012]);
+        kit.box(k.taste.low, w, 0.98, 0.02, [0, 0.49, 0.012]);
+        kit.box("orange", w, 0.012, 0.008, [0, 1.0, 0.022]);
+        for (const s of [1, -1]) kit.rod("steel", [s * (r - 0.2), 0.94, 0.016], [s * (r - 0.2), 0.94, 0.07], 0.01, 8);
+        kit.rod("steel", [0.1 - r, 0.94, 0.07], [r - 0.1, 0.94, 0.07], 0.016, 10);
+      });
+    }
+    // Beside and over the doors
+    const post = r - door;
+    for (const s of [1, -1]) kit.box("panel", post, H, 0.02, [s * (door + post / 2), H / 2, r - 0.012]);
+    kit.box("panel", 2 * door, H - CAB.door, 0.02, [0, (H + CAB.door) / 2, r - 0.012]);
+    kit.box("black", 0.1, 0.42, 0.012, [door + 0.075, 1.2, r - 0.028], [0, 0, 0], 0.005);
+    stops.forEach((_, i) => kit.box(i % 2 ? "strip" : "orange", 0.03, 0.03, 0.008, [door + 0.075, 1.04 + (0.32 * i) / (stops.length - 1), r - 0.036], [0, 0, 0], 0.004));
+    const group = kit.build(k.mats);
+    const pair = (into: THREE.Group, z: number, high: number) => {
+      const leaf = this.leaf(k, { kind: "door", half: door, high } as Portal);
+      const [one, two] = [leaf.clone(), leaf.clone()];
+      two.rotation.y = Math.PI;
+      for (const x of [one, two]) x.position.z = z;
+      into.add(one, two);
+      return [one, two] as const;
+    };
+    const leaves = pair(group, r + 0.03, CAB.door);
+    group.position.set(...at);
+    root.add(group);
+    const decks = stops.map((y) => {
+      const g = new THREE.Group();
+      g.position.set(at[0], y, at[2]);
+      root.add(g);
+      return { group: g, leaves: pair(g, r + 0.09, CAB.door), open: 0 };
+    });
+    // As bright as before its doors on the second deck, wherever it is
+    const { glow } = this;
+    const room = this.deckOf(k.layout, 1);
+    const lamp = own ? { get power() { return CAB_LIGHT * glow.power; }, get red() { return glow.red; } } : { power: CAB_LIGHT, red: 0 };
+    return { group, leaves, decks, lit: (group.userData.lit = new Lit(`${light}/${k.layout.cells[room].like}`, group, lamp, [at[0], stops[1] + 1.7, at[2] + r + 0.9])) };
+  }
+
+  /** Doors of the lift open for whoever stands before them or in the cab, which waits on every deck. */
+  private hoist(dt: number, p: Place, now: ReadonlySet<number>, me: V3, rides: boolean, near: readonly V3[]): void {
+    const [{ cab }, l] = [p, p.kind.layout];
+    if (!cab || !l.cab) return;
+    const { at, radius: r, stops } = l.cab;
+    const deck = stops.reduce((a, y, i) => (Math.abs(y - me[1]) < Math.abs(stops[a] - me[1]) ? i : a), 0);
+    cab.decks.forEach((d, i) => {
+      const wanted = !rides && near.some((q) => Math.abs(q[1] - 1 - stops[i]) < 0.6 && Math.abs(q[0] - at[0]) < r + 0.3 && q[2] - at[2] > -r && q[2] - at[2] < r + 1.3) ? 1 : 0;
+      d.open = THREE.MathUtils.clamp(wanted, d.open - dt / DOOR_S, d.open + dt / DOOR_S);
+      const x = THREE.MathUtils.smootherstep(d.open, 0, 1) * (l.cab!.door - 0.03);
+      const slide = (leaves: readonly THREE.Object3D[]) => leaves.forEach((o, k) => (o.position.x = k ? -x : x));
+      slide(d.leaves);
+      if (i === deck) slide(cab.leaves);
+      d.group.visible = now.has(this.deckOf(l, i));
+    });
+    cab.group.position.y = rides ? me[1] : stops[deck];
+    cab.group.visible = rides || (cab.decks[deck].group.visible && cab.decks[deck].open > 0.01);
+  }
+
   /** Platform at every stop, of two halves that slide apart where nothing weighs anything, and the shaft between them. */
   private shaft(k: Kind, l: Layout, root: THREE.Group): THREE.Object3D[] {
-    const { at, radius: r, stops, end } = l.lift!;
+    const { at, radius: r, stops } = l.lift!;
     const disc = new Kit<RoomMat>();
     const half = (points: readonly (readonly [number, number])[]) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 24, 0, Math.PI);
+    if (l.tower) return this.hatches(k, l, root);
     disc.add("panel", half([[0, -0.1], [r * 0.8, -0.1], [r - 0.01, -0.04], [r - 0.01, 0], [0, 0.002]]));
     disc.add("orange", new THREE.TorusGeometry(r - 0.03, 0.01, 6, 24, Math.PI), [0, 0.002, 0], [Math.PI / 2, 0, -Math.PI / 2]);
     disc.box("black", 0.02, 0.1, 2 * r - 0.06, [0.012, -0.045, 0]);
@@ -531,6 +621,53 @@ export class Interior {
     const other = leaf.clone();
     other.rotation.y = Math.PI;
     floor.add(leaf, other);
+    const tube = this.tube(k, l, root);
+    const discs = stops.map((y) => {
+      const d = floor.clone();
+      d.position.set(at[0], y, at[2]);
+      root.add(d);
+      return d;
+    });
+    return [...discs, tube];
+  }
+
+  /** The shaft of a ship: a hatch in every deck, of two halves that slide apart beside the ladder and
+   *  leave it its place. */
+  private hatches(k: Kind, l: Layout, root: THREE.Group): THREE.Object3D[] {
+    const { at, radius: r, stops } = l.lift!;
+    const [deep, side] = NOTCH;
+    const edge = r - 0.01;
+    // One half, seen from above: x to the ladder, y to the side it slides to
+    const from = Math.acos((edge - deep) / edge);
+    const bends = from < Math.asin(side / edge) ? Math.asin(side / edge) : from;
+    const rim = Array.from({ length: 21 }, (_, i) => bends + ((Math.PI - bends) * i) / 20).map((a) => new THREE.Vector2(edge * Math.cos(a), edge * Math.sin(a)));
+    const outline = [new THREE.Vector2(edge - deep, 0.004), new THREE.Vector2(edge - deep, side), ...(rim[0].x > edge - deep ? [new THREE.Vector2(rim[0].x, side)] : []), ...rim.slice(0, -1), new THREE.Vector2(-edge, 0.004)];
+    const plate = new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: 0.07, bevelEnabled: false });
+    const kit = new Kit<RoomMat>();
+    kit.add("panel", plate, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    kit.box("black", 2 * r - deep - 0.16, 0.006, 0.03, [-deep / 2, 0.001, 0.022]);
+    // Treads
+    for (const z of [0.3, 0.45, 0.6]) kit.box("black", (z < 0.5 ? 1.1 : 0.9) * r, 0.006, 0.06 * r, [-0.1 * r, 0.002, z * r], [0, 0, 0], 0.002);
+    kit.box("orange", 0.05, 0.008, side - 0.05, [edge - deep - 0.05, 0.002, side / 2]);
+    kit.box("steel", 0.2, 0.018, 0.03, [-0.2 * r, 0.006, 0.1], [0, 0, 0], 0.006);
+    const one = kit.build(k.mats);
+    const other = one.clone();
+    // Mirrored, not turned: the ladder is on the same side of both.
+    other.scale.z = -1;
+    const tube = this.tube(k, l, root);
+    const discs = stops.map((y) => {
+      const d = new THREE.Group();
+      d.add(one.clone(), other.clone());
+      d.position.set(at[0], y, at[2]);
+      root.add(d);
+      return d;
+    });
+    return [...discs, tube];
+  }
+
+  /** The walls of the shaft between the rooms, and in a ship its ladder. */
+  private tube(k: Kind, l: Layout, root: THREE.Group): THREE.Object3D {
+    const { at, radius: r, stops, end } = l.lift!;
     const walls = new Kit<RoomMat>();
     if (l.tower) {
       // Out through the nose, where the station begins
@@ -550,13 +687,7 @@ export class Interior {
     }
     const tube = walls.build(k.mats, false);
     root.add(tube);
-    const discs = stops.map((y) => {
-      const d = floor.clone();
-      d.position.set(at[0], y, at[2]);
-      root.add(d);
-      return d;
-    });
-    return [...discs, tube];
+    return tube;
   }
 
   /** The rooms of a kind are built when somebody first sees them; the arms of a station share theirs. */
@@ -615,7 +746,7 @@ export class Interior {
 
   /** Where the places stand in this picture. Comes before anybody asks where the eyes are: whoever changes the ship
    *  changes the axes of the scene, and with those of the last picture one would look out of nowhere for a moment. */
-  settle(w: Omit<Afoot, "floats" | "slips">): void {
+  settle(w: Omit<Afoot, "floats" | "climbs" | "slips">): void {
     const { foot } = w;
     this.near = foot.places.length > 0 && !foot.ride ? foot.places : [{ ship: w.ship, model: w.model, quarter: false, turn: STILL, at: { x: 0, y: 0, z: 0 } }];
     this.places = this.near.map((n) => this.build(n, n.ship === w.ship));
@@ -663,7 +794,9 @@ export class Interior {
     });
     this.slide(dt, places, [middle, ...people.map((q) => q.middle)]);
     const light = Math.hypot(foot.weight.x, foot.weight.y, foot.weight.z) < CALM;
-    this.unlock(dt, here, light ? [...(foot.adrift ? [middle] : []), ...people.filter((q) => q.x.adrift).map((q) => q.middle)] : []);
+    const climbers = [{ x: foot, at: me }, ...people].flatMap(({ x, at }) => (x.climbsUp === undefined ? [] : [{ at, up: x.climbsUp }]));
+    this.unlock(dt, here, light ? [...(foot.adrift ? [middle] : []), ...people.filter((q) => q.x.adrift).map((q) => q.middle)] : [], climbers);
+    const inCab = foot.riding && foot.climbsUp === undefined && here.cab !== undefined;
 
     // What is to be seen: from room to room through everything open, also into other places
     const cell = cellAt(here.kind.layout, foot.seated ? toRoomOf(own) : this.inside(here, foot.adrift ? middle : [me[0], me[1] + 0.05, me[2]]));
@@ -674,7 +807,7 @@ export class Interior {
     const queue: { p: Place; from: number[] }[] = [{ p: here, from: this.cell < 0 ? [0] : [this.cell] }];
     const { lift } = here.kind.layout;
     const inShaft = lift !== undefined && foot.adrift && me[1] < 4 && Math.hypot(me[0] - lift.at[0], me[2] - lift.at[2]) < lift.radius + 0.4;
-    if (foot.riding || inShaft || here.ajar.some((x) => x > 0.01)) queue[0].from.push(...here.kind.layout.cells.filter((c) => c.lift).map((c) => c.index));
+    if ((foot.riding && !inCab) || inShaft || here.ajar.some((x) => x > 0.01)) queue[0].from.push(...here.kind.layout.cells.filter((c) => c.lift).map((c) => c.index));
     while (queue.length > 0) {
       const { p, from } = queue.pop()!;
       const was = shown.get(p) ?? new Set<number>();
@@ -686,6 +819,16 @@ export class Interior {
         if (d.portal.kind !== "port" || d.open < 0.01 || !now.has(d.portal.cells[0])) continue;
         const other = this.across(places, p, d);
         if (other && !shown.get(other.p)?.has(other.d.portal.cells[0])) queue.push({ p: other.p, from: [other.d.portal.cells[0]] });
+      }
+    }
+    if (inCab) {
+      // Behind closed doors there is nothing else to be seen; where they open next is made ready on the way.
+      const { stops } = here.kind.layout.cab!;
+      const i = stops.reduce((a, y, k) => (Math.abs(y - me[1]) < Math.abs(stops[a] - me[1]) ? k : a), 0);
+      const next = this.deckOf(here.kind.layout, i);
+      if (here.cab!.decks.every((d) => d.open < 0.01)) {
+        shown.clear();
+        if (here.kind.layout.cells[next].kind !== RoomKind.Bridge) this.room(here, next);
       }
     }
     for (const p of places) {
@@ -724,7 +867,7 @@ export class Interior {
       for (const d of p.doors) d.group.visible = d.portal.cells.some((n) => n !== undefined && now.has(n));
       const lift = p.kind.layout.lift;
       if (lift) {
-        const riding = p === here && foot.riding;
+        const riding = p === here && foot.riding && !p.kind.layout.tower;
         p.discs.forEach((o, i) => {
           if (i === lift.stops.length) {
             o.visible = cells.some((c) => c.lift && now.has(c.index));
@@ -733,11 +876,13 @@ export class Interior {
           o.visible = !riding || i === 0;
           const open = THREE.MathUtils.smootherstep(p.ajar[i], 0, 1);
           o.position.y = riding ? me[1] : lift.stops[i] - 0.05 * Math.min(1, 8 * open);
-          o.children[0].position.x = open * (lift.radius + 0.05);
-          o.children[1].position.x = -open * (lift.radius + 0.05);
+          const axis = p.kind.layout.tower ? "z" : "x";
+          o.children[0].position[axis] = open * (lift.radius + 0.05);
+          o.children[1].position[axis] = -open * (lift.radius + 0.05);
         });
       }
     }
+    for (const p of places) this.hoist(dt, p, shown.get(p) ?? new Set(), p === here ? me : this.inside(p, me), p === here && inCab, [middle, ...people.filter((q) => !lifted(q.x)).map((q) => q.middle)].map((q) => this.inside(p, q)));
     this.capsules(places, shown, foot, me, people.filter((q) => q.x.rides));
     // The next room is made ready while nobody waits for it.
     if (foot.trip) this.foresee(places, foot.trip.to);
@@ -754,7 +899,7 @@ export class Interior {
           if (n !== undefined && shown.get(p)?.has(n)) return [{ ...q, lit: this.lightAt(p, n) }];
         }
         return [];
-      }).sort((a, b) => a.far - b.far).flatMap(({ x, at, turn, lit }) => {
+      }).filter((q) => !lifted(q.x) || here.kind.layout.cab === undefined || (inCab && q.far < 1.5)).sort((a, b) => a.far - b.far).flatMap(({ x, at, turn, lit }) => {
         const one = this.someone(x, at, turn, near, w);
         return this.climb(one, x, here, w.enters !== undefined) ? [{ ...one, lit }] : [];
       });
@@ -768,15 +913,15 @@ export class Interior {
     this.body.group.visible = !w.enters;
     this.body.dress(FIGURES[w.figure] ?? "f1", this.classes[w.model].cloth, "#b9741f");
     const seat = foot.seated ? own.seat : undefined;
-    if (this.cell >= 0) this.body.group.userData.lit = this.lightAt(here, this.cell);
+    if (this.cell >= 0) this.body.group.userData.lit = inCab ? here.cab!.lit : this.lightAt(here, this.cell);
     if (seat) this.body.hang(new THREE.Vector3(...own.at), own.turn);
     else this.body.hang(new THREE.Vector3(), new THREE.Quaternion());
     const { x, y, z } = foot.velocity;
     this.body.group.visible = !w.slips && !foot.trip;
     this.body.update(dt, {
-      at: seat ? new THREE.Vector3(...seat.at) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), yaw: seat ? 0 : yaw, eye: new THREE.Vector3(...looks), seat,
-      speed: foot.adrift ? Math.hypot(x, y, z) : Math.hypot(x, z), low: foot.low, looks: seat ? yaw : 0, dressed: foot.onFoe ? 1 : this.dressed, weapon: w.weapon,
-      floats: w.floats, pitch: w.pitch, pulls: foot.inReach,
+      at: seat ? new THREE.Vector3(...seat.at) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), yaw: seat ? 0 : yaw + Math.atan2(Math.sin(TO_LADDER - yaw), Math.cos(TO_LADDER - yaw)) * w.climbs, eye: new THREE.Vector3(...looks), seat,
+      speed: foot.adrift ? Math.hypot(x, y, z) : Math.hypot(x, z), low: foot.low, looks: seat ? yaw : (yaw - TO_LADDER) * w.climbs, dressed: foot.onFoe ? 1 : this.dressed, weapon: w.weapon,
+      floats: w.floats, pitch: w.pitch, pulls: foot.inReach, climbs: w.climbs,
     });
   }
 
@@ -947,7 +1092,7 @@ export class Interior {
 
   private someone(x: NearPerson, at: V3, turn: THREE.Quaternion, near: readonly NearPlace[], w: Afoot): Omit<Someone, "lit"> {
     const all = {
-      key: keyOf(x, w), at: new THREE.Vector3(...at), turn, yaw: x.headingRad, adrift: x.adrift,
+      key: keyOf(x, w), at: new THREE.Vector3(...at), turn, yaw: x.headingRad, adrift: x.adrift, climbs: x.climbsUp !== undefined,
       speed: x.adrift ? Math.hypot(x.velocity.x, x.velocity.y, x.velocity.z) : Math.hypot(...planar(x.velocity, turn)),
       doing: x.doing, pitch: x.pitchRad, up: x.upM, low: x.low, loading: x.loading, suit: false,
     };
@@ -1039,11 +1184,13 @@ export class Interior {
   }
 
   /** The hatches between the decks open for whoever floats close to one: `near` are their middles. */
-  private unlock(dt: number, p: Place, near: readonly V3[]): void {
+  private unlock(dt: number, p: Place, near: readonly V3[], climbers: readonly { at: V3; up: boolean }[]): void {
     const { lift } = p.kind.layout;
     if (!lift) return;
     lift.stops.forEach((y, i) => {
-      const wanted = near.some((q) => Math.hypot(q[0] - lift.at[0], q[2] - lift.at[2]) < lift.radius + 0.7 && Math.abs(q[1] - y) < 2) ? 1 : 0;
+      const wanted = near.some((q) => Math.hypot(q[0] - lift.at[0], q[2] - lift.at[2]) < lift.radius + 0.7 && Math.abs(q[1] - y) < 2)
+        // From before a head or a foot gets there until the rest of them is through
+        || climbers.some(({ at: q, up }) => Math.hypot(q[0] - lift.at[0], q[2] - lift.at[2]) < lift.radius && (up ? y > q[1] + 0.05 && y < q[1] + 2.9 : y < q[1] + 2 && y > q[1] - 0.9)) ? 1 : 0;
       const step = dt / DOOR_S;
       p.ajar[i] = THREE.MathUtils.clamp(wanted, p.ajar[i] - step, p.ajar[i] + step);
     });
@@ -1140,6 +1287,14 @@ export class Interior {
     this.land.dispose();
   }
 }
+
+/** How bright the cab of a lift is, against the room before it. */
+const CAB_LIGHT = 1.9;
+/** In the cab of a lift, on the way. */
+const lifted = (x: NearPerson) => !x.adrift && !x.rides && !x.seated && x.climbsUp === undefined && x.upM < 0.01 && Math.abs(x.velocity.y) > 0.6;
+
+/** In a ship the way up is a ladder, and the lift has a door of its own. */
+const nameOf = (l: Layout, c: Cell) => (l.tower && c.kind === RoomKind.Lobby ? "Vorraum" : ROOM_NAME[c.kind] ?? "");
 
 /** Names of the two halves of Tidewater. */
 const DOCKS = `station-${SortieStation.Tidewater}`;

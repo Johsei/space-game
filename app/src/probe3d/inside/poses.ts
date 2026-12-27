@@ -70,6 +70,33 @@ export function drift(sex: "f" | "m", t: number, pulls: number, along: number): 
   return { left: arm(1), right: arm(-1), low: AFLOAT, lean: [0.12, 0] };
 }
 
+/** On a ladder: left hand and right foot hold on while the others go one rung on, then the other way round. `y`: how high
+ *  the feet are in the axes in which the rungs are multiples of `rung`; `far`: from the body to the ladder, m. */
+export function climb(y: number, rung: number, far: number, share: number): Doing {
+  const round = 2 * rung;
+  /** How high above the feet a hand or foot is that takes hold `high` above them. */
+  const above = (first: boolean, high: number) => {
+    const turn = y / round + (first ? 0 : 0.5);
+    const x = turn - Math.floor(turn);
+    // A little more than half the time it holds on.
+    const t = Math.max(0, (x - 0.55) / 0.45);
+    const swings = t * t * (3 - 2 * t);
+    return { up: high + round * (swings - x), off: Math.sin(Math.PI * t) };
+  };
+  const hand = (k: 1 | -1): HandAt => {
+    const { up, off } = above(k > 0, 6 * rung);
+    return {
+      at: [k * 0.14, up - 0.05, far - 0.065 - 0.07 * off], share, hold: held([-0.05 * k, 0.85, 0.5], [0, -0.5, 0.85]),
+      fingers: FIRM.map((f) => f * (1 - 0.7 * off)),
+    };
+  };
+  const foot = (k: 1 | -1): Vec => {
+    const { up, off } = above(k < 0, rung);
+    return [k * 0.1, up + 0.1, far - 0.1 - 0.1 * off];
+  };
+  return { left: hand(1), right: hand(-1), feet: { left: foot(1), right: foot(-1), share }, low: 0.07 * share, lean: [0.06 * share, 0] };
+}
+
 /** Answers what the limbs do and what is in the right hand. */
 export function stance(s: Stance): Doing & { holds?: "gun" | "cup" } {
   const { sex, low, time: t } = s;

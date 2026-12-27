@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Leiter und Aufzug: Sieht das Klettern echt aus, bei anderen und in der eigenen Sicht? Passt das Tempo (1,3 m/s bei 1 g)? Reicht der *Kestrel* die Leiter? | AP-67, E-069 |
 | Tidewater, das Land im Zylinder: Stürzt es am Rand noch ab? Wirkt die Krümmung echt, läuft es flüssig, auch auf dem iPhone 14? Gefällt die Landschaft, und was fehlt (Häuser von innen, Fahrräder, Boote)? | AP-69, E-068 |
 | Aufstehen im Flug: Fühlt es sich jetzt richtig an? Ist 1,5 g die passende Grenze? | AP-66, E-067 |
 | Drohnen treffen wieder (seit PR #73 taten ihre Geschosse nichts). Ist das Gefecht auf „Leicht“ noch fair? | AP-65 |

@@ -9,7 +9,8 @@ import { held, type Vec } from "../people/rig";
 import { MUZZLE, Things } from "../people/things";
 import type { QualityKey } from "../quality";
 import type { Lit } from "./light";
-import { AFLOAT, drift, grip, type Stance, stance } from "./poses";
+import { AFLOAT, climb, drift, grip, type Stance, stance } from "./poses";
+import { LADDER } from "./rooms";
 
 /** Somebody as the picture needs them: all in the axes of the place where the player is. */
 export interface Someone {
@@ -23,6 +24,8 @@ export interface Someone {
   /** How the place lies where they are; the rest counts in its axes. */
   turn: THREE.Quaternion;
   adrift: boolean;
+  /** On a ladder at +x. */
+  climbs: boolean;
   /** Turn about y: 0 looks along -z, positive to the left. */
   yaw: number;
   /** m/s over the floor. */
@@ -83,6 +86,8 @@ function animate(person: Person, dt: number, who: { speed: number; seat?: Seat; 
 /** Seconds to go over from doing one thing to another, and to fall. */
 const CHANGE_S = 0.28;
 const FALL_S = 0.7;
+/** To take hold of a ladder, and to let go. */
+const GRAB_S = 0.3;
 /** To lose the floor, and to stand on it again. */
 const FLOAT_S = 0.6;
 
@@ -90,9 +95,10 @@ interface Shown {
   person?: Person;
   at: THREE.Vector3;
   turn: THREE.Quaternion;
-  /** How much of them floats, 0..1, and how far they have come that way, m. */
+  /** How much of them floats, 0..1, how far they have come that way, m, and how firmly they hold a ladder, 0..1. */
   floats: number;
   along: number;
+  climbs: number;
   yaw: number;
   speed: number;
   pitch: number;
@@ -115,6 +121,10 @@ const [EULER, UP] = [new THREE.Euler(), new THREE.Vector3()];
 
 /** Somebody not seen for so long is forgotten, s. */
 const AWAY_S = 60;
+
+/** Whoever climbs looks to +x, and the ladder is so far from them, m: as in the core (`CLIMBS_OFF`). */
+export const TO_LADDER = -Math.PI / 2;
+const FROM_LADDER = 0.5 - LADDER.off;
 
 /** Everybody else. */
 export class Walkers {
@@ -162,7 +172,7 @@ export class Walkers {
       let s = this.all.get(p.key);
       if (!s) {
         const made: Shown = {
-          at: p.at.clone(), turn: p.turn.clone(), floats: p.adrift ? 1 : 0, along: 0, yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
+          at: p.at.clone(), turn: p.turn.clone(), floats: p.adrift ? 1 : 0, along: 0, climbs: p.climbs ? 1 : 0, yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
           lying: p.doing === PersonDoing.Down ? 1 : 0, suited: false, away: 0,
         };
         s = made;
@@ -184,7 +194,9 @@ export class Walkers {
       }
       s.floats = THREE.MathUtils.clamp(s.floats + (p.adrift ? dt : -dt) / FLOAT_S, 0, 1);
       if (p.adrift) s.along += dt * s.speed;
-      const turn = Math.atan2(Math.sin(p.yaw - s.yaw), Math.cos(p.yaw - s.yaw));
+      s.climbs = THREE.MathUtils.clamp(s.climbs + (p.climbs ? dt : -dt) / GRAB_S, 0, 1);
+      const goal = p.climbs ? TO_LADDER : p.yaw;
+      const turn = Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw));
       s.yaw += turn * (1 - Math.exp(-dt * 9));
       s.speed += (p.speed - s.speed) * (1 - Math.exp(-dt * 8));
       s.pitch += (p.pitch - s.pitch) * (1 - Math.exp(-dt * 12));
@@ -220,7 +232,7 @@ export class Walkers {
       const busy = [PersonDoing.Down, PersonDoing.Aim, PersonDoing.Guard, PersonDoing.Yield, PersonDoing.Work].includes(s.doing);
       const seen = !busy && s.speed < WALK && way.length() < 3.5 && way.z > 0.4;
       const act = this.act(s, person, p);
-      animate(person, dt, { speed: p.adrift ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
+      animate(person, dt, { speed: p.adrift || p.climbs ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
       if (s.suited) person.wear(p.suit ? 1 : 0);
     }
   }
@@ -233,6 +245,11 @@ export class Walkers {
       const { left, right, low, lean } = drift(person.sex, s.time, Math.min(1, s.speed / 0.8), s.along);
       const share = THREE.MathUtils.smoothstep(s.floats, 0.4, 1);
       return { left: { ...left!, share }, right: { ...right!, share }, low: low! * share, lean };
+    }
+    if (s.climbs > 0 && !armed && s.doing !== PersonDoing.Down) {
+      person.take(undefined);
+      const y = s.at.dot(UP.set(0, 1, 0).applyQuaternion(s.turn));
+      return climb(y, LADDER.rung, FROM_LADDER, THREE.MathUtils.smoothstep(s.climbs, 0, 1));
     }
     // Whoever walks has let go of the desk and the cup has a lid.
     const moving = s.speed > WALK;
@@ -320,6 +337,8 @@ export interface Own {
   floats: number;
   pitch: number;
   pulls: boolean;
+  /** How firmly they hold a ladder, 0..1. */
+  climbs: number;
 }
 
 /** The player's own body: all of it but the head, which would be in the way of the eyes. */
@@ -385,7 +404,7 @@ export class OwnBody {
     this.group.quaternion.copy(turn);
   }
 
-  update(dt: number, { at, yaw, speed, eye, low, seat, looks, dressed, weapon, floats, pitch, pulls }: Own): void {
+  update(dt: number, { at, yaw, speed, eye, low, seat, looks, dressed, weapon, floats, pitch, pulls, climbs }: Own): void {
     const { person } = this;
     if (!person) return;
     this.time += dt;
@@ -396,7 +415,7 @@ export class OwnBody {
     this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 10));
     this.drawn = THREE.MathUtils.clamp(this.drawn + (weapon ? dt : -dt) / 0.3, 0, 1);
     // The arms reach further forward when the body comes along.
-    const back = seat ? seat.back : 0.19 - 0.13 * this.drawn - 0.07 * (weapon?.aimed ?? 0);
+    const back = seat ? seat.back : (0.19 - 0.13 * this.drawn - 0.07 * (weapon?.aimed ?? 0)) * (1 - 0.75 * climbs);
     const stands = new THREE.Vector3(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     // Afloat the body hangs from the eyes and follows them only partly up and down: so one sees one's own legs behind one.
     const tip = seat ? 0 : floats * 0.6 * pitch;
@@ -409,12 +428,13 @@ export class OwnBody {
       act.low = Math.max(act.low!, knees! * floats);
       Object.assign(act, { left: { ...left!, share: floats }, right: { ...right!, share: floats } });
     }
+    if (climbs > 0 && !seat) Object.assign(act, climb(at.y, LADDER.rung, FROM_LADDER + back, climbs));
     if (weapon && !seat) {
       person.take(this.gun);
       const from = floats > 0 ? eye.clone().sub(person.group.position).applyQuaternion(BACK.copy(person.group.quaternion).conjugate()) : new THREE.Vector3(0, eye.y - at.y, back);
       Object.assign(act, this.hands({ ...weapon, pitch: weapon.pitch - tip }, from));
     } else person.take(undefined);
-    animate(person, dt, { speed: this.speed * (1 - floats), seat }, act);
+    animate(person, dt, { speed: this.speed * (1 - floats) * (1 - climbs), seat }, act);
     // The helmet would only be a rim around the picture.
     person.wear(Math.min(1, dressed));
     const [x, y, z] = person.rig.joint("Neck");

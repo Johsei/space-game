@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use sim::arena::{Mode, Order, Setup, alone, fair, obey};
 use sim::class::Class;
 use sim::combat::Event;
-use sim::person::{LIFT, Person, Place as Whereto, Shot, wrapped};
+use sim::person::{Person, Place as Whereto, Shot, wrapped};
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
 use sim::{Seconds, Vec3};
@@ -451,9 +451,6 @@ impl Client {
             let o = self.off(id);
             p.r = p.r + p.v * dt + o.place;
             p.up = (p.up + p.rise * dt).max(0.0);
-            if let Some(stop) = p.lift {
-                p.r.y += (stop - p.r.y).clamp(-LIFT * dt, LIFT * dt);
-            }
             p.heading = wrapped(p.heading + 2.0 * libm::atan2(o.turn.v.y, o.turn.w));
         };
         for f in &mut s.folk {
