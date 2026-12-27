@@ -44,9 +44,8 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   bay.emissiveMap = hull.map;
   bay.emissiveIntensity = 0.42;
   bay.side = THREE.DoubleSide;
-  // Lit by the tube in the axis of the cylinder, which is no lamp of the scene.
-  const land = country(5, size / 2);
-  const meadow = new THREE.MeshStandardMaterial({ map: land, roughness: 0.95, metalness: 0, emissive: "#fff3df", emissiveMap: land, emissiveIntensity: 0.6 });
+  // Its light comes from tidewater.ts.
+  const meadow = new THREE.MeshStandardMaterial({ map: country(5, size / 2), roughness: 0.95 });
   const pane = new THREE.MeshStandardMaterial({ color: "#8fb0c8", roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
   const materials: Materials = {
     hull: painted(hull, "#e9eaec"),
@@ -80,7 +79,7 @@ export function buildMaterials(size: number): { materials: Materials; dispose: (
   return {
     materials,
     dispose: () => {
-      land.dispose();
+      meadow.map!.dispose();
       for (const s of [hull, calm, foilMaps, cells]) for (const t of Object.values(s)) t.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },

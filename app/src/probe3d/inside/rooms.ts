@@ -257,11 +257,17 @@ export const lampColor = (c: Cell, taste: Taste) => (WARM.includes(c.kind) ? tas
 
 /** Ground and hedges of the park at the foot of a spoke. What lies behind belongs to the picture of the station from
  *  outside (tidewater.ts): the hedge hides where both meet. */
-function park(o: Walls, c: Cell): void {
+function park(o: Walls, c: Cell, lift: Hole): void {
   const { k, rnd } = o;
   const R = c.half;
+  // The lift comes up through the ground.
+  const around = (r: number) => {
+    const s = new THREE.Shape().absarc(0, 0, r, 0, 2 * Math.PI, false);
+    s.holes.push(new THREE.Path().absarc(lift.x, -lift.z, lift.r + 0.06, 0, 2 * Math.PI, true));
+    return new THREE.ShapeGeometry(s, 64);
+  };
   const disc = (mat: RoomMat, r0: number, r1: number, y: number, tile: number, from = 0, long = 2 * Math.PI) => {
-    const g = r0 > 0 ? new THREE.RingGeometry(r0, r1, 96, 3, from, long) : new THREE.CircleGeometry(r1, 96);
+    const g = r0 > 0 ? new THREE.RingGeometry(r0, r1, 96, 3, from, long) : around(r1);
     const [uv, p] = [g.getAttribute("uv"), g.getAttribute("position")];
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / tile, p.getY(i) / tile);
     k.add(mat, g, [0, y, 0], [-Math.PI / 2, 0, 0]);
@@ -270,14 +276,17 @@ function park(o: Walls, c: Cell): void {
   // Paths: around the spoke, along the axis, to the tables, and a round one between the trees
   disc("deck", 2.4, 6.6, 0.012, 3);
   disc("deck", 22.6, 24.8, 0.01, 3);
-  for (const [x0, z0, x1, z1, wide] of [[6, 0, R + 1, 0, 2.6], [-6, 0, -R - 1, 0, 2.6], [0, 6, 0, 23, 1.7], [0, -6, 0, -23, 1.7], [5, -5, 21, -20, 1.6]] as const) {
+  for (const [x0, z0, x1, z1, wide] of [[6, 0, R + 1, 0, 2.6], [-6, 0, -R - 1, 0, 2.6], [0, 6, 0, lift.z - lift.r - 1, 1.7], [0, lift.z + lift.r + 1, 0, 23, 1.7], [0, -6, 0, -23, 1.7], [5, -5, 21, -20, 1.6]] as const) {
     const long = Math.hypot(x1 - x0, z1 - z0);
     k.box("deck", long, 0.02, wide, [(x0 + x1) / 2, 0.004, (z0 + z1) / 2], [0, -Math.atan2(z1 - z0, x1 - x0), 0], 0);
     for (const s of [1, -1]) k.box("pale", long, 0.05, 0.07, [(x0 + x1) / 2 - (s * wide * (z1 - z0)) / (2 * long), 0.012, (z0 + z1) / 2 + (s * wide * (x1 - x0)) / (2 * long)], [0, -Math.atan2(z1 - z0, x1 - x0), 0], 0);
   }
+  const plate = new THREE.RingGeometry(lift.r + 0.05, lift.r + 1.3, 48);
+  k.add("panel", plate, [lift.x, 0.016, lift.z], [-Math.PI / 2, 0, 0]);
+  k.torus("orange", lift.r + 0.12, 0.03, [lift.x, 0.02, lift.z], [Math.PI / 2, 0, 0], 6, 48);
   for (const r of [6.63, 22.57, 24.83]) k.torus("pale", r, 0.04, [0, 0.015, 0], [Math.PI / 2, 0, 0], 4, 96);
   // Low lamps along the ways
-  for (const [x, z] of [[10, 1.6], [16, -1.6], [28, 1.6], [34, -1.6], [-10, 1.6], [-16, -1.6], [-28, 1.6], [-34, -1.6], [1.2, 12], [-1.2, 18], [1.2, -12], [-1.2, -18]]) {
+  for (const [x, z] of [[10, 1.6], [16, -1.6], [28, 1.6], [34, -1.6], [-10, 1.6], [-16, -1.6], [-28, 1.6], [-34, -1.6], [1.2, 10], [-1.2, 18.5], [1.2, -12], [-1.2, -18]]) {
     k.rod("panel", [x, 0, z], [x, 0.85, z], 0.035, 8);
     k.tube("white", 0.06, 0.06, 0.12, [x, 0.92, z], [0, 0, 0], 12);
     k.tube("panel", 0.09, 0.09, 0.03, [x, 0.995, z], [0, 0, 0], 12);
@@ -309,7 +318,14 @@ function park(o: Walls, c: Cell): void {
     const [a, r] = [i * 2.399, 7.4 + 33 * Math.sqrt(rnd())];
     const [x, z] = [r * Math.sin(a), r * Math.cos(a)];
     if (Math.abs(z) < 1.6 || (Math.abs(x) < 1.2 && r < 25) || Math.abs(r - 23.7) < 1.5) continue;
-    for (let j = 0; j < 3; j++) k.add("leaf", leaf.clone().scale(0.05, 0.24 + 0.12 * rnd(), 1), [x + 0.1 * rnd(), 0.1, z + 0.1 * rnd()], [0.5 * (rnd() - 0.5), rnd() * 6.28, 0.5 * (rnd() - 0.5)]);
+    if (Math.hypot(x - lift.x, z - lift.z) < lift.r + 1.5) continue;
+    for (let j = 0; j < 3; j++) {
+      // As bright as the ground it grows from
+      const blade = new THREE.ConeGeometry(0.022, 0.16 + 0.14 * rnd(), 3, 1, true);
+      const n = blade.getAttribute("normal");
+      for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+      k.add("grass", blade, [x + 0.1 * rnd(), 0.07, z + 0.1 * rnd()], [0, rnd() * 6.28, 0]);
+    }
   }
 }
 
@@ -402,7 +418,7 @@ export function buildRoom(l: Layout, c: Cell, taste: Taste, board: Board, mats: 
   const [W, H, L] = [c.half, c.high, c.long];
   const titles = (list: readonly Opening[]) => list.map((x) => name(l.portals[x.portal], c));
   const named = (x: Opening) => l.portals[x.portal].kind !== "port" && ![Corridor, Gallery].includes(c.kind) || l.portals[x.portal].kind === "door";
-  if (c.kind === Park) k.within(c.a, [0, 0, 0], () => park(o, c));
+  if (c.kind === Park) k.within(c.a, [0, 0, 0], () => park(o, c, { x: l.lift!.at[0] - c.a[0], z: l.lift!.at[2] - c.a[2], r: l.lift!.radius }));
   else if (L === 0) {
     k.within(c.a, [0, 0, 0], () => round(o, c, titles([...c.openings].sort((a, b) => a.at - b.at))));
   } else {

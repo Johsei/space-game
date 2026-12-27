@@ -146,9 +146,9 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
           {(foot.adrift || foot.booted || session.walk.loose) &&
             <TouchButton icon="boots" label="Magnetschuhe" testID="walk-boots" height={46} active={!session.walk.loose} onTap={boots} />}
         </View>
-        <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
+        {!(choosing && goals.length > 1) && <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
           {goals.length === 1 && <TouchButton both main icon="capsule" label={goals[0].label} testID="walk-capsule" height={50} onTap={() => leave(goals[0].stop)} />}
-          {goals.length > 1 && <TouchButton both main icon="capsule" label="Kapsel" testID="walk-capsule" height={50} active={choosing} onTap={() => setChoosing(!choosing)} />}
+          {goals.length > 1 && <TouchButton both main icon="capsule" label="Kapsel" testID="walk-capsule" height={50} onTap={() => setChoosing(true)} />}
           {foot.canRideUp && <TouchButton both main icon="rise" label="Nach oben" testID="walk-up" height={50} onTap={() => session.ride(true)} />}
           {foot.canRideDown && <TouchButton both main icon="sink" label="Nach unten" testID="walk-down" height={50} onTap={() => session.ride(false)} />}
           {foot.canSit ? <TouchButton both main icon="sit" label={foot.atHome ? "Hinsetzen" : "Schiff übernehmen"} testID="walk-sit" height={50} onTap={() => session.sitDown()} />
@@ -168,10 +168,13 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
               )}
             </View>
           )}
-        </View>
+        </View>}
         {choosing && goals.length > 1 && (
-          <View style={[styles.goals, { bottom: bottom + 150, maxHeight: wide ? 210 : 330 }]} testID="walk-goals">
-            <Text style={styles.ask}>Wohin?</Text>
+          <View style={[styles.goals, { bottom: bottom + 34, maxHeight: wide ? 250 : 360 }]} testID="walk-goals">
+            <View style={styles.head}>
+              <Text style={styles.ask}>Wohin mit der Kapsel?</Text>
+              <TouchButton icon="close" label="Schließen" testID="walk-goals-close" height={34} width={38} onTap={() => setChoosing(false)} />
+            </View>
             <Scroll contentContainerStyle={styles.list}>
               {goals.map(({ stop, label, seconds, own }) => (
                 <TouchButton key={stop} both icon={own ? "ship" : "capsule"} label={`${label} · ${Math.round(seconds)} s`} testID={`walk-to-${stop}`} height={42} onTap={() => leave(stop)} />
@@ -204,6 +207,7 @@ const styles = StyleSheet.create({
   beside: { position: "absolute", flexDirection: "row", gap: 8 },
   acts: { position: "absolute", right: 16, alignItems: "flex-end", gap: 10 },
   goals: { position: "absolute", right: 16, padding: 10, gap: 8, borderRadius: 14, backgroundColor: "rgba(9, 14, 30, 0.82)" },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 14 },
   ask: { color: colors.muted, fontSize: 13, fontWeight: "700", paddingLeft: 2 },
   list: { gap: 7, alignItems: "flex-start" },
   trip: { position: "absolute", alignSelf: "center", width: 230, gap: 6, alignItems: "center" },

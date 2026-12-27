@@ -109,7 +109,8 @@ function living(m: Materials): THREE.Group {
   const country = new THREE.CylinderGeometry(ground, ground, to - from - 10, 96, 1, true);
   const uv = country.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 3);
-  k.add("meadow", within(country), [0, (from + to) / 2, 0]);
+  const land = new Kit<Mat>(true);
+  land.add("meadow", within(country), [0, (from + to) / 2, 0]);
   const clear = (angle: number, y: number) => {
     // Its spoke points along x.
     const off = Math.abs(((angle - TAU / 4 + 1.5 * TAU) % TAU) - TAU / 2) * ground;
@@ -120,9 +121,12 @@ function living(m: Materials): THREE.Group {
     const row = Math.round(rnd() * 11) / 12;
     const angle = row * TAU + 0.05 + rnd() * 0.16;
     if (clear(angle, y)) continue;
-    k.within([0, 0, 0], [0, angle, 0], () => {
+    land.within([0, 0, 0], [0, angle, 0], () => {
       const h = 5 + 12 * rnd() * rnd();
-      k.box(rnd() < 0.7 ? "bay" : "sand", 9 + 12 * rnd(), 9 + 16 * rnd(), h, [0, y, ground - h / 2], [0, 0, rnd() < 0.5 ? 0 : 0.5]);
+      const [mat, w, l]: [Mat, number, number] = [rnd() < 0.7 ? "bay" : "sand", 9 + 12 * rnd(), 9 + 16 * rnd()];
+      const turned: V3 = [0, 0, rnd() < 0.5 ? 0 : 0.5];
+      land.box(mat, w, l, h, [0, y, ground - h / 2], turned);
+      for (let z = 2.4; z < h - 1; z += 4) land.box("window", w + 0.3, l * 0.55, 1.1, [0, y, ground - z], turned);
     });
   }
   for (let i = 0; i < 520; i++) {
@@ -130,7 +134,7 @@ function living(m: Materials): THREE.Group {
     const r = 3 + 4.5 * rnd();
     const angle = Math.round(rnd() * 17) / 18 * TAU + 0.13 * rnd();
     if (clear(angle, y)) continue;
-    k.within([0, 0, 0], [0, angle, 0], () => k.add("garden", mergeVertices(new THREE.IcosahedronGeometry(r, 0)), [0, y, ground - r * 0.7]));
+    k.within([0, 0, 0], [0, angle, 0], () => land.add("garden", mergeVertices(new THREE.IcosahedronGeometry(r, 0)), [0, y, ground - r * 0.7]));
   }
   // Lifts from the weightless axis out to the ground, and the tube that makes day and night
   for (const y of [from + 170, (from + to) / 2, to - 170]) {
@@ -156,9 +160,34 @@ function living(m: Materials): THREE.Group {
   const name = decal("TIDEWATER", "#232a33", skin + 1.2, 62);
   name.position.y = (from + to) / 2;
   name.rotation.y = 0.52;
-  group.add(panes, name);
+  group.add(panes, name, countryside(land, m));
   return group;
 }
+
+/** The country in the light of the tube alone, which is no lamp of the scene: the Sun does not get through the skin.
+ *  What looks towards the axis is bright. The map has its own surfaces, for them nothing changes. */
+function countryside(land: Kit<Mat>, m: Materials): THREE.Group {
+  if (!(m.meadow instanceof THREE.MeshStandardMaterial)) return land.build(m, false);
+  const lit = (map: THREE.Texture | null, color: string) => new THREE.MeshBasicMaterial({ map, color, vertexColors: true });
+  const lights = { meadow: lit(m.meadow.map, "#c6c0b2"), garden: lit(null, "#35502a"), bay: lit(m.bay.map, "#c9c4b8"), sand: lit(m.sand.map, "#a58f6c") };
+  const group = land.build({ ...m, ...lights }, false);
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshBasicMaterial)) return;
+    const [at, n] = [o.geometry.getAttribute("position"), o.geometry.getAttribute("normal")];
+    const shade = new Float32Array(3 * at.count);
+    for (let i = 0; i < at.count; i++) {
+      const facing = -(at.getX(i) * n.getX(i) + at.getZ(i) * n.getZ(i)) / Math.hypot(at.getX(i), at.getZ(i));
+      shade.fill(0.34 + 0.66 * Math.max(0, facing), 3 * i, 3 * i + 3);
+    }
+    o.geometry.setAttribute("color", new THREE.BufferAttribute(shade, 3));
+  });
+  group.userData.lights = Object.values(lights);
+  group.name = "country";
+  return group;
+}
+
+/** How bright the country is by night, of its light by day: enough to find one's way. */
+export const MOONLIT = 0.12;
 
 /** Four tubes across the axis, six ports on either side of each. */
 function docks(k: Kit<Mat>, tube: number): void {
@@ -461,9 +490,12 @@ export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tide
   turning.userData.turns = cells.userData.turns = true;
   group.add(turning, cells);
   const tube = turning.getObjectByName("daylight") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-  const usual = [m.meadow, m.garden, tube.material].map((x) => ({ x, power: x.emissiveIntensity }));
+  const lights = (turning.getObjectByName("country")?.userData.lights ?? []) as THREE.MeshBasicMaterial[];
+  const usual = lights.map((x) => ({ x, color: x.color.clone() }));
+  const { emissiveIntensity: power } = tube.material;
   const daylight = (much: number) => {
-    for (const { x, power } of usual) x.emissiveIntensity = power * (0.03 + 0.97 * much);
+    for (const { x, color } of usual) x.color.copy(color).multiplyScalar(MOONLIT + (1 - MOONLIT) * much);
+    tube.material.emissiveIntensity = power * (0.03 + 0.97 * much);
   };
   return { group, living: turning, fields: cells, works, daylight };
 }

@@ -18,7 +18,7 @@ const G = 9.80665;
 
 /** What the player weighs where they are and what keeps them on the floor; empty on the way to another ship. */
 export function weightWords(foot: Flight["now"]["foot"], loose: boolean): string {
-  if (foot.ride || foot.outS > 0) return "";
+  if (foot.ride || foot.trip || foot.outS > 0) return "";
   const { x, y, z } = foot.weight;
   const g = Math.hypot(x, y, z) / G;
   const much = g < 0.02 ? "Schwerelos" : `${g.toFixed(g < 0.095 ? 2 : 1).replace(".", ",")} g`;

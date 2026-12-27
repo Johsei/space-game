@@ -65,7 +65,7 @@ struct Leg {
 const DOCKS: Place = Place::Station(Station::Tidewater);
 const RAIL: f64 = -1.0 + HANGS;
 /// The rail on the axis of the cylinder, and where it bends down along the spoke.
-const LOFT: f64 = GROUND - 1.3 + 2.25;
+const LOFT: f64 = GROUND - 1.3 + HANGS;
 const SPOKE: f64 = 3.4;
 /// Where the ring is in the axes of the cylinder, m.
 const EDGE: f64 = RING - (CYLINDER.0 + CYLINDER.1) / 2.0;

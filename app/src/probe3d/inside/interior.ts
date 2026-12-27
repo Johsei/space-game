@@ -12,6 +12,7 @@ import { punch } from "../breach";
 import { buildCabinMaterials, type CabinMat, type cabinSurfaces, glassMaterial } from "../cabin";
 import type { Ink } from "../bridge/paint";
 import { holoCone, holoGlobe } from "../holo";
+import { MOONLIT } from "../tidewater";
 import { detail, forget, Kit } from "../kit";
 import { seam } from "../lines";
 import type { People } from "../people/person";
@@ -279,12 +280,15 @@ export class Interior {
     return [this.walkers.group, this.body.group];
   }
 
+  /** Height of the player over the floor of the place, m. */
+  private height = 0;
+
   /** Ship or station and the room, in words. */
   get whereabouts(): string {
     const p = this.known.get(this.here);
     const c = p?.kind.layout.cells[this.cell];
     if (!p || !c) return "";
-    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : ROOM_NAME[c.kind] ?? ""}`;
+    return `${p.kind.name} · ${p.key === DOCKS ? whichDock(c) : p.key === CYLINDER ? whichLevel(c, this.height) : ROOM_NAME[c.kind] ?? ""}`;
   }
 
   private kind(near: Pick<NearPlace, "station" | "model" | "quarter">): Kind {
@@ -333,7 +337,7 @@ export class Interior {
 
   /** The same in Tidewater. */
   private gateway(k: Kind, from: Cell, to: Cell, p: Portal): string {
-    if (k.layout.lift) return to.kind === RoomKind.Corridor ? "Zum Aufzug" : ROOM_NAME[to.kind] ?? "";
+    if (k.layout.lift) return to.kind === RoomKind.Corridor ? (from.kind === RoomKind.Lobby ? "Zu den Räumen" : "Zum Aufzug") : ROOM_NAME[to.kind] ?? "";
     if (to.kind !== RoomKind.Corridor) return ROOM_NAME[to.kind] ?? "";
     // Along the tube, or along the strut: x is where the yard is.
     const x = (p.to[0] + p.from[0]) / 2 - (from.a[0] + from.b[0]) / 2;
@@ -608,7 +612,8 @@ export class Interior {
     const me = toRoom(w.at);
     const middle: V3 = [me[0], me[1] + 1, me[2]];
     const looks = v3(eye.clone().applyMatrix4(this.back));
-    this.day.power = 0.05 + 0.95 * foot.daylight;
+    this.height = w.at.y;
+    this.day.power = MOONLIT + (1 - MOONLIT) * foot.daylight;
 
     const people = foot.people.map((x) => {
       const [at, turn] = [toRoom(x.at), turnOf(x.turn)];
@@ -1064,6 +1069,13 @@ function whichDock(c: Cell): string {
   if (far < 0) return dock;
   const first = 12 * tube + 2 * far + side + 1;
   return c.kind === RoomKind.Lock ? `${dock} · Platz ${x < TUBES[tube] ? first : first + 6}` : `${dock} · Plätze ${first} und ${first + 6}`;
+}
+
+/** Where one is in the cylinder: the axis is far above the park, the levels are below it. */
+function whichLevel(c: Cell, height: number): string {
+  if (c.kind === RoomKind.Gallery) return height < 360 ? "In der Speiche" : Math.abs(c.a[2] + c.b[2]) < 30 ? "Nabe" : "Gang in der Achse";
+  const level = c.kind === RoomKind.Park ? 0 : Math.round(-c.a[1] / 4.5);
+  return level > 0 ? `Ebene ${level} · ${ROOM_NAME[c.kind] ?? ""}` : ROOM_NAME[c.kind] ?? "";
 }
 
 /** Somebody by the same name from picture to picture. */
