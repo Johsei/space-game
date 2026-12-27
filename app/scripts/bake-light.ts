@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { DataUtils } from "three/webgpu";
+import { Color, DataUtils } from "three/webgpu";
 
 import { initCore } from "@/core";
 import type { Block, Plan } from "@/probe3d/inside/light";
@@ -97,6 +97,10 @@ function shining({ corners, made, shines }: Site): Plate[] {
 }
 
 function trace(site: Site): Lit3 {
+  if (site.open) {
+    const c = new Color(site.open.light);
+    return { n: [1, 1, 1], mean: Float64Array.of(c.r, c.g, c.b).map((x) => x * site.open!.power), from: Float64Array.of(0, site.open.from, 0) };
+  }
   const { size, low, a, way: [wx, wz], slope } = site;
   const n = [0, 1, 2].map((k) => points(size[k], MOST[k])) as [number, number, number];
   const count = n[0] * n[1] * n[2];

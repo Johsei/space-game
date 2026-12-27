@@ -145,6 +145,10 @@ export class SortieSession extends Flight {
     this.become(this.flight.ride(up));
   }
 
+  getIn(stop: number): void {
+    this.become(this.flight.getIn(stop));
+  }
+
   /** Lame ships come, one after the other, to be boarded (E-064). */
   static prey(seed: number, model: ShipModel, skill: RoomSkill): SortieSession {
     const s = new SortieSession(seed, SortieStart.Raid, model);

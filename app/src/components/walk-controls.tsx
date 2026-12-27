@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { Scroll } from "@/components/scroll";
 import { ThumbStick, TouchButton } from "@/components/touch-controls";
 import type { Flight, Grip } from "@/flight/flight";
-import { boardingNews, GRIPS, STRIDES, weightWords } from "@/flight/walk";
+import { boardingNews, GRIPS, railGoals, STRIDES, tripWords, weightWords } from "@/flight/walk";
 import { colors, typeface } from "@/theme";
 
 export interface WalkControlsProps {
@@ -31,6 +32,7 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
   const { foot } = session.now;
   const { magazine } = session.body;
   const [sprint, setSprint] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const act = useRef(() => {});
   act.current = () => {
     if (foot.canSit) session.sitDown();
@@ -105,7 +107,15 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
 
   const news = boardingNews(session);
   const { ride } = foot;
-  const free = ride === undefined && foot.outS <= 0;
+  const free = ride === undefined && foot.outS <= 0 && foot.trip === undefined;
+  const goals = free ? railGoals(session) : [];
+  const leave = (stop: number) => {
+    setChoosing(false);
+    session.getIn(stop);
+  };
+  // Whoever has walked away from the capsule does not want one any more.
+  if (choosing && goals.length === 0) setChoosing(false);
+  const trip = tripWords(session);
   const armed = free && foot.armed;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
@@ -137,6 +147,8 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
             <TouchButton icon="boots" label="Magnetschuhe" testID="walk-boots" height={46} active={!session.walk.loose} onTap={boots} />}
         </View>
         <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
+          {goals.length === 1 && <TouchButton both main icon="capsule" label={goals[0].label} testID="walk-capsule" height={50} onTap={() => leave(goals[0].stop)} />}
+          {goals.length > 1 && <TouchButton both main icon="capsule" label="Kapsel" testID="walk-capsule" height={50} active={choosing} onTap={() => setChoosing(!choosing)} />}
           {foot.canRideUp && <TouchButton both main icon="rise" label="Nach oben" testID="walk-up" height={50} onTap={() => session.ride(true)} />}
           {foot.canRideDown && <TouchButton both main icon="sink" label="Nach unten" testID="walk-down" height={50} onTap={() => session.ride(false)} />}
           {foot.canSit ? <TouchButton both main icon="sit" label={foot.atHome ? "Hinsetzen" : "Schiff übernehmen"} testID="walk-sit" height={50} onTap={() => session.sitDown()} />
@@ -157,7 +169,23 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
             </View>
           )}
         </View>
+        {choosing && goals.length > 1 && (
+          <View style={[styles.goals, { bottom: bottom + 150, maxHeight: wide ? 210 : 330 }]} testID="walk-goals">
+            <Text style={styles.ask}>Wohin?</Text>
+            <Scroll contentContainerStyle={styles.list}>
+              {goals.map(({ stop, label, seconds, own }) => (
+                <TouchButton key={stop} both icon={own ? "ship" : "capsule"} label={`${label} · ${Math.round(seconds)} s`} testID={`walk-to-${stop}`} height={42} onTap={() => leave(stop)} />
+              ))}
+            </Scroll>
+          </View>
+        )}
       </>}
+      {trip && (
+        <View style={[styles.trip, { bottom: bottom + 40 }]} pointerEvents="none" testID="walk-trip">
+          <Text style={styles.line}>{trip.text}</Text>
+          <Progress share={trip.share} color={colors.accent} />
+        </View>
+      )}
     </View>
   );
 }
@@ -175,6 +203,10 @@ const styles = StyleSheet.create({
   stick: { position: "absolute" },
   beside: { position: "absolute", flexDirection: "row", gap: 8 },
   acts: { position: "absolute", right: 16, alignItems: "flex-end", gap: 10 },
+  goals: { position: "absolute", right: 16, padding: 10, gap: 8, borderRadius: 14, backgroundColor: "rgba(9, 14, 30, 0.82)" },
+  ask: { color: colors.muted, fontSize: 13, fontWeight: "700", paddingLeft: 2 },
+  list: { gap: 7, alignItems: "flex-start" },
+  trip: { position: "absolute", alignSelf: "center", width: 230, gap: 6, alignItems: "center" },
   gun: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   column: { gap: 8, alignItems: "flex-end" },
 });

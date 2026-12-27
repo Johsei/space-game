@@ -2,12 +2,12 @@
 // its lamps and the box its light is worked out in. Also used by the test that notices when a room has changed since.
 import * as THREE from "three/webgpu";
 
-import { RoomKind, ShipModel, shipPlan, SortieStation, stationPlan } from "@/core/sortie";
+import { RoomKind, ShipModel, shipPlan, SortieStation } from "@/core/sortie";
 import { STYLES } from "@/probe3d/bridge/bridge";
 import { buildCabinMaterials, type cabinSurfaces } from "@/probe3d/cabin";
 import type { Board } from "@/probe3d/inside/board";
-import { STATIONS, TASTES } from "@/probe3d/inside/interior";
-import { type Cell, layout, type Layout } from "@/probe3d/inside/layout";
+import { QUARTER, STATIONS, TASTES } from "@/probe3d/inside/interior";
+import { type Cell, layout, type Layout, stationLayout } from "@/probe3d/inside/layout";
 import type { Room } from "@/probe3d/bridge/parts";
 import type { Block } from "@/probe3d/inside/light";
 import { buildRoom, lampColor } from "@/probe3d/inside/rooms";
@@ -25,6 +25,8 @@ export interface Site extends Pick<Block, "key" | "a" | "way" | "slope" | "low" 
   plain: number;
   /** Of a round hall: from this height on, m over the floor, there is only its dome, a shell that looks outwards. */
   dome?: number;
+  /** Open ground under a wide lamp far above: no need to trace anything. Its light, and how much of it comes from there. */
+  open?: { light: string; power: number; from: number };
 }
 
 /** Pictures and signs give no light here, only their plates count. */
@@ -101,16 +103,22 @@ function fingerprint(s: Shape, lamps: Site["lamps"], box: unknown): string {
 export function sites(): Site[] {
   const all: Site[] = [];
   const add = (key: string, s: Shape, lamps: Site["lamps"], plain: number, dome: number | undefined, box: Pick<Site, "a" | "way" | "slope" | "low" | "size">) => all.push({ key, ...s, lamps, plain, dome, ...box, of: fingerprint(s, lamps, [plain, box]) });
-  const ships = [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map((m) => ({ key: `ship-${m}`, plan: shipPlan(m), taste: { ...TASTES[m], ...STYLES[m] } }));
-  const stations = [SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => ({ key: `station-${s}`, plan: stationPlan(s), taste: STATIONS[s] }));
-  for (const { key, plan, taste } of [...ships, ...stations]) {
-    const l = layout(plan);
+  const ships = [ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map((m) => ({ key: `ship-${m}`, rooms: layout(shipPlan(m)), taste: { ...TASTES[m], ...STYLES[m] } }));
+  const stations = [SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore, SortieStation.Tidewater].map((s) => ({ key: `station-${s}`, rooms: stationLayout(s), taste: STATIONS[s] }));
+  stations.push({ key: `station-${SortieStation.Tidewater}-quarter`, rooms: stationLayout(SortieStation.Tidewater, true), taste: QUARTER });
+  for (const { key, rooms: l, taste } of [...ships, ...stations]) {
     const { materials } = buildCabinMaterials(1, taste.tint, BARE);
     const plain = (color: string) => new THREE.MeshStandardMaterial({ color });
-    const mats = { ...materials, leaf: plain("#4a8238"), deck: plain(taste.deck), base: plain(taste.base), screen: plain("#101418"), seam: plain("#000"), groove: plain("#000") };
+    const mats = { ...materials, leaf: plain("#4a8238"), grass: plain("#5d7a35"), bark: plain("#6a5238"), deck: plain(taste.deck), base: plain(taste.base), screen: plain("#101418"), seam: plain("#000"), groove: plain("#000") };
     const lines = new Set(LINES.map((n) => mats[n as keyof typeof mats] as THREE.Material));
     for (const c of l.cells) {
       if (c.like !== c.index || c.kind === RoomKind.Bridge) continue;
+      if (c.kind === RoomKind.Park) {
+        const box = { a: c.a, way: c.way, slope: 0, low: [-c.half, 0, -c.half], size: [2 * c.half, c.high, 2 * c.half] } as const;
+        const open = { light: "#fff4e2", power: 1.25, from: 1.5 };
+        all.push({ key: `${key}/${c.index}`, corners: [], made: [], colors: [], lamps: [], plain: 0, ...box, open, of: `open-${open.light.slice(1)}-${open.power}-${open.from}` });
+        continue;
+      }
       const s = shape(buildRoom(l, c, taste, PLATES, mats, () => "").group, lines, { mat: mats.white, light: lampColor(c, taste) });
       shut(l, c, s);
       const R = c.half;

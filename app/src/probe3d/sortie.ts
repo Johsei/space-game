@@ -514,10 +514,11 @@ export class SortieRenderer extends CombatRenderer {
   }
 
   /** Tidewater turns, and in its yard there is welding. */
-  private atWork({ living, fields, works }: Tidewater, turn: THREE.Quaternion): void {
+  private atWork({ living, fields, works, daylight }: Tidewater, turn: THREE.Quaternion): void {
     const { now, around } = this.opt.session;
     living.rotation.y = now.cylinderRad;
     fields.rotation.y = now.fieldsRad;
+    daylight(now.foot.daylight);
     const middle = vec(around.stations[TIDE]);
     works.forEach(({ at, reach }, i) => {
       const p = at.clone().applyQuaternion(turn).add(middle);

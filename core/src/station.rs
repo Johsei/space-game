@@ -21,6 +21,7 @@
 use crate::body::Body;
 use crate::class::{Ball, Class};
 use crate::constants::PI;
+use crate::pilot::Attitude;
 use crate::units::{Meters, Radians};
 use crate::vec3::Vec3;
 
@@ -194,12 +195,6 @@ impl Station {
         }
     }
 
-    /// Whether one can walk into it from a docked ship. The inside of Tidewater comes later (AP-64).
-    #[must_use]
-    pub const fn is_open(self) -> bool {
-        !matches!(self, Self::Tidewater)
-    }
-
     /// Number of docking ports.
     #[must_use]
     pub const fn berths(self) -> u8 {
@@ -240,15 +235,21 @@ impl Station {
         }
     }
 
-    /// The hall axes of [`crate::inside`]: their origin in the station frame and how far they are
-    /// turned about y, rad.
+    /// The hall axes of [`crate::inside`]: their origin in the station frame and how they lie there.
     #[must_use]
-    pub const fn hall(self) -> (Vec3, f64) {
+    pub fn hall(self) -> (Vec3, Attitude) {
+        let up = Vec3::new(0.0, 1.0, 0.0);
         match self {
-            Self::Carillon => (Vec3::new(CARILLON_DISTANCE.0, ARMS.1, 0.0), 0.0),
-            Self::Highwatch => (Vec3::ZERO, PI),
-            Self::Tidewater => (Vec3::ZERO, 0.0),
-            Self::Longshore => (Vec3::new(-LONGSHORE_DISTANCE.0, 0.0, 0.0), 0.0),
+            Self::Carillon => (
+                Vec3::new(CARILLON_DISTANCE.0, ARMS.1, 0.0),
+                Attitude::IDENTITY,
+            ),
+            Self::Highwatch => (Vec3::ZERO, Attitude::about(up, PI)),
+            Self::Tidewater => (Vec3::ZERO, crate::gateway::docks_turn()),
+            Self::Longshore => (
+                Vec3::new(-LONGSHORE_DISTANCE.0, 0.0, 0.0),
+                Attitude::IDENTITY,
+            ),
         }
     }
 

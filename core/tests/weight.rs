@@ -52,6 +52,7 @@ fn a_thrown_ball_flies_as_seen_from_outside() {
             rate: w,
             spin: axis * spin,
             arm: Vec3::ZERO,
+            unrolled: false,
         };
         let half = v + motion.felt(r, v) * (dt / 2.0);
         let mid = r + v * (dt / 2.0);

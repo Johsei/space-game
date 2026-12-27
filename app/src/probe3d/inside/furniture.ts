@@ -8,7 +8,7 @@ import type { CabinMat } from "../cabin";
 import type { Kit, V3 } from "../kit";
 import type { Board } from "./board";
 
-export type RoomMat = CabinMat | "leaf" | "screen" | "deck" | "base" | "seam" | "groove";
+export type RoomMat = CabinMat | "leaf" | "screen" | "deck" | "base" | "seam" | "groove" | "grass" | "bark";
 export type RoomKit = Kit<RoomMat>;
 
 /** What builds a thing: `w` along the wall, `d` out of it, both m; x along, y up, z into the room. */
@@ -234,8 +234,58 @@ const globe: Make = (k, w) => {
   }
 };
 
+/** A tree: a trunk that forks, and a crown of leaves in clumps around the ends of its boughs. */
+const tree: Make = (k, w, _d, rnd) => {
+  const high = 6.5 + 4 * rnd();
+  const lean = (r: number): V3 => [(rnd() - 0.5) * r, 0, (rnd() - 0.5) * r];
+  const fork: V3 = [lean(0.6)[0], high * 0.36, lean(0.6)[2]];
+  k.pipe("bark", [[0, -0.1, 0], [fork[0] * 0.3, high * 0.18, fork[2] * 0.3], fork], w * 0.42, 8);
+  k.lathe("bark", [[w * 0.8, -0.05], [w * 0.5, 0.3], [w * 0.42, 0.7]], [0, 0, 0], [0, 0, 0], 10);
+  const leaf = new THREE.PlaneGeometry(1, 1);
+  const p = leaf.getAttribute("position");
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.abs(p.getX(i)) * 0.5);
+  leaf.computeVertexNormals();
+  const boughs = 6;
+  for (let i = 0; i < boughs; i++) {
+    const a = (i * 2 * Math.PI) / boughs + rnd() * 0.8;
+    const out = i === 0 ? 0.2 : 1.1 + 1.5 * rnd();
+    const end: V3 = [fork[0] + out * Math.sin(a), high * (0.62 + 0.24 * rnd() + (i === 0 ? 0.1 : 0)), fork[2] + out * Math.cos(a)];
+    k.pipe("bark", [fork, [(fork[0] + end[0]) / 2, (fork[1] + end[1]) / 2 - 0.2, (fork[2] + end[2]) / 2], end], w * 0.17, 5);
+    // Most leaves hang at the rim of a clump, where the light is
+    const r = 1.3 + 0.7 * rnd();
+    for (let j = 0; j < 62; j++) {
+      const up = 1 - 2 * ((j + 0.5) / 62);
+      const b = j * 2.4 + a;
+      const far = r * (0.62 + 0.42 * rnd());
+      const flat = Math.sqrt(1 - up * up);
+      const size = 0.34 + 0.34 * rnd();
+      k.add("leaf", leaf.clone().scale(size, size * 1.25, size), [end[0] + far * flat * Math.sin(b), end[1] + 0.3 + far * up * 0.75, end[2] + far * flat * Math.cos(b)], [rnd() * 3, rnd() * 6.28, rnd() * 3]);
+    }
+  }
+};
+
+/** The foot of a spoke: a pillar up to the axis, with the rail of the capsules at its side. */
+const pillar: Make = (k, w) => {
+  const r = w / 2;
+  k.lathe("pale", [[r + 0.9, 0], [r + 0.9, 0.35], [r + 0.75, 0.42], [r + 0.12, 0.5], [r, 0.9], [r, PILLAR]], [0, 0, 0], [0, 0, 0], 48);
+  k.torus("strip", r + 0.86, 0.014, [0, 0.36, 0], [Math.PI / 2, 0, 0], 6, 64);
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 + 0.5;
+    k.box("panel", 0.3, PILLAR, 0.16, [(r + 0.02) * Math.sin(a), PILLAR / 2, (r + 0.02) * Math.cos(a)], [0, a, 0], 0);
+  }
+  // The rail of the capsules, on the side where one gets in
+  k.box("panel", 0.14, PILLAR, 0.3, [r + 0.06, PILLAR / 2, 0], [0, 0, 0], 0);
+  for (const s of [1, -1]) k.box("strip", 0.012, PILLAR, 0.014, [r + 0.135, PILLAR / 2, s * 0.13], [0, 0, 0], 0);
+  for (let y = 3; y < PILLAR; y += 6) {
+    k.torus("steel", r + 0.05, 0.05, [0, y, 0], [Math.PI / 2, 0, 0], 8, 48);
+    k.torus("white", r + 0.03, 0.03, [0, y + 0.3, 0], [Math.PI / 2, 0, 0], 6, 48);
+  }
+};
+/** So high it is drawn in the park, m; what is above belongs to the picture of the station. */
+export const PILLAR = 40;
+
 export const FURNITURE: Partial<Record<FurnitureKind, Make>> = {
   [FurnitureKind.Table]: table, [FurnitureKind.Bench]: bench, [FurnitureKind.Planter]: planter, [FurnitureKind.Crate]: crate,
   [FurnitureKind.Console]: console_, [FurnitureKind.Bunk]: bunk, [FurnitureKind.Counter]: counter, [FurnitureKind.Suits]: suits,
-  [FurnitureKind.Globe]: globe,
+  [FurnitureKind.Globe]: globe, [FurnitureKind.Tree]: tree, [FurnitureKind.Spoke]: pillar,
 };

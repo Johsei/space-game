@@ -14,6 +14,7 @@ use sim::folk::{Doing, Folk, Role};
 use sim::helm::{Around, Rules, Steering};
 use sim::person::{Person, Place as Whereto, Shot as GunShot, Walk, Who, wrapped};
 use sim::pilot::{Attitude, Port, Station};
+use sim::rail::Trip;
 use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
 };
@@ -353,6 +354,10 @@ fn write_order(w: &mut Writer, o: Order) {
         Order::ToHelm => w.byte(12),
         Order::Ride(up) => w.byte(13 + u8::from(up)),
         Order::Ask(s) => write_station(w, 15, s),
+        Order::GetIn(to) => {
+            w.byte(24);
+            w.byte(to);
+        }
         Order::Dress(g) => w.byte(18 + place(&Gear::ALL, &g)),
         Order::Dose => w.byte(21),
         Order::GoOver(id, pod) => {
@@ -376,6 +381,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         15 => Order::Ask(pick(&Station::ALL, r.byte()?)?),
         n @ 18..=20 => Order::Dress(pick(&Gear::ALL, n - 18)?),
         21 => Order::Dose,
+        24 => Order::GetIn(r.byte()?),
         n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
         n => Order::Board(pick(&Class::ALL, n - 5)?),
     })
@@ -640,6 +646,7 @@ fn write_place(w: &mut Writer, x: Whereto) {
             w.byte(Station::ALL.len() as u8 + 1);
             w.count(id);
         }
+        Whereto::Quarter => w.byte(Station::ALL.len() as u8 + 2),
     }
 }
 
@@ -651,8 +658,19 @@ fn read_place(r: &mut Reader) -> Option<Whereto> {
     if usize::from(n) == Station::ALL.len() + 1 {
         return r.count().map(Whereto::Pod);
     }
+    if usize::from(n) == Station::ALL.len() + 2 {
+        return Some(Whereto::Quarter);
+    }
     pick(&Station::ALL, n).map(Whereto::Station)
 }
+
+/// Whether a place has a rail or is longer than two bytes can tell.
+const fn wide(place: Whereto) -> bool {
+    sim::rail::stops(place) > 0
+}
+
+/// Of somebody who is on no trip.
+const NOBODY: u8 = 255;
 
 /// A person, `exact` for their own ears: at the helm and in good health that is one byte.
 fn write_person(w: &mut Writer, p: &Person, exact: bool) {
@@ -698,10 +716,20 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
             w.exact(x);
         }
         w.count(g.rounds);
-        w.byte(u8::from(p.loose));
+        w.byte(bits(&[p.loose, p.trip.is_some()]));
+        if let Some(t) = p.trip {
+            w.byte(t.from);
+            w.byte(t.to);
+            w.exact(t.gone);
+        }
     } else {
-        // The longest way from the middle of a place is less than 327 m.
-        w.short3(p.r, LENGTH);
+        // In the others the longest way from the middle is less than 327 m.
+        if wide(p.place) {
+            w.byte(p.trip.map_or(NOBODY, |t| t.to));
+            w.long3(p.r, LENGTH);
+        } else {
+            w.short3(p.r, LENGTH);
+        }
         w.short3(p.v, SPEED);
         w.short(p.heading, TURN);
         w.short(p.pitch, TURN);
@@ -750,9 +778,29 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
             *x = rd.exact()?;
         }
         p.gun.rounds = rd.count()?;
-        p.loose = rd.byte()? != 0;
+        let b = rd.byte()?;
+        p.loose = b & 1 != 0;
+        if b & 2 != 0 {
+            p.trip = Some(Trip {
+                from: rd.byte()?,
+                to: rd.byte()?,
+                gone: rd.exact()?,
+            });
+        }
     } else {
-        (p.r, p.v) = (rd.short3(LENGTH)?, rd.short3(SPEED)?);
+        if wide(p.place) {
+            // Only that they are on a trip, not since when.
+            let to = rd.byte()?;
+            p.trip = (to != NOBODY).then_some(Trip {
+                from: to,
+                to,
+                gone: 0.0,
+            });
+            p.r = rd.long3(LENGTH)?;
+        } else {
+            p.r = rd.short3(LENGTH)?;
+        }
+        p.v = rd.short3(SPEED)?;
         (p.heading, p.pitch) = (rd.short(TURN)?, rd.short(TURN)?);
         (p.up, p.rise) = (rd.short(SPEED)?, rd.short(SPEED)?);
         p.low = f64::from(rd.byte()?) / 255.0;

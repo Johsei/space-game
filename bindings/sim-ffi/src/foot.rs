@@ -43,6 +43,10 @@ pub enum RoomKind {
     Hall,
     /// Desks and screens of a station.
     Office,
+    /// Green ground under an open sky, inside of a cylinder that turns.
+    Park,
+    /// Beds of vegetables under lamps.
+    Garden,
 }
 
 /// A convex piece of floor: a strip, or a disc if both ends are the same.
@@ -83,6 +87,10 @@ pub enum FurnitureKind {
     Globe,
     /// Something the picture of the bridge already has.
     Fixed,
+    /// A tree; only its trunk is in the way.
+    Tree,
+    /// The foot of a spoke of Tidewater's cylinder.
+    Spoke,
 }
 
 /// A thing that stands on the floor.
@@ -163,6 +171,8 @@ impl From<Kind> for RoomKind {
             Kind::Hold => Self::Hold,
             Kind::Hall => Self::Hall,
             Kind::Office => Self::Office,
+            Kind::Park => Self::Park,
+            Kind::Garden => Self::Garden,
         }
     }
 }
@@ -180,6 +190,8 @@ impl From<What> for FurnitureKind {
             What::Suits => Self::Suits,
             What::Globe => Self::Globe,
             What::Fixed => Self::Fixed,
+            What::Tree => Self::Tree,
+            What::Spoke => Self::Spoke,
         }
     }
 }
@@ -245,6 +257,109 @@ pub fn ship_plan(model: ShipModel) -> FloorPlan {
 #[must_use]
 pub fn station_plan(station: SortieStation) -> FloorPlan {
     inside::station(station.into()).into()
+}
+
+/// Tidewater's cylinder from inside: the quarter one can walk through (AP-64). Its axes: x along the
+/// axis of the station, y from the ground to it.
+#[uniffi::export]
+#[must_use]
+pub fn quarter_plan() -> FloorPlan {
+    (&sim::gateway::QUARTER).into()
+}
+
+/// The cylinder around the quarter.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct QuarterScene {
+    /// From the ground to the axis, m.
+    pub ground_m: f64,
+    /// Where the cylinder ends, towards the docks and away from them, m along x.
+    pub docks_end_m: f64,
+    /// See [`QuarterScene::docks_end_m`].
+    pub far_end_m: f64,
+}
+
+/// The cylinder around the quarter.
+#[uniffi::export]
+#[must_use]
+pub fn quarter_scene() -> QuarterScene {
+    let (from, to, _) = sim::station::CYLINDER;
+    QuarterScene {
+        ground_m: sim::gateway::GROUND,
+        docks_end_m: (from - to) / 2.0,
+        far_end_m: (to - from) / 2.0,
+    }
+}
+
+/// Where one gets into a capsule on rails.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct RailStop {
+    /// In the cylinder of Tidewater; else in the parts that do not turn.
+    pub quarter: bool,
+    /// Where one stands, m.
+    pub foot: Vector,
+    /// Middle of the capsule that waits there, m.
+    pub hangs: Vector,
+}
+
+/// A straight piece of the rail, m.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct RailPart {
+    /// From here
+    pub start: Vector,
+    /// to here.
+    pub end: Vector,
+}
+
+/// All stops of a station; empty if it has no rail. In Carillon two for every arm, first the one at the
+/// lock; in Tidewater one for every hall with two berths, then hub, park and yard.
+#[uniffi::export]
+#[must_use]
+pub fn rail_stops(station: SortieStation) -> Vec<RailStop> {
+    let place = Place::Station(station.into());
+    let all = (0..sim::rail::stops(place)).filter_map(|n| sim::rail::stop(place, n));
+    all.map(|s| RailStop {
+        quarter: s.place == Place::Quarter,
+        foot: s.foot.into(),
+        hangs: s.hangs.into(),
+    })
+    .collect()
+}
+
+/// How long a capsule takes from one stop to another, s; nothing if the rail does not lead there.
+#[uniffi::export]
+#[must_use]
+pub fn rail_seconds(station: SortieStation, from: u8, to: u8) -> Option<f64> {
+    let place = Place::Station(station.into());
+    sim::rail::leads(place, from, to).then(|| sim::rail::lasts(place, from, to))
+}
+
+/// The rails of a station, or of the cylinder of Tidewater.
+#[uniffi::export]
+#[must_use]
+pub fn rail_parts(station: SortieStation, quarter: bool) -> Vec<RailPart> {
+    let place = if quarter {
+        Place::Quarter
+    } else {
+        Place::Station(station.into())
+    };
+    let part = |(a, b): (sim::vec3::Vec3, sim::vec3::Vec3)| RailPart {
+        start: a.into(),
+        end: b.into(),
+    };
+    sim::rail::rails(place).into_iter().map(part).collect()
+}
+
+/// The player in a capsule.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct TripView {
+    /// Number of the stop where it ends.
+    pub to: u8,
+    /// Seconds until then, and how many it takes on the whole.
+    pub left_s: f64,
+    /// See [`TripView::left_s`].
+    pub lasts_s: f64,
+    /// Which way the feet point, rad.
+    pub course_rad: f64,
 }
 
 /// What somebody on foot wants.
@@ -341,6 +456,8 @@ pub struct NearPlace {
     pub ship: Option<u32>,
     /// of this class.
     pub model: Option<ShipModel>,
+    /// The cylinder of the station, not the parts that do not turn.
+    pub quarter: bool,
     /// Something at p there is here at p turned by this
     pub turn: Quaternion,
     /// and moved by this, m.
@@ -434,6 +551,8 @@ pub struct NearPerson {
     pub loading: bool,
     /// At the helm.
     pub seated: bool,
+    /// In a capsule on rails; [`NearPerson::at`] is 1 m below its middle.
+    pub rides: bool,
     /// They float or fall: [`NearPerson::at`] is 1 m below the middle of the body.
     pub adrift: bool,
     /// How their place lies here; heading and pitch count in its axes.
@@ -541,6 +660,12 @@ pub struct FootView {
     pub can_ride_down: bool,
     /// On the lift, moving.
     pub riding: bool,
+    /// Beside this stop of the rail, see [`rail_stops`].
+    pub stop: Option<u8>,
+    /// On the way in a capsule; [`FootView::at`] is 1 m below its middle.
+    pub trip: Option<TripView>,
+    /// How bright the day in the cylinder of Tidewater is, 0 to 1.
+    pub daylight: f64,
     /// Places in reach, the one where the player is first.
     pub places: Vec<NearPlace>,
     /// Everybody else in sight.
@@ -670,6 +795,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
     let place = |n: Neighbour| {
         let (station, ship) = match n.place {
             Place::Station(x) => (Some(x.into()), None),
+            Place::Quarter => (Some(SortieStation::Tidewater), None),
             Place::Ship(id) => (None, Some(id)),
             Place::Pod(_) => (None, None),
         };
@@ -677,6 +803,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         NearPlace {
             station,
             ship,
+            quarter: n.place == Place::Quarter,
             model: craft.map(|k| s.fight.crafts[k].ship.class.into()),
             turn: n.turn.into(),
             at: n.at.into(),
@@ -710,6 +837,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             health: q.health,
             loading: q.gun.loading > 0.0,
             seated: q.seated,
+            rides: q.trip.is_some(),
             adrift: q.adrift,
             turn: p.turn.into(),
         }
@@ -759,6 +887,16 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         can_ride_up: stop(true),
         can_ride_down: stop(false),
         riding: me.lift.is_some(),
+        stop: (still && me.trip.is_none())
+            .then(|| sim::rail::stop_at(me.place, me.r))
+            .flatten(),
+        trip: me.trip.map(|t| TripView {
+            to: t.to,
+            left_s: sim::rail::lasts(me.place, t.from, t.to) - t.gone,
+            lasts_s: sim::rail::lasts(me.place, t.from, t.to),
+            course_rad: sim::rail::seat(me.place, &t).map_or(0.0, |s| s.course),
+        }),
+        daylight: sim::gateway::daylight(s.date + s.time),
         places: near.iter().copied().map(place).collect(),
         people: people.collect(),
         origin: (r - own.ship.r).into(),

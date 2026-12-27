@@ -94,6 +94,8 @@ const EYES = { f: 1.6, m: 1.72 };
 const BOB = 0.018;
 /** To lose the floor and to stand on it again, s; and to get used to a new up: out of the seat, through a port. */
 const FLOAT_S = 0.6;
+/** Eyes of somebody who lies in a capsule, over the feet that the core gives, m. */
+const LIES = 1.12;
 const SLIP_S = 0.8;
 /** Farther than this nobody slips, m: they are somewhere else. */
 const SLIP_MOST = 4;
@@ -337,7 +339,7 @@ export class Bridge implements Inner {
       .add(new THREE.Vector3(Math.sin(t * 71) * Math.sin(t * 43), Math.sin(t * 83 + 1) * Math.sin(t * 39), 0).multiplyScalar(rough));
     const [far, near] = SIGHT[aspect < 1 ? "tall" : "wide"];
     this.camera.fov = THREE.MathUtils.clamp(onFoot ? THREE.MathUtils.lerp(far, near, THREE.MathUtils.smoothstep(aimed, 0, 1)) : view.fov * zoom, 22, 96);
-    this.camera.far = onFoot ? 180 : 40;
+    this.camera.far = onFoot ? 220 : 40;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -412,6 +414,7 @@ export class Bridge implements Inner {
   /** Eyes of somebody on foot, in the axes of the place. They stand up within a moment. */
   private eyes(w: Walk, dt: number): THREE.Vector3 {
     const { foot, at } = w;
+    if (foot.trip) return new THREE.Vector3(at.z, at.y + LIES, -at.x);
     const speed = foot.adrift ? 0 : Math.hypot(foot.velocity.x, foot.velocity.z);
     this.stride += dt * (speed > 0.25 ? 5.2 + 1.5 * speed : 0);
     this.standing = Math.min(1, this.standing + dt / 0.7);

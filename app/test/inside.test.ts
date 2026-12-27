@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
-import { FurnitureKind, RoomKind, ShipModel, shipPlan, SortieStation, stationPlan } from "@/core/sortie";
-import { cellAt, layout, seen, toRoom, turnedAbout, type V3, within } from "@/probe3d/inside/layout";
+import { type FloorPlan, FurnitureKind, quarterPlan, RoomKind, ShipModel, shipPlan, SortieStation, stationPlan } from "@/core/sortie";
+import { cellAt, layout, type Layout, seen, stationLayout, toRoom, turnedAbout, type V3, within } from "@/probe3d/inside/layout";
 
 import { initCore } from "@/core";
 
@@ -11,25 +11,28 @@ import { CORE } from "./core-file";
 
 before(() => initCore(CORE));
 
-const PLANS = [
-  ...[ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map((m) => [ShipModel[m], () => shipPlan(m)] as const),
-  ...[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => [SortieStation[s], () => stationPlan(s)] as const),
+const TIDE = SortieStation.Tidewater;
+const PLANS: (readonly [string, () => FloorPlan, () => Layout])[] = [
+  ...[ShipModel.Kestrel, ShipModel.Heron, ShipModel.Albatross].map((m) => [ShipModel[m], () => shipPlan(m), () => layout(shipPlan(m))] as const),
+  ...[SortieStation.Carillon, SortieStation.Highwatch, SortieStation.Longshore].map((s) => [SortieStation[s], () => stationPlan(s), () => stationLayout(s)] as const),
+  ["Tidewater", () => stationPlan(TIDE), () => stationLayout(TIDE)], ["its cylinder", quarterPlan, () => stationLayout(TIDE, true)],
 ];
 
 describe("rooms of a plan", () => {
-  for (const [name, make] of PLANS) {
+  for (const [name, make, rooms] of PLANS) {
     it(name, () => {
       const plan = make();
-      const l = layout(plan);
+      const l = rooms();
       // Every way leads from one room into another, only the ports lead outside.
       const ports = l.portals.filter((p) => p.kind === "port");
-      assert.equal(ports.length, plan.ways);
+      assert.equal(ports.length, plan.tower ? 1 : plan.areas.filter((a) => a.kind === RoomKind.Lock).length * plan.ways);
       // Out of a station one goes to the side, out of a ship through the nose, which is up on board.
-      for (const p of ports) assert.ok(Math.abs((plan.tower ? p.from[1] : Math.hypot(p.from[0], p.from[2])) - plan.portM) < 1e-6);
+      if (plan.areas.filter((a) => a.kind === RoomKind.Lock).length < 2 && name !== "its cylinder") for (const p of ports) assert.ok(Math.abs((plan.tower ? p.from[1] : Math.hypot(p.from[0], p.from[2])) - plan.portM) < 1e-6);
       const ways = plan.areas.filter((a) => a.kind === RoomKind.Door).length * plan.ways;
       assert.equal(l.portals.filter((p) => p.kind === "door").length, ways);
+      l.reach = 1e9;
       // With all doors open one sees or rides everywhere.
-      const all = seen(l, [0, ...l.cells.filter((c) => c.lift).map((c) => c.index)], l.cells[0].a, () => true, 1e9);
+      const all = seen(l, [0, ...l.cells.filter((c) => c.lift).map((c) => c.index)], l.cells[0].a, () => true);
       assert.equal(all.size, l.cells.length);
       // With all doors closed there is an end at each of them.
       assert.ok(seen(l, [0], l.cells[0].a, () => false).size < l.cells.length);
@@ -41,10 +44,19 @@ describe("rooms of a plan", () => {
       for (const c of l.cells) {
         const first = l.cells[c.like];
         const back = turnedAbout(first.a, c.angle);
-        assert.ok(Math.hypot(back[0] - c.a[0], back[1] - c.a[1], back[2] - c.a[2]) < 1e-6, `${name} ${c.index}`);
+        assert.ok(Math.hypot(...back.map((x, i) => x + c.shift[i] - c.a[i])) < 1e-6, `${name} ${c.index}`);
+        assert.ok(Math.hypot(...turnedAbout(first.b, c.angle).map((x, i) => x + c.shift[i] - c.b[i])) < 1e-6, `${name} ${c.index}`);
       }
     });
   }
+
+  it("builds the long ways of Tidewater from few rooms", () => {
+    for (const quarter of [false, true]) {
+      const l = stationLayout(TIDE, quarter);
+      const own = l.cells.filter((c) => c.like === c.index);
+      assert.ok(own.length <= (quarter ? 22 : 16), `${own.length} of ${l.cells.length}`);
+    }
+  });
 
   it("finds the room somebody is in", () => {
     const l = layout(shipPlan(ShipModel.Heron));

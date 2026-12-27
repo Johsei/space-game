@@ -222,6 +222,10 @@ export abstract class OnlineSession extends Flight {
     this.client.ride(up);
   }
 
+  getIn(stop: number): void {
+    this.client.getIn(stop);
+  }
+
   goOver(target: number, pod: boolean): void {
     this.client.goOver(target, pod);
     this.onChange();

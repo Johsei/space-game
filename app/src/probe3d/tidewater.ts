@@ -46,6 +46,10 @@ function within(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
+/** Around the foot of the middle spoke on this side there is a park to walk in (rooms.ts): nothing of the country stands
+ *  there. Half its size, m. */
+const CLEARING = 58;
+
 /** What turns: skin, windows, the glass ends, and the country inside. */
 function living(m: Materials): THREE.Group {
   const k = new Kit<Mat>(true);
@@ -106,10 +110,17 @@ function living(m: Materials): THREE.Group {
   const uv = country.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 3);
   k.add("meadow", within(country), [0, (from + to) / 2, 0]);
+  const clear = (angle: number, y: number) => {
+    // Its spoke points along x.
+    const off = Math.abs(((angle - TAU / 4 + 1.5 * TAU) % TAU) - TAU / 2) * ground;
+    return Math.hypot(off, y - (from + to) / 2) < CLEARING;
+  };
   for (let i = 0; i < 230; i++) {
     const y = from + 40 + rnd() * (to - from - 80);
     const row = Math.round(rnd() * 11) / 12;
-    k.within([0, 0, 0], [0, row * TAU + 0.05 + rnd() * 0.16, 0], () => {
+    const angle = row * TAU + 0.05 + rnd() * 0.16;
+    if (clear(angle, y)) continue;
+    k.within([0, 0, 0], [0, angle, 0], () => {
       const h = 5 + 12 * rnd() * rnd();
       k.box(rnd() < 0.7 ? "bay" : "sand", 9 + 12 * rnd(), 9 + 16 * rnd(), h, [0, y, ground - h / 2], [0, 0, rnd() < 0.5 ? 0 : 0.5]);
     });
@@ -117,18 +128,25 @@ function living(m: Materials): THREE.Group {
   for (let i = 0; i < 520; i++) {
     const y = from + 25 + rnd() * (to - from - 50);
     const r = 3 + 4.5 * rnd();
-    k.within([0, 0, 0], [0, Math.round(rnd() * 17) / 18 * TAU + 0.13 * rnd(), 0], () => k.add("garden", mergeVertices(new THREE.IcosahedronGeometry(r, 0)), [0, y, ground - r * 0.7]));
+    const angle = Math.round(rnd() * 17) / 18 * TAU + 0.13 * rnd();
+    if (clear(angle, y)) continue;
+    k.within([0, 0, 0], [0, angle, 0], () => k.add("garden", mergeVertices(new THREE.IcosahedronGeometry(r, 0)), [0, y, ground - r * 0.7]));
   }
   // Lifts from the weightless axis out to the ground, and the tube that makes day and night
   for (const y of [from + 170, (from + to) / 2, to - 170]) {
     around(k, 4, () => {
-      k.rod("hull", [0, y, 12], [0, y, ground], 3.4, 8);
-      k.box("window", 5, 5, 3, [0, y, 150 + 90 * rnd()]);
+      k.rod("hull", [0, y, 12], [0, y, ground], 1.52, 12);
+      // The capsules run down at the side.
+      k.box("dark", 0.3, 0.16, ground - 12, [0, y + 1.58, (ground + 12) / 2]);
+      for (let z = 40; z < ground - 41; z += 40) k.torus("steel", 1.6, 0.16, [0, y, z], [0, 0, 0], 6, 20);
     });
     k.torus("steel", 14, 3, [0, y, 0], FLAT, 6, 24);
   }
-  k.tube("lamp", 4.5, 4.5, to - from - 60, [0, (from + to) / 2, 0], [0, 0, 0], 12, true);
   const group = k.build(m, true, FINE.carillon);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, to - from - 60, 16, 1, true), m.lamp.clone());
+  tube.position.y = (from + to) / 2;
+  tube.name = "daylight";
+  group.add(tube);
 
   const glass = new Kit<Mat>(true);
   for (const y of [from, to]) glass.lathe("pane", [[38, y - 0.6], [ground, y - 0.6], [ground, y + 0.6], [38, y + 0.6]], [0, 0, 0], [0, 0, 0], 72);
@@ -409,6 +427,8 @@ export interface Tidewater {
   /** The solar fields; they turn about y, too, and look along z. */
   fields: THREE.Group;
   works: Work[];
+  /** How bright the day in the cylinder is, 0 to 1. */
+  daylight: (much: number) => void;
 }
 
 export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tidewater {
@@ -440,6 +460,11 @@ export function buildTidewater(m: Materials, yard: readonly YardChamber[]): Tide
   const cells = fields(m);
   turning.userData.turns = cells.userData.turns = true;
   group.add(turning, cells);
-  return { group, living: turning, fields: cells, works };
+  const tube = turning.getObjectByName("daylight") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  const usual = [m.meadow, m.garden, tube.material].map((x) => ({ x, power: x.emissiveIntensity }));
+  const daylight = (much: number) => {
+    for (const { x, power } of usual) x.emissiveIntensity = power * (0.03 + 0.97 * much);
+  };
+  return { group, living: turning, fields: cells, works, daylight };
 }
 

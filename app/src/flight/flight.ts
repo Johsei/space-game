@@ -41,7 +41,9 @@ const STRIDE = 0.5;
 export function surroundings(a: SortieView, b: SortieView, t: number): Surroundings {
   const between = (p: Vector, q: Vector) => (t === 1 ? q : blend(p, q, t));
   const [f, g] = [a.foot, b.foot];
-  const same = f.turnedRad === g.turnedRad && Math.hypot(f.at.x - g.at.x, f.at.y - g.at.y, f.at.z - g.at.z) < STRIDE;
+  // Capsules on rails are faster.
+  const most = f.trip && g.trip ? 6 : STRIDE;
+  const same = f.turnedRad === g.turnedRad && Math.hypot(f.at.x - g.at.x, f.at.y - g.at.y, f.at.z - g.at.z) < most;
   return {
     feet: same ? { at: between(f.at, g.at), origin: between(f.origin, g.origin), attitude: t === 1 ? g.attitude : turn(f.attitude, g.attitude, t) }
       : { at: g.at, origin: g.origin, attitude: g.attitude },
@@ -154,6 +156,8 @@ export abstract class Flight implements FightSource {
   abstract toHelm(): void;
   /** The lift the player stands on starts. */
   abstract ride(up: boolean): void;
+  /** Gets into the capsule beside the player, which takes them to this stop of the rail (sim::rail). */
+  abstract getIn(stop: number): void;
   abstract orbit(points: number): SortieOrbit;
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
