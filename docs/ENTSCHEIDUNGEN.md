@@ -72,6 +72,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-069](entscheidungen/E-069.md) In Schiffen sind Leiter und Aufzug zwei getrennte Wege
 - [E-070](entscheidungen/E-070.md) Kapseln fahren im Tunnel und halten auf Höhe des Bodens
 - [E-071](entscheidungen/E-071.md) Erst wählen, dann funken; die Kamera hängt am Schiff oder ist frei
+- [E-072](entscheidungen/E-072.md) Man hört, was die eigene Figur hört: still im All, Körperschall an Bord, auch in der Außenansicht
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 
