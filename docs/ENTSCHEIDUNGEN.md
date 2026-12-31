@@ -74,6 +74,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-071](entscheidungen/E-071.md) Erst wählen, dann funken; die Kamera hängt am Schiff oder ist frei
 - [E-072](entscheidungen/E-072.md) Man hört, was die eigene Figur hört: still im All, Körperschall an Bord, auch in der Außenansicht
 - [E-073](entscheidungen/E-073.md) Wärme, Lichtlaufzeit und echte Treffer gehören ins Spiel, Anzug ist im Gefecht Pflicht; erst Konzept, dann Bau
+- [E-074](entscheidungen/E-074.md) Fusionsantrieb, je Schiffsklasse anders; offene Pakete: erst Spaß, dann Tiefe, dann Umfang und Realismus
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles
 

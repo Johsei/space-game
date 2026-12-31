@@ -88,3 +88,4 @@
 | 27.12.2026 | Eine Sonne, die blendet | PR #87. Kern, Schein und Strahlen wie im Foto, golden und rot am Rand der Erde (AP-74). Der rechte Stick beendet das Ausrichten der Nase (AP-73) |
 | 31.12.2026 | Stille im All als Regel | PR #88, nur Doku. Designregel 13 und E-072: Man hört, was die Figur an Bord hört. Konzept §4.9 sammelt, was noch nicht echt ist, AP-75 geplant |
 | 31.12.2026 | Wärme, Lichtlaufzeit, echte Treffer | PR #89, nur Doku. Richtung beschlossen (E-073), Antrieb und Wärme überschlagen (§4.2), AP-76 bis AP-82 geplant |
+| 31.12.2026 | Antrieb je Klasse, Reihenfolge | PR #90, nur Doku. Fusion für alle, Unterschiede je Schiffsklasse, offene Pakete in drei Etappen (E-074), AP-83 geplant |
