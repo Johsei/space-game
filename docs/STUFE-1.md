@@ -2,7 +2,7 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-45.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-76.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
@@ -61,6 +61,16 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - Schiffe auf Reise sehen einander auf der Karte. Später wird das Lagebild zum echten Gefecht unterwegs, vorerst nur gegen Piraten
 
 **Abnahme:** 🧑 Ablegen, Auftrag annehmen, Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
+
+## AP-75 Ton nach echten Regeln `[ ]` (Wunsch von Jojo, 31.12.2026, E-072)
+
+- **Falsch heute:** Explosionen fremder Schiffe, Drohnen und Lenkwaffen sind bis 900 m zu hören (`combat/sound.ts`, `near`). Zu hören sein darf nur, was die eigene Hülle trifft
+- **Fehlt:** kleine Düsen, Lüftung und Grundbrummen im Flug, Klammern am Dock, Schritte, Türen, Aufzug, Kapseln, Klang der Stationen
+- **Ort der Figur:** In der Station hört man nicht das eigene Schiff. Schüsse zu Fuß brauchen Luft, im Vakuum bleiben Atem und was man berührt
+- **Gleich in allen Ansichten:** Brücke, Außenansicht und Bugkamera klingen gleich
+- Alles eigene Klänge im Browser wie bisher. Welche Geräusche es gibt, entscheidet eine prüfbare Liste (Ereignis, Ort, Luft), Tests sichern die Stille ab
+
+**Abnahme:** 🧑 Gefecht von der Brücke und von außen: Draußen explodiert es lautlos, das eigene Schiff dröhnt.
 
 ## AP-46 Rückmeldung aus dem Spiel `[ ]` (Wunsch von Jojo, 25.12.2026, noch nicht umsetzen)
 

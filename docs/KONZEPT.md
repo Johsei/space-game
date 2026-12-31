@@ -166,6 +166,10 @@ Neu in v2, bestätigt am 22.12.2026:
 11. **Der Regisseur verändert Absichten, nie Physik.** Er wählt, wann und was NPCs wollen. Was danach geschieht, rechnet der Kern.
 12. **Designregeln sind Tests.** Was sich prüfen lässt (Fristen, sichere Defaults, Zahl echter Optionen, Benachrichtigungslast), wird automatisch geprüft (§9).
 
+Neu am 31.12.2026 (E-072):
+
+13. **Im All ist es still.** Der Spieler ist immer die Figur an Bord und hört, was sie dort hört, wo sie ist, auch in der Außenansicht. Durchs Vakuum dringt nichts (8.10).
+
 ---
 
 ## 4. Physik und Spielregeln
@@ -285,6 +289,26 @@ Dazu kommen laufend:
 - **Konjunktionen.** Steht ein Planet hinter der Sonne, reißt die Funkverbindung ab. Das ist echte Missionspraxis und im Spiel eine angekündigte Funkstille.
 - **Echte Kleinkörper** aus der JPL Small-Body Database als Ziele. Der erste Spieler an einem Asteroiden wird im gemeinsamen Vermessungsregister eingetragen.
 - **Dein Himmel.** Auf Wunsch (Standort freigegeben) meldet die App: „Jupiter steht heute Abend im Südosten. Dein Schiff ist gleich daneben.“
+
+### 4.9 Was noch nicht echt ist (Stand 31.12.2026)
+
+Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Spiel davon abweicht. Der Vorschlag gilt erst, wenn Jojo ihn bestätigt 🧑.
+
+| Heute | In echt | Vorschlag 🧑 |
+|---|---|---|
+| Explosionen bis 900 m sind zu hören | still | ändern, AP-75 |
+| Kleine Düsen drehen und schieben mit über 10 g am Bug und verbrauchen ein Zehntel | ein Zehntel davon, volle Kosten. „Realistisch“ ist einstellbar | Spielgefühl: als Wahl lassen |
+| Abwärme zählt nur bei den PDCs. Reaktor und Triebwerk haben keine, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | ausbauen, passt zu Tarnung und Kampf |
+| Der Strahl des Triebwerks schadet niemandem | bei Fackelantrieben eine Waffe, Abstand an Stationen ist Pflicht | ausbauen |
+| Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | ausbauen |
+| Beim Entern entweicht keine Luft, die Crew sitzt für Treffer in einem Raum | Räume verlieren einzeln Druck | ausbauen, mit dem Ton |
+| Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | mit dem Reisen (AP-36) |
+| Zum Mond geht es im Flug per Schnellreise | Stunden | mit dem Reisen (AP-36) |
+| Der zivile Verkehr folgt dem Fahrplan und weicht nicht aus | er weicht aus und hat Vorfahrtsregeln | später |
+| Lose Gegenstände fliegen bei Schub nicht | sie fliegen | später |
+| Sicht und Tarnung kennen Sonne, Erde und Verdeckung nicht | sie entscheiden mit | später, mit „Die Jagd“ (6.5) |
+| Drohnen und Angreifer erscheinen plötzlich in 9 km | man sieht sie Stunden vorher | nur im Simulator, dort lassen |
+| Milchstraße so hell wie auf lang belichteten Fotos | fürs Auge viel blasser, neben der Sonne unsichtbar | Bild: lassen |
 
 ---
 
@@ -714,7 +738,19 @@ Der Wunsch nach toller Grafik wird nicht über Masse erfüllt, sondern über Ech
 - **Licht an Bord** wird vorher ausgerechnet, aus den Leuchten, die man sieht, und liegt als Datei bei (E-062).
 - **Kleinteile** aus KI-3D-Generatoren (Stand 2026 brauchbar für Requisiten, mit Nacharbeit in Blender), siehe §9.
 - **Antriebsflamme, Atmosphärenrand, Belichtung** als Shader, per Screenshot-Schleife entwickelt.
-- **Ton:** im Vakuum nur Körperschall. Das Schiff klingt von innen.
+- **Ton (E-072, Designregel 13):** Zu hören ist nur, was die Figur an ihrem Ort hört, durch Luft oder durch die Hülle. Das Bild von außen klingt genauso wie die Brücke.
+
+| Quelle | Klingt an Bord |
+|---|---|
+| eigenes Triebwerk | dumpfes Brummen, mit dem Schub lauter und höher |
+| eigene kleine Düsen | kurzes Zischen und Stoßen in der Hülle |
+| eigene PDCs und Raketenrohre | Rattern, Schlag und Fauchen durch die Hülle |
+| Treffer, Splitter, Rammen, Klammern am Dock | Schlag, ächzendes Metall, Prasseln |
+| Loch in der Hülle | Luft strömt aus, danach wird es dort still |
+| fremde Schiffe, fremde Waffen, Explosionen draußen | nichts, solange nichts die Hülle trifft |
+| Bordcomputer | Warnungen und Meldungen aus dem Lautsprecher |
+| zu Fuß | Schritte, Schüsse, Türen, soweit Luft da ist. In der Station klingt die Station |
+| im Anzug ohne Luft | Atem, Funk, was man berührt |
 
 ---
 

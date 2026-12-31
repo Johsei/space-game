@@ -1,6 +1,6 @@
 # Status
 
-*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 27.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 31.12.2026*
 
 ## Aktueller Stand
 
@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes:** Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
+- **Als Nächstes:** Ton nach echten Regeln (AP-75, E-072), Reisen mit dem echten Ablegen von Carillon (AP-36, E-049), dann AP-10 (Spaß-Test).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Was noch nicht echt ist: Stimmen die Vorschläge in Konzept §4.9, und was davon zuerst? | §4.9 |
 | Sonne: Blendet sie genug, oder zu sehr? Gefallen Strahlen und Farbe beim Untergang? | AP-74 |
 | Mit Vollgas drehen und loslassen: Bleibt die Nase jetzt stehen? Dass auch „Ausrichten“ auf ein Ziel endet, sobald man lenkt: gut so? | AP-73 |
 | Lenken direkt nach dem Ablegen: Dreht das Schiff jetzt sofort? | AP-70 |
