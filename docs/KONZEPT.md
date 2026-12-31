@@ -339,7 +339,6 @@ Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Sp
 
 | Heute | In echt | Was wir tun |
 |---|---|---|
-| Explosionen bis 900 m sind zu hören | still | ändern, AP-75 |
 | Abwärme zählt nur bei den PDCs, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | Konzept AP-76, dann AP-77 |
 | Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | AP-79 |
 | Schäden sitzen an wenigen festen Stellen des Modells | Löcher sind dort, wo es traf | Probe AP-78 |
