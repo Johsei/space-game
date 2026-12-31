@@ -183,9 +183,28 @@ Neu am 31.12.2026 (E-072):
 ### 4.2 Antrieb (die eine Magie)
 
 - Fusionsantrieb mit sehr hoher Ausströmgeschwindigkeit *v_e*.
-- Größenordnung zur Einordnung: Ein 100-t-Schiff bei 1 g mit *v_e* ≈ 2.500 km/s hätte eine Strahlleistung von rund **1,2 TW** (P = F·v_e/2). Abwärme wird bewusst ignoriert bzw. stark vereinfacht.
+- Größenordnung zur Einordnung: Ein 100-t-Schiff bei 1 g mit *v_e* ≈ 2.500 km/s hätte eine Strahlleistung von rund **1,2 TW** (P = F·v_e/2). Abwärme rechnet das Spiel heute noch nicht, siehe unten.
 - **Balancing-Hebel:** *v_e* ist frei wählbar. Ziel: Reaktionsmasse spielt spürbar eine Rolle, verhindert aber keine normale Reise. Startwert zum Testen: **v_e ≈ 2.000 km/s**.
 - Raketengleichung gilt: Massenverhältnis = exp(Δv / v_e). Fracht ändert die Masse und damit Beschleunigung und Verbrauch.
+
+**Antrieb und Wärme: Ausgangspunkt für AP-76 (E-073), Überschlag, noch nicht im Spiel 🧑**
+
+Unser Schiff (720 t mit vollem Tank, v_e = 2.000 km/s) braucht für 1 g rund **7 TW** Strahlleistung, für 5,1 g rund 36 TW. Dabei verlassen 3,5 kg Masse je Sekunde das Schiff.
+
+- **Fusion oder Antimaterie?** Vorschlag: Fusion von Deuterium und Helium-3, vielleicht mit einer Spur Antimaterie zum Zünden. Für 1 g reichen etwa 20 g Brennstoff je Sekunde, der Rest ist erhitzte Reaktionsmasse. Reine Antimaterie bräuchte für einen vollen Tank nur 1,3 kg, die aber bei einem Treffer mit rund 57 Megatonnen TNT hochgingen. Radiatoren bräuchten wir trotzdem.
+- **Die Magie bekommt eine Zahl.** Wie viel der Leistung bleibt als Wärme im Schiff? Bei bekannten Entwürfen wären es eher Prozente, das wäre nicht zu kühlen. Unsere eine Annahme: Magnetfelder halten fast alles vom Schiff fern, übrig bleibt etwa **ein Zehntausendstel**, bei 1 g also 0,7 GW. Alles danach ist echte Physik.
+- **Radiatoren** strahlen mit der vierten Potenz der Temperatur. Für 0,7 GW braucht es (beide Seiten, Emissionsgrad 0,9):
+
+| Temperatur | Fläche | Aussehen |
+|---|---|---|
+| 1.000 K | 6.900 m² | dunkelrot |
+| 1.500 K | 1.400 m² | orange |
+| 2.000 K | 430 m² | gelblich hell |
+| 2.500 K | 180 m² | fast weiß |
+
+- **Wärmespeicher:** 10 t flüssiges Lithium nehmen bei 1.000 K Erwärmung rund 42 GJ auf. Sind die Radiatoren auf 1 g ausgelegt, reicht das bei 5,1 g für etwa 15 s, ähnlich lang wie die Crew den Vollschub aushält (rund neun Sekunden). Bei 1 MW im Schleichgang reicht derselbe Speicher knapp zwölf Stunden.
+- **Was daraus im Spiel wird:** Langer Schub verlangt ausgefahrene, glühende Radiatoren. Sie sind verletzlich und weithin zu sehen. Einklappen macht dunkel, füllt aber den Speicher: Tarnung bekommt eine Uhr. Nach dem Brennen glüht das Schiff noch nach. Frachter tragen große, Kriegsschiffe kleine heiße Radiatoren und große Speicher.
+- **Der Strahl als Gefahr (AP-82):** Bei 1 g und 10° halbem Öffnungswinkel trifft in 10 km Abstand noch das Fünfhundertfache des Sonnenlichts auf, erst nach rund 230 km ist es so viel wie die Sonne. In Stationsnähe wäre das Haupttriebwerk so nicht erlaubt. Mögliche Lösung: ein Hafengang mit viel mehr Masse und viel langsamerem Strahl. Bei 20 km/s braucht derselbe Schub nur ein Hundertstel der Leistung, kostet aber das Hundertfache an Masse.
 
 ### 4.3 Reisezeiten (Brachistochrone)
 
@@ -266,6 +285,19 @@ Am 14.11.2026 konkret: Mars 11 min, Jupiter 44 min, Saturn 72 min.
 - Marktpreise, Nachrichten und Sensordaten sind immer „alt“. Zeitstempel und Vertrauen werden spielrelevant.
 - Antworten von Kontakten werden mit wachsender Entfernung spürbar langsamer.
 
+**Funk mit Lichtgeschwindigkeit, auf Server und Handy (E-073, AP-81, noch nicht umgesetzt)**
+
+Heute rechnet der Kern Laufzeiten für fremde Schiffe der Frachtfahrt und für Ereignisse. Im geflogenen Universum kommt alles sofort an. So soll es werden:
+
+- **Regel:** Jede Information hat Ort und Zeit ihrer Entstehung. Sie kommt an, wenn das Licht den Empfänger erreicht, und der bewegt sich inzwischen weiter. Das gilt für Funk, Sensoren, Transponder, Sonden und Preise gleichermaßen.
+- **Der Kern rechnet die Ankunft** aus den Bahnen beider Seiten. Server und Handy benutzen dieselbe Funktion.
+- **Der Server ist das Licht.** Er kennt die Gegenwart aller und gibt jedem Schiff nur, was dort schon angekommen ist. Was unterwegs ist, wartet bei ihm in einem Postausgang mit Fälligkeit, auch wenn der Empfänger offline ist. Ein Handy bekommt nie etwas aus der Zukunft, sonst ließe es sich dort auslesen.
+- **Das Handy zeigt das Alter:** „vor 1,3 s“, „Antwort frühestens in 22 min“. Andere Schiffe stehen dort, wo man sie zuletzt gesehen hat, dazu die Schätzung, wo sie jetzt sind.
+- **Abschattung:** Hinter Erde, Mond und Sonne kommt nichts an, außer über Relais (5.4).
+- **Nah merkt man nichts:** 1.000 km sind 3 ms. Gemeinsam fliegen und kämpfen bleibt direkt, die Regel gilt trotzdem überall ohne Sonderfall. Zum Mond sind es 1,3 s.
+- **Ausnahme:** Befehle an das eigene Schiff wirken sofort (Handy = eigene Figur an Bord). Was Freunde außerhalb des Spiels bereden, können und wollen wir nicht verhindern.
+- **Offen 🧑:** Sieht man in der Freundesliste, wer gerade online ist, oder nur das letzte Lebenszeichen des Schiffs? Sprachnachrichten oder nur Text?
+
 ### 4.8 Der Himmel ist der Kalender (neu)
 
 Weil Spielzeit und Astronomie echt sind, liefert die Natur den Veranstaltungskalender. Diese Ereignisse kosten keine Inhaltsproduktion, sie müssen nur sichtbar und spielbar gemacht werden.
@@ -292,23 +324,25 @@ Dazu kommen laufend:
 
 ### 4.9 Was noch nicht echt ist (Stand 31.12.2026)
 
-Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Spiel davon abweicht. Der Vorschlag gilt erst, wenn Jojo ihn bestätigt 🧑.
+Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Spiel davon abweicht und was damit geschieht. Beschlossen ist die Richtung (E-073), Zeilen mit 🧑 sind Vorschläge.
 
-| Heute | In echt | Vorschlag 🧑 |
+| Heute | In echt | Was wir tun |
 |---|---|---|
 | Explosionen bis 900 m sind zu hören | still | ändern, AP-75 |
-| Kleine Düsen drehen und schieben mit über 10 g am Bug und verbrauchen ein Zehntel | ein Zehntel davon, volle Kosten. „Realistisch“ ist einstellbar | Spielgefühl: als Wahl lassen |
-| Abwärme zählt nur bei den PDCs. Reaktor und Triebwerk haben keine, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | ausbauen, passt zu Tarnung und Kampf |
-| Der Strahl des Triebwerks schadet niemandem | bei Fackelantrieben eine Waffe, Abstand an Stationen ist Pflicht | ausbauen |
-| Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | ausbauen |
-| Beim Entern entweicht keine Luft, die Crew sitzt für Treffer in einem Raum | Räume verlieren einzeln Druck | ausbauen, mit dem Ton |
-| Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | mit dem Reisen (AP-36) |
+| Abwärme zählt nur bei den PDCs, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | Konzept AP-76, dann AP-77 |
+| Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | AP-79 |
+| Schäden sitzen an wenigen festen Stellen des Modells | Löcher sind dort, wo es traf | Probe AP-78 |
+| Anzüge im Gefecht sind ein Befehl, die Crew sitzt für Treffer in einem Raum, beim Entern im Anzug entweicht keine Luft | alle im Anzug, Räume verlieren einzeln Druck | AP-80 |
+| Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | AP-81, nicht jetzt |
 | Zum Mond geht es im Flug per Schnellreise | Stunden | mit dem Reisen (AP-36) |
-| Der zivile Verkehr folgt dem Fahrplan und weicht nicht aus | er weicht aus und hat Vorfahrtsregeln | später |
-| Lose Gegenstände fliegen bei Schub nicht | sie fliegen | später |
-| Sicht und Tarnung kennen Sonne, Erde und Verdeckung nicht | sie entscheiden mit | später, mit „Die Jagd“ (6.5) |
-| Drohnen und Angreifer erscheinen plötzlich in 9 km | man sieht sie Stunden vorher | nur im Simulator, dort lassen |
-| Milchstraße so hell wie auf lang belichteten Fotos | fürs Auge viel blasser, neben der Sonne unsichtbar | Bild: lassen |
+| Der Strahl des Triebwerks schadet niemandem | eine Waffe, Abstand an Stationen ist Pflicht | später, AP-82 |
+| Kleine Düsen drehen mit über 10 g am Bug und verbrauchen ein Zehntel | ein Zehntel davon, volle Kosten. „Realistisch“ ist einstellbar | bleibt, macht Spaß. Später überdenken |
+| In der Schleichfahrt sieht man ein Schiff mit Vollschub aus 20 km | über Millionen Kilometer (5.1) | Übung im Kleinen, 🧑 mit AP-76 neu bewerten |
+| Der zivile Verkehr folgt dem Fahrplan und weicht nicht aus | er weicht aus und hat Vorfahrtsregeln | später 🧑 |
+| Lose Gegenstände fliegen bei Schub nicht | sie fliegen | später 🧑 |
+| Sicht und Tarnung kennen Sonne, Erde und Verdeckung nicht | sie entscheiden mit | später, mit „Die Jagd“ (6.5) 🧑 |
+| Drohnen und Angreifer erscheinen plötzlich in 9 km | man sieht sie Stunden vorher | nur im Simulator, dort lassen 🧑 |
+| Milchstraße so hell wie auf lang belichteten Fotos | fürs Auge viel blasser, neben der Sonne unsichtbar | Bild: lassen 🧑 |
 
 ---
 
@@ -396,6 +430,13 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 - *PDCs* sind die Hauptabwehr: 4, 6 oder 8 Türme, je 25 Schuss pro Sekunde mit 1.400 m/s. Die Schüsse streuen als Glockenkurve, die Trefferchance fällt mit dem Quadrat der Entfernung. Grenze ist die Hitze.
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
 - *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
+
+**Löcher, wo es trifft (E-073, AP-78 und AP-79, noch nicht umgesetzt):** Der Kern weiß bei jedem Treffer schon, wo er sitzt und was auf seinem Weg liegt. Daraus soll ein bleibendes Loch werden, hinein und oft auch wieder hinaus:
+- *Eine Liste je Schiff und Station:* Ort, Richtung, Größe, Zeit. Wenige Bytes je Treffer, für alle Spieler gleich. Alte kleine Löcher verschmelzen zu größeren Schadstellen, damit die Liste begrenzt bleibt.
+- *Dasselbe Loch überall:* von außen, im Raum dahinter mit Blick auf die Sterne und in der Rechnung für Luft und Bauteile. Licht fällt hindurch, Luft und Treibstoff strömen aus, der Rand glüht und kühlt ab.
+- *Vorschlag für die Technik 🧑:* Das Modell wird nicht zerschnitten. Eine kleine räumliche Schadenskarte je Schiff sagt der Grafik für jeden Punkt der Hülle, ob er fehlt, verbogen oder verkohlt ist. Damit kosten hundert Löcher kaum mehr als eins. Für kleine Schusslöcher ist sie zu grob, die kommen als feine Einzelstücke dazu. Große Schäden zeigen darunter Spanten und Leitungen. Ob das auf dem iPhone flüssig bleibt, klärt eine Probe.
+
+**Gefechtsbereit (E-073, AP-80, noch nicht umgesetzt):** Im Gefecht tragen alle Anzug und Helm. Löcher sind dann kein Todesurteil, sondern Alltag. Vorschlag 🧑: Der Bordcomputer pumpt vor dem Kampf die Luft aus den Räumen in Tanks. Dann reißt kein Loch jemanden mit, nichts brennt, und an Bord wird es still (E-072). Beim Entern dichtet die Kapsel an der Hülle ab, bevor sie schneidet. Der einzelne Enteranzug kann das nicht, dort entweicht Luft.
 
 **Wellen (E-063):** Im Simulator kommen Angreifer in Wellen, allein und in Räumen nach denselben Regeln. Vorläufige Startwerte 🧑:
 
@@ -926,7 +967,7 @@ Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revi
 ## Anhang: Ideen-Backlog (noch nicht eingeplant)
 
 - Verfolgungsjagden über Tage als eigener Missionstyp (jetzt als „Die Jagd“ in 6.5 eingeplant)
-- Wärme-Tarnung mit Wärmespeichern und Abschaltmanövern
+- Wärme-Tarnung mit Wärmespeichern und Abschaltmanövern (jetzt AP-76 und AP-77)
 - Flotte mit NPC-Kapitänen, billiger Gleitflug für Massengut als passives Einkommen (Disponent-Modus)
 - Echte Raumsonden an ihren echten Positionen als geschützte Denkmäler
 - Datengetriebene Schiffsdesigns als Basis für Modding

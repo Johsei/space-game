@@ -2,7 +2,7 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-76.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-83.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
@@ -98,3 +98,67 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 - 🆕 Messung über eine minimale, freiwillige Nutzungsstatistik in der Test-App *(vorhanden: Einstellungen → Testbericht)*
 
 **Abnahme:** Entscheidung, ob der Kern-Loop trägt. Zusammen mit AP-11: Engine-Entscheidung für Stufe 2.
+
+---
+
+# Realismus: geplant, noch nicht begonnen (E-073)
+
+Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge ist ein Vorschlag 🧑: AP-76 zuerst, weil AP-77 und AP-82 darauf bauen; AP-78 vor AP-79. AP-81 mit oder nach AP-36.
+
+## AP-76 Konzept für Antrieb und Wärme `[ ]` (nur Konzept und Rechnung)
+
+- Ausgangspunkt und Zahlen: Konzept §4.2. Recherchieren mit Quellen: Fusionsantriebe, Antimaterie zum Zünden, Radiatoren (Platten, Flüssigmetall, Tröpfchen), Wärmespeicher
+- Festlegen: Brennstoff, Restwärme im Schiff, Temperatur und Fläche der Radiatoren je Klasse, Speicher, Reaktor im Leerlauf, Wärme der PDCs in derselben Rechnung
+- Gegen die drei Schiffsmodelle prüfen: Reicht die Fläche, die sie heute zeigen? Wenn nicht, Skizzen für größere, ausklappbare
+- Sichtbarkeit aus derselben Wärme ableiten statt aus eigenen Zahlen: §5.1, Köder, Suchköpfe, Schleichfahrt
+- Hafengang und Strahl mitdenken (AP-82), Folgen für Reisen und Verbrauch durchrechnen, Offline-Regel wahren: Der Bordcomputer überhitzt das Schiff nie
+- Zwei bis drei Varianten, wie streng Wärme im Spiel sein soll, mit Empfehlung
+
+**Abnahme:** 🧑 Jojo wählt eine Variante. Die Zahlen sind mit einem kleinen, unabhängigen Rechenweg geprüft.
+
+## AP-77 Wärme im Kern und im Spiel `[ ]` (nach AP-76)
+
+- Kern: Wärmehaushalt je Schiff, Radiatoren ausfahren, einklappen, verlieren; Zustand auch über das Netz und im Universum
+- Bild: Glühen nach Temperatur, Anzeige für Speicher und Restzeit, Dauerbefehl „kalt bleiben“
+
+**Abnahme:** 🧑 Ein Gefecht und eine Schleichfahrt, in denen man wegen der Wärme anders entscheidet.
+
+## AP-78 Probe: Löcher, wo es trifft `[ ]`
+
+- Eine *Kestrel* mit der Schadenskarte aus Konzept §5.8, dazu feine Schusslöcher und ein aufgerissenes Stück mit Spanten darunter
+- Vergleichen mit dem Loch der Enterkapsel, das es schon gibt (E-065), und mit einfachen Aufklebern
+- Messen auf dem iPhone 14 und 15 Pro mit 0, 20 und 200 Löchern, dazu Speicher und Datenmenge im Netz
+
+**Abnahme:** 🧑 Sieht echt aus und kostet höchstens 1 ms je Bild. Sonst die einfachere Variante.
+
+## AP-79 Schüsse treffen alles `[ ]` (nach AP-78)
+
+- Stationen, zivile Schiffe, eigene Schiffe und Leute sind im Weg und nehmen Schaden. Türme schießen nicht, wenn Eigene in der Schusslinie sind
+- Löcher in allen Schiffen und Stationen, außen und innen dieselben, dauerhaft im Universum
+- **Vorher klären 🧑:** Wer flickt Stationen, wie schnell? Was droht dem, der sie trifft? Mitspieler bleiben im Universum unverwundbar (E-049)
+
+**Abnahme:** 🧑 Zwei Handys sehen dieselben Löcher, auch nach dem Wiederkommen und von innen.
+
+## AP-80 Gefechtsbereit: Anzüge und Druck je Raum `[ ]`
+
+- Alle tragen im Gefecht Anzug und Helm, der Bordcomputer sorgt dafür. Wird man überrascht, zählt jede Sekunde
+- Räume mit eigenem Druck, Türen als Schotten, Luft auspumpen vor dem Kampf 🧑
+- Enteranzug ohne Abdichtung: Der Raum verliert Luft. Kapsel dichtet ab
+- Ton passt sich an (AP-75): Ohne Luft wird es still
+
+**Abnahme:** 🧑 Ein Treffer in einen Raum mit Luft fühlt sich anders an als in einen ohne.
+
+## AP-81 Funk mit Lichtgeschwindigkeit `[ ]` (nicht jetzt)
+
+- Regeln: Konzept §4.7. Kern: Ankunft eines Signals bei bewegtem Empfänger, Abschattung durch Erde, Mond und Sonne, geprüft gegen unabhängig gerechnete Werte
+- Server: Postausgang mit Fälligkeit, Sicht je Schiff nach Lichtlaufzeit, übersteht Neustart und Offline-Zeiten, über mehrere Räume hinweg
+- Handy: Alter anzeigen, Schätzung der jetzigen Position, Warten auf Antwort als Teil des Spiels
+- **Bis dahin:** Neue Nachrichten im Netz bekommen Ort und Zeit ihrer Entstehung gleich mit
+
+**Abnahme:** Ein Test mit zwei Schiffen an Erde und Mond: Die Nachricht kommt nach 1,3 s an und ist vorher auf dem anderen Handy nirgends zu finden.
+
+## AP-82 Der Triebwerksstrahl ist gefährlich `[ ]` (später, nach AP-76)
+
+- Wärme und Schaden für alles im Strahl, nach Abstand und Winkel. Sperrzonen und Hafengang an Stationen, der Bordcomputer hält sie ein
+
+**Abnahme:** 🧑 Verständlich, warum man an Carillon nicht voll zünden darf, und trotzdem flüssig zu fliegen.
