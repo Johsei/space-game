@@ -2,11 +2,48 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-83.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-84.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
-**Reihenfolge:** AP-36 (Reisen im Universum), dann AP-10 (Spaß-Test). AP-06b und AP-07b warten auf das Apple Developer Program, AP-03 ist nicht dringend. Zielmarke für die erste Marsfahrt der Testcrew: Mars-Opposition am 20.02.2027.
+## Reihenfolge (E-074)
+
+Grundsatz: schnell etwas, das Spaß macht, danach wachsen Umfang und Realismus. Jedes Paket hinterlässt ein spielbares Spiel. Die Reihenfolge im Einzelnen ist ein Vorschlag 🧑, begonnen wird auf Zuruf von Jojo.
+
+**Etappe 1: Es macht Spaß, und der Kreislauf schließt sich** (bis zum Spaß-Test, März–April 2027)
+
+| # | Paket | Warum an dieser Stelle |
+|---|---|---|
+| 1 | AP-75 Ton | klein, wirkt sofort in jedem Flug |
+| 2 | AP-36a Zum Mond und zurück | das eigene Schiff reist wirklich, auch über Nacht |
+| 3 | AP-36b Aufträge und Lohn | gibt einen Grund zu fliegen: annehmen, reisen, andocken, verdienen |
+| 4 | AP-78 Probe Löcher | größter sichtbarer Gewinn im Gefecht. Klappt die Probe nicht, kostet sie wenig |
+| 5 | AP-46 Rückmeldung | die Testspieler brauchen den Knopf |
+| 6 | AP-10 Spaß-Test 🧑 | entscheidet, was in Etappe 2 zuerst kommt |
+
+AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spiel nichts.
+
+**Etappe 2: Tiefe** (nach dem Spaß-Test)
+
+| # | Paket | Warum an dieser Stelle |
+|---|---|---|
+| 7 | AP-76 Konzept Antrieb und Wärme | Grundlage für alles darunter |
+| 8 | AP-77 Wärme im Spiel | macht Gefecht und Tarnung zu Entscheidungen |
+| 9 | AP-79 Schüsse treffen alles | baut auf AP-78 |
+| 10 | AP-80 Gefechtsbereit | Anzüge, Druck je Raum, Ton ohne Luft |
+| 11 | AP-83 Schiffsklassen | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
+
+**Etappe 3: Umfang und strenger Realismus**
+
+| # | Paket | Warum an dieser Stelle |
+|---|---|---|
+| 12 | AP-36c Einander unterwegs sehen | erst sinnvoll, wenn mehrere reisen |
+| 13 | AP-81 Funk mit Lichtgeschwindigkeit | wird mit weiten Reisen spürbar, Grundlage für „Die Jagd“ (Konzept 6.5) |
+| 14 | AP-08 Synchronisation der Reisen | sobald mehrere Geräte dasselbe Schiff befehligen |
+| 15 | AP-82 Triebwerksstrahl | braucht AP-76 und den Hafengang |
+| 16 | AP-03 Genaue Ephemeriden | nicht dringend, wichtig für Ziele jenseits des Mondes |
+
+**Warten auf das Apple Developer Program:** AP-06b und AP-07b. Himmelsmarke: Mars-Opposition am 20.02.2027. Eine Marsfahrt der Testcrew geht bis dahin nur, wenn AP-36a früh fertig ist, sonst ohne Mars weiter.
 
 ---
 
@@ -56,11 +93,14 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
-- Die Reise zum Mond beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz, mit demselben Schiff, Tank und derselben Brücke
-- Karte, Brücke, Außenansicht und Logbuch zeigen einen Stand. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
-- Schiffe auf Reise sehen einander auf der Karte. Später wird das Lagebild zum echten Gefecht unterwegs, vorerst nur gegen Piraten
+In drei Paketen, jedes für sich spielbar:
 
-**Abnahme:** 🧑 Ablegen, Auftrag annehmen, Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
+- **AP-36a Zum Mond und zurück:** Die Reise beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz von *Tidewater*, mit demselben Schiff, Tank und derselben Brücke. Sie läuft offline weiter und endet immer sicher. Die Schnellreise bleibt als Test
+  **Abnahme:** 🧑 Abends ablegen und Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
+- **AP-36b Aufträge und Lohn:** Aufträge, Ereignisse, Morgenbericht und Logbuch der Frachtfahrt gelten für das eigene Schiff. Karte, Brücke, Außenansicht und Logbuch zeigen einen Stand. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
+  **Abnahme:** 🧑 Auftrag annehmen, abliefern, Geld bekommen und es für etwas Sinnvolles ausgeben (Tank, Reparatur).
+- **AP-36c Einander unterwegs sehen:** Schiffe auf Reise sehen einander auf der Karte. Später Begegnungen unterwegs, vorerst nur mit Piraten
+  **Abnahme:** 🧑 Zwei Handys, zwei Reisen, eine Karte.
 
 ## AP-75 Ton nach echten Regeln `[ ]` (Wunsch von Jojo, 31.12.2026, E-072)
 
@@ -72,7 +112,7 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 **Abnahme:** 🧑 Gefecht von der Brücke und von außen: Draußen explodiert es lautlos, das eigene Schiff dröhnt.
 
-## AP-46 Rückmeldung aus dem Spiel `[ ]` (Wunsch von Jojo, 25.12.2026, noch nicht umsetzen)
+## AP-46 Rückmeldung aus dem Spiel `[ ]` (Wunsch von Jojo, 25.12.2026, vor dem Spaß-Test 🧑)
 
 - Ein Knopf im Spiel: Hinweis schreiben, Bildschirmfoto und Protokoll anhängen, abschicken
 - Die Meldungen kommen so geordnet an, dass Agenten sie bearbeiten können: Gerät, Fassung, Ort im Spiel, letzte Fehler, dazu Messwerte. Grundlage ist der Weg des Messflugs (`/lab`, AP-44)
@@ -103,12 +143,12 @@ Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung 
 
 # Realismus: geplant, noch nicht begonnen (E-073)
 
-Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge ist ein Vorschlag 🧑: AP-76 zuerst, weil AP-77 und AP-82 darauf bauen; AP-78 vor AP-79. AP-81 mit oder nach AP-36.
+Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 
 ## AP-76 Konzept für Antrieb und Wärme `[ ]` (nur Konzept und Rechnung)
 
 - Ausgangspunkt und Zahlen: Konzept §4.2. Recherchieren mit Quellen: Fusionsantriebe, Antimaterie zum Zünden, Radiatoren (Platten, Flüssigmetall, Tröpfchen), Wärmespeicher
-- Festlegen: Brennstoff, Restwärme im Schiff, Temperatur und Fläche der Radiatoren je Klasse, Speicher, Reaktor im Leerlauf, Wärme der PDCs in derselben Rechnung
+- Beschlossen ist Fusion, je Klasse verschieden (E-074). Festlegen: Menge an Antimaterie und Wirkung ihrer Explosion je Klasse, Restwärme im Schiff, Temperatur und Fläche der Radiatoren je Klasse, Speicher, Reaktor im Leerlauf, Wärme der PDCs in derselben Rechnung
 - Gegen die drei Schiffsmodelle prüfen: Reicht die Fläche, die sie heute zeigen? Wenn nicht, Skizzen für größere, ausklappbare
 - Sichtbarkeit aus derselben Wärme ableiten statt aus eigenen Zahlen: §5.1, Köder, Suchköpfe, Schleichfahrt
 - Hafengang und Strahl mitdenken (AP-82), Folgen für Reisen und Verbrauch durchrechnen, Offline-Regel wahren: Der Bordcomputer überhitzt das Schiff nie
@@ -119,6 +159,7 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge ist ein Vorschlag 🧑: A
 ## AP-77 Wärme im Kern und im Spiel `[ ]` (nach AP-76)
 
 - Kern: Wärmehaushalt je Schiff, Radiatoren ausfahren, einklappen, verlieren; Zustand auch über das Netz und im Universum
+- Treffer in den Reaktor je Klasse: Kestrel geht aus, Albatross vergeht in einem Blitz, der auch andere trifft. Warnung mit Zeit zum Abstandnehmen
 - Bild: Glühen nach Temperatur, Anzeige für Speicher und Restzeit, Dauerbefehl „kalt bleiben“
 
 **Abnahme:** 🧑 Ein Gefecht und eine Schleichfahrt, in denen man wegen der Wärme anders entscheidet.
@@ -162,3 +203,11 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge ist ein Vorschlag 🧑: A
 - Wärme und Schaden für alles im Strahl, nach Abstand und Winkel. Sperrzonen und Hafengang an Stationen, der Bordcomputer hält sie ein
 
 **Abnahme:** 🧑 Verständlich, warum man an Carillon nicht voll zünden darf, und trotzdem flüssig zu fliegen.
+
+## AP-83 Schiffsklassen ausarbeiten `[ ]` (nach AP-77)
+
+- Zuerst Konzept: Welche Rollen braucht das Spiel (Kurier, Frachter, Tanker, Schlepper, Jäger, großes Kriegsschiff)? Je Klasse Antrieb, Wärme, Radiatoren, Waffen, Räume, Crew, Preis und eine echte Schwäche
+- Die drei vorhandenen Schiffe zuerst angleichen, heute haben alle denselben Antrieb und dasselbe Δv (`class.rs`)
+- Danach neue Klassen einzeln bauen, jede als eigenes Paket. Aussehen nach Skizzen oder Vorschlägen, die Jojo auswählt 🧑
+
+**Abnahme:** 🧑 Jede Klasse fliegt und kämpft spürbar anders, und keine gewinnt gegen alle.

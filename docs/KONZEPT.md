@@ -187,11 +187,11 @@ Neu am 31.12.2026 (E-072):
 - **Balancing-Hebel:** *v_e* ist frei wählbar. Ziel: Reaktionsmasse spielt spürbar eine Rolle, verhindert aber keine normale Reise. Startwert zum Testen: **v_e ≈ 2.000 km/s**.
 - Raketengleichung gilt: Massenverhältnis = exp(Δv / v_e). Fracht ändert die Masse und damit Beschleunigung und Verbrauch.
 
-**Antrieb und Wärme: Ausgangspunkt für AP-76 (E-073), Überschlag, noch nicht im Spiel 🧑**
+**Antrieb und Wärme: Ausgangspunkt für AP-76 (E-073, E-074), Überschlag, noch nicht im Spiel 🧑**
 
 Unser Schiff (720 t mit vollem Tank, v_e = 2.000 km/s) braucht für 1 g rund **7 TW** Strahlleistung, für 5,1 g rund 36 TW. Dabei verlassen 3,5 kg Masse je Sekunde das Schiff.
 
-- **Fusion oder Antimaterie?** Vorschlag: Fusion von Deuterium und Helium-3, vielleicht mit einer Spur Antimaterie zum Zünden. Für 1 g reichen etwa 20 g Brennstoff je Sekunde, der Rest ist erhitzte Reaktionsmasse. Reine Antimaterie bräuchte für einen vollen Tank nur 1,3 kg, die aber bei einem Treffer mit rund 57 Megatonnen TNT hochgingen. Radiatoren bräuchten wir trotzdem.
+- **Fusion (beschlossen, E-074)** von Deuterium und Helium-3, je nach Klasse mit einer Spur Antimaterie zum Zünden. Für 1 g reichen etwa 20 g Brennstoff je Sekunde, der Rest ist erhitzte Reaktionsmasse. Reine Antimaterie bräuchte für einen vollen Tank nur 1,3 kg, die aber bei einem Treffer mit rund 57 Megatonnen TNT hochgingen. Radiatoren bräuchten wir trotzdem.
 - **Die Magie bekommt eine Zahl.** Wie viel der Leistung bleibt als Wärme im Schiff? Bei bekannten Entwürfen wären es eher Prozente, das wäre nicht zu kühlen. Unsere eine Annahme: Magnetfelder halten fast alles vom Schiff fern, übrig bleibt etwa **ein Zehntausendstel**, bei 1 g also 0,7 GW. Alles danach ist echte Physik.
 - **Radiatoren** strahlen mit der vierten Potenz der Temperatur. Für 0,7 GW braucht es (beide Seiten, Emissionsgrad 0,9):
 
@@ -203,6 +203,17 @@ Unser Schiff (720 t mit vollem Tank, v_e = 2.000 km/s) braucht für 1 g rund **7
 | 2.500 K | 180 m² | fast weiß |
 
 - **Wärmespeicher:** 10 t flüssiges Lithium nehmen bei 1.000 K Erwärmung rund 42 GJ auf. Sind die Radiatoren auf 1 g ausgelegt, reicht das bei 5,1 g für etwa 15 s, ähnlich lang wie die Crew den Vollschub aushält (rund neun Sekunden). Bei 1 MW im Schleichgang reicht derselbe Speicher knapp zwölf Stunden.
+- **Jede Klasse hat ihren Antrieb.** Ein Fusionsreaktor geht bei einem Treffer aus, er explodiert nicht. Antimaterie explodiert. Im All gibt es dabei keine Druckwelle, sondern einen Strahlungsblitz und Trümmer. Vorschlag 🧑:
+
+| Klasse | Antrieb | Radiatoren und Speicher | Treffer in den Reaktor |
+|---|---|---|---|
+| *Kestrel* | reine Fusion | klein und heiß, großer Speicher für ihre Größe | Antrieb aus, kurzer Blitz, das Schiff treibt |
+| *Heron* | Fusion, mit 0,1 g Antimaterie gezündet | mittel | 4 Kilotonnen, gefährlich bis etwa 2 km |
+| *Albatross* | Fusion, mit 2 g Antimaterie gezündet | groß, mehrfach vorhanden | 86 Kilotonnen, gefährlich bis etwa 10 km |
+| Frachter, Fähren | reine Fusion, schwach und sparsam | sehr groß und kühl, leicht zu sehen | Antrieb aus |
+| künftige große Kriegsschiffe | mehr Antimaterie | geschützt oder einklappbar | Dutzende Kilometer in Gefahr |
+
+  „Gefährlich“ heißt hier rund 0,3 MJ/m² aus dem Blitz. Die Antimaterie sitzt tief im Schiff und ist klein, so ein Treffer bleibt selten. Ein aufgegebenes Schiff kann sie abwerfen.
 - **Was daraus im Spiel wird:** Langer Schub verlangt ausgefahrene, glühende Radiatoren. Sie sind verletzlich und weithin zu sehen. Einklappen macht dunkel, füllt aber den Speicher: Tarnung bekommt eine Uhr. Nach dem Brennen glüht das Schiff noch nach. Frachter tragen große, Kriegsschiffe kleine heiße Radiatoren und große Speicher.
 - **Der Strahl als Gefahr (AP-82):** Bei 1 g und 10° halbem Öffnungswinkel trifft in 10 km Abstand noch das Fünfhundertfache des Sonnenlichts auf, erst nach rund 230 km ist es so viel wie die Sonne. In Stationsnähe wäre das Haupttriebwerk so nicht erlaubt. Mögliche Lösung: ein Hafengang mit viel mehr Masse und viel langsamerem Strahl. Bei 20 km/s braucht derselbe Schub nur ein Hundertstel der Leistung, kostet aber das Hundertfache an Masse.
 
@@ -335,6 +346,7 @@ Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Sp
 | Anzüge im Gefecht sind ein Befehl, die Crew sitzt für Treffer in einem Raum, beim Entern im Anzug entweicht keine Luft | alle im Anzug, Räume verlieren einzeln Druck | AP-80 |
 | Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | AP-81, nicht jetzt |
 | Zum Mond geht es im Flug per Schnellreise | Stunden | mit dem Reisen (AP-36) |
+| Trifft es den Reaktor, explodieren alle Klassen gleich, und der Knall schadet niemandem | je nach Antrieb, vom Ausgehen bis zum Blitz über Kilometer | AP-77, neue Klassen AP-83 |
 | Der Strahl des Triebwerks schadet niemandem | eine Waffe, Abstand an Stationen ist Pflicht | später, AP-82 |
 | Kleine Düsen drehen mit über 10 g am Bug und verbrauchen ein Zehntel | ein Zehntel davon, volle Kosten. „Realistisch“ ist einstellbar | bleibt, macht Spaß. Später überdenken |
 | In der Schleichfahrt sieht man ein Schiff mit Vollschub aus 20 km | über Millionen Kilometer (5.1) | Übung im Kleinen, 🧑 mit AP-76 neu bewerten |
@@ -888,6 +900,8 @@ Ein wöchentlicher Devlog, von der Nachtschicht aus den gemergten Pull Requests 
 
 Gegenüber v1 verschoben: Cockpit-Prototyp, Himmelskompass und asynchrone Nähe nach vorn, Early Access realistischer nach hinten. Landungen auf luftlosen Körpern sind der erste Kandidat, um aus Stufe 3 vorgezogen zu werden, weil sie die beste Handarbeit am PC liefern.
 
+**Reihenfolge innerhalb der Stufen (E-074):** erst Spaß und geschlossener Kreislauf, dann Tiefe, dann Umfang und strengerer Realismus. Die offenen Pakete in dieser Reihenfolge stehen in [`STUFE-1.md`](STUFE-1.md).
+
 ### Bewusst ausgeklammert (vorerst oder dauerhaft)
 
 - Landungen auf Planeten mit Atmosphäre (Erde, Mars, Venus). 🧑 Jojo möchte das überdenken, Vorschlag mit Optionen in [`KONZEPT-LANDUNG.md`](KONZEPT-LANDUNG.md)
@@ -954,7 +968,7 @@ Entschieden sind unter anderem: Rust-Kern, „Parallele Gegenwart“, Start-Revi
 **Später:**
 
 - [ ] Namen der Akteure und des Bordcomputers (2.5, 7.2)
-- [ ] Startwert für v_e und Massenverhältnisse von Standard-Schiffen
+- [ ] Startwert für v_e und Massenverhältnisse von Standard-Schiffen (AP-76, je Klasse AP-83)
 - [ ] g-Gesundheitsmodell (Kurven, Erholung, Medikamente)
 - [ ] Geschäftsmodell im Detail (§11)
 - [ ] Endgültige Engine-Entscheidung nach der Andockprobe (Godot bestätigen oder UE5)
