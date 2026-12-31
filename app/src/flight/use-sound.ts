@@ -1,7 +1,8 @@
 // The sound of a flight: it may only start from a tap.
 import { useEffect, useRef, useState } from "react";
 
-import { CombatSound } from "@/combat/sound";
+import { Hearing } from "@/combat/hearing";
+import { FlightSound as Loudspeaker } from "@/combat/sound";
 import type { CombatEvent } from "@/core/combat";
 
 import type { Flight } from "./flight";
@@ -15,7 +16,8 @@ export interface FlightSound {
 }
 
 export function useFlightSound(visible: boolean): FlightSound {
-  const audio = useRef<CombatSound>(undefined);
+  const audio = useRef<Loudspeaker>(undefined);
+  const ears = useRef<{ of: Flight; hearing: Hearing; at: number }>(undefined);
   const [on, setOn] = useState(true);
   useEffect(() => {
     if (!visible || typeof window === "undefined") return;
@@ -33,7 +35,9 @@ export function useFlightSound(visible: boolean): FlightSound {
     on,
     wake() {
       try {
-        audio.current ??= new CombatSound();
+        if (audio.current) return;
+        audio.current = new Loudspeaker();
+        audio.current.setOn(on);
       } catch {
         // No sound here; the flight works without.
       }
@@ -43,13 +47,13 @@ export function useFlightSound(visible: boolean): FlightSound {
       audio.current?.setOn(!on);
     },
     update: (session, events) => {
-      const sound = audio.current;
-      if (!sound) return;
-      sound.update(session.view, events, session.running && session.warp === 1);
-      sound.boarders(session.running && session.warp === 1 ? session.boarders : undefined);
-      const { foot, boats } = session.now;
-      const here = foot.ride?.on ?? foot.places[0]?.ship;
-      sound.onFoot(foot, session.shots, session.running && boats.some((b) => !b.flying && b.on === here && b.burnt > 0 && b.burnt < 1));
+      const now = performance.now();
+      if (ears.current?.of !== session) ears.current = { of: session, hearing: new Hearing(), at: now };
+      const { hearing, at } = ears.current;
+      ears.current.at = now;
+      // Also without sound, or everything that has changed meanwhile would be heard at once.
+      const heard = hearing.hear(session, events, Math.min(0.1, (now - at) / 1000));
+      audio.current?.update(heard);
     },
   };
 }

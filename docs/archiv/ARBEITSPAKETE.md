@@ -902,3 +902,17 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Schiff und Station schneiden den Schein hart ab. Das eigene Schiff blendet nicht, wenn es die Sonne spiegelt.
 
 **Abnahme:** 🧑 zur Sonne schauen, hoch am Himmel und beim Untergang. Stärke, Strahlen, Farbe?
+
+## AP-75 Ton nach echten Regeln `[x]` (Wunsch von Jojo, 31.12.2026, E-072)
+
+- **Still:** Was fremde Schiffe, Drohnen und Lenkwaffen trifft, hört man nicht mehr, egal wie nah. Auch die eigene Enterkapsel hört man nur beim Ablegen und wenn man selbst darin sitzt
+- **Eine Liste entscheidet** (`app/src/combat/hearing.ts`): wo die Figur ist, wie viel Luft es dort gibt, ob der Helm zu ist. Jedes Geräusch kommt durch die Luft, durch die Hülle oder aus dem Lautsprecher. `sound.ts` macht daraus nur noch Klang. Die Liste kennt keine Kamera, darum klingen alle Ansichten gleich
+- **Neu zu hören:** Lüftung und Pumpen, kleine Düsen, Klammern am Dock, Anstoßen, eigene Schritte und die anderer, Magnetschuhe, Sprossen, Türen, Aufzug, Kapseln, Wind im Zylinder von *Tidewater*, Atem im Helm, entweichende Luft
+- **Wer woanders ist:** In der Station klingt die Station, auch die Meldungen des eigenen Schiffs schweigen. Auf einem geenterten Schiff hört man dessen Triebwerk und dessen Treffer
+- **Ohne Luft** bleibt, was man berührt, und nur das Tiefe davon
+- **Triebwerk** hat jetzt auch Töne, die ein Handylautsprecher spielen kann, vorher lag fast alles unter 100 Hz
+- **Tests:** `hearing.test.ts` geht alle Ereignisse durch. Die Klänge sind im Browser gerechnet und auf Pegel geprüft, angehört hat sie noch niemand
+
+**Grenzen:** Die Luft gilt für das ganze Schiff, noch nicht je Raum (AP-80). Stimmengewirr und Durchsagen in Stationen fehlen, ebenso Hall und Richtung. Das Cockpit der Frachtfahrt behält seinen eigenen, einfacheren Ton.
+
+**Abnahme:** 🧑 Gefecht von der Brücke und von außen: Draußen explodiert es lautlos, das eigene Schiff dröhnt.

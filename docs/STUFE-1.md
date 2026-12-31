@@ -14,7 +14,7 @@ Grundsatz: schnell etwas, das Spaß macht, danach wachsen Umfang und Realismus. 
 
 | # | Paket | Warum an dieser Stelle |
 |---|---|---|
-| 1 | AP-75 Ton | klein, wirkt sofort in jedem Flug |
+| 1 | AP-75 Ton | erledigt am 31.12.2026 |
 | 2 | AP-36a Zum Mond und zurück | das eigene Schiff reist wirklich, auch über Nacht |
 | 3 | AP-36b Aufträge und Lohn | gibt einen Grund zu fliegen: annehmen, reisen, andocken, verdienen |
 | 4 | AP-78 Probe Löcher | größter sichtbarer Gewinn im Gefecht. Klappt die Probe nicht, kostet sie wenig |
@@ -102,16 +102,6 @@ In drei Paketen, jedes für sich spielbar:
 - **AP-36c Einander unterwegs sehen:** Schiffe auf Reise sehen einander auf der Karte. Später Begegnungen unterwegs, vorerst nur mit Piraten
   **Abnahme:** 🧑 Zwei Handys, zwei Reisen, eine Karte.
 
-## AP-75 Ton nach echten Regeln `[ ]` (Wunsch von Jojo, 31.12.2026, E-072)
-
-- **Falsch heute:** Explosionen fremder Schiffe, Drohnen und Lenkwaffen sind bis 900 m zu hören (`combat/sound.ts`, `near`). Zu hören sein darf nur, was die eigene Hülle trifft
-- **Fehlt:** kleine Düsen, Lüftung und Grundbrummen im Flug, Klammern am Dock, Schritte, Türen, Aufzug, Kapseln, Klang der Stationen
-- **Ort der Figur:** In der Station hört man nicht das eigene Schiff. Schüsse zu Fuß brauchen Luft, im Vakuum bleiben Atem und was man berührt
-- **Gleich in allen Ansichten:** Brücke, Außenansicht und Bugkamera klingen gleich
-- Alles eigene Klänge im Browser wie bisher. Welche Geräusche es gibt, entscheidet eine prüfbare Liste (Ereignis, Ort, Luft), Tests sichern die Stille ab
-
-**Abnahme:** 🧑 Gefecht von der Brücke und von außen: Draußen explodiert es lautlos, das eigene Schiff dröhnt.
-
 ## AP-46 Rückmeldung aus dem Spiel `[ ]` (Wunsch von Jojo, 25.12.2026, vor dem Spaß-Test 🧑)
 
 - Ein Knopf im Spiel: Hinweis schreiben, Bildschirmfoto und Protokoll anhängen, abschicken
@@ -185,7 +175,7 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 - Alle tragen im Gefecht Anzug und Helm, der Bordcomputer sorgt dafür. Wird man überrascht, zählt jede Sekunde
 - Räume mit eigenem Druck, Türen als Schotten, Luft auspumpen vor dem Kampf 🧑
 - Enteranzug ohne Abdichtung: Der Raum verliert Luft. Kapsel dichtet ab
-- Ton passt sich an (AP-75): Ohne Luft wird es still
+- Ton: Ohne Luft wird es schon still (AP-75), dann auch je Raum
 
 **Abnahme:** 🧑 Ein Treffer in einen Raum mit Luft fühlt sich anders an als in einen ohne.
 
