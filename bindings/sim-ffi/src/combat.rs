@@ -5,6 +5,7 @@ use sim::arsenal::{Shot, layout};
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
 use sim::condition::Gear;
 use sim::helm::{self, Jets, Rules, Steering};
+use sim::inside;
 use sim::scenery::Thing;
 use sim::wear::{self, Mark};
 
@@ -315,6 +316,19 @@ pub struct ScarView {
     pub size: f64,
     /// Since the last hit, s.
     pub age_s: f64,
+    /// Where it opens into a room, if it does.
+    pub inside: Option<GashView>,
+}
+
+/// Where a shot came into a room, in the axes of the ship's plan.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct GashView {
+    /// On the wall, the floor or the ceiling.
+    pub at: Vector,
+    /// Square to it, out of the room, length 1.
+    pub out: Vector,
+    /// From there to the outside of the hull, m.
+    pub deep: f64,
 }
 
 /// A ship, a part of a station or a civil vessel with scars.
@@ -334,8 +348,16 @@ pub struct WearView {
 
 pub(crate) fn scars(s: &State, id: u32) -> Vec<ScarView> {
     let now = s.time().0;
+    let class = s.index(id).map(|i| s.crafts[i].ship.class);
     let all = s.wear.of(id).iter();
     all.map(|x| ScarView {
+        inside: class
+            .and_then(|c| x.gash(inside::ship(c)))
+            .map(|g| GashView {
+                at: g.at.into(),
+                out: g.out.into(),
+                deep: g.deep,
+            }),
         mark: match x.mark {
             Mark::Pock => ScarMark::Pock,
             Mark::Hole => ScarMark::Hole,

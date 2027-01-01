@@ -32,6 +32,7 @@ const HOT = new THREE.Color("#ffd9a0");
 const WARM = new THREE.Color("#ff7a26");
 const DULL = new THREE.Color("#c22a0c");
 const BLUE = new THREE.Color("#a9d4ff");
+const PALE = new THREE.Color("#c8d4e4");
 const BLOOD = new THREE.Color("#ff5a4a");
 
 interface Trace {
@@ -165,6 +166,16 @@ export class Skirmish {
     if (Math.random() < dt * 5) this.smoke.puff(head.clone().addScaledVector(into, 0.08), into.clone().multiplyScalar(0.35).add(new THREE.Vector3(0, 0.35, 0)), 0.35, 1.6);
   }
 
+  /** Air that goes out through a hole, and takes along what is light: `into` leads into the room. */
+  draw(at: THREE.Vector3, into: THREE.Vector3, r: number, dt: number): void {
+    for (let n = dt * (20 + 50 * r) + Math.random(); n >= 1; n--) {
+      const from = at.clone().addScaledVector(into, 0.5 + 1.4 * Math.random()).add(scatter(0.5 + r));
+      const life = 0.25 + 0.2 * Math.random();
+      this.mote(from, at.clone().sub(from).multiplyScalar(1.35 / life), life, 0.016, PALE, 0.7);
+    }
+    if (Math.random() < dt * 9) this.smoke.puff(at.clone().addScaledVector(into, 0.9), into.clone().multiplyScalar(-3.2).add(scatter(0.2)), 0.25 + 0.5 * r, 0.6);
+  }
+
   private breakIn(middle: THREE.Vector3, into: THREE.Vector3, on: (a: number, far?: number) => THREE.Vector3, r: number): void {
     for (let i = 0; i < 120; i++) {
       const at = on(2 * Math.PI * Math.random(), r * (0.94 + 0.06 * Math.random()));
@@ -197,17 +208,11 @@ function drop<T>(list: T[], out: (x: T) => boolean): void {
 /** Further out than this nobody looks into a hull, however thick it is, m. */
 export const DEEPEST = 3;
 
-/** What there is in and behind a hole `deep` through a hull, for a room of these materials: the torn wall, the layers of
- *  the hull, and at the end the pod with its lights, or the foam with which somebody in a suit has closed the hole behind
- *  them. The wall is the plane z = 0, the room at z > 0, y = 0 the floor. The parts called "edge" glow, "plate" is what
- *  has been cut out. */
-export function buildHole(pod: boolean, deep: number, mats: Record<RoomMat, THREE.Material>): THREE.Group {
-  const k = new Kit<RoomMat>();
-  const r = pod ? HOLE.pod : HOLE.suit;
-  const y = pod ? MIDDLE.pod : MIDDLE.suit;
-  const lie = Math.PI / 2;
+/** The torn wall and the layers of the hull around a hole of radius `r` that goes `deep` through it, its middle at height `y`;
+ *  the wall is the plane z = 0, the room at z > 0. */
+function layers(k: Kit<RoomMat>, r: number, y: number, deep: number): (mat: RoomMat, line: readonly (readonly [number, number])[]) => void {
   // Outlines from the room outwards: their faces look at the axis.
-  const layer = (mat: RoomMat, line: readonly (readonly [number, number])[]) => k.lathe(mat, line.map(([far, z]) => [far, z] as [number, number]), [0, y, 0], [lie, 0, 0], 56);
+  const layer = (mat: RoomMat, line: readonly (readonly [number, number])[]) => k.lathe(mat, line.map(([far, z]) => [far, z] as [number, number]), [0, y, 0], [Math.PI / 2, 0, 0], 56);
   layer("panel", [[r, 0.004], [r, -0.05]]);
   layer("black", [[r, -0.05], [r + 0.1, -0.06], [r + 0.1, -0.16], [r + 0.01, -0.17]]);
   layer("pale", [[r + 0.01, -0.17], [r + 0.03, -0.24], [r + 0.005, -0.31], [r + 0.02, -0.36]]);
@@ -225,6 +230,19 @@ export function buildHole(pod: boolean, deep: number, mats: Record<RoomMat, THRE
       k.rod(j % 3 === 0 ? "orange" : "steel", [(r + 0.15) * c, y + (r + 0.15) * d, z - long * 0.35 - 0.05 * (j % 3)], [(r - 0.035) * c, y + (r - 0.035) * d, z - long * 0.4 - 0.05 * (j % 3)], w, 8);
     }
   }
+  return layer;
+}
+
+/** What there is in and behind a hole `deep` through a hull, for a room of these materials: the torn wall, the layers of
+ *  the hull, and at the end the pod with its lights, or the foam with which somebody in a suit has closed the hole behind
+ *  them. The wall is the plane z = 0, the room at z > 0, y = 0 the floor. The parts called "edge" glow, "plate" is what
+ *  has been cut out. */
+export function buildHole(pod: boolean, deep: number, mats: Record<RoomMat, THREE.Material>): THREE.Group {
+  const k = new Kit<RoomMat>();
+  const r = pod ? HOLE.pod : HOLE.suit;
+  const y = pod ? MIDDLE.pod : MIDDLE.suit;
+  const lie = Math.PI / 2;
+  const layer = layers(k, r, y, deep);
   const skin = -deep;
   layer("steel", [[r + 0.02, skin + 0.24], [r, skin + 0.23], [r, skin]]);
   if (pod) {
@@ -265,6 +283,72 @@ export function buildHole(pod: boolean, deep: number, mats: Record<RoomMat, THRE
   plate.add(rim);
   plate.name = "plate";
   all.add(edge, plate);
+  return all;
+}
+
+/** Radius of the holes that one still sees, and of those that leave something of a wall, m. */
+export const GASH = { least: 0.06, most: 0.95 };
+
+/** A tongue of sheet metal at the edge of a hole of radius `r` at the angle `a`, `half` of it wide to both sides: `reach`
+ *  long, curling outwards by `curl`, its tip off to one side. Both faces, as the materials show only one. */
+function tongue(r: number, a: number, half: number, reach: number, curl: number, off: number): THREE.BufferGeometry {
+  const STEPS = 4;
+  const at: number[] = [];
+  let [far, z] = [r, -0.01];
+  for (let i = 0; i <= STEPS; i++) {
+    const t = i / STEPS;
+    const bend = curl * (0.3 + t);
+    if (i) [far, z] = [far + (reach / STEPS) * Math.sin(bend), z + (reach / STEPS) * Math.cos(bend)];
+    const wide = half * (1 - t) ** 0.8;
+    for (const side of [-1, 1]) {
+      const b = a + side * wide + off * half * t;
+      // Torn, not cut
+      const tear = 0.1 * reach * Math.sin(41 * b + 9 * i);
+      at.push((far + tear) * Math.sin(b), (far + tear) * Math.cos(b), z);
+    }
+  }
+  const index: number[] = [];
+  for (let i = 0; i < STEPS; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+  const count = at.length / 3;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...at, ...at], 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([...at, ...at].filter((_, i) => i % 3 < 2).map((x) => 0.15 * x), 2));
+  g.setIndex([...index, ...index.map((_, i) => index[i - (i % 3) + [0, 2, 1][i % 3]] + count)]);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Where a shot has come in (AP-91): the same layers, but torn. The wall is the plane z = 0 and the
+ *  hole is around z; `seed` makes each another one. Without `sky` there is no way out behind it, only the dark between the decks. */
+export function buildGash(r: number, deep: number, sky: boolean, seed: number, mats: Record<RoomMat, THREE.Material>): THREE.Group {
+  const k = new Kit<RoomMat>();
+  const some = (n: number) => Math.abs(Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453) % 1;
+  const layer = layers(k, r, 0, deep);
+  layer("black", [[r + 0.02, 0.24 - deep], [r, 0.2 - deep], [r, -deep], ...(sky ? [] : [[0.001, -deep] as const])]);
+  // The wall is torn into tongues, pushed into the room and curled back: long and short ones in two rows
+  const n = Math.max(9, Math.round(21 * r));
+  for (let i = 0; i < 2 * n; i++) {
+    // Most are stumps, a few are long.
+    const long = some(i) ** 2.2;
+    const reach = Math.min(0.42, r * (i % 2 ? 0.14 + 0.5 * long : 0.18 + 0.85 * long));
+    k.add(i % 4 ? "panel" : "steel", tongue(r - (i % 2 ? 0.02 : 0), (Math.PI * (i + 1.3 * some(i + 40))) / n, (Math.PI / n) * (0.5 + 1.1 * some(i + 120)), reach, 0.1 + 1.5 * some(i + 80), 1.8 * (some(i + 160) - 0.5)));
+  }
+  // What hung behind the wall: cables torn off
+  for (let i = 0; i < Math.round(6 * r); i++) {
+    const a = 2 * Math.PI * some(i + 200);
+    const [c, d] = [Math.sin(a), Math.cos(a)];
+    const hang = r * (0.25 + 0.5 * some(i + 220));
+    k.pipe(i % 2 ? "orange" : "black", [[(r + 0.1) * c, (r + 0.1) * d, -0.12], [(r - 0.3 * hang) * c, (r - 0.3 * hang) * d, -0.06], [(r - hang) * c + 0.05 * some(i), (r - hang) * d - 0.4 * hang, 0.05 + 0.2 * some(i + 240)]], 0.011, 8);
+  }
+  const all = k.build(mats, false);
+  const edge = buildEdge(r + 0.004, 0.011);
+  edge.position.z = 0.004;
+  edge.name = "edge";
+  const soot = buildCut();
+  soot.position.z = 0.012;
+  soot.scale.setScalar(r);
+  soot.name = "soot";
+  all.add(edge, soot);
   return all;
 }
 

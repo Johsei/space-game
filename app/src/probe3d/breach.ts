@@ -237,7 +237,17 @@ export function punch(g: THREE.BufferGeometry, into: THREE.Matrix4, r: number, l
   const position = g.getAttribute("position");
   const flat = new Float32Array(position.count * 3);
   const p = new THREE.Vector3();
-  for (let i = 0; i < position.count; i++) p.fromBufferAttribute(position, i).applyMatrix4(into).toArray(flat, 3 * i);
+  // On which sides of the hole a corner lies: a triangle with all three on one side is clear of it.
+  const sides = new Uint8Array(position.count);
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).applyMatrix4(into).toArray(flat, 3 * i);
+    sides[i] = (p.x < -r ? 1 : 0) | (p.x > r ? 2 : 0) | (p.y < -r ? 4 : 0) | (p.y > r ? 8 : 0) | (p.z < low ? 16 : 0) | (p.z > high ? 32 : 0);
+  }
+  const ids = index.array;
+  const clear = (t: number) => (sides[ids[t]] & sides[ids[t + 1]] & sides[ids[t + 2]]) !== 0;
+  let first = 0;
+  while (first < ids.length && clear(first)) first += 3;
+  if (first >= ids.length) return undefined;
 
   /** A corner: its place in the axes of the hole, and all its attributes one after the other. */
   interface Corner { x: number; y: number; data: number[]; old?: number }
@@ -249,15 +259,13 @@ export function punch(g: THREE.BufferGeometry, into: THREE.Matrix4, r: number, l
   const kept: number[] = [];
   const more: number[][] = [];
   const add = (poly: Corner[]) => {
-    const ids = poly.map((c) => c.old ?? (c.old = position.count + more.push(c.data) - 1));
-    for (let i = 2; i < ids.length; i++) kept.push(ids[0], ids[i - 1], ids[i]);
+    const at = poly.map((c) => c.old ?? (c.old = position.count + more.push(c.data) - 1));
+    for (let i = 2; i < at.length; i++) kept.push(at[0], at[i - 1], at[i]);
   };
   let hit = false;
-  for (let t = 0; t < index.count; t += 3) {
-    const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    const [zs, xs, ys] = [2, 0, 1].map((k) => [flat[3 * a + k], flat[3 * b + k], flat[3 * c + k]]);
-    const clear = Math.max(...zs) < low || Math.min(...zs) > high || Math.max(...xs) < -r || Math.min(...xs) > r || Math.max(...ys) < -r || Math.min(...ys) > r;
-    if (clear) {
+  for (let t = 0; t < ids.length; t += 3) {
+    const a = ids[t], b = ids[t + 1], c = ids[t + 2];
+    if (t < first || clear(t)) {
       kept.push(a, b, c);
       continue;
     }
@@ -292,7 +300,8 @@ export function punch(g: THREE.BufferGeometry, into: THREE.Matrix4, r: number, l
   names.forEach((n, i) => {
     const a = attributes[i];
     const all = new Float32Array((position.count + more.length) * a.itemSize);
-    for (let j = 0; j < position.count; j++) for (let k = 0; k < a.itemSize; k++) all[j * a.itemSize + k] = a.getComponent(j, k);
+    if (a instanceof THREE.InterleavedBufferAttribute || a.normalized) for (let j = 0; j < position.count; j++) for (let k = 0; k < a.itemSize; k++) all[j * a.itemSize + k] = a.getComponent(j, k);
+    else all.set(a.array);
     more.forEach((data, j) => all.set(data.slice(at, at + a.itemSize), (position.count + j) * a.itemSize));
     cut.setAttribute(n, new THREE.BufferAttribute(all, a.itemSize));
     at += a.itemSize;

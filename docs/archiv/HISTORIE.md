@@ -97,3 +97,4 @@
 | 01.01.2027 | Konto und Aufträge | Jede Station bietet eigene Aufträge, Anlegen liefert ab, der Lohn kommt aufs Konto und bezahlt Treibstoff, Reparatur und Munition (AP-36b, AP-90, E-077) |
 | 01.01.2027 | Löcher, wo es trifft | Jeder Treffer hinterlässt eine bleibende Spur am Schiff: Löcher mit Spanten dahinter, Ruß, Dellen. Alle sehen dieselben, Reparieren schließt sie (AP-78, E-078) |
 | 01.01.2027 | Schüsse treffen alles | Stationen und zivile Schiffe sind im Weg, geben Deckung und bekommen Löcher, die ihre Besatzung wieder flickt. Türme schonen Eigene und Unbeteiligte (AP-79, E-079) |
+| 01.01.2027 | Löcher von innen | Treffer reißen auch die Wand im Raum dahinter auf, man sieht durch das Loch die Sterne (AP-91, E-078) |

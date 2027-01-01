@@ -1104,7 +1104,7 @@ export class SortieRenderer extends CombatRenderer {
       foot, at: feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
       yaw: this.stroll.yaw + now.foot.turnedRad + session.around.lag, trip: session.around.trip, pitch: this.stroll.pitch + now.foot.tippedRad,
       enters: this.hole && !this.rides ? { ...this.hole, t: (this.time - this.hole.at) / ENTER_S } : undefined,
-      bodies, shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
+      bodies, shots, boats: session.around.boats, worn: session.view.worn, scars: (id) => session.scars(id), hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });
   }
 

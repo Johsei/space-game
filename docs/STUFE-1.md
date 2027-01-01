@@ -2,7 +2,7 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-92.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-93.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
@@ -28,8 +28,8 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 |---|---|---|
 | 7 | AP-76 Konzept Antrieb und Wärme | Grundlage für alles darunter |
 | 8 | AP-77 Wärme im Spiel | macht Gefecht und Tarnung zu Entscheidungen |
-| 9 | AP-91 Löcher von innen | schließt AP-78 und AP-79 ab |
-| 10 | AP-80 Gefechtsbereit | Anzüge, Druck je Raum, Ton ohne Luft |
+| 9 | AP-78, AP-79, AP-91 Echte Treffer | erledigt am 01.01.2027 |
+| 10 | AP-80 Gefechtsbereit, AP-92 Löcher auf der Brücke | Anzüge, Druck je Raum, Ton ohne Luft |
 | 11 | AP-83 Schiffsklassen | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
 
 **Etappe 3: Umfang und strenger Realismus**
@@ -160,13 +160,13 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 
 **Abnahme:** 🧑 Ein Treffer in einen Raum mit Luft fühlt sich anders an als in einen ohne.
 
-## AP-91 Löcher von innen `[ ]` (E-078)
+## AP-92 Löcher auf der Brücke `[ ]` (E-078)
 
-- Jedes Loch auch im Raum dahinter: aufgerissene Wand an derselben Stelle, Blick auf die Sterne, Gas strömt hinaus
-- Im Schiff zuerst, dann in den Räumen der Stationen. Leute im Weg werden verletzt
-- Geparkte Schiffe Abwesender zeigen ihre Spuren
+- Bei der Kestrel trifft jeder dritte Schuss, der in einen Raum kommt, die Brücke. Der Kern sagt schon, wo (`Scar::gash`)
+- Die Brücke gibt es zweimal: im Sitzen als eigene Ansicht (`stage.ts`), zu Fuß als Zelle im Rundgang (`inside/interior.ts`). Beide müssen dasselbe Loch zeigen, sonst verschwindet es beim Hinsetzen
+- Ihre Wände stehen in keinem Grundriss: den Ort auf der Wand per Strahl suchen, Fenster und Pulte aussparen
 
-**Abnahme:** 🧑 Nach einem Treffer durchs Schiff gehen und durch das Loch nach draußen sehen. Zwei Handys sehen dasselbe.
+**Abnahme:** 🧑 Ein Treffer auf der Brücke ist im Sitzen und zu Fuß an derselben Stelle zu sehen.
 
 ## AP-81 Funk mit Lichtgeschwindigkeit `[ ]` (nicht jetzt)
 

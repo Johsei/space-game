@@ -6,6 +6,7 @@ use sim::inside::{DECKS, Joint, Kind, LOCK_FLOOR, Leg, Plan, ship, station, turn
 use sim::person::{Place, RUN, Walk};
 use sim::pilot::{Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
+use sim::wear::{Mark, Scar};
 use sim::{Et, Vec3};
 
 fn plans() -> Vec<(String, &'static Plan)> {
@@ -434,4 +435,37 @@ fn a_shot_ends_at_walls_and_closed_doors() {
         let at = from + dir * (shut - 0.4).max(0.0);
         assert!(plan.ceiling(at).is_finite());
     }
+}
+
+#[test]
+fn a_shot_comes_into_the_room_behind_the_hull() {
+    // The hold of the Kestrel: floor at 15.1, 2.6 m from its middle to the wall at +z, 2.35 m high;
+    // the hull is 4.15 m out.
+    let hit = |at: Vec3, way: Vec3, mark: Mark| {
+        let scar = Scar {
+            mark,
+            at,
+            way,
+            size: 0.3,
+            since: 0.0,
+        };
+        scar.gash(ship(Class::Kestrel))
+    };
+    let (out, side) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(16.1, 0.0, 4.15));
+    for way in [out * -1.0, out] {
+        // The same hole, whichever way it was shot.
+        let g = hit(side, way, Mark::Hole).unwrap();
+        assert!(near(g.at, Vec3::new(0.0, 16.1, 2.6), 1e-9), "{g:?}");
+        assert!(near(g.out, out, 1e-9) && (g.deep - 1.55).abs() < 0.06);
+    }
+    // At a slant it comes in further aft, still through the same wall.
+    let slant = Vec3::new(-0.3, 0.0, -1.0) / 1.09_f64.sqrt();
+    let g = hit(side, slant, Mark::Hole).unwrap();
+    assert!(near(g.at, Vec3::new(0.0, 16.1 - 0.3 * 1.55, 2.6), 1e-9));
+    // Dents are not open, and behind the engine there are no rooms.
+    assert_eq!(hit(side, out, Mark::Dent), None);
+    assert_eq!(
+        hit(Vec3::new(-15.0, 0.0, 4.0), out * -1.0, Mark::Hole),
+        None
+    );
 }

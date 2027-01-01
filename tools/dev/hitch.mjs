@@ -105,6 +105,28 @@ const WAYS = {
   up: { ship: "Kestrel", start: "flight-stay", act: async (page) => {
     if (await page.getByTestId("walk-stand").count()) await tap(page, "walk-stand");
   }, s: 3 },
+  // Shots that come into the room one is in (AP-91): half a second apart, each cuts the walls anew.
+  gash: { ship: "Kestrel", start: "flight-stay", act: async (page) => {
+    await walks(page);
+    await until(page, () => R.bridge);
+    await page.evaluate(() => {
+      S.getUp();
+      const all = [];
+      const update = R.bridge.update.bind(R.bridge);
+      let n = 0;
+      R.bridge.update = (...a) => {
+        if (n++ % 30 === 29 && all.length < 8) {
+          const i = all.length;
+          all.push({ mark: i % 2, at: { x: 0, y: 0, z: 0 }, way: { x: 0, y: 0, z: 1 }, size: [0.5, 0.14, 0.9, 0.08][i % 4], ageS: 0,
+            inside: { at: { x: 1.2 - 0.35 * i, y: 23.4 + 0.3 * (i % 4), z: -1.5 }, out: { x: 0, y: 0, z: -1 }, deep: 1 + 0.1 * i } });
+        }
+        Object.assign(a.at(-1), { worn: [{ id: S.view.id, version: all.length, part: 0 }], scars: () => all });
+        update(...a);
+      };
+      R.stroll.yaw = 1.7;
+      S.walk.facingRad = 1.7;
+    });
+  }, s: 6 },
   dock: { ship: "Kestrel", start: "flight-start-dock", act: () => {}, s: 30 },
   // Whoever else comes and goes at a big station, in three minutes.
   traffic: { ship: "Kestrel", start: "flight-start-dock", act: (page) => page.evaluate(() => S.setInput("tool", {

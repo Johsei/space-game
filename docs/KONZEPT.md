@@ -440,13 +440,13 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
 - *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
 
-**Löcher, wo es trifft (E-078, von außen umgesetzt, innen offen: AP-91):** Jeder Treffer hinterlässt eine bleibende Spur, genau dort, wo er saß:
+**Löcher, wo es trifft (E-078, umgesetzt mit AP-78, AP-79 und AP-91):** Jeder Treffer hinterlässt eine bleibende Spur, genau dort, wo er saß:
 - *Eine Liste je Schiff:* Ort, Richtung, Größe, Zeit und Art (Kerbe, Durchschuss, Krater, Delle, Brandfleck). Höchstens 24 je Schiff, für alle Spieler gleich. Was sich berührt, wächst zusammen, bis höchstens 4,5 m.
 - *Größe:* Sie hängt am Geschoss, von 0,12 m für ein kleines Geschoss bis 1,6 m für die Explosion einer Rakete. Wo die Hülle offen ist, hält sie nichts mehr auf.
 - *Folgen:* Unter der halben Hülle trägt das Gerippe weniger Schub, am Ende noch 40 %. Kabine und Tank lecken aus dem nächsten Loch.
 - *Im Bild:* ausgefranste Ränder, die glühen und abkühlen, verbogene Bleche, Ruß, blankes Metall, dahinter Spanten und Leitungen. Heile Schiffe kosten dabei nichts.
 - *Reparieren* schließt die größten Spuren zuerst. Im Universum bleiben sie bis dahin.
-- *Noch offen (AP-91):* dasselbe Loch im Raum dahinter, mit Blick auf die Sterne.
+- *Von innen:* Liegt hinter der Hülle ein Raum, klafft dort dasselbe Loch in der Wand: verbogenes Blech, abgerissene Kabel, dahinter die Sterne. Solange es frisch ist, glüht der Rand, und die Luft zieht hinaus. Ein Geschoss kommt bis zu 10 m weit durch, eine Explosion reißt nur auf, was nah an der Hülle liegt.
 
 **Schüsse treffen alles (E-079, umgesetzt mit AP-79) 🧑:** Stationen, geparkte und zivile Schiffe und die eigene Seite sind im Weg wie jeder andere.
 - *Deckung:* Hinter einer Station ist man sicher.

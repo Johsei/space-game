@@ -9,6 +9,7 @@
 //! torn off has no weight.
 
 use crate::class::Ball;
+use crate::inside::{Gash, Plan};
 use crate::scenery::STATIONS;
 use crate::vec3::Vec3;
 
@@ -22,6 +23,10 @@ pub const WORN: f64 = 0.55;
 pub const COLD: f64 = -1000.0;
 /// The crews of stations and civil vessels close a scar so long after it was made, s.
 pub const MENDED: f64 = 1200.0;
+/// So far a round goes on through what lies between the hull and a room, m.
+const THROUGH: f64 = 10.0;
+/// So far a warhead tears open what is behind the hull, m, and twice its radius.
+const BLOWN: f64 = 2.0;
 /// The hull loses this much to heat before it shows.
 const SINGED: f64 = 0.01;
 
@@ -75,6 +80,22 @@ pub struct Scar {
 impl Scar {
     fn area(&self) -> f64 {
         self.size * self.size
+    }
+
+    /// Where it is open into a room of a ship with this plan: a round goes on until there, a
+    /// warhead only tears what is close.
+    #[must_use]
+    pub fn gash(&self, plan: &Plan) -> Option<Gash> {
+        let far = match self.mark {
+            Mark::Hole => THROUGH,
+            Mark::Crater => BLOWN + 2.0 * self.size,
+            _ => return None,
+        };
+        // What went out again came from the room.
+        let in_or_out = [self.way, self.way * -1.0];
+        in_or_out
+            .into_iter()
+            .find_map(|way| plan.pierced(self.at, way, far))
     }
 
     /// Two become one that is as large as both.
