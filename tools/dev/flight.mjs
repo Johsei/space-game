@@ -769,7 +769,7 @@ try {
         const o = R.spied;
         const people = S.now.foot.people;
         const away = (p) => Math.hypot(p.at.x - w.at.x, 3 * (p.at.y - w.at.y), p.at.z - w.at.z);
-        if (o.who === "walker") o.who = people.filter((p) => Math.hypot(p.velocity.x, p.velocity.z) > 0.5).sort((a, b) => away(a) - away(b))[0]?.id ?? "walker";
+        if (o.who === "walker") o.who = people.filter((p) => Math.hypot(p.velocity.x, p.velocity.z) > 0.5 && Math.abs(p.at.y - w.at.y) < 1 && away(p) < 30).sort((a, b) => away(a) - away(b))[0]?.id ?? "walker";
         const does = /^does(\d+)$/.exec(o.who);
         if (does) o.who = people.filter((p) => p.doing === Number(does[1]) && Math.abs(p.at.y - w.at.y) < 1).sort((a, b) => away(a) - away(b))[0]?.id ?? o.who;
         const at = o.who === "me" ? w.at : people.find((p) => p.id === Number(o.who))?.at;
