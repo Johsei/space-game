@@ -100,3 +100,4 @@ paths:
 - **Nah liegende Flächen an kilometergroßen Modellen flimmern:** Aus 3 km Entfernung unterscheidet der Tiefenpuffer keine 2 m. Fenster 2 m vor die Wand, Rückseiten als eigene, nach hinten gedrehte Fläche (`tidewater.ts`).
 - **Bilder der Karte im Werkzeug:** `setRunning(false)` gibt das Bild frei. Für ein Foto nur die nächste Zeichnung absagen (`shoot` in `flight.mjs`).
 - **Neues Geräusch (E-072):** erst in `src/combat/hearing.ts` festlegen, wer es wodurch hört (`air`, `hull`, `radio`), dann den Klang in `src/combat/sound.ts`. Was draußen geschieht, bekommt keinen Ton. Anhören kann es ein Agent nicht: mit einem `OfflineAudioContext` im Browser rechnen (die Klasse nimmt ihn an) und Pegel vergleichen.
+- **Seiten bleiben hinter dem Flug stehen:** Wer vom Konto an Bord geht, hat dessen Seite weiter im Dokument, verdeckt und mit denselben `testID`. Browser-Tests suchen deshalb innerhalb von `panel-<Name>`, sonst prüfen sie die alte Seite.

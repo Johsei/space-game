@@ -117,7 +117,7 @@ export type IconName = keyof typeof SHAPES;
 
 export function Icon({ name, color, size = 24 }: { name: IconName; color: string; size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
       <Sign name={name} color={color} />
     </Svg>
   );

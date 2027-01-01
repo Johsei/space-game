@@ -12,7 +12,8 @@ const { origin, device, run } = await start({ width, height, graphics: "low", pi
 
 await run(async () => {
   const a = await device();
-  const text = (id) => a.page.getByTestId(id).first().innerText();
+  /** What is in a panel on board: the page with the account stays behind it, out of sight, with the same names. */
+  const on = (panel, id) => a.page.getByTestId(`panel-${panel}`).getByTestId(id);
   const all = (start) => a.page.locator(`[data-testid^="${start}"]`);
   await a.page.goto(origin);
   await a.page.getByTestId("newcomer").waitFor({ timeout: PATIENCE });
@@ -35,17 +36,17 @@ await run(async () => {
   await a.page.waitForTimeout(1500);
   await a.shot("berth");
   await grab(a.page);
-  // Every picture takes long here. But after a screenshot a page without them stands still.
-  if (!args.includes("--shots")) await draw(a.page, false);
+  // Every picture takes long here.
+  await draw(a.page, false);
   await a.tap("universe-jobs");
   await a.has("panel-jobs", "Angebote an Carillon");
   await a.shot("board");
-  const take = all("take-").first();
+  const take = a.page.getByTestId("panel-jobs").locator('[data-testid^="take-"]').first();
   const id = (await take.getAttribute("data-testid")).slice(5);
   await take.click();
-  await a.page.getByTestId(`task-${id}`).waitFor({ timeout: PATIENCE });
-  await a.page.getByTestId(`job-${id}`).waitFor({ state: "detached", timeout: PATIENCE });
-  check(true, `taken: ${(await text(`task-${id}`)).split("\n")[0]}`);
+  await on("jobs", `task-${id}`).waitFor({ timeout: PATIENCE });
+  await on("jobs", `job-${id}`).waitFor({ state: "detached", timeout: PATIENCE });
+  check(true, `taken: ${(await on("jobs", `task-${id}`).innerText()).split("\n")[0]}`);
   await a.shot("taken");
   await a.tap("panel-close");
 
@@ -59,14 +60,17 @@ await run(async () => {
   const station = (await goal.getAttribute("data-testid")).slice(5);
   check(true, `the map knows where it goes: ${station}, "${await goal.innerText()}"`);
   await a.shot("map");
+  const told = a.page.getByText(/Auftrag erledigt/).first().waitFor({ timeout: PATIENCE });
   await a.tap(`travel-${station}`);
-  await a.page.getByTestId("flight-map-close").click({ timeout: PATIENCE }).catch(() => {});
-  await a.page.getByText(/Auftrag erledigt/).first().waitFor({ timeout: PATIENCE });
+  await told;
+  check(true, "arriving delivers it, and says so");
+  const close = a.page.getByTestId("flight-map-close");
+  if (await close.isVisible()) await close.click();
   await a.shot("paid");
   await a.tap("flight-menu");
   await a.tap("flight-account");
-  await a.has("account-entries", "Auftrag");
-  const paid = await text("account-balance");
+  await a.has("panel-account", "Startguthaben");
+  const paid = (await on("account", "account-balance").innerText()).trim();
   check(!paid.startsWith("2.000"), `paid: now ${paid.replace(/\s/g, " ")}`);
   await a.shot("entries");
   await a.tap("panel-close");

@@ -231,10 +231,10 @@ function OnBoard({ session, visible, sound, onLeave }: {
       panels={panels} leave={{ label: "Von Bord", go: onLeave }} status={status} tell={tell} onFrame={onFrame}
       items={(open) => [
         ...(now.passage ? [] : [{
-          icon: "route" as const, label: now.body === SortieBody.Moon ? "Reise zur Erde" : "Reise zum Mond", testID: "flight-passage", onTap: () => open("passage"),
+          icon: "route" as const, label: now.body === SortieBody.Moon ? "Zur Erde" : "Zum Mond", testID: "flight-passage", onTap: () => open("passage"),
         }]),
         ...(mine ? [
-          { icon: "account" as const, label: `Konto: ${credits(mine.balance)}`, testID: "flight-account", onTap: () => open("account") },
+          { icon: "account" as const, label: credits(mine.balance), testID: "flight-account", onTap: () => open("account") },
           { icon: "freight" as const, label: mine.tasks.length > 0 ? `Aufträge (${mine.tasks.length})` : "Aufträge", testID: "flight-jobs", onTap: () => open("jobs") },
         ] : []),
         { icon: "people", label: "Universum", testID: "flight-universe", onTap: () => open("universe") },

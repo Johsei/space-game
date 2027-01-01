@@ -159,7 +159,7 @@ export const flightStyles = StyleSheet.create({
     width: "100%", maxWidth: 460, gap: space.m, padding: space.l, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.86)" }),
   },
   berth: {
-    width: "100%", maxWidth: 460, gap: space.s, padding: space.m, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.8)" }),
+    width: "100%", maxWidth: 560, gap: space.s, padding: space.m, ...frame({ ...LOOKS.plate, fill: "rgba(9, 14, 30, 0.8)" }),
   },
   title: { color: colors.text, fontFamily: typeface, fontSize: 18, fontWeight: "700" },
   value: { color: colors.text, fontFamily: typeface, fontSize: 12, lineHeight: 18, ...shade },
