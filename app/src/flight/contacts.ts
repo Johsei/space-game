@@ -63,6 +63,12 @@ export interface Contact {
   passing: Passing;
 }
 
+/** What another ship is called; in the universe also that its player wants to fight. */
+export function callSign(session: Flight, s: { id: number; armed: boolean; friend: boolean }): string {
+  const name = session.nameOf(s.id);
+  return s.armed && s.friend && name ? `${name} · Waffen frei` : name;
+}
+
 /** Something in sight; nothing once it is gone. */
 export function contactOf(session: Flight, key: string): Contact | undefined {
   const { now, view } = session;
@@ -71,7 +77,7 @@ export function contactOf(session: Flight, key: string): Contact | undefined {
   const [, kind, id] = /^craft:(\w+?)-(.*)$/.exec(key) ?? [];
   if (kind === "ship") {
     const s = now.ships.find((x) => String(x.id) === id);
-    const name = s && session.nameOf(s.id);
+    const name = s && callSign(session, s);
     return s && { name: name ? `${name} · ${SHIP_NAME[s.model]}` : SHIP_NAME[s.model], passing: s.passing };
   }
   if (kind === "vessel") {

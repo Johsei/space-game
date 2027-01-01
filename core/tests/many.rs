@@ -246,10 +246,9 @@ fn ships_that_collide_keep_their_momentum_and_both_are_damaged() {
 }
 
 #[test]
-fn nobody_fights_in_the_harbour() {
+fn a_station_protects_who_casts_off_but_nobody_who_flees_there() {
     let mut s = pair(2, 1_000.0);
     let target = s.fight.crafts[1].id;
-    assert!(s.fight.can_launch(0, target));
     // The same two ships next to the station.
     let move_by = s.station(Station::Highwatch).0 - s.meeting() + Vec3::new(0.0, 800.0, 0.0);
     for c in &mut s.fight.crafts {
@@ -257,15 +256,78 @@ fn nobody_fights_in_the_harbour() {
     }
     s.step(&[IDLE, IDLE]);
     assert!(s.station_distance(0).0 < HARBOUR.0 && s.station_distance(1).0 < HARBOUR.0);
-    assert!(!s.fight.can_launch(0, target));
-    s.launch(0, target);
-    assert!(s.fight.missiles.is_empty());
-    assert_eq!(s.fight.crafts[0].tubes, tubes(Class::Kestrel));
+    assert_eq!(s.targets(0), [target]);
 
-    // Alone near the Earth there are no harbours, attacks reach the ship everywhere.
-    s.harbours = false;
+    // At a port and right after it nobody can be aimed at, until they fire themselves.
+    for i in 0..2 {
+        s.begin(i, Start::Docked(Port::carillon(i as u8)));
+        assert!(!s.may_fire(i));
+        s.undock(i);
+    }
     s.step(&[IDLE, IDLE]);
-    assert!(s.fight.can_launch(0, target));
+    assert!(s.targets(0).is_empty() && s.targets(1).is_empty());
+    s.launch(0, 0);
+    assert_eq!(s.fight.missiles.len(), 1, "a missile after nobody");
+    s.step(&[IDLE, IDLE]);
+    assert!(s.targets(0).is_empty());
+    assert_eq!(s.targets(1), [s.fight.crafts[0].id]);
+}
+
+/// Somewhere near the first vessel that is under way, its player looking at it.
+fn beside_a_vessel() -> (State, Input, u32) {
+    let mut s = State::alone(3, Class::Kestrel, Some(Start::Meeting(0)));
+    let x = *s.vessels.iter().find(|x| !x.docked).expect("traffic");
+    let (r, v) = s.frame(x.body).out(x.r, x.v);
+    let off = Vec3::new(0.0, 0.0, 1_200.0);
+    let ship = &mut s.fight.crafts[0].ship;
+    (ship.r, ship.v) = (r + off, v);
+    ship.attitude = sim::pilot::Attitude::facing(off * (-1.0 / 1_200.0));
+    let mut input = IDLE;
+    let id = sim::scenery::Thing::Vessel(x.number).id();
+    input.controls.target = id;
+    (s, input, id)
+}
+
+#[test]
+fn a_civil_vessel_is_hit_only_by_choice_and_another_one_comes() {
+    let (mut s, input, id) = beside_a_vessel();
+    s.step(&[IDLE]);
+    assert!(s.targets(0).is_empty() && s.fight.aim(0).is_none());
+    s.step(&[input]);
+    assert_eq!(s.targets(0), [id]);
+    assert_eq!(s.fight.aim(0).map(|a| a.id), Some(id));
+    let (mut down, mut fired) = (0, 0);
+    for k in 0..3_600 {
+        if k % 300 == 0 && s.fight.vessel_hull(id) > 0.0 {
+            s.launch(0, id);
+            fired += 1;
+        }
+        s.step(&[input]);
+        down += happened(&s, Happening::ShipDown).len();
+    }
+    assert_eq!(down, 1, "{fired} missiles, {}", s.fight.vessel_hull(id));
+    let there = |s: &State| {
+        let mut all = s.vessels.iter();
+        all.any(|x| sim::scenery::Thing::Vessel(x.number).id() == id)
+    };
+    assert!(!there(&s) && s.targets(0).is_empty());
+    assert_eq!(s.fight.crafts[0].tally.ships_down, 0);
+    // Twenty minutes later, where nobody looks.
+    s.fight.steps += (sim::wear::MENDED / STEP.0) as u32;
+    s.fight.crafts[0].ship.r = s.fight.crafts[0].ship.r * 1.5;
+    s.step(&[IDLE]);
+    s.step(&[IDLE]);
+    assert!(there(&s) && s.fight.harmed.is_empty());
+}
+
+#[test]
+fn guns_wear_a_civil_vessel_down() {
+    let (mut s, mut input, id) = beside_a_vessel();
+    input.controls.fire = true;
+    for _ in 0..600 {
+        s.step(&[input]);
+    }
+    assert!(s.fight.vessel_hull(id) < 1.0);
 }
 
 #[test]

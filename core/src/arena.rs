@@ -110,6 +110,8 @@ pub enum Order {
     Dress(Gear),
     /// Something for the crew to bear more g.
     Dose,
+    /// Ready to fight, or no longer; in the universe only, see [`State::arm`].
+    Arm(bool),
     /// Over to this ship and through its hull: in a pod with some of the crew, or alone in a suit.
     GoOver(u32, bool),
 }
@@ -193,6 +195,7 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::GetIn(to) => world.get_in(i, to),
         Order::Dress(gear) => world.dress(i, gear),
         Order::Dose => world.dose(i),
+        Order::Arm(on) => world.arm(i, on),
         Order::GoOver(target, pod) => world.go_over(i, target, pod),
     }
 }
@@ -414,6 +417,9 @@ impl Arena {
     pub fn hand_over(&mut self, id: u32, pilot: Pilot) {
         if let Some(i) = self.index(id) {
             self.seats[i].pilot = pilot;
+            if pilot != Pilot::Player {
+                self.world.disarm(i);
+            }
         }
     }
 

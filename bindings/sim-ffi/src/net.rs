@@ -494,6 +494,12 @@ impl RoomClient {
         open(&self.0).order(Order::Dose);
     }
 
+    /// The player wants to fight, or no longer; in a universe only. Not as long as something is
+    /// after the ship or sent by it.
+    pub fn arm(&self, on: bool) {
+        open(&self.0).order(Order::Arm(on));
+    }
+
     /// Fills up and mends the ship; in a universe only.
     pub fn refit(&self) {
         open(&self.0).order(Order::Refit);

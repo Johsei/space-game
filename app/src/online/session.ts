@@ -394,6 +394,19 @@ export class UniverseSession extends OnlineSession {
     this.client.buy(ware);
   }
 
+  override advance(dt: number): Moment {
+    const moment = super.advance(dt);
+    // The server may have put the weapons away: whoever is gone for a moment does not fight.
+    this.armed = this.now.armed;
+    return moment;
+  }
+
+  /** Ready to fight, or no longer. Only others who are can hit the ship then, and it can hit only them. */
+  arm(on: boolean): void {
+    this.client.arm(on);
+    this.onChange();
+  }
+
   /** Fills up and mends. For testing it works anywhere. */
   refit(): void {
     this.client.refit();

@@ -1,4 +1,5 @@
 // German words for the rooms (E-017: the core only gives facts).
+import { VESSELS } from "@/combat/words";
 import { type CombatEvent, CombatHappening } from "@/core/combat";
 import { type RoomEntry, RoomMode, RoomPilot, RoomRefusal, type RoomSetup, RoomSkill, type RoomView } from "@/core/room";
 
@@ -55,7 +56,7 @@ export function shotDown(events: readonly CombatEvent[], me: number | undefined,
   const downs = events.filter((e) => e.what === CombatHappening.ShipDown);
   const e = downs.find((x) => x.to === me) ?? downs.find((x) => x.by === me) ?? downs[0];
   if (e === undefined) return undefined;
-  const [victim, by] = [nameOf(e.to), nameOf(e.by)];
+  const [victim, by] = [e.to >= VESSELS ? "Ziviles Schiff" : nameOf(e.to), nameOf(e.by)];
   if (e.to === me) return { text: by === "" ? "Schiff verloren" : `${by} hat dich abgeschossen`, bad: true };
   if (e.by === me) return { text: `${victim} abgeschossen!`, bad: false };
   return { text: by === "" ? `${victim} ist verloren` : `${by} hat ${victim} abgeschossen`, bad: false };
@@ -65,7 +66,7 @@ export function shotDown(events: readonly CombatEvent[], me: number | undefined,
 export function waveLine(wave: number, pauseS: number, raid = false): string {
   if (raid) return pauseS > 0 ? "Beute in Sicht" : `Beute ${wave}`;
   // The core holds the last moment before a wave until somebody can be attacked.
-  if (pauseS > 0 && pauseS < 0.1) return `Welle ${wave + 1} wartet vor der Schutzzone`;
+  if (pauseS > 0 && pauseS < 0.1) return `Welle ${wave + 1} wartet, bis du weiter draußen bist`;
   if (pauseS <= 0) return `Welle ${wave}`;
   return `Welle ${wave + 1} in ${Math.ceil(pauseS)} s`;
 }

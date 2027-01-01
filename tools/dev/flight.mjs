@@ -32,7 +32,7 @@
 //         lever                        stop with a real finger: the lever moves along and glows, and a finger on it ends stop
 //         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
 //                                      to build it again and to fly on
-//         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
+//         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship; "picked": the chosen one
 //         scars:24,3                   the own ship has this many scars, 3 s old (E-078); the same ones each time
 //         struck:0,1,82,425,0,40      scars on part 1 of station 0, 82 m from its axis and 425 m high, camera 40 m before number 0;
 //                                     station -1: the civil vessel 1 of the list, at x and y of its hull
@@ -805,18 +805,26 @@ try {
     }, arg === "up");
     else if (what === "near") {
       await page.evaluate((name) => {
-        R.spied = name;
+        R.spied = name === "picked" ? S.picked.replace("craft:vessel-", "") : name;
         if (R.usual) return;
         R.usual = R.moveCamera.bind(R);
         R.moveCamera = (...a) => {
           R.usual(...a);
           const i = S.now.traffic.findIndex((v) => v.name === R.spied);
-          if (i < 0) return;
+          if (i < 0) {
+            // Shot down: still to where it was.
+            if (!R.spiedFrom) return;
+            R.camera.position.copy(R.spiedFrom.from);
+            R.camera.lookAt(R.spiedFrom.at);
+            R.camera.updateMatrixWorld();
+            return;
+          }
           const [at, v] = [R.dir.clone().copy(S.around.traffic[i]), S.now.traffic[i]];
           const long = [26, 48, 44, 18, 150, 7, 32][v.kind];
           R.camera.position.set(-0.75, 0.4, 0.6).multiplyScalar(1.5 * long).applyQuaternion(R.camera.quaternion.clone().set(v.attitude.x, v.attitude.y, v.attitude.z, v.attitude.w)).add(at);
           R.camera.lookAt(at);
           R.camera.updateMatrixWorld();
+          R.spiedFrom = { from: R.camera.position.clone(), at: at.clone() };
         };
       }, arg);
     } else if (what === "bare") await page.addStyleTag({ content: "body * { visibility: hidden } canvas { visibility: visible } canvas ~ canvas { visibility: hidden }" });

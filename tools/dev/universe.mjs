@@ -68,6 +68,16 @@ await run(async () => {
   check(true, "Ben sees from his bridge how Ada leaves the station");
   await a.until(() => S.view.fuel < 0.999);
   await a.page.evaluate((x) => S.setInput("tool", x), REST);
+  // Whoever wants to fight says so in the menu, and everybody sees it; then they think better of it.
+  await a.tap("flight-menu");
+  await a.tap("flight-armed");
+  await a.until(() => S.now.armed && S.armed);
+  await b.until(() => S.now.ships[0].armed);
+  await a.shot("armed");
+  await a.tap("flight-menu");
+  await a.tap("flight-armed");
+  await b.until(() => !S.now.ships[0].armed);
+  check(true, "Ada can unlock her weapons and lock them again, and Ben knows of it");
   if (!quick) {
     await b.tap("flight-menu");
     await b.tap("flight-map");

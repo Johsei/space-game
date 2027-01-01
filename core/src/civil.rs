@@ -108,6 +108,21 @@ impl Kind {
         }
     }
 
+    /// How much harder a hit is on it than on a Kestrel (see [`crate::class::Class::harm`]): nobody
+    /// has armoured them, but the big ones are big.
+    #[must_use]
+    pub const fn harm(self) -> f64 {
+        match self {
+            Self::Pod => 6.0,
+            Self::Tug => 3.0,
+            Self::Ferry => 2.0,
+            Self::Tanker => 1.6,
+            Self::Hauler => 1.5,
+            Self::Patrol => 1.2,
+            Self::Freighter => 0.6,
+        }
+    }
+
     /// The hull as spheres in body axes.
     #[must_use]
     pub const fn hull(self) -> &'static [Ball] {

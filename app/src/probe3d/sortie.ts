@@ -7,7 +7,7 @@ import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
 import { type CombatView, Danger, type Passing, type WearView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieBody, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
-import { boatName, passingStation, stationKey, STATIONS_AT } from "@/flight/contacts";
+import { boatName, callSign, passingStation, stationKey, STATIONS_AT } from "@/flight/contacts";
 import type { Flight, Surroundings } from "@/flight/flight";
 import { Roll, type Rolled } from "@/flight/roll";
 import { BOARDERS, type SignShape } from "@/flight/signs";
@@ -86,6 +86,8 @@ const { Carillon: MAIN, Highwatch: WATCH, Longshore: SHORE, Tidewater: TIDE } = 
 const SEEN: Record<SortieStation, number> = { [MAIN]: 60_000, [WATCH]: 60_000, [SHORE]: 60_000, [TIDE]: 400_000 };
 /** From here on, m, the small parts of a station are left out. */
 const DETAIL: Record<SortieStation, number> = { [MAIN]: 3200, [WATCH]: 1800, [SHORE]: 1000, [TIDE]: 5200 };
+/** With the weapons unlocked, civil vessels as near as this can be tapped, m. */
+const AIMED = 12_000;
 /** Names of civil vessels are shown from the one distance to the other, m, and how many. */
 const NAMED: readonly [number, number, number] = [70, 1800, 3];
 /** So long the camera takes to get back behind the ship, s. */
@@ -1230,7 +1232,7 @@ export class SortieRenderer extends CombatRenderer {
       this.contacts.push({ key, mark });
       const hunter = session.hunt?.doneS === undefined ? session.hunt?.hunters.find((h) => h.id === s.id) : undefined;
       return {
-        mark, name: hunter ? MOOD_NAME[hunter.mood] : session.nameOf(s.id), watch: hunter && { notice: hunter.notice, color: MOOD_COLOR[hunter.mood] }, distance: p.length(), hull: s.hull, friend: s.friend,
+        mark, name: hunter ? MOOD_NAME[hunter.mood] : callSign(session, s), watch: hunter && { notice: hunter.notice, color: MOOD_COLOR[hunter.mood] }, distance: p.length(), hull: s.hull, friend: s.friend,
         marked: this.marked(s.id), sheltered: s.sheltered, passing: fear(s.passing), ...this.chosen(key, s.passing),
       };
     });
@@ -1287,7 +1289,7 @@ export class SortieRenderer extends CombatRenderer {
     const add = (key: string, p: THREE.Vector3, radius: number, passing: Passing, sign: SignShape, words: string, named: boolean) => {
       const told = fear(passing);
       const picked = session.picked === key;
-      const first = told.danger !== Danger.Clear || (picked && !now.threatened);
+      const first = told.danger !== Danger.Clear || (picked && (session.armed || !now.threatened));
       if (!first && (!named || now.threatened)) return;
       const mark = this.mark(p);
       if (mark.inside ? !this.clear(p) && told.danger === Danger.Clear : !first) return;
@@ -1302,7 +1304,9 @@ export class SortieRenderer extends CombatRenderer {
     now.traffic.forEach((v, i) => {
       if (v.docked) return;
       const p = vec(around.traffic[i]);
-      add(`craft:vessel-${v.name}`, p, 25, v.passing, "vessel", `${v.name} · ${VESSEL_KIND[v.kind]}`, p.length() > from && p.length() < to);
+      // Whoever wants to fight can aim at all of them, with a name or without.
+      if (session.armed && p.length() < AIMED) this.contacts.push({ key: `craft:vessel-${v.name}`, mark: this.mark(p) });
+      add(`craft:vessel-${v.name}`, p, 25, v.passing, "vessel", `${v.name} · ${VESSEL_KIND[v.kind]}${v.hull < 1 ? ` · ${Math.ceil(v.hull * 100)} %` : ""}`, p.length() > from && p.length() < to);
     });
     const vessels = found.sort((a, b) => Number(b.first) - Number(a.first) || a.far - b.far).splice(0).slice(0, most);
     for (const s of this.stations) {
