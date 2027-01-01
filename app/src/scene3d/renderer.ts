@@ -73,6 +73,8 @@ export interface RendererOptions {
   ownOrbit?: (et: number) => SortieOrbit | undefined;
   /** The orbit through a place with a velocity, both from the centre of this body. */
   path?: (body: "earth" | "moon", position: Vec, velocity: Vec) => SortieOrbit;
+  /** The orbit of a station, from the centre of what it goes round. */
+  stationPath: (key: StationKey, et: number) => { body: "earth" | "moon"; path: SortieOrbit };
   /** Orbits that come lower than this end in the air, m. */
   burnHeightM?: number;
   /** A flight that is going on: asked for every picture, from the centre of the Earth. In place of
@@ -125,6 +127,8 @@ const LOOKS: Record<Exclude<SceneKey, "sun" | "earth">, Look> = {
 
 const SHIP_COLOR = "#7dffb0";
 const PLACE_COLOR = "#9fb4e0";
+/** The orbit of a chosen station. */
+const CHOSEN_COLOR = "#8ad8ff";
 const OTHER_COLOR = "#ffd27a";
 const FOE_COLOR = "#ff6b5e";
 const VESSEL_COLOR = "#b9c6d8";
@@ -161,6 +165,9 @@ const ARROWS_KM = 200;
 const IN_PICTURE = /^(own|other-.*|carillon|highwatch|longshore|tidewater)$/;
 /** Milliseconds between two looks at an orbit, from outside and under way. */
 const ORBIT_AGAIN = { still: 15_000, live: 200 };
+/** The same for what is chosen: from nearby an engine at work must not leave the line beside the ship. */
+const CHOSEN_AGAIN = { near: 100, far: 2000 };
+const NEARBY_KM = 2000;
 
 /** Places and the ship's route are shown when the camera is this close to the Earth (km). */
 const REGION_RANGE_KM = 3e6;
@@ -265,7 +272,8 @@ export class SolarRenderer {
   /** Way of the own ship around the Earth, and of the one that was picked. */
   private tide?: THREE.Group;
   private own?: { at: number; path?: SortieOrbit };
-  private other?: { at: number; id: string; path: SortieOrbit };
+  /** That of whatever is chosen, and how often it was asked for. */
+  private chosen?: { at: number; key: FocusKey; way: ReturnType<SolarRenderer["wayOf"]> };
   private plane?: PlaneKey;
   private picked?: FocusKey;
   private told = "";
@@ -550,7 +558,7 @@ export class SolarRenderer {
   }
 
   /** From where the camera is now, also in the middle of another flight. */
-  private fly(key: FocusKey, km?: number) {
+  private fly(key: FocusKey, km?: number, direction?: THREE.Vector3) {
     const f = this.frame(this.opt.now());
     const old = this.flight;
     const from: Anchor = old ? { from: old.from, to: this.focus, share: old.share } : this.focus;
@@ -559,7 +567,7 @@ export class SolarRenderer {
     const to = km ?? this.defaultDistance(key, f);
     const way = journey(this.eye.position.length(), to, gap);
     const look = this.camera.quaternion.clone();
-    const toDir = this.viewDirection(key, f);
+    const toDir = direction ?? this.viewDirection(key, f);
     const turned = new THREE.Vector3(0, 0, 1).applyQuaternion(look).angleTo(toDir);
     this.flight = {
       from, start: performance.now(), seconds: Math.min(Math.max(1.2, 0.6 * way.length, turned), 5.5), way, share: 0, look, to,
@@ -577,9 +585,59 @@ export class SolarRenderer {
     this.covered = [left, bottom];
   }
 
+  /** Something is suddenly elsewhere: nothing looked up before counts any more. */
+  lookAgain() {
+    const et = Math.floor(this.opt.now());
+    this.a = this.opt.sample(et);
+    this.b = this.opt.sample(et + 1);
+    this.own = this.chosen = undefined;
+  }
+
   /** Draws a ring around this one, and its orbit. */
   setPicked(key: FocusKey | undefined) {
     this.picked = key;
+  }
+
+  /** All of the orbit this one is on, with what it goes round in the middle. */
+  showOrbit(key: FocusKey) {
+    const f = this.frame(this.opt.now());
+    const way = this.wayOf(key, f, this.opt.now());
+    if (!way) return;
+    const reach = Math.max(...way.points.map((p) => p.length()));
+    // Looked at from above, and from the side of the Sun. On a screen held upright there is less room to the sides.
+    const [a, b] = [way.points[0], way.points[Math.floor(way.points.length / 4)]];
+    const up = a.clone().cross(b).normalize();
+    const middle = this.positionOf(way.around, f);
+    const toSun = new THREE.Vector3(-middle.x, -middle.y, -middle.z);
+    if (toSun.lengthSq() === 0) toSun.copy(a);
+    if (up.dot(toSun) < 0 && way.around !== "sun") up.negate();
+    else if (way.around === "sun" && up.z < 0) up.negate();
+    toSun.addScaledVector(up, -up.dot(toSun)).normalize();
+    this.picked = key;
+    this.fly(way.around, 2.9 * reach * Math.max(1, Math.min(1 / this.camera.aspect, 2)) ** 0.8, up.multiplyScalar(1.1).add(toSun).normalize());
+  }
+
+  /** The way this one goes round something else, km from the middle of that. */
+  private wayOf(key: FocusKey, f: Frame, et: number): { around: SceneKey; points: THREE.Vector3[]; burnt?: SortieOrbit } | undefined {
+    const flat = (path: SortieOrbit, around: SceneKey) => ({ around, points: path.points.map((p) => new THREE.Vector3(p.x / 1000, p.y / 1000, p.z / 1000)), burnt: path });
+    if (key === "own") {
+      const path = this.opt.ownOrbit?.(et);
+      return path && flat(path, f.near?.body ?? "earth");
+    }
+    if (isCraft(key)) {
+      const c = this.craft(key, f);
+      if (!c || !("velocity" in c) || !this.opt.path) return undefined;
+      const body = bodyOf(c.position, f);
+      return flat(this.opt.path(body, sub(c.position, f.bodies.get(body)!.position), c.velocity), body);
+    }
+    if (isStation(key)) {
+      const s = this.opt.stationPath(key, et);
+      return flat(s.path, s.body);
+    }
+    const line = this.orbitObjects.get(key as SceneKey);
+    if (!line) return undefined;
+    const at = line.line.geometry.getAttribute("position");
+    return { around: line.around, points: Array.from({ length: at.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(at, i)) };
   }
 
   /** Overview of the planets: focus on the Sun, from far out. */
@@ -1072,10 +1130,13 @@ export class SolarRenderer {
     const clock = performance.now();
     const again = live ? ORBIT_AGAIN.live : ORBIT_AGAIN.still;
     if (!this.own || clock - this.own.at > again) this.own = { at: clock, path: this.opt.ownOrbit?.(et) };
-    const picked = this.picked && isCraft(this.picked) ? this.craft(this.picked, f) : undefined;
-    if (!picked || !("velocity" in picked) || picked.docked || !this.opt.path) this.other = undefined;
-    else if (this.other?.id !== picked.id || clock - this.other.at > 1000) {
-      this.other = { at: clock, id: picked.id, path: this.opt.path(bodyOf(picked.position, f), sub(picked.position, f.bodies.get(bodyOf(picked.position, f))!.position), picked.velocity) };
+    // What is picked, else what the camera looks at, shows its orbit from any distance.
+    const key = fps ? undefined : this.picked ?? this.focus;
+    const gone = key === undefined || (isCraft(key) && !this.craft(key, f));
+    const at = gone ? undefined : rel(this.positionOf(key, f));
+    if (gone || !at) this.chosen = undefined;
+    else if (this.chosen?.key !== key || clock - this.chosen.at > (at.distanceTo(this.camera.position) < NEARBY_KM ? CHOSEN_AGAIN.near : CHOSEN_AGAIN.far)) {
+      this.chosen = { at: clock, key, way: this.wayOf(key, f, et) };
     }
 
     /** What the own ship flies round. */
@@ -1092,8 +1153,22 @@ export class SolarRenderer {
       const ground = low.findIndex((x) => x < 0);
       paths.push({ points: path.points.slice(0, ground < 0 ? undefined : ground).map(about), color, strength, burns: (i) => home === "earth" && low[i] < burnHeightM });
     };
-    add(this.other?.path, picked?.position, picked && "foe" in picked && picked.foe ? FOE_COLOR : OTHER_COLOR);
-    add(this.own.path, own?.position, SHIP_COLOR);
+    if (key !== "own") add(this.own.path, own?.position, SHIP_COLOR);
+    // Last, over the others
+    const way = this.chosen?.way;
+    if (way && key && at) {
+      const middle = rel(f.bodies.get(way.around)!.position);
+      const low = way.burnt && way.points.map((p) => p.length() - f.bodies.get(way.around)!.eqR / 1000);
+      const ground = low?.findIndex((x) => x < 0) ?? -1;
+      const craft = isCraft(key) ? this.craft(key, f) : undefined;
+      const body = f.bodies.get(key as SceneKey);
+      paths.push({
+        points: way.points.slice(0, ground < 0 ? undefined : ground).map((p) => p.clone().add(middle)), strength: 1,
+        color: key === "own" ? SHIP_COLOR : isStation(key) ? CHOSEN_COLOR : body ? this.opt.colors[key as SceneKey] ?? PLACE_COLOR : craft && "foe" in craft && craft.foe ? FOE_COLOR : OTHER_COLOR,
+        burns: way.around === "earth" && low ? (i) => low[i] < burnHeightM / 1000 : undefined,
+        round: { at, km: isStation(key) ? 1.25 * STATION_KM[key] : body ? 1.03 * body.eqR / 1000 : 0.75 * ((craft ?? own) as OwnSnapshot).lengthM / 1000 },
+      });
+    }
 
     const notes: Sheet["notes"] = [];
     const o = this.own.path;
@@ -1147,7 +1222,8 @@ export class SolarRenderer {
       if (own) signs.push(sign("own", "ship", own, SHIP_COLOR, own.lengthM / 1000, { nose: nose(own) }));
     }
 
-    const bodies = (["earth", "moon"] as const).map((k) => ({ c: rel(f.bodies.get(k)!.position), r: f.bodies.get(k)!.eqR / 1000 }));
+    const around = way?.around;
+    const bodies = (["earth", "moon", ...(around && around !== "earth" && around !== "moon" ? [around] : [])] as const).map((k) => ({ c: rel(f.bodies.get(k)!.position), r: f.bodies.get(k)!.eqR / 1000 }));
     drawChart(this.lines, {
       camera: this.camera, width: this.host.clientWidth, height: this.host.clientHeight, bodies, plane, paths, signs, notes,
       reaches: fps ? [] : (near?.reaches ?? []).map(({ position, radiusM, ...r }) => ({ ...r, at: rel(position), km: radiusM / 1000 })),
@@ -1425,7 +1501,11 @@ export class SolarRenderer {
     // Those with a name, the nearest first
     const blips = !ownAt ? [] : f.near!.blips.filter((b) => b.name !== "" && b.kind !== "missile")
       .map((b) => ({ b, d: len(sub(b.position, ownAt)) })).sort((x, y) => x.d - y.d).slice(0, BLIPS);
-    for (const item of this.items) {
+    // What is picked is named before all others.
+    const { picked } = this;
+    const other = picked && isCraft(picked) ? (f.near?.others ?? []).findIndex((s) => `craft:${s.id}` === picked) : -1;
+    const named = this.items.find((i) => i.key === (other < 0 ? picked : `other-${other}`));
+    for (const item of named ? [named, ...this.items.filter((i) => i !== named)] : this.items) {
       let world: THREE.Vector3 | undefined;
       let radius = 0;
       let key = item.key as FocusKey;

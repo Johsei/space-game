@@ -32,6 +32,48 @@ export interface Path {
   strength: number;
   /** Red from here on down to the next point: for points in air that burns. */
   burns?: (i: number) => boolean;
+  /** What flies on it: the line stops at it instead of running through its picture. */
+  round?: { at: THREE.Vector3; km: number };
+}
+
+/** A piece of a line this close to the eye, in lengths of itself, is bent like the curve it stands for. */
+const CLOSE = 3;
+const BENDS = 24;
+
+/** The piece between two points of a curve in smaller ones if the eye is so close to it that it would show its corners
+ *  (Catmull and Rom). On a circle of 160 points it is off by a few metres for a low orbit, instead of kilometres. */
+export function bent(points: readonly THREE.Vector3[], i: number, eye: THREE.Vector3): THREE.Vector3[] {
+  const [a, b] = [points[i - 1], points[i]];
+  const long = a.distanceTo(b);
+  const nearest = new THREE.Line3(a, b).closestPointToPoint(eye, true, new THREE.Vector3());
+  if (nearest.distanceTo(eye) > CLOSE * long) return [a, b];
+  const n = points.length;
+  const closed = points[0].distanceTo(points[n - 1]) < 1e-3 * long;
+  // Past the end of an open one it goes on straight.
+  const before = points[i - 2] ?? (closed ? points[n - 2] : a.clone().multiplyScalar(2).sub(b));
+  const after = points[i + 1] ?? (closed ? points[1] : b.clone().multiplyScalar(2).sub(a));
+  const curve = new THREE.CatmullRomCurve3([before, a, b, after], false, "catmullrom", 0.5);
+  // Closer together where the eye is.
+  const t = THREE.MathUtils.clamp(nearest.clone().sub(a).dot(b.clone().sub(a)) / (long * long), 0, 1);
+  const ease = (x: number) => x * x * x;
+  const shares = [...new Set([
+    ...Array.from({ length: BENDS }, (_, k) => t * (1 - ease(1 - k / BENDS))),
+    ...Array.from({ length: BENDS + 1 }, (_, k) => t + (1 - t) * ease(k / BENDS)),
+  ])].sort((x, y) => x - y);
+  return shares.map((x) => curve.getPoint((1 + x) / 3));
+}
+
+/** The parts of a piece outside of a ball, as shares from and to. */
+export function outside(a: THREE.Vector3, b: THREE.Vector3, ball?: { at: THREE.Vector3; km: number }): [number, number][] {
+  if (!ball) return [[0, 1]];
+  const way = b.clone().sub(a);
+  const from = a.clone().sub(ball.at);
+  const [p, q] = [from.dot(way) / way.lengthSq(), (from.lengthSq() - ball.km * ball.km) / way.lengthSq()];
+  const root = p * p - q;
+  if (!(root > 0)) return [[0, 1]];
+  const [t0, t1] = [-p - Math.sqrt(root), -p + Math.sqrt(root)];
+  if (t1 <= 0 || t0 >= 1) return [[0, 1]];
+  return ([[0, t0], [t1, 1]] as [number, number][]).filter(([x, y]) => y > x);
 }
 
 export interface Sheet {
@@ -84,6 +126,16 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
       x: ((m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]) / deep + 1) * 0.5 * w,
       y: (1 - (m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]) / deep) * 0.5 * h,
     };
+  };
+  /** Both ends on the screen, of that part of a piece that lies before the camera. */
+  const ahead = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate();
+  const before = (a: THREE.Vector3, b: THREE.Vector3) => {
+    const least = camera.near;
+    const [da, db] = [a, b].map((p) => ahead.dot(p) - ahead.dot(eye));
+    if (da < least && db < least) return undefined;
+    const cut = (from: THREE.Vector3, to: THREE.Vector3, x: number, y: number) => (x < least ? from.clone().lerp(to, (least - x) / (y - x) + 1e-9) : from);
+    const [p, q] = [spot(cut(a, b, da, db)), spot(cut(b, a, db, da))];
+    return p && q && ([p, q] as const);
   };
   const way = new THREE.Vector3();
   const hidden = (p: THREE.Vector3): boolean => {
@@ -159,18 +211,23 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
 
   for (const p of s.paths) {
     // In pieces: faint and thin behind the Earth, red where it dips into the air
-    const at = p.points.map(spot);
-    const away = p.points.map(hidden);
-    for (let i = 1; i < at.length; i++) {
-      const [a, b] = [at[i - 1], at[i]];
-      if (!a || !b || (away[i] && i % 2)) continue;
-      c.globalAlpha = p.strength * (away[i] ? 0.28 : 0.95 - (0.45 * i) / at.length);
-      c.strokeStyle = p.burns?.(i) ? BURN : p.color;
-      c.lineWidth = away[i] ? 1.2 : 2.2;
-      c.beginPath();
-      c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
-      c.stroke();
+    for (let i = 1; i < p.points.length; i++) {
+      const piece = bent(p.points, i, eye);
+      for (let k = 1; k < piece.length; k++) {
+        const away = hidden(piece[k]);
+        if (away && i % 2) continue;
+        c.globalAlpha = p.strength * (away ? 0.28 : 0.95 - (0.45 * i) / p.points.length);
+        c.strokeStyle = p.burns?.(i) ? BURN : p.color;
+        c.lineWidth = away ? 1.2 : 2.2;
+        for (const [from, to] of outside(piece[k - 1], piece[k], p.round)) {
+          const ends = before(piece[k - 1].clone().lerp(piece[k], from), piece[k - 1].clone().lerp(piece[k], to));
+          if (!ends) continue;
+          c.beginPath();
+          c.moveTo(ends[0].x, ends[0].y);
+          c.lineTo(ends[1].x, ends[1].y);
+          c.stroke();
+        }
+      }
     }
   }
   c.globalAlpha = 1;
@@ -226,7 +283,7 @@ export function drawChart(canvas: HTMLCanvasElement, s: Sheet): void {
       const ahead = sign.nose && spot(sign.at.clone().addScaledVector(sign.nose, eye.distanceTo(sign.at) * 0.02));
       drawSign(c, sign.shape, at.x, at.y, sign.color, ahead ? Math.atan2(ahead.y - at.y, ahead.x - at.x) : undefined);
     }
-    if (sign.picked) {
+    if (sign.picked && !sign.drawn) {
       c.strokeStyle = "#fff";
       c.lineWidth = 1.6;
       c.beginPath();

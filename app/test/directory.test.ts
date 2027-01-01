@@ -14,7 +14,10 @@ import { CORE } from "./core-file";
 
 before(() => initCore(CORE));
 
-const all = (groups: readonly Group[]): Entry[] => groups.flatMap((g) => g.entries.flatMap((e) => [e, ...(e.inner ?? [])]));
+const all = (groups: readonly Group[]): Entry[] => {
+  const deep = (e: Entry): Entry[] => [e, ...(e.inner ?? []).flatMap(deep)];
+  return groups.flatMap((g) => g.entries.flatMap(deep));
+};
 const shelf = (groups: readonly Group[], id: string) => groups.find((g) => g.id === id)!.entries;
 const chartOf = (s: SortieSession) => {
   s.advance(1 / 60);
@@ -50,8 +53,13 @@ it("what flies round the other body leads there", () => {
 
 it("at home the ship of somebody else is there too, and the sheet of pictures", () => {
   const model = new SortieSession(1, SortieStart.Docked).now.model;
-  const groups = atHome(0, { x: 7e6, y: 0, z: 0 }, [{ go: "craft:Finch", name: "Finch", model, kind: "allein unterwegs" }]);
+  const groups = atHome(0, { x: 7e6, y: 0, z: 0 }, [{ go: "craft:Finch", name: "Finch", model, kind: "allein unterwegs", body: SortieBody.Earth }]);
   assert.equal(shelf(groups, "ships")[0].go, "craft:Finch");
+  const stations = shelf(groups, "stations");
+  assert.deepEqual(stations.map((e) => e.orbit), ["Orbit: Erde", "Orbit: Erde", "Orbit: Erde", "Orbit: Mond der Erde"]);
+  // A circle 400 km up: 2π·√(6778.137³/398600.44) = 5554 s; 3000 km above the Moon: 2π·√(4737.4³/4902.8) = 29,260 s.
+  assert.match(stations[0].facts.find(([n]) => n === "Umlauf")![1], /1\sh\s33\smin/);
+  assert.match(stations[3].facts.find(([n]) => n === "Umlauf")![1], /8\sh\s8\smin/);
   assert.ok(existsSync(new URL(`../public${SHEET.file}`, import.meta.url)));
   assert.ok(MINIS.length <= SHEET.across * SHEET.down);
 });

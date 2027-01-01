@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native"
 
 import { type Entry, type Group, type Shelf } from "@/flight/directory";
 import { type Mini, MINIS, SHEET } from "@/flight/minis";
+import type { SortieStation } from "@/core/sortie";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill } from "@/flight/words";
 import type { FocusKey } from "@/scene3d/renderer";
@@ -38,6 +39,12 @@ export interface DirectoryProps {
   onGo: (key: FocusKey | "overview") => void;
   /** The own ship, if there is one. */
   own?: { go: FocusKey; name: string };
+  /** Brings the own ship to a berth of this station at once, for testing; unset where that is not allowed. */
+  onTravel?: (station: SortieStation) => void;
+  /** It is on its way to this one right now. */
+  travelling?: SortieStation;
+  /** Where the own ship lies already. */
+  berth?: SortieStation;
   /** What can be done with this one. */
   actions?: (e: Entry) => ReactNode;
   /** Under everything. */
@@ -46,7 +53,7 @@ export interface DirectoryProps {
   style?: ViewStyle;
 }
 
-export function Directory({ groups, focus, onGo, own, actions, more, onClose, style }: DirectoryProps) {
+export function Directory({ groups, focus, onGo, own, onTravel, travelling, berth, actions, more, onClose, style }: DirectoryProps) {
   const [, draw] = useState(0);
   const [chosen, setChosen] = useState<string>();
   const fold = (id: string) => {
@@ -70,12 +77,19 @@ export function Directory({ groups, focus, onGo, own, actions, more, onClose, st
               <View style={styles.words}>
                 <Text style={styles.name} numberOfLines={1}>{e.name}</Text>
                 <Text style={styles.kind} numberOfLines={1}>{e.kind}</Text>
+                {e.orbit !== undefined && <Text style={styles.orbit} numberOfLines={1} testID={`orbit-${e.id}`}>{e.orbit}</Text>}
               </View>
               <View style={styles.right}>
                 {e.far !== undefined && <Text style={styles.far}>{e.far}</Text>}
                 {p && !isStill(p) && <Text style={[styles.kind, { color: toneOf(p) }]}>{p.closingMPerS > 0 ? "kommt näher" : "entfernt sich"}</Text>}
               </View>
             </Pressable>
+            {e.station !== undefined && deep === 0 && (e.station === berth ? <Text style={[styles.orbit, styles.berth]}>Du bist hier</Text> : onTravel && (
+              <Pressable style={[styles.travel, travelling !== undefined && styles.waits]} testID={`travel-${e.id}`} accessibilityRole="button" accessibilityLabel={`Nach ${e.name} versetzen`}
+                disabled={travelling !== undefined} onPress={() => onTravel(e.station!)}>
+                <Text style={styles.travelText}>{travelling === e.station ? "Moment …" : "Versetzen"}</Text>
+              </Pressable>
+            ))}
             {!!e.inner?.length && (
               <Pressable style={styles.turn} testID={`unfold-${e.id}`} accessibilityRole="button" accessibilityLabel={`Was um ${e.name} kreist`} accessibilityState={{ expanded: open }} onPress={() => fold(e.id)}>
                 <Turn open={open} />
@@ -127,7 +141,7 @@ export function Directory({ groups, focus, onGo, own, actions, more, onClose, st
               <Pressable style={styles.shelf} testID={`shelf-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => fold(id)}>
                 <Icon name={SHELF[id]} size={20} color={id === "foes" ? "#ff8a7a" : colors.accent} />
                 <Text style={[styles.title, id === "foes" && styles.foes]}>{title}</Text>
-                <Text style={styles.count}>{entries.reduce((n, e) => n + 1 + (e.inner?.length ?? 0), 0)}</Text>
+                <Text style={styles.count}>{count(entries, id === "stations")}</Text>
                 <View style={styles.gap} />
                 <Turn open={open} />
               </Pressable>
@@ -141,6 +155,10 @@ export function Directory({ groups, focus, onGo, own, actions, more, onClose, st
     </View>
   );
 }
+
+/** How many there are; stations count on their own shelf only. */
+const count = (entries: readonly Entry[], stations: boolean): number =>
+  entries.reduce((n, e) => n + (stations || e.station === undefined ? 1 : 0) + count(e.inner ?? [], stations), 0);
 
 /** What has just unfolded is scrolled into sight. */
 const into = (v: unknown) => {
@@ -169,6 +187,11 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   name: { color: colors.text, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
   kind: { color: colors.muted, fontSize: 12 },
+  orbit: { color: "#8fb4e8", fontSize: 11 },
+  berth: { paddingHorizontal: 8 },
+  travel: { height: 34, paddingHorizontal: 9, marginRight: 4, justifyContent: "center", ...frame({ ...LOOKS.glass, cut: 8 }) },
+  travelText: { color: colors.text, fontFamily: typeface, fontSize: 11, fontWeight: "700" },
+  waits: { opacity: 0.55 },
   right: { alignItems: "flex-end" },
   far: { color: colors.text, fontFamily: typeface, fontSize: 12 },
   turn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },

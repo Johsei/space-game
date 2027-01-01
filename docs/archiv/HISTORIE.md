@@ -93,3 +93,4 @@
 | 01.01.2027 | Zum Mond und zurück | Das eigene Schiff reist im Universum in Echtzeit zwischen Erde und Mond, auch ohne App (AP-36a, E-075) |
 | 01.01.2027 | Aufzug, Karte zu Fuß, Kapseln, Verzeichnis | Der Aufzug fährt sichtbar mit Türen, oben rechts zeigt ein Querschnitt, wo man ist, Kapseln sinken auf einer Plattform in einen ausgebauten Tunnel, die Karte hat ein Verzeichnis mit Bildern (AP-84 bis AP-87) |
 | 01.01.2027 | Körper nach Physik | Gehen, Rennen, Landen, Abfangen und Umfallen werden im Kern ausgerechnet statt abgespielt (AP-88, E-076) |
+| 01.01.2027 | Karte: Bahnen und Versetzen | Gewähltes zeigt seine Umlaufbahn auch von nahem, Stationen sagen, um wen sie kreisen, ein Testknopf versetzt das Schiff sofort dorthin (AP-89) |

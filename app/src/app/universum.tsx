@@ -144,17 +144,10 @@ function OnBoard({ session, visible, sound, onLeave }: {
               session.refit();
               close();
             }} />
-            <TouchButton label="Zurück nach Carillon" testID="universe-home" height={44} onTap={() => {
-              session.travel(SortieStation.Carillon);
-              close();
-            }} />
-            <TouchButton label="Zum Mond: Tidewater" testID="universe-moon" height={44} onTap={() => {
-              session.travel(SortieStation.Tidewater);
-              close();
-            }} />
           </View>
           <Text style={flightStyles.small}>
             Dein Schiff behält alles, was ihm zustößt. Solange das Spiel im Bau ist, setzt du es hier zurück.
+            Zu einer anderen Station bringt dich „Versetzen“ im Verzeichnis der Karte.
           </Text>
         </>
       ),

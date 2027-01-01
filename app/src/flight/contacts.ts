@@ -12,6 +12,8 @@ const PASSING_ORDER = [SortieStation.Carillon, SortieStation.Highwatch, SortieSt
 export const STATIONS_AT: Record<SortieBody, readonly SortieStation[]> = {
   [SortieBody.Earth]: PASSING_ORDER.slice(0, 3), [SortieBody.Moon]: PASSING_ORDER.slice(3),
 };
+/** What a station flies round. */
+export const homeOf = (s: SortieStation): SortieBody => (STATIONS_AT[SortieBody.Moon].includes(s) ? SortieBody.Moon : SortieBody.Earth);
 const STATIONS: Record<SortieStation, StationKey> = {
   [SortieStation.Carillon]: "carillon", [SortieStation.Highwatch]: "highwatch", [SortieStation.Longshore]: "longshore",
   [SortieStation.Tidewater]: "tidewater",

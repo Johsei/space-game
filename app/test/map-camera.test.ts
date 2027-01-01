@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import * as THREE from "three";
+
+import { bent, outside } from "../src/scene3d/chart-lines";
 import { gripFor, tilesFor } from "../src/scene3d/earth-view";
 import { journey } from "../src/scene3d/journey";
 
@@ -44,4 +47,18 @@ test("tiles come only where the picture of the globe is too coarse", () => {
   // Row 2 reaches from 60 to 45 degrees north, column 12 from 0 to 15 degrees east.
   assert.deepEqual([low[0].row, low[0].col], [2, 12]);
   assert.ok(low.length > 4 && low.length <= 40);
+});
+
+test("an orbit is round up close, and stops at what flies on it", () => {
+  const R = 6778;
+  const circle = Array.from({ length: 161 }, (_, i) => new THREE.Vector3(R * Math.cos((i * Math.PI) / 80), R * Math.sin((i * Math.PI) / 80), 0));
+  const eye = new THREE.Vector3(R + 0.5, 0.3, 0.2);
+  for (const i of [1, 2, 160]) {
+    // The straight piece is off by R·(1 − cos(π/160)) = 1.31 km in its middle.
+    for (const p of bent(circle, i, eye)) assert.ok(Math.abs(p.length() - R) < 0.01, `${p.length() - R} km off`);
+  }
+  assert.equal(bent(circle, 80, eye).length, 2, "far away a straight piece will do");
+  const [a, b] = [new THREE.Vector3(-4, 0, 0), new THREE.Vector3(4, 0, 0)];
+  assert.deepEqual(outside(a, b, { at: new THREE.Vector3(), km: 1 }), [[0, 0.375], [0.625, 1]]);
+  assert.deepEqual(outside(a, b, { at: new THREE.Vector3(0, 2, 0), km: 1 }), [[0, 1]]);
 });

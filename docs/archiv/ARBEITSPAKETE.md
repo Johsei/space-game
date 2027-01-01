@@ -979,3 +979,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Körper stoßen nicht gegeneinander. Klettern, Sitzen und Handgriffe sind weiter vorgegeben, nicht berechnet.
 
 **Abnahme:** 🧑 im Park von *Tidewater* und schwerelos im Schiff gehen, rennen, springen, und jemandem beim Gehen zusehen.
+
+## AP-89 Karte: Bahnen sehen, Himmelskörper im Verzeichnis, Versetzen `[x]` (Wunsch von Jojo, 01.01.2027)
+
+- **Bahn des Gewählten:** Station, Schiff, Mond oder Planet zeigt seine Umlaufbahn aus jeder Entfernung, auch wenn die Kamera direkt davor steht. Vorher verschwand die Linie in der Nähe, und für Stationen gab es auf der Startseite gar keine
+- **„Ganze Bahn“** unter jedem Eintrag fährt so weit zurück, dass der ganze Umlauf im Bild ist, mit dem Himmelskörper in der Mitte
+- **Klein unter jeder Station:** „Orbit: Erde“ oder „Orbit: Mond der Erde“. Aufgeklappt Höhe, Umlauf und Tempo aus dem Kern (`station_ways`, `station_orbit`), Entfernungen jetzt auch auf der Karte der Startseite
+- **Stationen stehen auch unter ihrem Himmelskörper,** neben den Monden
+- **„Versetzen“** rechts in jeder Zeile einer Station, nur zum Testen: im Flug und von der Startseite aus, ohne an Bord zu gehen (`moveShip`). Unter Beschuss bleibt das Schiff, wo es ist. Ersetzt die Knöpfe „Test: nach …“
+
+**Grenzen:** Ziviler Verkehr und Drohnen haben keine Bahn auf der Karte.
+
+**Abnahme:** 🧑 eine Station wählen, ihre Bahn finden, und sich dorthin versetzen.

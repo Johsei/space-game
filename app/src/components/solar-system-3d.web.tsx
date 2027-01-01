@@ -5,6 +5,8 @@ import { SCENE_COLORS } from "@/bodies";
 import { dateToEt, etToDate } from "@/core";
 import { orbitLines, ringRadii, sceneAt } from "@/core/scene";
 import { pathOf, SortieBody, sortieScene } from "@/core/sortie";
+import { stationOrbit } from "@/core/room";
+import { homeOf, stationOf } from "@/flight/contacts";
 import { duration, mapLength } from "@/flight/words";
 import { loadPlayer } from "@/online/link";
 import { around } from "@/online/universe";
@@ -46,6 +48,10 @@ export function SolarSystem3D({ initialFocus, names, picture, flight, asleep, on
           live: flight && (() => more.current.flight!.now().near),
           orbits: (et) => orbitLines(et),
           ownOrbit: (et) => (flight ? more.current.flight!.orbit(240) : glanceAt(et, 240).ships.find((s) => s.own)?.orbit),
+          stationPath: (key, et) => {
+            const station = stationOf(key)!;
+            return { body: homeOf(station) === SortieBody.Moon ? "moon" : "earth", path: stationOrbit(station, etToDate(et).getTime() / 1000, 160) };
+          },
           path: (body, position, velocity) => pathOf(body === "moon" ? SortieBody.Moon : SortieBody.Earth, position, velocity, 160),
           burnHeightM: sortieScene().burnHeightM,
           length: mapLength,
