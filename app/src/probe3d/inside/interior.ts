@@ -5,6 +5,7 @@ import { color } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, railParts, railStops, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan, type TripView } from "@/core/sortie";
+import type { ScarView, WearView } from "@/core/combat";
 import type { Quaternion } from "@/core/pilot";
 import { outdoors } from "@/flight/roll";
 import { type Bodies } from "@/flight/bodies";
@@ -30,7 +31,7 @@ import { buildLift, CAB, mark } from "./lift";
 import { type Glow, Lit } from "./light";
 import { alike, Cabin, CabinForm, DEEP, Pit, place, seatOf, Tunnel, TunnelForm } from "./rail";
 import { buildRoom, type Built, hasWindows, LADDER, ladder, PORT_WALL, type Taste, NOTCH } from "./rooms";
-import { buildHole, DEEPEST, HOLE, layPlate, MIDDLE, Skirmish, type Wound } from "./skirmish";
+import { buildGash, buildHole, DEEPEST, GASH, HOLE, layPlate, MIDDLE, Skirmish, type Wound } from "./skirmish";
 import { OwnBody, type Seat, type Someone, Walkers, type Weapon, TO_LADDER } from "./walkers";
 
 /** How the rooms of a ship or station look. */
@@ -109,6 +110,9 @@ export interface Afoot {
   /** Shots with handguns since the last picture, and the pods and suits at hulls (E-064). */
   shots: readonly GunShot[];
   boats: readonly BoatView[];
+  /** Who has scars, and which (E-078). */
+  worn: readonly WearView[];
+  scars: (ship: number) => readonly ScarView[];
   /** How everybody holds themselves (AP-88). */
   bodies?: Bodies;
   /** The player comes through the hole that this pod or suit has made, 0..1. */
@@ -167,15 +171,26 @@ interface Door {
   leaves: [THREE.Object3D, THREE.Object3D];
 }
 
-/** A hole in the hull: what is behind it, and the walls as they were and as they are with it. */
+/** A hole in the hull that boarders have made, with what is behind it. */
 interface Hole {
   group: THREE.Object3D;
   cell?: number;
   pod: boolean;
-  walls: { mesh: THREE.Mesh; whole: THREE.BufferGeometry; cut: THREE.BufferGeometry }[];
+  /** Whether the wall is cut there. */
   shown: boolean;
   /** When it was opened before the player's eyes, s of the own clock. */
   since?: number;
+}
+
+/** Where a shot has come in; `out` leads out of the room. */
+interface Gash {
+  key: string;
+  group: THREE.Group;
+  cell: number;
+  r: number;
+  out: THREE.Vector3;
+  /** s of the own clock. */
+  since: number;
 }
 
 interface Place {
@@ -192,6 +207,14 @@ interface Place {
   cab?: Cab;
   /** Of the hull, by the number of the pod or suit. */
   holes: Map<number, Hole>;
+  /** What shots have torn open, as of this version of the core's list, and the rooms where the walls do not show it yet. */
+  gashes: Gash[];
+  worn: number;
+  toCut: Set<number>;
+  /** Walls with holes, as they were. */
+  whole: Map<THREE.Mesh, THREE.BufferGeometry>;
+  /** Which holes the walls of a room have. */
+  done: Map<number, object[]>;
   /** Those who sit at their desks there, if nobody else is on that bridge. */
   crew?: THREE.Object3D;
   ship?: number;
@@ -254,6 +277,11 @@ const FINE = 17;
 
 /** The edge of a fresh hole glows for so long, s, and to climb through takes so long. */
 const EDGE_S = 6;
+/** Most holes of shots in a ship, the biggest, and so long air is seen to go out through a fresh one, s. */
+const MOST_GASHES = 12;
+const DRAUGHT_S = 14;
+/** Farther from the hull one does not see out through them, m. */
+const OUTSIDE = 5;
 const CLIMB_S = 0.9;
 
 /** Below this weight, m/s², the hatches in the decks open for whoever floats there; as in the core. */
@@ -479,7 +507,7 @@ export class Interior {
       const discs: THREE.Object3D[] = [];
       if (l.lift) discs.push(...this.shaft(kind, l, root));
       const cab = l.cab && this.lift(kind, l.cab, root, own, `ship-${near.model}`);
-      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), cab, holes: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, cabs: [], deep: 0, lits: [] };
+      p = { key, kind, model: near.model, ship: near.ship, root, cells: [], doors, discs, ajar: discs.map(() => 0), cab, holes: new Map(), gashes: [], worn: 0, toCut: new Set(), whole: new Map(), done: new Map(), turn: new THREE.Quaternion(), at: [0, 0, 0], own, cabs: [], deep: 0, lits: [] };
       if (near.station !== undefined) this.stops(p, near.station, near.quarter);
       for (const d of doors) d.group.userData.lit = this.lit(p, d.portal.cells[0]);
       cab?.decks.forEach((d, i) => (d.group.userData.lit = this.lit(p!, this.deckOf(l, i))));
@@ -902,6 +930,7 @@ export class Interior {
     }
     for (const p of places) {
       this.scar(p, w.boats, shown.get(p));
+      this.tear(p, w, dt, shown.get(p));
       // The core puts the people of enemy ships where they fight.
       if (p.crew) p.crew.visible = p.ship === undefined || !w.hostile(p.ship);
     }
@@ -1008,10 +1037,9 @@ export class Interior {
     for (const [id, h] of p.holes) {
       if (here.some((b) => b.id === id)) continue;
       // Welded up again
-      this.show(h, false);
       p.holes.delete(id);
       forget(h.group);
-      for (const { cut } of h.walls) cut.dispose();
+      if (h.shown) this.cut(p, h.cell);
     }
     for (const b of here) {
       if (b.burnt < 1) {
@@ -1020,9 +1048,8 @@ export class Interior {
       }
       const h = this.hole(p, b);
       if (!h) continue;
-      if (h.cell !== undefined && h.walls.length === 0) this.pierce(p, h);
       if (h.since === undefined) h.since = this.watched.has(b.id) ? this.clock : -1e3;
-      this.show(h, true);
+      if (!h.shown) this.breach(p, h);
       h.group.visible = h.cell === undefined || now?.has(h.cell) === true;
       const t = this.clock - h.since;
       h.group.traverse((o) => {
@@ -1032,25 +1059,105 @@ export class Interior {
     }
   }
 
-  /** The wall as it is with or without the hole. */
-  private show(h: Hole, open: boolean): void {
-    h.group.visible = open;
-    if (h.shown === open) return;
-    h.shown = open;
-    for (const { mesh, whole, cut } of h.walls) mesh.geometry = open ? cut : whole;
+  private breach(p: Place, h: Hole): void {
+    if (h.cell !== undefined) this.room(p, h.cell);
+    h.shown = true;
+    this.cut(p, h.cell);
   }
 
-  /** Cuts the hole through everything that stands at the wall there. */
-  private pierce(p: Place, h: Hole): void {
-    const room = this.room(p, h.cell!);
+  /** The holes that shots have made (AP-91), as the core says where they come into a room. */
+  private tear(p: Place, w: Afoot, dt: number, now?: ReadonlySet<number>): void {
+    const version = w.worn.find((x) => x.id === p.ship)?.version ?? 0;
+    if (p.ship !== undefined && version !== p.worn) {
+      p.worn = version;
+      const old = p.gashes;
+      const all = w.scars(p.ship).filter((s) => s.inside && s.size >= GASH.least).sort((a, b) => b.size - a.size).slice(0, MOST_GASHES);
+      p.gashes = all.flatMap((s) => {
+        const key = `${Object.values(s.inside!.at).map((x) => x.toFixed(1)).join()} ${s.size.toFixed(2)}`;
+        const known = old.find((g) => g.key === key);
+        if (known) known.since = this.clock - s.ageS;
+        return known ?? this.gash(p, key, s) ?? [];
+      });
+      const changed = new Set<number>();
+      for (const g of p.gashes) if (!old.includes(g)) changed.add(g.cell);
+      for (const g of old) {
+        if (p.gashes.includes(g)) continue;
+        changed.add(g.cell);
+        unmake(g);
+      }
+      for (const cell of changed) p.toCut.add(cell);
+    }
+    for (const cell of p.toCut) {
+      // A room that nobody has seen yet is cut as soon as there is one.
+      if (!now?.has(cell) || !p.cells[cell]) continue;
+      p.toCut.delete(cell);
+      this.cut(p, cell);
+    }
+    for (const g of p.gashes) {
+      g.group.visible = now?.has(g.cell) === true;
+      if (!g.group.visible) continue;
+      const t = this.clock - g.since;
+      for (const o of g.group.children) {
+        if (o.name === "edge") (o.userData.cut as THREE.Vector4).set(1, 0, Math.min(1, t / EDGE_S), 0);
+        if (o.name === "soot") (o.userData.cut as THREE.Vector4).set(1.1, 0, Math.min(1, t / EDGE_S), 0);
+      }
+      if (t < DRAUGHT_S) this.skirmish.draw(new THREE.Vector3(...this.outside(p, v3(g.group.position))), g.out.clone().negate().applyQuaternion(p.turn), g.r * (1 - t / DRAUGHT_S), dt);
+    }
+  }
+
+  private gash(p: Place, key: string, { inside, size, ageS }: ScarView): Gash | undefined {
+    const { at, out, deep } = inside!;
+    const [spot, away] = [new THREE.Vector3(...toRoom(at)), new THREE.Vector3(...toRoom(out))];
+    const cell = cellAt(p.kind.layout, v3(spot.clone().addScaledVector(away, -0.1)));
+    // The bridge has walls of its own, no plan knows where they are, and seated one sees another picture of it.
+    if (cell === undefined || p.kind.layout.cells[cell].kind === RoomKind.Bridge) return undefined;
+    const r = Math.min(size, GASH.most);
+    // Below a floor and above a ceiling is the next deck or a tank.
+    const sky = deep <= OUTSIDE && Math.abs(out.y) < 0.5;
+    const group = buildGash(r, THREE.MathUtils.clamp(deep, 0.9, DEEPEST), sky, hashed(Math.round(97 * (at.x + 3 * at.y + 7 * at.z)) + 5000, 1000) / 50, p.kind.mats);
+    group.position.copy(spot);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), away);
+    group.userData.lit = this.lit(p, cell);
+    for (const o of group.children) if (o.name) o.userData.cut = new THREE.Vector4(1, 0, 1, 0);
+    p.root.add(group);
+    return { key, group, cell, r, out: away, since: this.clock - ageS };
+  }
+
+  /** The walls of a room with all the holes that are in it now. */
+  private cut(p: Place, cell: number | undefined): void {
+    const room = cell === undefined ? undefined : p.cells[cell];
+    if (!room) return;
     p.root.updateWorldMatrix(true, true);
-    const r = h.pod ? HOLE.pod : HOLE.suit;
-    const into = h.group.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0, h.pod ? MIDDLE.pod : MIDDLE.suit, 0)).invert();
+    const into = (group: THREE.Object3D, y: number) => group.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0)).invert();
+    const holes = [
+      ...[...p.holes.values()].filter((h) => h.shown && h.cell === cell).map((h) => ({ of: h as object, into: into(h.group, h.pod ? MIDDLE.pod : MIDDLE.suit), r: h.pod ? HOLE.pod : HOLE.suit })),
+      ...p.gashes.filter((g) => g.cell === cell).map((g) => ({ of: g as object, into: into(g.group, 0), r: g.r })),
+    ];
+    const done = p.done.get(cell!) ?? [];
+    p.done.set(cell!, holes.map((h) => h.of));
+    // One more hole goes into the walls as they are; only when one is mended they are cut from the start.
+    const grown = done.every((of) => holes.some((h) => h.of === of));
+    const fresh = grown ? holes.filter((h) => !done.includes(h.of)) : holes;
     room.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
-      const whole = o.geometry as THREE.BufferGeometry;
-      const cut = punch(whole, into.clone().multiply(o.matrixWorld), r, -0.6, 0.45);
-      if (cut) h.walls.push({ mesh: o, whole, cut });
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o instanceof THREE.SkinnedMesh) return;
+      const before = o.geometry as THREE.BufferGeometry;
+      const whole = p.whole.get(o) ?? before;
+      let now = grown ? before : whole;
+      if (!whole.boundingBox) whole.computeBoundingBox();
+      for (const h of fresh) {
+        const to = h.into.clone().multiply(o.matrixWorld);
+        const box = whole.boundingBox!.clone().applyMatrix4(to);
+        if (!box.intersectsBox(new THREE.Box3(new THREE.Vector3(-h.r, -h.r, -0.6), new THREE.Vector3(h.r, h.r, 0.45)))) continue;
+        const next = punch(now, to, h.r, -0.6, 0.45);
+        if (!next) continue;
+        if (now !== whole && now !== before) now.dispose();
+        now = next;
+      }
+      if (now === before) return;
+      if (before !== whole) before.dispose();
+      o.geometry = now;
+      if (now === whole) p.whole.delete(o);
+      else p.whole.set(o, whole);
     });
   }
 
@@ -1076,7 +1183,7 @@ export class Interior {
     group.userData.deep = deep;
     if (cell !== undefined) group.userData.lit = this.lit(p, cell);
     p.root.add(group);
-    const h: Hole = { group, cell, pod: b.pod, walls: [], shown: false };
+    const h: Hole = { group, cell, pod: b.pod, shown: false };
     p.holes.set(b.id, h);
     return h;
   }
@@ -1133,7 +1240,7 @@ export class Interior {
     this.watched.add(boat.id);
     const h = this.hole(p, boat);
     if (!h || (h.cell !== undefined && !p.cells[h.cell])) return;
-    if (h.cell !== undefined && h.walls.length === 0) this.pierce(p, h);
+    if (!h.shown) this.breach(p, h);
     h.group.visible = true;
   }
 
@@ -1413,6 +1520,13 @@ export class Interior {
     this.skirmish.dispose();
     this.country?.dispose();
     this.things.dispose();
+    for (const p of this.known.values()) {
+      for (const [o, whole] of p.whole) {
+        (o.geometry as THREE.BufferGeometry).dispose();
+        o.geometry = whole;
+      }
+      for (const g of p.gashes) unmake(g);
+    }
     for (const k of this.kinds.values()) {
       for (const b of k.built.values()) b.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
       k.free();
@@ -1424,6 +1538,12 @@ export class Interior {
     this.glass.dispose();
     this.land.dispose();
   }
+}
+
+/** The disc of the soot is everybody's, all else belongs to this hole. */
+function unmake({ group }: Gash): void {
+  forget(group);
+  group.traverse((o) => o instanceof THREE.Mesh && o.name !== "soot" && o.geometry.dispose());
 }
 
 /** How bright the cab of a lift is, against the room before it. */

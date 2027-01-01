@@ -210,6 +210,17 @@ pub struct Breach {
     pub skin: Vec3,
 }
 
+/// Where a shot came through the wall of a room (AP-91), in the axes of the plan.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gash {
+    /// On the wall, the floor or the ceiling.
+    pub at: Vec3,
+    /// Square to it, out of the room, length 1.
+    pub out: Vec3,
+    /// From there to the outside of the hull, m.
+    pub deep: f64,
+}
+
 /// Everything one has to know about the inside of a ship or station.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plan {
@@ -720,6 +731,42 @@ impl Area {
         // Neighbours touch each other exactly.
         let y = d.y - line.y * (t / long).clamp(0.0, 1.0);
         t > -0.01 && t < long + 0.01 && s.abs() < self.half && y > 0.0 && y < self.high
+    }
+}
+
+impl Area {
+    /// The wall, floor or ceiling that is nearest to `p` in its air among those through which one
+    /// gets in along `way`: the place on it, and the way out.
+    fn pierced(&self, p: Vec3, way: Vec3) -> Option<(Vec3, Vec3)> {
+        let line = self.to - self.from;
+        let long = flat(line);
+        let d = p - self.from;
+        let up = v(0.0, 1.0, 0.0);
+        let mut floor = d.y;
+        let mut faces = Vec::with_capacity(6);
+        if long == 0.0 {
+            let r = flat(d);
+            if r > 1e-6 {
+                faces.push((self.half - r, v(d.x / r, 0.0, d.z / r)));
+            }
+        } else {
+            let ahead = v(line.x / long, 0.0, line.z / long);
+            let side = v(-ahead.z, 0.0, ahead.x);
+            let (t, s) = (d.dot(ahead), d.dot(side));
+            floor -= line.y * (t / long).clamp(0.0, 1.0);
+            faces.extend([
+                (long - t, ahead),
+                (t, ahead * -1.0),
+                (self.half - s, side),
+                (self.half + s, side * -1.0),
+            ]);
+        }
+        faces.extend([(floor, up * -1.0), (self.high - floor, up)]);
+        let open = faces.into_iter().filter(|f| f.1.dot(way) < -0.05);
+        // Back along the way to the plane of each: the first one met on the way in was the last.
+        let back = |f: &(f64, Vec3)| f.0 / -f.1.dot(way);
+        let first = open.min_by(|a, b| back(a).total_cmp(&back(b)))?;
+        Some((p - way * back(&first), first.1))
     }
 }
 
@@ -1465,6 +1512,26 @@ impl Plan {
             rate(v(l.at.x, y, l.at.z) + out);
         }
         best.1
+    }
+
+    /// Where something that met the hull of a ship at `at` on the way `way` (both in the axes of the
+    /// hull, `way` of length 1) came into a room, at most `far` m further on.
+    ///
+    /// **Simplifications**: whatever lies between the hull and the room is in nobody's way, and
+    /// what has come in goes no further.
+    #[must_use]
+    pub fn pierced(&self, at: Vec3, way: Vec3, far: f64) -> Option<Gash> {
+        const STEP: f64 = 0.05;
+        let back = DECKS.inverse();
+        let (at, way) = (back.apply(at), back.apply(way));
+        let steps = (far / STEP) as u32;
+        (1..=steps).find_map(|k| {
+            let deep = f64::from(k) * STEP;
+            let p = at + way * deep;
+            let room = self.areas.iter().find(|a| a.holds(p))?;
+            let (at, out) = room.pierced(p, way)?;
+            Some(Gash { at, out, deep })
+        })
     }
 
     /// Whether the arms of somebody who floats at `p` reach anything to hold on to.

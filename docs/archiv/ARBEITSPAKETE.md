@@ -1035,3 +1035,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Der Umriss im Kern ist gröber als das Bild, in Lücken des Modells bleibt kein Loch zurück. Nichts davon gibt es im Universum, dort wird nicht geschossen. Von innen sieht man noch nichts (AP-91). Nicht auf einem iPhone gemessen.
 
 **Abnahme:** 🧑 Im Simulator an *Carillon* einmal mit den Geschützen auf die Station und auf einen Frachter halten, dann Deckung hinter der Station suchen.
+
+## AP-91 Löcher von innen `[x]` (E-078)
+
+- **Kern:** `Plan::pierced` und `Scar::gash` sagen, an welcher Wand ein Treffer in einen Raum kommt und wie dick die Hülle dort ist. Einschuss und Ausschuss ergeben dieselbe Stelle
+- **Bild:** `inside/skirmish.ts` (`buildGash`) und `inside/interior.ts` (`tear`, `cut`). Die Wand wird wirklich durchschnitten, auch mit Schränken davor, mit demselben Verfahren wie beim Entern. Höchstens die zwölf größten Löcher je Schiff
+- **Gemessen:** In zwei von drei Gefechten über fünf Minuten mit Kestrel und Heron am Autopiloten reißt mindestens ein Raum auf, bei der Albatross in einem von fünf. Die übrigen Treffer enden zwischen Hülle und Räumen. Ein Loch kostet hier ein Bild mit 25 bis 40 ms, keine neuen Shader (`hitch.mjs --ways gash`)
+- **Ansehen:** `node tools/dev/flight.mjs --graphics high stay stroll:0.9,0.6 gash:1,0.9,24.2,-1.5,0,0,-1,0.5 eyes:95 shot`
+
+**Grenzen:** Die Brücke hat eigene Wände und bekommt noch keine Löcher, obwohl bei der Kestrel jeder dritte Treffer in einen Raum dort ankommt (AP-92). Räume von Stationen bleiben heil, auch wenn außen ein Loch ist. Über ein Loch im Boden kann man noch laufen. Sterne sieht man nur durch Wände nahe an der Hülle, unter Böden und hinter Tanks ist es dunkel. Druck je Raum kommt mit AP-80. Nicht auf einem iPhone gemessen.
+
+**Abnahme:** 🧑 Nach ein paar Treffern aufstehen, durchs Schiff gehen und durch ein Loch nach draußen sehen.

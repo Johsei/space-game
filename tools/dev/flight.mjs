@@ -36,6 +36,8 @@
 //         scars:24,3                   the own ship has this many scars, 3 s old (E-078); the same ones each time
 //         struck:0,1,82,425,0,40      scars on part 1 of station 0, 82 m from its axis and 425 m high, camera 40 m before number 0;
 //                                     station -1: the civil vessel 1 of the list, at x and y of its hull
+//         gash:3,0,23.9,-1.5,0,0,-1,0.6   on board: shots 3 s ago that came in at 0,23.9,-1.5 of the plan, out of the room along
+//                                     0,0,-1, 0.6 m wide; more of them by seven numbers each
 //         bare                         only the picture, without buttons and writing
 //         spot:0,14                    camera 14 m before this scar of the own ship, in the order of `scars`
 //         look:{"yaw":1.2,"zoom":0.6}  camera
@@ -856,6 +858,15 @@ try {
         R.camera.updateMatrixWorld();
       };
     }, arg.split(",").map(Number));
+    else if (what === "gash") await page.waitForFunction(() => R.bridge).then(() => page.evaluate(([age, ...v]) => {
+      const all = [];
+      for (let i = 0; i + 6 < v.length; i += 7) all.push({ mark: 2, at: { x: 0, y: 0, z: 0 }, way: { x: 0, y: 0, z: 1 }, size: v[i + 6], ageS: age, inside: { at: { x: v[i], y: v[i + 1], z: v[i + 2] }, out: { x: v[i + 3], y: v[i + 4], z: v[i + 5] }, deep: 1.5 } });
+      const update = R.bridge.update.bind(R.bridge);
+      R.bridge.update = (...a) => {
+        Object.assign(a.at(-1), { worn: [{ id: S.view.id, version: 1e6, part: 0 }], scars: () => all });
+        update(...a);
+      };
+    }, arg.split(",").map(Number)));
     else if (what === "spot") await page.evaluate(([i, far]) => {
       R.lookedAt = { i, far };
       if (R.usualSpot) return;

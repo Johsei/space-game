@@ -89,6 +89,30 @@ const WAYS = {
     await until(page, () => !S.onFoot);
     await frames(page);
   } },
+  // Shots come into the room one is in, and somebody mends the walls (AP-91).
+  holes: { start: "flight-stay", round: async (page) => {
+    if (!await page.evaluate(() => window.holes)) {
+      if (await page.getByTestId("walk-stand").count()) await tap(page, "walk-stand");
+      await until(page, () => S.onFoot && R.bridge);
+      await page.evaluate(() => {
+        const update = R.bridge.update.bind(R.bridge);
+        const { id } = S.view;
+        window.holes = { all: [], version: 0 };
+        R.bridge.update = (...a) => {
+          Object.assign(a.at(-1), { worn: [{ id, version: holes.version, part: 0 }], scars: () => holes.all });
+          update(...a);
+        };
+      });
+    }
+    for (const n of [2, 4, 0]) {
+      await page.evaluate((n) => {
+        holes.all = Array.from({ length: n }, (_, i) => ({ mark: 2, at: { x: 0, y: 0, z: 0 }, way: { x: 0, y: 0, z: 1 }, size: 0.2 + 0.2 * i, ageS: 0,
+          inside: { at: { x: 1.2 - 0.7 * i, y: 23.9, z: -1.5 }, out: { x: 0, y: 0, z: -1 }, deep: 1 } }));
+        holes.version++;
+      }, n);
+      await frames(page);
+    }
+  } },
   // Shots, missiles, explosions, wrecks. Whoever is lost begins anew. No waves: there each round has other ships in it.
   fight: { start: "flight-start", round: async (page) => {
     if (!await reach(page) || !await page.evaluate(() => S.running)) {
