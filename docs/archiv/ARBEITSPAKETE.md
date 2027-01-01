@@ -929,3 +929,41 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Unterwegs steuert niemand, ausgewichen wird nicht. Schiffe auf Reise sieht man noch nicht auf der Karte der anderen (AP-36c). Ereignisse, Lohn und Morgenbericht folgen mit AP-36b.
 
 **Abnahme:** 🧑 Abends ablegen und Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
+
+## AP-84 Aufzug fährt wirklich `[x]` (Rückmeldung von Jojo, 01.01.2027, E-069)
+
+- **Vorher** schloss sich nichts, und die Kabine war während der Fahrt nicht da: Man sah das eine Deck und dann das andere
+- **Jetzt** steigt man ein, wählt das Deck, die Türen schließen, die Kabine fährt weich an, Lichter und Deckkanten ziehen am Schacht vorbei, am Ziel gehen die Türen auf. Andere sieht man in ihrer Kabine fahren
+- **Kern:** `Person.shut` (Türen), `ride_to`, `cab_of`. Befehl `Order::RideTo` auch im Mehrspieler
+- **Ton:** Türen, Ruck beim Anfahren und Halten, Motor je nach Tempo
+
+**Grenzen:** Auf jedem Deck wartet immer eine Kabine. Zwei Menschen in einer Kabine fahren nur zusammen, wenn beide dasselbe Deck wählen.
+
+**Abnahme:** 🧑 in der *Heron* mit dem Aufzug ganz hinunter und wieder hinauf.
+
+## AP-85 Kleine Karte zu Fuß `[x]` (Wunsch von Jojo, 01.01.2027)
+
+- **Oben rechts** ein Querschnitt des Decks oder der Halle mit leuchtendem Punkt und Blickrichtung, im Schiff daneben alle Decks übereinander. Tippen macht sie groß
+- **Gezeichnet aus dem Plan des Kerns** (`core/src/inside.rs`), nach dem man auch läuft. Neue Räume erscheinen von selbst (`app/src/flight/foot-map.ts`)
+
+**Abnahme:** 🧑 im Schiff, in *Carillon* und im Park von *Tidewater* ansehen.
+
+## AP-86 Kapseln mit Plattform und ausgebautem Tunnel `[x]` (Rückmeldung von Jojo, 01.01.2027, E-070)
+
+- **Nichts geht mehr durch den Boden:** Ein Deckel öffnet sich, die Kapsel steht auf einer Plattform zwischen zwei Masten und sinkt darauf durch den Schacht, mit 1,1 statt 2 m/s
+- **Unter jedem Halt** liegt ein beleuchteter Raum mit Pumpen, Tür und Leiter
+- **Tunnel:** Ringe, Laufsteg, Kabel, Schienen und Antrieb in der Wand. In der Kabine Lampen, Streckenanzeige, Feuerlöscher
+
+**Abnahme:** 🧑 eine Fahrt in *Carillon* und eine in *Tidewater* von den Docks in den Park.
+
+## AP-87 Verzeichnis der Karte `[x]` (Wunsch von Jojo, 01.01.2027)
+
+- **„Verzeichnis“ statt der Reihe von Knöpfen,** hochkant unten, quer links. Fächer zum Auf- und Zuklappen: Gegner (nur wenn welche da sind), Stationen, Schiffe nach Entfernung, Himmelskörper mit ihren Monden
+- **Jede Zeile** mit kleinem Bild, Art, Entfernung und ob es näher kommt. Ein Tippen schaut dorthin und klappt auf, was man weiß: ein Satz, Größe, Schwere, Tag, Umlauf, Lichtlaufzeit, bei Schiffen Klasse, Länge und Weg. Dazu Ausrichten, Ziel und Andocken anfragen
+- **Die Karte rückt zur Seite,** damit das Gewählte neben dem Verzeichnis in der Mitte steht
+- **Kern:** `scene::facts` und `scene::ways` (Schwere, Tag, Jahr, Entfernung, Licht), `civil::Vessel.way`. Geprüft gegen die Datenblätter der NASA
+- **Bilder:** `node tools/dev/minis.mjs` rendert die 32 kleinen Bilder aus den echten Modellen auf einen Bogen von 101 kB. Neues Modell: Namen in `app/src/flight/minis.ts` ergänzen und neu rendern
+
+**Grenzen:** Auf der Karte der Startseite fehlt der zivile Verkehr. Die Texte sind vorläufig 🧑.
+
+**Abnahme:** 🧑 in der Karte einen Frachter, *Tidewater* und einen Mond des Jupiter finden.

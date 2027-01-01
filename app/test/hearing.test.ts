@@ -96,3 +96,17 @@ test("on foot: steps, and the air of the ship one is in", () => {
   const hall = { ...foot, atHome: false, places: [{ ...foot.places[0], station: SortieStation.Carillon, ship: undefined, model: undefined }] };
   deepEqual(ears({ fight, foot: hall }), STATION, "a hole in the own ship does not take the air from the station");
 });
+
+test("a ride in the cab: doors, a jerk, the motor, a jerk, doors", () => {
+  const s = new SortieSession(1, SortieStart.Docked, ShipModel.Heron);
+  const h = new Hearing();
+  s.stay();
+  s.advance(0.02);
+  const { foot } = s.now;
+  const ride = [[0, 0], [1, 0], [1, 1], [1, 3], [1, 0], [0, 0]].map(([shut, y]) => {
+    const now = { ...s.now, foot: { ...foot, seated: false, riding: true, cab: { decks: [], goal: 1, shut }, velocity: { x: 0, y, z: 0 } } };
+    const { cues, hum } = h.hear({ now, shots: [], boarders: [], paused: false, waiting: false, alone: true, warp: 1 } as unknown as SortieSession, [], 0.02);
+    return [cues.map((c) => c.sound).join(), hum.motor > 0.8 ? "fast" : ""].filter(Boolean).join();
+  });
+  deepEqual(ride.map((x) => x.split(",").filter((y) => ["door", "lift", "fast"].includes(y)).join()), ["", "door", "lift", "fast", "lift", "door"]);
+});

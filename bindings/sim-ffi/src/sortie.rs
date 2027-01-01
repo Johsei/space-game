@@ -474,6 +474,12 @@ pub struct SortieVessel {
     pub push_m_per_s2: f64,
     /// Fixed to a pier.
     pub docked: bool,
+    /// From nose to tail, m.
+    pub length_m: f64,
+    /// Where it is or comes from; unset in open space.
+    pub from: Option<SortieStation>,
+    /// Where it goes next.
+    pub to: Option<SortieStation>,
     /// How it moves against the player's ship.
     pub passing: Passing,
 }
@@ -1177,6 +1183,12 @@ impl Sortie {
         self.after(|s| s.ride(0, up))
     }
 
+    /// The cab around the player goes to the deck of this number, see [`crate::foot::CabRide`].
+    #[must_use]
+    pub fn ride_to(&self, deck: u8) -> Arc<Self> {
+        self.after(|s| s.ride_to(0, deck))
+    }
+
     /// Gets into the capsule beside the player, to this stop, see [`crate::foot::rail_stops`].
     #[must_use]
     pub fn get_in(&self, stop: u8) -> Arc<Self> {
@@ -1364,6 +1376,9 @@ pub(crate) fn view(
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
         docked: x.docked,
+        length_m: x.kind.length(),
+        from: x.way.0.map(Into::into),
+        to: x.way.1.map(Into::into),
         passing: past(s.by_wheel(body, x.r, x.v), x.kind.length() / 2.0),
     });
     SortieView {

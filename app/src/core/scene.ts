@@ -5,6 +5,10 @@
 // Frame: heliocentric, ecliptic of J2000, metres (x to the vernal equinox, z to ecliptic north).
 
 import {
+  type BodyFacts,
+  bodyFacts,
+  type BodyWay,
+  bodyWays,
   type GameView,
   type MapPlace,
   type Point3,
@@ -73,6 +77,16 @@ const BODY: Record<SceneKey, SceneBody> = {
 };
 
 const KEY = new Map<SceneBody, SceneKey>(SCENE_KEYS.map((k) => [BODY[k], k]));
+
+let told: Map<SceneKey, BodyFacts> | undefined;
+/** Size, gravity, day and year of a body. They never change, so the core is asked once. */
+export const factsOf = (key: SceneKey): BodyFacts => (told ??= new Map(bodyFacts().map((f) => [KEY.get(f.body)!, f]))).get(key)!;
+
+/** How far all bodies are from a place, m from the middle of the Earth in the axes of the map. */
+export function waysFrom({ x, y, z }: Vec, et: number): Map<SceneKey, BodyWay> {
+  const earth = sceneBodies(et).find((b) => b.body === SceneBody.Earth)!.position;
+  return new Map(bodyWays({ xM: earth.xM + x, yM: earth.yM + y, zM: earth.zM + z }, et).map((w) => [KEY.get(w.body)!, w]));
+}
 
 export type Vec = { x: number; y: number; z: number };
 

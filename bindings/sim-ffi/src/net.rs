@@ -535,6 +535,11 @@ impl RoomClient {
         open(&self.0).order(Order::Ride(up));
     }
 
+    /// The cab around the player goes to the deck of this number, see [`crate::foot::CabRide`].
+    pub fn ride_to(&self, deck: u8) {
+        open(&self.0).order(Order::RideTo(deck));
+    }
+
     /// Gets into the capsule beside the player, to this stop, see [`crate::foot::rail_stops`].
     pub fn get_in(&self, stop: u8) {
         open(&self.0).order(Order::GetIn(stop));

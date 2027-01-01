@@ -708,6 +708,8 @@ pub struct NearPerson {
     pub rides: Option<CabinView>,
     /// They float or fall: [`NearPerson::at`] is 1 m below the middle of the body.
     pub adrift: bool,
+    /// On the way with a lift: how far the doors of the cab are closed, 0 to 1.
+    pub cab_shut: Option<f64>,
     /// On a ladder, and whether up.
     pub climbs_up: Option<bool>,
     /// How their place lies here; heading and pitch count in its axes.
@@ -839,6 +841,8 @@ pub struct FootView {
     pub can_ride_down: bool,
     /// On the ladder or in the lift, moving.
     pub riding: bool,
+    /// In the cab of a ship's lift.
+    pub cab: Option<CabRide>,
     /// At the ladder or on it, not at the lift.
     pub at_ladder: bool,
     /// Climbing, and whether up.
@@ -889,6 +893,26 @@ pub struct FootView {
     pub held: bool,
     /// Shots since the last view.
     pub shots: Vec<GunShot>,
+}
+
+/// A deck at which a lift stops.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CabDeck {
+    /// Height of its floor in the axes of the plan, m.
+    pub y_m: f64,
+    /// What one finds there, without the ways to it.
+    pub rooms: Vec<RoomKind>,
+}
+
+/// The cab around the player.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CabRide {
+    /// Where it stops, from the lowest up.
+    pub decks: Vec<CabDeck>,
+    /// The number of the one it goes to, until its doors are open there.
+    pub goal: Option<u8>,
+    /// How far its doors are closed, 0 to 1.
+    pub shut: f64,
 }
 
 /// All pods and suits on their way or at a hull, and the holes they have made, for ship `i`. `seen`
@@ -1031,6 +1055,7 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
                     open: s.open,
                 }),
             adrift: q.adrift,
+            cab_shut: (q.lift.is_some() && s.cab_of(&q).is_some()).then_some(q.shut),
             climbs_up: p.climbs,
             turn: p.turn.into(),
         }
@@ -1087,6 +1112,23 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
         can_ride_up: stop(true),
         can_ride_down: stop(false),
         riding: me.lift.is_some(),
+        cab: s.cab_of(&me).map(|c| CabRide {
+            decks: c
+                .stops
+                .iter()
+                .map(|y| CabDeck {
+                    y_m: *y,
+                    rooms: plan.map_or(Vec::new(), |p| {
+                        p.rooms_on(*y).into_iter().map(Into::into).collect()
+                    }),
+                })
+                .collect(),
+            goal: me
+                .lift
+                .and_then(|y| c.stops.iter().position(|s| (s - y).abs() < 0.1))
+                .map(|n| n as u8),
+            shut: if me.lift.is_some() { me.shut } else { 0.0 },
+        }),
         at_ladder: ways && plan.is_some_and(|p| me.at_ladder(p)),
         climbs_up: plan.and_then(|p| me.climbs(p)),
         stop: (still && me.trip.is_none())

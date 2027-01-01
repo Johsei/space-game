@@ -1,17 +1,20 @@
 // The solar system in 3D (AP-13): real positions right now, the own ship in focus. Drag to
 // turn, pinch or scroll to zoom from the ship's hull out to Neptune's orbit.
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SCENE_NAMES } from "@/bodies";
 import { frame, LOOKS } from "@/components/frame";
 import { IconButton, orbitWords } from "@/components/home-parts";
-import { PLANES, scaleLine } from "@/components/flight-chart";
+import { Directory } from "@/components/directory";
+import { directoryRoom, PLANES, scaleLine } from "@/components/flight-chart";
 import { Icon } from "@/components/icon";
 import { SolarSystem3D } from "@/components/solar-system-3d";
-import { SHIP_NAME } from "@/flight/words";
+import { dateToEt } from "@/core";
+import { atHome } from "@/flight/directory";
+import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { loadPlayer } from "@/online/link";
 import { around } from "@/online/universe";
@@ -20,11 +23,10 @@ import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
 import { orbitMotion, STATION_LABELS } from "@/core/scene";
 import { dateTime, distance, duration, speed } from "@/format";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
+import { usePageSize } from "@/page-size";
 import { loadSave } from "@/save";
 import { colors, space, typeface } from "@/theme";
 import { useNow } from "@/use-now";
-
-type Chip = { key: FocusKey | "overview"; label: string };
 
 export default function SolarSystemScreen() {
   const insets = useSafeAreaInsets();
@@ -43,23 +45,16 @@ export default function SolarSystemScreen() {
   const names = useMemo((): Record<FixedKey, string> => ({
     ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: shipName ?? "Schiff", own: ownName ?? "", ...STATION_LABELS,
   }), [shipName, ownName]);
-  const chips: Chip[] = [
-    ...(ownName ? [{ key: "own" as const, label: ownName }] : []),
-    { key: "carillon", label: "Carillon" },
-    { key: "tidewater", label: "Tidewater" },
-    ...(shipName ? [{ key: "ship" as const, label: shipName }] : []),
-    { key: "earth", label: "Erde" },
-    { key: "moon", label: "Mond" },
-    { key: "sun", label: "Sonne" },
-    { key: "overview", label: "Übersicht" },
-    { key: "mercury", label: "Merkur" },
-    { key: "venus", label: "Venus" },
-    { key: "mars", label: "Mars" },
-    { key: "jupiter", label: "Jupiter" },
-    { key: "saturn", label: "Saturn" },
-    { key: "uranus", label: "Uranus" },
-    { key: "neptune", label: "Neptun" },
-  ];
+  const [listed, setListed] = useState(false);
+  const size = usePageSize();
+  const list = directoryRoom(size.width, size.height);
+  const et = Math.floor(now.getTime() / 10_000) * 10;
+  const groups = useMemo(() => {
+    if (!listed) return [];
+    const ships = inUniverse ? around(loadPlayer().key, et).ships : [];
+    const anchored = ships.filter((s) => !s.own).map((s) => ({ go: `craft:${s.name}` as const, name: s.name, model: s.model, kind: s.there ? "wird gerade geflogen" : s.dockedAt === undefined ? "allein unterwegs" : `liegt an ${STATION_NAME[s.dockedAt]}` }));
+    return atHome(dateToEt(new Date(1000 * et)), ships.find((s) => s.own)?.place.position ?? { x: 0, y: 0, z: 0 }, anchored);
+  }, [listed, et, inUniverse]);
 
   const [plane, setPlane] = useState<PlaneKey>();
   const [scale, setScale] = useState<{ rings?: number; arrows?: number }>({});
@@ -74,6 +69,8 @@ export default function SolarSystemScreen() {
     setVisible(true);
     return () => setVisible(false);
   }, []));
+
+  useEffect(() => renderer.current?.setCovered(listed && list.wide ? insets.left + 10 + list.px : 0, listed && !list.wide ? 10 + list.px : 0), [listed, list.wide, list.px, insets.left]);
 
   const choose = (key: FocusKey | "overview") => {
     setFocus(key);
@@ -114,17 +111,14 @@ export default function SolarSystemScreen() {
           </Pressable>
         ))}
       </View>
-      <View style={styles.bottom} pointerEvents="box-none">
+      {!listed && <View style={styles.bottom} pointerEvents="box-none">
         {plane !== undefined && <Text style={[styles.hint, { textAlign: "left" }]} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}>
-          {chips.map((c) => (
-            <Pressable key={c.key} onPress={() => choose(c.key)} testID={`focus-${c.key}`}
-              style={[styles.chip, focus === c.key && styles.chipActive]}>
-              <Text style={[styles.chipText, focus === c.key && styles.chipTextActive]}>{c.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        <View style={styles.foot}>
+          <Pressable style={styles.list} testID="chart-list" accessibilityRole="button" onPress={() => setListed(true)}>
+            <Icon name="list" size={20} color={colors.text} />
+            <Text style={styles.listText}>Verzeichnis</Text>
+          </Pressable>
+        </View>
         <Text style={styles.hint}>
           Ziehen dreht, zwei Finger zoomen, Namen antippen.{" "}
           <Text
@@ -135,7 +129,10 @@ export default function SolarSystemScreen() {
             Bildnachweis
           </Text>
         </Text>
-      </View>
+      </View>}
+      {listed && <Directory groups={groups} focus={focus} own={own ? { go: "own", name: ownName! } : shipName ? { go: "ship", name: shipName } : undefined}
+        onGo={choose} onClose={() => setListed(false)}
+        style={list.wide ? { left: insets.left + 10, top: insets.top + 64, bottom: 10, width: list.px } : { left: 10, right: 10, bottom: 10, height: list.px }} />}
     </View>
   );
 }
@@ -164,12 +161,9 @@ const styles = StyleSheet.create({
     width: 44, height: 44, alignItems: "center", justifyContent: "center", ...frame(LOOKS.glass),
   },
   bottom: { position: "absolute", left: 0, right: 0, bottom: space.s, gap: space.xs },
-  chips: { paddingHorizontal: space.l, gap: space.s },
-  chip: {
-    minHeight: 38, paddingHorizontal: space.m, justifyContent: "center", ...frame(LOOKS.glass),
-  },
+  foot: { flexDirection: "row", paddingHorizontal: space.l },
+  list: { flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: space.m, ...frame(LOOKS.glass) },
+  listText: { color: colors.text, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
   chipActive: frame(LOOKS.on),
-  chipText: { color: colors.text, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
-  chipTextActive: { color: "#ffffff" },
   hint: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 11, paddingHorizontal: space.l, textAlign: "center" },
 });

@@ -75,14 +75,41 @@ function hull(k: Kit<RoomMat>): void {
     // A lamp outside at the end, and what holds it at the rail of the spoke
     k.box("white", 0.6, 0.03, 0.012, [0, 0.72, LONG + 0.006]);
     k.box("orange", 0.9, 0.05, 0.012, [0, 0.64, LONG + 0.006]);
-    k.box("steel", 0.34, 0.42, 0.1, [0, 0.3, LONG + 0.05], [0, 0, 0], 0.03);
-    k.box("black", 0.16, 0.3, 0.05, [0, 0.3, LONG + 0.115], [0, 0, 0], 0.02);
+    // Shoes that run on the masts at the stops and on the rail of the spoke, low and high
+    for (const y of [0.3, 2.02]) {
+      k.box("steel", 0.34, y < 1 ? 0.42 : 0.16, 0.1, [0, y, LONG + 0.05], [0, 0, 0], 0.03);
+      for (const s of [1, -1]) k.box("black", 0.05, y < 1 ? 0.34 : 0.12, 0.09, [s * 0.11, y, LONG + 0.13], [0, 0, 0], 0.014);
+    }
+    // Lamps at the ends, and the mouth of the air
+    for (const s of [1, -1]) {
+      k.box("black", 0.24, 0.1, 0.02, [s * 0.36, 0.5, LONG + 0.004], [0, 0, 0], 0.006);
+      k.box("white", 0.1, 0.05, 0.012, [s * 0.41, 0.5, LONG + 0.016], [0, 0, 0], 0.004);
+      k.box("orange", 0.06, 0.05, 0.012, [s * 0.3, 0.5, LONG + 0.016], [0, 0, 0], 0.004);
+    }
+    for (let i = 0; i < 4; i++) k.box("black", 0.7, 0.016, 0.012, [0, 0.12 + i * 0.035, LONG + 0.003], [0, 0, 0], 0);
+    // Inside under the window: where the line goes, and what one needs when something fails
+    k.box("black", 0.5, 0.15, 0.02, [0.18, 0.72, LONG - 0.075], [0, 0, 0], 0.006);
+    k.box("steel", 0.4, 0.006, 0.006, [0.18, 0.72, LONG - 0.088], [0, 0, 0], 0);
+    for (let i = 0; i < 5; i++) k.box(i === 2 ? "orange" : "strip", 0.02, 0.02, 0.008, [0.02 + i * 0.08, 0.72, LONG - 0.09], [0, 0, 0], 0.003);
+    k.tube("orange", 0.05, 0.05, 0.34, [-0.3, 0.3, LONG - 0.14], [0, 0, 0], 16);
+    k.tube("black", 0.022, 0.03, 0.07, [-0.3, 0.5, LONG - 0.14], [0, 0, 0], 12);
+    k.box("steel", 0.16, 0.02, 0.05, [-0.3, 0.36, LONG - 0.09], [0, 0, 0], 0);
   });
   // What carries it in the tunnel
   for (const s of [1, -1]) {
-    k.box("black", 0.16, 0.12, 2.0, [s * 0.5, -SKID + 0.07, 0], [0, 0, 0], 0.03);
-    for (const z of [0.7, -0.7]) k.box("steel", 0.1, 0.12, 0.3, [s * 0.5, -SKID + 0.17, z]);
+    k.box("steel", 0.1, 0.06, 2.3, [s * 0.5, -SKID + 0.15, 0], [0, 0, 0], 0.01);
+    for (const z of [0.72, -0.72]) {
+      // Magnets that hold it over the rail without touching it, sprung
+      k.box("black", 0.2, 0.09, 0.62, [s * 0.5, -SKID + 0.06, z], [0, 0, 0], 0.02);
+      for (let i = -2; i <= 2; i++) k.box("leather", 0.206, 0.05, 0.06, [s * 0.5, -SKID + 0.06, z + i * 0.115], [0, 0, 0], 0.01);
+      for (const d of [0.2, -0.2]) k.rod("steel", [s * 0.5, -SKID + 0.1, z + d], [s * 0.5, -0.09, z + d], 0.03, 8);
+    }
   }
+  // Rails on which the doors run, over them and under them
+  for (const s of [1, -1]) for (const y of [0.006, 2.03]) k.box("steel", 0.03, 0.02, 2 * LONG - 0.9, [s * (WIDE + 0.022), y, 0], [0, 0, 0], 0);
+  // On the roof what it breathes and hears with
+  k.box("panel", 0.7, 0.05, 1.1, [0, HIGH + 0.035, 0], [0, 0, 0], 0.02);
+  for (let i = -3; i <= 3; i++) k.box("black", 0.5, 0.01, 0.05, [0, HIGH + 0.062, i * 0.12], [0, 0, 0], 0);
 }
 
 /** The windows, for the glass. */
@@ -184,29 +211,6 @@ export class CabinForm {
   }
 }
 
-/** The hole in the floor of a hall over the tunnel, with the two halves of its lid. The floor is y = 0. */
-export class Pit {
-  readonly group = new THREE.Group();
-  private readonly halves: THREE.Object3D[];
-
-  constructor(form: TunnelForm) {
-    this.halves = [1, -1].map((s) => {
-      const o = form.lid.clone();
-      o.rotation.y = s > 0 ? 0 : Math.PI;
-      return o;
-    });
-    this.group.add(form.pit.clone(), ...this.halves);
-  }
-
-  open(share: number): void {
-    // It lies a little under the floor and slides aside there.
-    this.halves.forEach((o, i) => {
-      o.position.x = (i ? -1 : 1) * soft(share) * (PIT[1] - 0.01);
-      o.visible = share < 1;
-    });
-  }
-}
-
 /** Half the width of the tunnel: a cabin can turn in it. From its floor to its ceiling, seen from the floor of a cabin, m. */
 const TUBE = 1.68;
 const [BED, TOP] = [-0.42, DEEP - LID];
@@ -242,6 +246,129 @@ function bore(k: Kit<RoomMat>, z0: number, z1: number): void {
     k.box("white", 0.09, 0.02, long, [s * (TUBE - CUT / 2 - 0.03), TOP - CUT / 2 - 0.03, mid], [0, 0, s * -Math.PI / 4]);
     k.rod("black", [s * (TUBE - 0.05), 0.35, z0], [s * (TUBE - 0.05), 0.35, z1], 0.035, 6);
     k.rod("black", [s * (TUBE - 0.05), 0.24, z0], [s * (TUBE - 0.05), 0.24, z1], 0.025, 6);
+    // The bands of the drive beside the rails
+    k.box("leather", 0.14, 0.05, long, [s * 0.28, BED + 0.025, mid], [0, 0, 0], 0);
+  }
+  // On one side a tray with the cables of the station, on the other a ledge to walk out on, with a rail
+  k.box("steel", 0.2, 0.02, long, [TUBE - 0.13, 0.62, mid], [0, 0, 0], 0);
+  k.box("steel", 0.012, 0.06, long, [TUBE - 0.23, 0.65, mid], [0, 0, 0], 0);
+  for (const [x, r, mat] of [[0.07, 0.03, "black"], [0.13, 0.022, "orange"], [0.18, 0.022, "black"]] as const) k.rod(mat, [TUBE - x, 0.66, z0], [TUBE - x, 0.66, z1], r, 6);
+  k.box("panel", 0.46, 0.06, long, [-TUBE + 0.23, BED + 0.32, mid], [0, 0, 0], 0);
+  k.box("orange", 0.04, 0.008, long, [-TUBE + 0.44, BED + 0.354, mid], [0, 0, 0], 0);
+  k.rod("steel", [-TUBE + 0.1, 0.95, z0], [-TUBE + 0.1, 0.95, z1], 0.02, 6);
+}
+
+/** What comes back every few metres there: coils between the rails, what holds tray and hand rail, lamps. Too small to be seen
+ *  at speed, and there it would flicker. */
+function fittings(k: Kit<RoomMat>, z0: number, z1: number, step: number): void {
+  for (let z = z0 + step / 2, i = 0; z < z1; z += step, i++) {
+    k.box("steel", 0.34, 0.06, step * 0.34, [0, BED + 0.03, z], [0, 0, 0], 0);
+    k.box("black", 0.2, 0.014, step * 0.2, [0, BED + 0.066, z], [0, 0, 0], 0);
+    if (i % 2) continue;
+    k.box("steel", 0.26, 0.05, 0.03, [TUBE - 0.13, 0.59, z], [0, 0, 0], 0);
+    k.box("steel", 0.12, 0.03, 0.03, [-TUBE + 0.06, 0.93, z], [0, 0, 0], 0);
+    k.box("black", 0.04, 0.32, 0.03, [-TUBE + 0.03, BED + 0.16, z], [0, 0, 0], 0);
+    if (i % 4 === 0) k.box("strip", 0.02, 0.03, 0.22, [-TUBE + 0.04, BED + 0.46, z], [0, 0, 0], 0);
+  }
+}
+
+/** The stop of a cabin in the floor of a hall: a hole as large as the cabin, a platform that lifts and lowers it, a mast at
+ *  each end that guides it, and a lid of two halves under the floor that closes the hole while the platform is down. So at no
+ *  moment does a cabin hang over nothing. The floor is y = 0. */
+export class Pit {
+  readonly group = new THREE.Group();
+  private readonly halves: THREE.Object3D[];
+  private readonly platform: THREE.Object3D;
+  private readonly rams: THREE.Object3D;
+
+  constructor(form: TunnelForm) {
+    this.halves = [1, -1].map((s) => {
+      const o = form.lid.clone();
+      o.rotation.y = s > 0 ? 0 : Math.PI;
+      return o;
+    });
+    [this.platform, this.rams] = [form.platform.clone(), form.rams.clone()];
+    this.rams.position.y = BED - DEEP;
+    this.group.add(form.pit.clone(), this.platform, this.rams, ...this.halves);
+  }
+
+  /** `share`: how far the lid is open; `down`: how far the platform is below the floor, m. */
+  put(share: number, down: number): void {
+    // The halves lie a little under the floor and slide aside there.
+    this.halves.forEach((o, i) => {
+      o.position.x = (i ? -1 : 1) * soft(share) * (PIT[1] - 0.01);
+      o.visible = share < 1;
+    });
+    this.platform.position.y = -down;
+    this.rams.scale.y = Math.max(0.01, DEEP - down);
+    this.rams.visible = down < DEEP - 0.01;
+  }
+}
+
+/** The masts stand so far from the middle of a stop, and what joins them over the cabin lies so high, m. */
+const [MAST, HEAD] = [LONG + 0.27, HIGH + 0.36];
+/** The lower edge of the floor. */
+const LID_LOW = -LID + 0.03;
+
+/** One of them, at the end +z: an upright beam with a track on which the shoes of the cabin run. */
+function mast(k: Kit<RoomMat>): void {
+  const [low, high] = [-LID, HEAD + 0.06];
+  const [mid, long] = [(low + high) / 2, high - low];
+  k.box("panel", 0.3, long, 0.07, [0, mid, MAST + 0.035], [0, 0, 0], 0.012);
+  for (const s of [1, -1]) k.box("steel", 0.03, long, 0.12, [s * 0.165, mid, MAST + 0.01], [0, 0, 0], 0.006);
+  k.box("steel", 0.06, long, 0.05, [0, mid, MAST - 0.02], [0, 0, 0], 0);
+  // Teeth between the two halves of its track: nothing lets go without power.
+  for (let y = low + 0.05; y < high - 0.1; y += 0.1) k.box("black", 0.05, 0.05, 0.02, [0, y, MAST - 0.052], [0, 0, 0], 0);
+  for (const s of [1, -1]) k.box("strip", 0.01, HEAD - 0.4, 0.01, [s * 0.13, HEAD / 2, MAST - 0.004], [0, 0, 0], 0);
+  k.box("panel", 0.44, 0.05, 0.24, [0, 0.025, MAST + 0.02], [0, 0, 0], 0.01);
+  for (const s of [1, -1]) k.rod("steel", [s * 0.19, 0.04, MAST + 0.08], [s * 0.19, 0.07, MAST + 0.08], 0.016, 6);
+}
+
+/** The place under a stop: two walls with what moves the platform, and a ceiling with the hole for it. Where the tunnel goes
+ *  on it has its own outline. */
+function halt(k: Kit<RoomMat>): void {
+  const [l, w] = PIT;
+  const H = TOP - BED;
+  const ceiling = new THREE.Shape([[-TUBE, -TUBE], [TUBE, -TUBE], [TUBE, TUBE], [-TUBE, TUBE]].map(([x, y]) => new THREE.Vector2(x, y)));
+  ceiling.holes.push(new THREE.Path([[-w, -l], [-w, l], [w, l], [w, -l]].map(([x, y]) => new THREE.Vector2(x, y))));
+  k.add("panel", new THREE.ExtrudeGeometry(ceiling, { depth: 0.04, bevelEnabled: false }), [0, TOP + 0.04, 0], [Math.PI / 2, 0, 0]);
+  k.box("base", 2 * TUBE, 0.04, 2 * TUBE, [0, BED - 0.05, 0]);
+  for (const s of [1, -1]) k.within([s * TUBE, BED, 0], [0, s * -Math.PI / 2, 0], () => {
+    // From here on x runs along the wall, z into the room.
+    k.box("panel", 2 * TUBE, H, 0.04, [0, H / 2, -0.01], [0, 0, 0], 0);
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) k.box("steel", 0.1, H, 0.09, [x, H / 2, 0.045], [0, 0, 0], 0.012);
+    for (const y of [0.72, 1.95]) k.box("steel", 2 * TUBE, 0.08, 0.06, [0, y, 0.03], [0, 0, 0], 0.01);
+    k.box("orange", 2 * TUBE, 0.1, 0.012, [0, 0.64, 0.034], [0, 0, 0], 0);
+    for (const x of [-1, 0, 1]) k.box("white", 0.62, 0.05, 0.03, [x, 2.2, 0.05], [0, 0, 0], 0.008);
+    if (s > 0) {
+      // Pumps and pressure tanks of the platform
+      for (const x of [-1.1, -0.86]) k.tube("orange", 0.09, 0.09, 0.9, [x, 1.3, 0.12], [0, 0, 0], 20);
+      k.box("black", 0.5, 0.7, 0.14, [0.02, 1.35, 0.08], [0, 0, 0], 0.02);
+      for (let i = 0; i < 6; i++) k.box(i % 3 ? "strip" : "orange", 0.05, 0.018, 0.01, [-0.12 + (i % 3) * 0.1, 1.52 - Math.floor(i / 3) * 0.07, 0.155], [0, 0, 0], 0);
+      for (let i = 0; i < 5; i++) k.box("steel", 0.34, 0.014, 0.01, [0.02, 1.12 + i * 0.045, 0.152], [0, 0, 0], 0);
+      for (const y of [0.9, 1.0, 1.7]) k.rod(y > 1.5 ? "orange" : "steel", [-1.1, y, 0.16], [1.6, y, 0.16], 0.022, 8);
+    } else {
+      // A door for those who look after it, and a ladder up to it
+      k.box("base", 0.78, 1.86, 0.05, [0, 1.02, 0.05], [0, 0, 0], 0.02);
+      k.box("steel", 0.06, 0.2, 0.05, [0.28, 1.05, 0.1], [0, 0, 0], 0.01);
+      k.box("orange", 0.5, 0.05, 0.012, [0, 1.55, 0.08], [0, 0, 0], 0);
+      for (const x of [-1.15, -0.85]) k.rod("steel", [x, 0.1, 0.13], [x, 2.1, 0.13], 0.018, 8);
+      for (let y = 0.3; y < 2.1; y += 0.3) k.rod("steel", [-1.15, y, 0.13], [-0.85, y, 0.13], 0.012, 6);
+      k.box("black", 0.34, 0.46, 0.05, [1.02, 1.4, 0.05], [0, 0, 0], 0.01);
+      for (const y of [1.28, 1.4, 1.52]) k.box("strip", 0.22, 0.02, 0.01, [1.02, y, 0.08], [0, 0, 0], 0);
+    }
+  });
+  // Where the tunnel begins
+  const end = new THREE.Shape([[-TUBE, BED], [TUBE, BED], [TUBE, TOP], [-TUBE, TOP]].map(([x, y]) => new THREE.Vector2(x, y)));
+  end.holes.push(new THREE.Path(OUTLINE.map(([x, y]) => new THREE.Vector2(x, y))));
+  for (const s of [1, -1]) {
+    k.add("panel", new THREE.ExtrudeGeometry(end, { depth: 0.08, bevelEnabled: false }), [0, 0, s * TUBE - 0.04]);
+    k.box("white", 1.5, 0.04, 0.03, [0, TOP - 0.05, s * (TUBE - 0.06)], [0, 0, 0], 0);
+    for (const x of [1, -1]) {
+      k.box("orange", 0.06, 1.3, 0.02, [x * (TUBE - 0.06), 0.9, s * (TUBE - 0.06)], [0, 0, 0], 0);
+      // The rails up to the platform
+      k.box("steel", 0.1, 0.1, TUBE - l, [x * 0.5, BED + 0.05, s * (TUBE + l) / 2], [0, 0, 0], 0);
+    }
   }
 }
 
@@ -253,8 +380,12 @@ export class TunnelForm {
   readonly knot: THREE.Group;
   readonly bed: THREE.Group;
   readonly top: THREE.Group;
+  /** Under a stop, in place of a knot: the place where the platform lies. */
+  readonly halt: THREE.Group;
   readonly pit: THREE.Group;
   readonly lid: THREE.Group;
+  readonly platform: THREE.Group;
+  readonly rams: THREE.Group;
 
   constructor(mats: Mats) {
     const make = (build: (k: Kit<RoomMat>) => void) => {
@@ -272,6 +403,8 @@ export class TunnelForm {
     });
     this.ribs = make((k) => {
       for (let z = EVERY / 8; z < SIGHT; z += EVERY / 4) around(k, "panel", -z - 0.07, -z + 0.07, 0.05);
+      // Farther on they are smaller than a dot.
+      fittings(k, -5 * EVERY / 2 - TUBE, -TUBE, EVERY / 16);
     });
     this.middle = make((k) => bore(k, -TUBE, TUBE));
     this.knot = make((k) => {
@@ -289,13 +422,43 @@ export class TunnelForm {
     });
     this.top = make((k) => k.box("base", 2 * TUBE, 0.04, 2 * TUBE, [0, TOP + 0.02, 0]));
     const [l, w] = PIT;
+    this.halt = make((k) => halt(k));
     this.pit = make((k) => {
       for (const s of [1, -1]) {
-        k.box("black", 0.03, LID, 2 * l + 0.06, [s * (w + 0.015), -LID / 2 - 0.004, 0]);
-        k.box("black", 2 * w, LID, 0.03, [0, -LID / 2 - 0.004, s * (l + 0.015)]);
-        k.box("orange", 0.05, 0.006, 2 * l + 0.1, [s * (w + 0.025), 0.003, 0]);
-        k.box("orange", 2 * w, 0.006, 0.05, [0, 0.003, s * (l + 0.025)]);
-        k.box("strip", 0.014, 0.014, 2 * l, [s * (w - 0.006), -0.3, 0]);
+        // The floor cut through: plates, beams and pipes between hall and tunnel
+        k.box("black", 0.03, LID, 2 * l + 0.06, [s * (w + 0.035), -LID / 2 - 0.004, 0]);
+        k.box("black", 2 * w + 0.1, LID, 0.03, [0, -LID / 2 - 0.004, s * (l + 0.035)]);
+        for (const [y, h, mat] of [[-0.035, 0.06, "steel"], [-0.19, 0.03, "panel"], [-0.42, 0.05, "steel"], [LID_LOW, 0.05, "steel"]] as const) {
+          k.box(mat, 0.03, h, 2 * l + 0.06, [s * (w + 0.015), y, 0], [0, 0, 0], 0);
+          k.box(mat, 2 * w, h, 0.03, [0, y, s * (l + 0.015)], [0, 0, 0], 0);
+        }
+        k.rod("orange", [s * (w + 0.012), -0.3, -l], [s * (w + 0.012), -0.3, l], 0.012, 6);
+        k.box("white", 0.012, 0.02, 2 * l - 0.3, [s * (w + 0.002), -0.5, 0], [0, 0, 0], 0);
+        // Its edge in the floor of the hall
+        k.box("steel", 0.09, 0.012, 2 * l + 0.18, [s * (w + 0.045), 0.004, 0], [0, 0, 0], 0);
+        k.box("steel", 2 * w, 0.012, 0.09, [0, 0.004, s * (l + 0.045)], [0, 0, 0], 0);
+        for (let z = -l; z < l; z += 0.24) k.box("orange", 0.05, 0.004, 0.1, [s * (w + 0.045), 0.012, z + 0.06], [0, 0.5, 0], 0);
+        k.box("strip", 0.014, 0.014, 2 * l, [s * (w + 0.004), -0.012, 0]);
+      }
+      for (const end of [0, Math.PI]) k.within([0, 0, 0], [0, end, 0], () => mast(k));
+      // What joins the masts over the cabin, with its lamps
+      k.box("panel", 0.3, 0.12, 2 * MAST + 0.16, [0, HEAD, 0], [0, 0, 0], 0.02);
+      for (const s of [1, -1]) k.box("strip", 0.012, 0.03, 2 * MAST, [s * 0.154, HEAD, 0], [0, 0, 0], 0);
+      for (const z of [-0.8, 0, 0.8]) k.box("white", 0.16, 0.012, 0.4, [0, HEAD - 0.064, z], [0, 0, 0], 0);
+    });
+    this.platform = make((k) => {
+      k.box("panel", 2 * w - 0.03, 0.05, 2 * l - 0.03, [0, BED - 0.02, 0], [0, 0, 0], 0.01);
+      for (const s of [1, -1]) {
+        k.box("steel", 0.1, 0.1, 2 * l - 0.03, [s * 0.5, BED + 0.055, 0], [0, 0, 0], 0);
+        k.box("orange", 0.05, 0.008, 2 * l - 0.04, [s * (w - 0.05), BED + 0.008, 0], [0, 0, 0], 0);
+        k.box("steel", 0.12, 0.12, 2 * l - 0.2, [s * 0.62, BED - 0.1, 0], [0, 0, 0], 0);
+      }
+    });
+    // One metre high: they are drawn out as far as the platform has been lifted.
+    this.rams = make((k) => {
+      for (const x of [0.55, -0.55]) for (const z of [0.95, -0.95]) {
+        k.tube("steel", 0.045, 0.045, 1, [x, 0.5, z], [0, 0, 0], 14);
+        k.tube("black", 0.075, 0.075, 0.5, [x, 0.25, z], [0, 0, 0], 14);
       }
     });
     this.lid = make((k) => {
@@ -306,7 +469,7 @@ export class TunnelForm {
   }
 
   dispose(): void {
-    for (const g of [this.arm, this.ribs, this.middle, this.knot, this.bed, this.top, this.pit, this.lid]) g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+    for (const g of [this.arm, this.ribs, this.middle, this.knot, this.bed, this.top, this.halt, this.pit, this.lid, this.platform, this.rams]) g.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   }
 }
 
@@ -323,6 +486,8 @@ export interface Below {
   speed: number;
   /** Under it there is nothing but the country. */
   free: boolean;
+  /** Where the tunnel begins anew nearest to it there is a stop above, not a knot of tunnels. */
+  stop: boolean;
 }
 
 /** The tunnel around the player: from where they are to where nobody sees anything any more. All that moves is where its rings are. */
@@ -334,6 +499,7 @@ export class Tunnel {
   private readonly knot: THREE.Object3D;
   private readonly bed: THREE.Object3D;
   private readonly top: THREE.Object3D;
+  private readonly halt: THREE.Object3D;
 
   constructor(form: TunnelForm) {
     this.arms = [0, 1, 2, 3].map((i) => {
@@ -344,11 +510,11 @@ export class Tunnel {
       o.rotation.y = (i * Math.PI) / 2;
       return o;
     });
-    [this.middle, this.knot, this.bed, this.top] = [form.middle.clone(), form.knot.clone(), form.bed.clone(), form.top.clone()];
-    this.group.add(...this.arms, this.middle, this.knot, this.bed, this.top);
+    [this.middle, this.knot, this.bed, this.top, this.halt] = [form.middle.clone(), form.knot.clone(), form.bed.clone(), form.top.clone(), form.halt.clone()];
+    this.group.add(...this.arms, this.middle, this.knot, this.bed, this.top, this.halt);
   }
 
-  put({ at, level, angle, behind, ahead, speed, free }: Below): void {
+  put({ at, level, angle, behind, ahead, speed, free, stop }: Below): void {
     const { group } = this;
     const deep = at[1] - level;
     const off = place(behind, ahead);
@@ -357,11 +523,13 @@ export class Tunnel {
     group.rotation.y = angle;
     // Only one who has gone down sees it, and over the country only until they are out of it.
     group.visible = deep < DEEP - 0.02 && deep > -2.7;
-    this.arms.forEach((o, i) => (o.visible = meets || i % 2 === 0));
+    const halts = stop && !free;
+    this.arms.forEach((o, i) => (o.visible = (meets && !halts) || i % 2 === 0));
     this.middle.visible = !meets;
-    this.knot.visible = meets;
-    this.bed.visible = meets && !free;
-    this.top.visible = meets && (deep < 0.05);
+    this.halt.visible = meets && halts;
+    this.knot.visible = meets && !halts;
+    this.bed.visible = meets && !halts && !free;
+    this.top.visible = meets && !halts && deep < 0.05;
     // Ribs so close to one another would only flicker when they fly past: they sink into the wall.
     this.arms.forEach((o, i) => {
       const [a, s] = [(i * Math.PI) / 2, i % 2 ? 1 : off.stretch];

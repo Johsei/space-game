@@ -1,6 +1,6 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
 import {
-  PassageHindrance, PassageLeg, type PassageOffer, PassagePace, type PassageView, type ShipFacts, ShipModel, SortieBody, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
+  PassageHindrance, PassageLeg, type PassageOffer, PassagePace, type PassageView, RoomKind, type ShipFacts, ShipModel, SortieBody, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
 import { Danger, type Passing } from "@/core/combat";
 import { distance, duration as long, gForce, shortTime } from "@/format";
@@ -25,6 +25,13 @@ export const SHIP_KIND: Record<ShipModel, string> = {
 export const VESSEL_KIND: Record<VesselKind, string> = {
   [VesselKind.Ferry]: "Fähre", [VesselKind.Hauler]: "Frachter", [VesselKind.Tanker]: "Tanker", [VesselKind.Tug]: "Schlepper",
   [VesselKind.Freighter]: "Großfrachter", [VesselKind.Pod]: "Arbeitskapsel", [VesselKind.Patrol]: "Patrouille",
+};
+
+/** Rooms aboard and in stations, as it says over their doors. */
+export const ROOM_NAME: Partial<Record<RoomKind, string>> = {
+  [RoomKind.Lock]: "Schleuse", [RoomKind.Airlock]: "Anzüge", [RoomKind.Bridge]: "Brücke", [RoomKind.Lobby]: "Aufzug", [RoomKind.Mess]: "Messe",
+  [RoomKind.Quarters]: "Kabinen", [RoomKind.Clinic]: "Krankenstation", [RoomKind.Hold]: "Fracht", [RoomKind.Hall]: "Halle", [RoomKind.Office]: "Leitstand",
+  [RoomKind.Corridor]: "Gang", [RoomKind.Gallery]: "Galerie", [RoomKind.Park]: "Park", [RoomKind.Garden]: "Gärten",
 };
 
 /** What a class can do, in one line. */

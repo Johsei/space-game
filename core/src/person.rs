@@ -28,7 +28,7 @@ use crate::constants::{G0, PI};
 use crate::folk::Doing;
 use crate::gateway::{self, RING_GATE};
 use crate::helm::WALKING;
-use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, Plan, ship, station};
+use crate::inside::{BODY, DECKS, DOOR_OPENS, Joint, Plan, Shaft, ship, station};
 use crate::pilot::{Attitude, Port, STEP, Station};
 use crate::rail::{self, Trip};
 use crate::sortie::{Phase, State};
@@ -46,8 +46,13 @@ pub const DUCKED: f64 = 1.9;
 pub const AIMED: f64 = 2.3;
 /// How quickly the feet follow the wish, 1/s; in the air a tenth of that.
 const GRIP: f64 = 9.0;
-/// Speed of the lifts, m/s, and how they gain and lose it, m/s².
-const LIFT: (f64, f64) = (5.0, 2.5);
+/// Speed of the lifts, m/s, and how they gain and lose it, m/s². Like a quick one in a high house:
+/// anything more, and knees give way.
+const LIFT: (f64, f64) = (3.5, 1.4);
+/// Before their stop they come to rest the slower the nearer they are, 1/s.
+const LEVEL: f64 = 3.0;
+/// How long the doors of a cab take to close before it moves, and to open after it, s.
+const CAB_DOORS: (f64, f64) = (1.1, 0.9);
 /// The same for somebody on a ladder who weighs what they weigh at home or less, and the speed of those
 /// who weigh nothing and only pull.
 const CLIMB: (f64, f64, f64) = (1.3, 5.0, 2.0);
@@ -213,6 +218,8 @@ pub struct Person {
     pub seated: bool,
     /// On the lift or the ladder, to this height; which of them, says where they are.
     pub lift: Option<f64>,
+    /// How far the doors of the cab they ride in are closed, 0 to 1. It moves only once they are.
+    pub shut: f64,
     /// In a cabin of the [`crate::rail`]. Then `r` is on the floor of it.
     pub trip: Option<Trip>,
     /// Where they look, up, rad.
@@ -365,6 +372,7 @@ impl Person {
             tipped: 0.0,
             seated: false,
             lift: None,
+            shut: 0.0,
             trip: None,
             pitch: 0.0,
             up: 0.0,
@@ -584,7 +592,26 @@ impl Person {
     fn rise_to(&mut self, stop: f64, plan: &Plan, motion: &Motion) {
         let dt = STEP.0;
         let mut side = Vec3::ZERO;
-        let (mut most, gains) = if self.at_ladder(plan) {
+        let climbs = self.at_ladder(plan);
+        let left = stop - self.r.y;
+        if plan.tower && !climbs {
+            let there = left.abs() < 1e-9;
+            self.shut = if there {
+                self.shut - dt / CAB_DOORS.1
+            } else {
+                self.shut + dt / CAB_DOORS.0
+            }
+            .clamp(0.0, 1.0);
+            self.low = (self.low - dt / DUCKING).max(0.0);
+            if there || self.shut < 1.0 {
+                self.v = Vec3::ZERO;
+                if there && self.shut <= 0.0 {
+                    self.lift = None;
+                }
+                return;
+            }
+        }
+        let (mut most, gains) = if climbs {
             let weight = self.felt(motion).norm();
             if let Some(to) = plan.rungs() {
                 let to = Vec3::new(to.x - self.r.x, 0.0, to.z - self.r.z);
@@ -595,15 +622,15 @@ impl Person {
             let most = if weight < HEAVY { CLIMB.2 } else { CLIMB.0 };
             (most * share, CLIMB.1)
         } else {
-            // Softly at first, while its doors close.
-            (LIFT.0, LIFT.1 * (0.12 + self.v.y.abs() / 0.6).min(1.0))
+            // Softly at first and at last
+            let soft = (0.15 + self.v.y.abs() / 0.7).min(1.0);
+            (LIFT.0.min(LEVEL * left.abs()), LIFT.1 * soft)
         };
         if side.norm() > 0.5 {
             // First they take hold of it.
             most = 0.0;
         }
-        let left = stop - self.r.y;
-        let brake = gains.max(LIFT.1);
+        let brake = if climbs { CLIMB.1 } else { LIFT.1 };
         let most = most.min((2.0 * brake * left.abs()).sqrt()).copysign(left);
         let by = most - self.v.y;
         let gains = if by * self.v.y < 0.0 {
@@ -617,7 +644,10 @@ impl Person {
         self.r = self.r + self.v * dt;
         if (stop - self.r.y).abs() < 0.004 || (stop - self.r.y) * left < 0.0 {
             self.r.y = stop;
-            (self.lift, self.v) = (None, Vec3::ZERO);
+            self.v = Vec3::ZERO;
+            if climbs || !plan.tower {
+                self.lift = None;
+            }
         }
     }
 
@@ -951,6 +981,29 @@ impl State {
         }
     }
 
+    /// The cab player `i` stands in brings them to the deck at its stop `n`, counted from the lowest.
+    /// Asked again on the way it goes there instead.
+    pub fn ride_to(&mut self, i: usize, n: u8) {
+        let me = self.flights[i].person;
+        let free = !me.seated && !me.adrift && me.trip.is_none() && me.out <= 0.0 && me.up <= 0.0;
+        let Some(cab) = self.cab_of(&me).filter(|_| free) else {
+            return;
+        };
+        if let Some(&y) = cab.stops.get(usize::from(n))
+            && (me.lift.is_some() || (y - me.r.y).abs() > 0.1)
+        {
+            self.flights[i].person.lift = Some(y);
+        }
+    }
+
+    /// The lift of a ship in whose cab somebody is.
+    #[must_use]
+    pub fn cab_of(&self, me: &Person) -> Option<&'static Shaft> {
+        let plan = self.plan(me.place).filter(|p| p.tower)?;
+        let cab = plan.lift.as_ref()?;
+        (!me.seated && cab.holds(me.r, 0.0) && !me.at_ladder(plan)).then_some(cab)
+    }
+
     /// Where the lift or the ladder brings somebody, if there is a stop that way. On a docked ship the
     /// ladder goes on from the highest deck to the port.
     #[must_use]
@@ -959,8 +1012,12 @@ impl State {
         let mut me = *me;
         if let Some(y) = me.lift {
             // Farther the same way, or back to the deck just left, however near it still is.
-            let back = if up { -0.1 } else { 0.1 };
-            me.r.y = if (y > me.r.y) == up { y } else { me.r.y + back };
+            let back = if up { -0.2 } else { 0.2 };
+            me.r.y = if (y > me.r.y) == up || (y - me.r.y).abs() < 1e-9 {
+                y
+            } else {
+                me.r.y + back
+            };
         }
         let out =
             up && me.r.y < plan.port - 0.1 && me.at_ladder(plan) && self.passable(me.place, 0);

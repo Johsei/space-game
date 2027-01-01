@@ -286,6 +286,8 @@ export class SolarRenderer {
   private b: SceneSnapshot;
   private orbitsAt = -Infinity;
   private focus: FocusKey;
+  private covered: [left: number, bottom: number] = [0, 0];
+  private shifted: [left: number, bottom: number] = [0, 0];
   /** The camera on its way to `focus`. */
   private flight?: {
     from: Anchor;
@@ -570,6 +572,11 @@ export class SolarRenderer {
     return typeof a === "object" ? lerpVec(this.anchor(a.from, f), this.positionOf(a.to, f), a.share) : this.positionOf(a, f);
   }
 
+  /** So much of the picture something lies over at the left and below, px: its middle is the middle of the rest. */
+  setCovered(left: number, bottom: number) {
+    this.covered = [left, bottom];
+  }
+
   /** Draws a ring around this one, and its orbit. */
   setPicked(key: FocusKey | undefined) {
     this.picked = key;
@@ -851,6 +858,7 @@ export class SolarRenderer {
 
   private draw() {
     const { fps } = this.opt;
+    this.makeRoom();
     this.drawnAt = performance.now();
     const et = this.opt.now();
     // Planets take their time, also in the time-lapse of a flight.
@@ -1303,6 +1311,25 @@ export class SolarRenderer {
     return 0.3;
   }
 
+  /** Moves the middle of the picture there, softly. */
+  private makeRoom() {
+    const [x, y] = this.covered;
+    const [u, v] = this.shifted;
+    if (x === u && y === v) return;
+    const near = Math.abs(x - u) + Math.abs(y - v) < 1;
+    this.shifted = near ? [x, y] : [u + (x - u) * 0.22, v + (y - v) * 0.22];
+    this.offset();
+  }
+
+  private offset() {
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight];
+    const [x, y] = this.shifted;
+    for (const c of [this.camera, this.starCamera]) {
+      if (x || y) c.setViewOffset(w, h, -x / 2, y / 2, w, h);
+      else c.clearViewOffset();
+    }
+  }
+
   private onResize() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
@@ -1312,6 +1339,7 @@ export class SolarRenderer {
     this.camera.updateProjectionMatrix();
     this.starCamera.aspect = w / h;
     this.starCamera.updateProjectionMatrix();
+    this.offset();
   }
 
   // --- labels ----------------------------------------------------------------------------

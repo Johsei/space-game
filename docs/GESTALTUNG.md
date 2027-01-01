@@ -43,6 +43,7 @@ B612 für Überschriften, Werte und Tasten, die Schrift des Geräts für Text zu
 |---|---|
 | oben links | Zustand: Tempo, Hülle, Tank, Crew, Waffen; darunter Raketenrohre als Striche und der Vorrat; daneben Menü und Blick |
 | oben rechts | Hologramm: tippen ändert den Maßstab, halten öffnet die Karte. Kurz vor dem Dock die Bugkamera. Darunter klein: Kamera am Schiff oder frei |
+| oben rechts zu Fuß | Querschnitt des Decks oder der Halle mit leuchtendem Punkt und Blickrichtung, daneben die Decks im Aufriss. Tippen zeigt alles groß |
 | links neben dem Hologramm (hochkant darunter) | was gewählt ist: Name, Entfernung, Annäherung, Freigabe. Darunter der Funkknopf, der aufklappt, was man sagen kann (E-071) |
 | oben Mitte | Warnungen und Meldungen |
 | links unten | Schub: Hebel, darunter „Stopp“, daneben der Stick für die kleinen Düsen |

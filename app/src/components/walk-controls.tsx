@@ -4,11 +4,12 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { FootMapView } from "@/components/foot-map";
 import { Scroll } from "@/components/scroll";
 import { ThumbStick, TouchButton } from "@/components/touch-controls";
 import type { Flight, Grip } from "@/flight/flight";
 import { SortiePhase } from "@/core/sortie";
-import { boardingNews, GRIPS, railGoals, STRIDES, tripWords, weightWords } from "@/flight/walk";
+import { boardingNews, cabWords, deckGoals, GRIPS, railGoals, STRIDES, tripWords, weightWords } from "@/flight/walk";
 import { colors, typeface } from "@/theme";
 
 export interface WalkControlsProps {
@@ -17,6 +18,7 @@ export interface WalkControlsProps {
   where: string;
   top: number;
   bottom: number;
+  right: number;
   wide: boolean;
   /** The finger on the trigger has moved, px. */
   onTurn: (dx: number, dy: number) => void;
@@ -29,7 +31,7 @@ function Progress({ share, color }: { share: number; color: string }) {
   );
 }
 
-export function WalkControls({ session, where, top, bottom, wide, onTurn }: WalkControlsProps) {
+export function WalkControls({ session, where, top, bottom, right, wide, onTurn }: WalkControlsProps) {
   const { foot } = session.now;
   const { magazine } = session.body;
   const [sprint, setSprint] = useState(false);
@@ -115,27 +117,39 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
     session.getIn(stop);
   };
   // Whoever has walked away from the capsule does not want one any more.
-  if (choosing && goals.length === 0) setChoosing(false);
+  const decks = free ? deckGoals(foot) : [];
+  if (choosing && goals.length === 0 && decks.length === 0) setChoosing(false);
+  const many = goals.length > 1 || decks.length > 0;
+  const floor = cabWords(foot);
+  const rideTo = (n: number) => {
+    setChoosing(false);
+    session.rideTo(n);
+  };
   const trip = tripWords(session);
   const armed = free && foot.armed;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
         <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, foot.climbsUp === undefined ? " · Aufzug" : " · Leiter") : where}</Text>
-        <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>
+        {floor ? <Text style={styles.line} testID="walk-deck">{floor}</Text> : <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>}
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
-          <View style={styles.news} testID="walk-news">
+          <View style={[styles.news, !wide && styles.aside]} testID="walk-news">
             <Text style={[styles.line, news.bad && styles.bad]}>{news.text}</Text>
             {news.share !== undefined && <Progress share={news.share} color={news.bad ? "#ff7a6b" : colors.accent} />}
           </View>
         )}
       </View>
+      {ride === undefined && foot.outS <= 0 && (
+        // On a narrow phone below the name of the room
+        <View style={[styles.map, { top: top + (wide ? 16 : 62), right: right + 10 }]} pointerEvents="box-none"><FootMapView session={session} wide={wide} /></View>
+      )}
       {free && <>
-        <View style={[styles.stick, { left: wide ? 40 : 24, bottom: bottom + 34 }]} pointerEvents="box-none">
+        {/* In a cab on its way there is nowhere to go. */}
+        {!floor && <View style={[styles.stick, { left: wide ? 40 : 24, bottom: bottom + 34 }]} pointerEvents="box-none">
           <ThumbStick label={foot.adrift ? "Ziehen" : "Gehen"} icon={foot.adrift ? "hold" : "walk"} testID="walk-stick" words={{ up: "vor", down: "zurück" }} onMove={move} />
-        </View>
-        <View style={[styles.beside, { left: wide ? 178 : 24, bottom: bottom + (wide ? 34 : 172) }]} pointerEvents="box-none">
+        </View>}
+        {!floor && <View style={[styles.beside, { left: wide ? 178 : 24, bottom: bottom + (wide ? 34 : 172) }]} pointerEvents="box-none">
           {foot.adrift ? <>
             <TouchButton icon="hold" label="Festhalten" testID="walk-hold" height={46} active={session.walk.duck} disabled={!foot.inReach && !session.walk.duck} onTap={toggle("duck")} />
             <TouchButton icon="push" label="Abstoßen" testID="walk-jump" height={46} disabled={!foot.inReach} onHold={hold("jump")} />
@@ -146,12 +160,13 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
           </>}
           {(foot.adrift || foot.booted || session.walk.loose) &&
             <TouchButton icon="boots" label="Magnetschuhe" testID="walk-boots" height={46} active={!session.walk.loose} onTap={boots} />}
-        </View>
-        {!(choosing && goals.length > 1) && <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
+        </View>}
+        {!(choosing && many) && <View style={[styles.acts, { bottom: bottom + 34 }]} pointerEvents="box-none">
           {goals.length === 1 && <TouchButton both main icon="capsule" label={goals[0].label} testID="walk-capsule" height={50} onTap={() => leave(goals[0].stop)} />}
           {goals.length > 1 && <TouchButton both main icon="capsule" label="Kapsel" testID="walk-capsule" height={50} onTap={() => setChoosing(true)} />}
-          {foot.canRideUp && <TouchButton both main icon={foot.atLadder ? "climb" : "rise"} label={foot.atLadder ? "Leiter hoch" : "Aufzug hoch"} testID="walk-up" height={50} onTap={() => session.ride(true)} />}
-          {foot.canRideDown && <TouchButton both main icon={foot.atLadder ? "descend" : "sink"} label={foot.atLadder ? "Leiter runter" : "Aufzug runter"} testID="walk-down" height={50} onTap={() => session.ride(false)} />}
+          {decks.length > 0 && <TouchButton both main icon="rise" label={floor ? "Anderes Deck" : "Aufzug"} testID="walk-cab" height={50} onTap={() => setChoosing(true)} />}
+          {foot.canRideUp && decks.length === 0 && <TouchButton both main icon={foot.atLadder ? "climb" : "rise"} label={foot.atLadder ? "Leiter hoch" : "Aufzug hoch"} testID="walk-up" height={50} onTap={() => session.ride(true)} />}
+          {foot.canRideDown && decks.length === 0 && <TouchButton both main icon={foot.atLadder ? "descend" : "sink"} label={foot.atLadder ? "Leiter runter" : "Aufzug runter"} testID="walk-down" height={50} onTap={() => session.ride(false)} />}
           {foot.canSit ? <TouchButton both main icon="sit" label={foot.atHome ? "Hinsetzen" : "Schiff übernehmen"} testID="walk-sit" height={50} onTap={() => session.sitDown()} />
             : (!armed || !foot.onFoe) && <TouchButton both icon="steer" label="Zurück ans Steuer" testID="walk-helm" height={44} onTap={() => session.toHelm()} />}
           {foot.mayShoot && (
@@ -170,13 +185,16 @@ export function WalkControls({ session, where, top, bottom, wide, onTurn }: Walk
             </View>
           )}
         </View>}
-        {choosing && goals.length > 1 && (
+        {choosing && many && (
           <View style={[styles.goals, { bottom: bottom + 34, maxHeight: wide ? 250 : 360 }]} testID="walk-goals">
             <View style={styles.head}>
-              <Text style={styles.ask}>Wohin mit der Kapsel?</Text>
+              <Text style={styles.ask}>{decks.length > 0 ? "Zu welchem Deck?" : "Wohin mit der Kapsel?"}</Text>
               <TouchButton icon="close" label="Schließen" testID="walk-goals-close" height={34} width={38} onTap={() => setChoosing(false)} />
             </View>
             <Scroll contentContainerStyle={styles.list}>
+              {decks.map(({ n, name, rooms, here }) => (
+                <TouchButton key={`deck-${n}`} both icon="rise" label={rooms ? `${name} · ${rooms}` : name} testID={`walk-deck-${n}`} height={42} disabled={here} active={n === foot.cab?.goal} onTap={() => rideTo(n)} />
+              ))}
               {goals.map(({ stop, label, seconds, own }) => (
                 <TouchButton key={stop} both icon={own ? "ship" : "capsule"} label={`${label} · ${Math.round(seconds)} s`} testID={`walk-to-${stop}`} height={42} onTap={() => leave(stop)} />
               ))}
@@ -202,6 +220,8 @@ const styles = StyleSheet.create({
   track: { height: 5, borderRadius: 3, overflow: "hidden", backgroundColor: "rgba(9, 14, 30, 0.6)", alignSelf: "stretch" },
   fill: { height: 5, borderRadius: 3 },
   news: { marginTop: 4, minWidth: 180, gap: 5, alignItems: "center" },
+  aside: { maxWidth: 210, marginRight: 90 },
+  map: { position: "absolute" },
   line: { color: colors.text, fontFamily: typeface, fontSize: 14, fontWeight: "700", textAlign: "center", textShadowColor: "#000", textShadowRadius: 6 },
   bad: { color: "#ff9d90" },
   stick: { position: "absolute" },

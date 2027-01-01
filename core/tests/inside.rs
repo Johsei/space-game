@@ -221,7 +221,7 @@ fn from_the_own_helm_to_the_bridge_of_another_ship() {
         obey(&mut s, 0, Order::Ride(false));
         wait(&mut s, 5);
     }
-    wait(&mut s, 900);
+    wait(&mut s, 1_500);
     let me = s.flights[0].person.r;
     run_to(&mut s, 0, Vec3::new(0.4, me.y, me.z), 600);
     run_to(&mut s, 0, Vec3::new(-0.8, me.y, 0.0), 600);

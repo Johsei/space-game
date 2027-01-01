@@ -149,6 +149,10 @@ export class SortieSession extends Flight {
     this.become(this.flight.ride(up));
   }
 
+  rideTo(deck: number): void {
+    this.become(this.flight.rideTo(deck));
+  }
+
   getIn(stop: number): void {
     this.become(this.flight.getIn(stop));
   }

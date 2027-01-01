@@ -244,7 +244,7 @@ async function chart() {
   await grab(page, "chart-scale");
   await page.waitForFunction(() => globalThis.M?.shown.length > 0 && R.resting, null, { timeout: 60_000 });
   const look = () => page.evaluate(() => ({
-    km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]").textContent,
+    km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]")?.textContent ?? "",
   }));
   /** Until the camera has arrived (`flight` in scene3d/renderer.ts). */
   const calm = () => page.waitForFunction(() => !M.flight, null, { timeout: 30_000 });
@@ -284,7 +284,19 @@ async function chart() {
     await page.waitForTimeout(300);
     await shoot(`map-${plane}`);
   }
+  // The directory: a ship on its shelf, then the Earth
+  await page.getByTestId("chart-list").click();
+  await page.getByTestId("focus-tidewater").waitFor();
+  await page.getByTestId("shelf-ships").click();
+  await page.locator("[data-testid^=focus-vessel]").first().click();
+  await page.locator("[data-testid^=about-vessel]").filter({ hasText: "Weg" }).waitFor();
+  await calm();
+  await shoot("map-list-ship");
+  await page.getByTestId("shelf-ships").click();
+  await page.getByTestId("shelf-stations").click();
+  await page.getByTestId("shelf-bodies").click();
   await page.getByTestId("focus-earth").click();
+  await page.getByTestId("about-earth").filter({ hasText: "Durchmesser" }).waitFor();
   await calm();
   await page.waitForTimeout(1500);
   await shoot("map-earth");
@@ -295,6 +307,7 @@ async function chart() {
   await shoot("map-planets");
   say(far.time > first.time + 1, "the flight goes on under the map");
   await page.getByTestId("focus-own").click();
+  await page.getByTestId("directory-close").click();
   await page.getByTestId("map-helm").click();
   await page.getByTestId("helm-throttle").waitFor();
   await calm();

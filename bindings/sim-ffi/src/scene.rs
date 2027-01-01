@@ -186,6 +186,69 @@ pub fn scene_from_region(local: Point3, et: f64) -> Result<Point3, CoreError> {
         .map_err(ephemeris_error)
 }
 
+/// What a list of bodies tells of one; never changes.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct BodyFacts {
+    /// Which body.
+    pub body: SceneBody,
+    /// Equatorial radius, m.
+    pub radius_m: f64,
+    /// Gravity at the equator, m/s².
+    pub gravity_m_per_s2: f64,
+    /// Time of one turn against the stars, s; negative: backwards.
+    pub turn_s: f64,
+    /// Time of one orbit, s; unset for the Sun.
+    pub orbit_s: Option<f64>,
+}
+
+/// All bodies of the view.
+#[uniffi::export]
+#[must_use]
+pub fn body_facts() -> Vec<BodyFacts> {
+    CoreSceneBody::ALL
+        .iter()
+        .map(|&b| {
+            let f = scene::facts(b);
+            BodyFacts {
+                body: b.into(),
+                radius_m: b.figure().equatorial_radius.0,
+                gravity_m_per_s2: f.gravity,
+                turn_s: f.turn.0,
+                orbit_s: f.orbit.map(|t| t.0),
+            }
+        })
+        .collect()
+}
+
+/// How far a body is.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct BodyWay {
+    /// Which body.
+    pub body: SceneBody,
+    /// To its surface, m.
+    pub distance_m: f64,
+    /// How long light needs for it, s.
+    pub light_s: f64,
+}
+
+/// How far all bodies are from a place of the scene.
+///
+/// # Errors
+/// [`CoreError::Ephemeris`] outside 1800-2050.
+#[uniffi::export]
+pub fn body_ways(from: Point3, et: f64) -> Result<Vec<BodyWay>, CoreError> {
+    let ways =
+        scene::ways(Vec3::new(from.x_m, from.y_m, from.z_m), Et(et)).map_err(ephemeris_error)?;
+    Ok(ways
+        .into_iter()
+        .map(|(body, far, light)| BodyWay {
+            body: body.into(),
+            distance_m: far.0,
+            light_s: light.0,
+        })
+        .collect())
+}
+
 /// Saturn's rings for drawing, radii in m.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct SaturnRings {
