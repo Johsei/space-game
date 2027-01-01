@@ -1,5 +1,5 @@
 // What a hand asks for, and what the picture of a fight needs. No physics here.
-import type { CombatControls, CombatEvent, CombatScene, CombatView } from "@/core/combat";
+import type { CombatControls, CombatEvent, CombatScene, CombatView, ScarView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 
 /** What one source of input asks for; sticks from -1 to 1. `fire` is the point defence by hand, as long as it is held;
@@ -90,5 +90,7 @@ export interface FightSource {
   readonly scene: CombatScene;
   readonly view: CombatView;
   readonly running: boolean;
+  /** What hits have left on a ship, see `CombatView.worn`. */
+  scars(id: number): ScarView[];
   advance(dt: number): Moment;
 }

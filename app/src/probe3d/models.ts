@@ -5,7 +5,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 
 import { gunRing, silos } from "./arms";
-import type { WoundPlace } from "./damage";
 import { Kit, type V3 } from "./kit";
 import { foil, lettering, plates, plating, random, solarCells, type Surface } from "./textures";
 
@@ -354,30 +353,24 @@ export function buildWreck(m: Materials): WreckPart[] {
   });
 }
 
-/** One torn hole for every place, `size` times that of a Kestrel, in the frame of the ship's model. */
-export function buildWounds(m: Materials, places: readonly WoundPlace[], size: number): THREE.Group {
-  const all = new THREE.Group();
+/** Plates bent in and out around a hole of radius 1 that looks along y, and what sticks out of it. */
+export function buildPetals(m: Materials): THREE.Group {
   const rnd = random(5150);
-  for (const { at, out } of places) {
-    const k = new Kit<Mat>(true);
-    k.lathe("dark", [[1.75, 0.02], [1.2, 0.12], [0.9, 0.05]], [0, 0, 0], [0, 0, 0], 11);
-    k.lathe("ember", [[1.0, 0.07], [0, 0.09]], [0, 0, 0], [0, 0, 0], 9);
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * 2 * Math.PI + 0.3 * rnd();
-      const long = 0.7 + 1.1 * rnd();
-      // Plates bent outwards around the hole
-      k.within([0, 0, 0], [0, a, 0], () => {
-        k.box(i % 3 ? "dark" : "steel", 0.35 + 0.5 * rnd(), 0.05, long, [0, 0.18 + 0.2 * rnd(), 1.0 + long * 0.32], [-0.35 - 0.8 * rnd(), 0, 0.5 * (rnd() - 0.5)]);
-      });
-    }
-    for (let i = 0; i < 4; i++) k.rod("steel", [rnd() - 0.5, 0, rnd() - 0.5], [2 * rnd() - 1, 0.9 + rnd(), 2 * rnd() - 1], 0.04);
-    const g = k.build(m, false);
-    g.position.set(...at);
-    g.scale.setScalar(size);
-    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...out));
-    all.add(g);
+  const k = new Kit<Mat>(true);
+  for (let i = 0; i < 15; i++) {
+    const a = ((i + 0.5 * rnd()) / 15) * 2 * Math.PI;
+    const long = 0.25 + 0.5 * rnd();
+    // Most of them were bent inwards, some have sprung back.
+    const lean = rnd() < 0.6 ? 0.5 + 0.7 * rnd() : -0.3 - 0.8 * rnd();
+    k.within([0, 0, 0], [0, a, 0], () => {
+      k.box(i % 3 ? "dark" : "steel", 0.16 + 0.3 * rnd(), 0.03, long, [0, -Math.sin(lean) * long * 0.45, 1.05 - Math.cos(lean) * long * 0.45], [-lean, 0, 0.5 * (rnd() - 0.5)]);
+    });
   }
-  return all;
+  for (let i = 0; i < 5; i++) {
+    const a = 2 * Math.PI * rnd();
+    k.rod("steel", [Math.cos(a), -0.35, Math.sin(a)], [0.5 * (rnd() - 0.5), 0.1 + 0.3 * rnd(), 0.5 * (rnd() - 0.5)], 0.022);
+  }
+  return k.build(m, false);
 }
 
 /** Parts smaller than this across, m, are not worth drawing from afar (kit.ts, `detail`). */

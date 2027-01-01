@@ -212,7 +212,8 @@ export class Afar {
       const form = coarse(o.geometry as THREE.BufferGeometry);
       if (form === o.geometry) continue;
       const mesh = new THREE.Mesh(form, o.material);
-      mesh.userData.fine = o.userData.fine;
+      // Scars, if it has some (scars.ts).
+      Object.assign(mesh.userData, o.userData);
       mesh.layers.mask = o.layers.mask;
       [mesh.castShadow, mesh.receiveShadow] = [o.castShadow, o.receiveShadow];
       p.middles.set(o, mesh);

@@ -2,7 +2,7 @@
 // here (net::client) shows it without delay; this hands on input and messages and keeps up the
 // connection.
 import type { Moment } from "@/combat/session";
-import type { CrewGear } from "@/core/combat";
+import type { CrewGear, ScarView } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
 import { type PassageOffer, type PassagePace, type ShipModel, SortieBody, type SortieOrbit, type SortieStation, type SortieView, type Troupe } from "@/core/sortie";
 import { business, type BusinessView, jobBoard, type JobOffer, supplies, type SupplyOffer, type TradeWare } from "@/core/trade";
@@ -267,6 +267,10 @@ export abstract class OnlineSession extends Flight {
 
   protected launch(target: number): void {
     this.client.launch(target);
+  }
+
+  scars(id: number): ScarView[] {
+    return this.client.scars(id);
   }
 
   orbit(points: number): SortieOrbit {

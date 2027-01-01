@@ -233,7 +233,7 @@ export class SortieRenderer extends CombatRenderer {
     this.cabin.visible = false;
     this.scene.add(this.cabin, this.cut, this.molten.mesh);
     this.soon.add(this.cabin, this.cut, this.molten.mesh);
-    this.fleet = new Fleet(this.scene, this.yard, this.afar, this.look, qualityOf(this.opt.quality));
+    this.fleet = new Fleet(this.scene, this.yard, this.afar, this.scarring, this.look, qualityOf(this.opt.quality));
     this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality), (o) => this.soon.add(o));
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.soon.add(...this.fleet.gas, ...this.traffic.gases.map((g) => g.mesh));
@@ -543,7 +543,7 @@ export class SortieRenderer extends CombatRenderer {
     const here = vec(session.view.position);
     const rel = (p: Vector) => vec(p).sub(here);
     const put = (g: THREE.Object3D, p: THREE.Vector3) => this.place(g, p);
-    this.fleet.draw(around.ships, rel, put, this.glows, this.camera, this.time, live);
+    this.fleet.draw(around.ships, { worn: session.view.worn, read: (id) => session.scars(id) }, rel, put, this.glows, this.camera, this.time, live);
     this.fleet.berths(now.parked.map((s, i) => ({ ...s, position: around.parked[i] })), put);
     this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
     if (session.armed || session.expecting) this.prepareClass();
@@ -672,10 +672,6 @@ export class SortieRenderer extends CombatRenderer {
 
   protected override other(id: number): Body | undefined {
     return this.opt.session.around.ships.find((s) => s.id === id);
-  }
-
-  protected override wound(id: number, at: THREE.Vector3): void {
-    this.fleet.hit(id, at);
   }
 
   private stationTurn(): THREE.Quaternion {

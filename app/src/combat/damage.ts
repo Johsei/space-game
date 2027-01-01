@@ -13,6 +13,7 @@ export function losses(d: DamageView, crew: CrewState): string[] {
   if (crew.out > 0) lines.push(count(crew.out, "Crewmitglied ausgefallen", "Crewmitglieder ausgefallen"));
   if (crew.hurt > 0) lines.push(count(crew.hurt, "Crewmitglied verletzt", "Crewmitglieder verletzt"));
   if (d.engines) lines.push(d.engine <= 0 ? "Haupttriebwerk aus" : `Triebwerk aus: noch ${Math.round(100 * d.engine)} % Schub`);
+  if (d.frames < 0.995) lines.push(`Gerippe geschwächt: trägt ${Math.round(100 * d.frames)} % Schub`);
   if (d.leaking) lines.push("Tank leckt");
   if (d.guns) lines.push(count(bits(d.guns).length, "Geschützturm aus", "Geschütztürme aus"));
   if (d.tubes) lines.push(count(bits(d.tubes).length, "Raketenrohr aus", "Raketenrohre aus"));

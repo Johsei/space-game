@@ -33,6 +33,9 @@
 //         chip                         the graphics chip drops the picture, as phones short of memory do: the app has
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
+//         scars:24,3                   the own ship has this many scars, 3 s old (E-078); the same ones each time
+//         bare                         only the picture, without buttons and writing
+//         spot:8,3,6,14                camera 14 m from this place of the own ship (nose, up, right), straight above the hull
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         stroll:25,0;27,0             on foot (after `tap:walk-stand`): to these places x,z in the plan of core/src/inside.rs
 //         eyes:180,-10                 where to look on foot: degrees to the left of the nose or port, and up
@@ -812,7 +815,38 @@ try {
           R.camera.updateMatrixWorld();
         };
       }, arg);
-    } else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
+    } else if (what === "bare") await page.addStyleTag({ content: "body * { visibility: hidden } canvas { visibility: visible } canvas ~ canvas { visibility: hidden }" });
+    else if (what === "scars") await page.evaluate(([n, age]) => {
+      // Around the hull from bow to stern: by turns round shot, holes, craters, dents and burns.
+      const long = R.look.port * 1.5;
+      const all = Array.from({ length: n }, (_, i) => {
+        const [along, a] = [0.5 - (i + 0.5) / n, i * 2.4 + 1.2];
+        const way = { x: 0, y: -Math.cos(a), z: -Math.sin(a) };
+        const mark = [2, 0, 1, 3, 1, 0, 4][i % 7];
+        return { mark, at: { x: along * long, y: 7 * Math.cos(a), z: 7 * Math.sin(a) }, way, size: [1.7, 0.14, 0.25, 2, 0.8, 0.2, 2.6][i % 7], ageS: age };
+      });
+      const { scars } = R;
+      scars.fit(1e6, () => all);
+      scars.fit = () => {};
+    }, arg.split(",").map(Number));
+    else if (what === "spot") await page.evaluate(([x, y, z, far]) => {
+      R.lookedAt = { x, y, z, far };
+      if (R.usualSpot) return;
+      R.usualSpot = R.moveCamera.bind(R);
+      R.moveCamera = (...a) => {
+        R.usualSpot(...a);
+        const V = R.dir, o = R.lookedAt;
+        const q = R.ship.quaternion;
+        const at = V.clone().set(-o.y, o.x, o.z).applyQuaternion(q);
+        const up = V.clone().set(-o.y, 0, o.z).normalize();
+        R.camera.position.copy(up.clone().multiplyScalar(0.85).add(V.clone().set(0.25, -0.45, 0.1)).normalize().multiplyScalar(o.far).applyQuaternion(q)).add(at);
+        R.camera.up.set(0, 1, 0).applyQuaternion(q);
+        R.camera.lookAt(at);
+        R.camera.clearViewOffset();
+        R.camera.updateMatrixWorld();
+      };
+    }, arg.split(",").map(Number));
+    else if (what === "order") await page.evaluate((o) => S.order(o), JSON.parse(arg));
     else if (what === "tap") {
       // What just became possible gets its button only with the next picture, and that takes a while here.
       if (!await page.getByTestId(arg).waitFor({ timeout: 2500 }).then(() => true, () => false)) await page.getByTestId("flight-menu").click();

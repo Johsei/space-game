@@ -9,7 +9,7 @@ import { LastWords, weapon } from "../src/combat/fate";
 import { headline } from "../src/combat/words";
 import { initCore } from "../src/core";
 import { CombatHappening } from "../src/core/combat";
-import { leak, nextWound, WOUND_PLACES, woundCount } from "../src/probe3d/damage";
+import { Skin } from "../src/probe3d/skin";
 import { SortieStart } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
 import { Fingers } from "../src/flight/fingers";
@@ -83,18 +83,17 @@ test("what cost the ship", () => {
   equal(weapon(w.fate, String), "Treffer im Reaktor aus 3210");
 });
 
-test("a hull shows its hits, the same for everybody", () => {
-  equal(woundCount(1), 0);
-  equal(woundCount(0.66), 3); // one missile
-  equal(woundCount(0.32), 6); // two
-  equal(woundCount(0), WOUND_PLACES.length);
-  for (const { out } of WOUND_PLACES) ok(Math.abs(Math.hypot(...out) - 1) < 1e-9);
-  // Near the hit first, never the same place twice, and an end.
-  equal(nextWound([], [0, 5, 7]), 3);
-  const open: number[] = [];
-  for (let i = nextWound(open, [0, 5, 7]); i !== undefined; i = nextWound(open)) open.push(i);
-  equal(new Set(open).size, WOUND_PLACES.length);
-  ok(leak(0) === 1 && leak(10) > leak(30) && leak(60) === 0);
+test("a hit is shown on the plate that one sees", () => {
+  // A plate at x = 2 that looks along x, and one behind it that looks the same way
+  const at = [2, -5, -5, 2, 5, -5, 2, 5, 5, 2, -5, 5, 1, -5, -5, 1, 5, -5, 1, 5, 5, 1, -5, 5];
+  const skin = new Skin(at, [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  // The core says it was at x = 3.
+  const met = skin.meet([3, 1, 1], [-1, 0, 0], 10);
+  deepEqual(met?.at.map((x) => Math.round(x * 1e6) / 1e6), [2, 1, 1]);
+  deepEqual(met?.out, [1, 0, 0]);
+  // Past it, and from behind: nothing there.
+  equal(skin.meet([3, 7, 1], [-1, 0, 0], 10), undefined);
+  equal(skin.meet([0, 1, 1], [1, 0, 0], 10), undefined);
 });
 
 test("a tap on the decoy between two pictures counts, once", () => {

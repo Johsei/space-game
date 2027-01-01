@@ -20,7 +20,7 @@ use sim::waves::Assault;
 
 use crate::combat::{
     self, CombatControls, CombatEvent, CombatView, CrewGear, DamageView, GunView, HelmRules,
-    Passing,
+    Passing, ScarView,
 };
 use crate::foot::{self, FootView, FootWalk};
 use crate::net::RoomSkill;
@@ -1228,6 +1228,12 @@ impl Sortie {
     #[must_use]
     pub fn hunt(&self) -> Option<Hunt> {
         self.hunt.as_ref().map(|h| hunt_view(&self.state, h))
+    }
+
+    /// The scars of a ship, see [`CombatView::worn`].
+    #[must_use]
+    pub fn scars(&self, id: u32) -> Vec<ScarView> {
+        combat::scars(&self.state.fight, id)
     }
 
     /// Everything there is to show.

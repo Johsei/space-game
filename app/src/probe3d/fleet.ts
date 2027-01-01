@@ -4,6 +4,7 @@
 import * as THREE from "three/webgpu";
 
 import { type ParkedShip, type ShipModel, type SortieShip, SortiePhase } from "@/core/sortie";
+import type { ScarView, WearView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 
 import type { Glows } from "./effects";
@@ -12,9 +13,9 @@ import { forget } from "./kit";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
 import type { Quality } from "./quality";
+import { leakPlumes, NO_LEAKS, type ScarKit, Scars } from "./scars";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, type Shipyard } from "./ships";
 import { MODEL_TURN } from "./stage";
-import { leakPlumes, lossAt, Wounds } from "./wounds";
 
 /** Ships with real gas at once, and how near they have to be, m. */
 const WITH_GAS = 3;
@@ -50,15 +51,14 @@ class Flames {
     this.look = look;
     this.main.place(look.engines, look.flame);
     this.puffs.dress(look);
-    this.leaks.place(look.leaks, look.hole);
+    this.leaks.place(NO_LEAKS, look.hole);
   }
 }
 
 interface Hull {
   group: THREE.Group;
   look: ShipLook;
-  wounds: Wounds;
-  turn: THREE.Quaternion;
+  scars: Scars;
 }
 
 export type Place = (g: THREE.Object3D, p: THREE.Vector3) => void;
@@ -70,7 +70,7 @@ export class Fleet {
   /** One of each class that may come. Nobody sees them, but as long as they are there nothing has to be made for the next. */
   private readonly patterns = new Map<ShipModel, THREE.Group>();
 
-  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, private readonly afar: Afar, look: ShipLook, private readonly quality: Quality) {
+  constructor(private readonly scene: THREE.Scene, private readonly yard: Shipyard, private readonly afar: Afar, private readonly scarring: ScarKit, look: ShipLook, private readonly quality: Quality) {
     this.flames = Array.from({ length: WITH_GAS }, () => new Flames(look));
     for (const f of this.flames) scene.add(f.group);
   }
@@ -91,24 +91,17 @@ export class Fleet {
     const g = this.yard.hull(look);
     this.afar.prepare(g);
     this.patterns.set(look.model, g);
-    const both = [g, this.yard.wounds(look).clone()];
-    for (const o of both) o.visible = false;
-    this.scene.add(...both);
-    return both;
-  }
-
-  /** Something hit ship `id` at this place, seen from its middle. */
-  hit(id: number, at: THREE.Vector3): void {
-    const h = this.ships.get(id);
-    h?.wounds.hit(at, h.turn);
+    const all = [g, ...this.scarring.prepare(look, g)];
+    for (const o of all) o.visible = false;
+    this.scene.add(...all);
+    return all;
   }
 
   private hull(id: number, look: ShipLook): Hull {
     const group = this.patterns.get(look.model)?.clone() ?? this.yard.hull(look);
     group.visible = true;
-    const h: Hull = { group, look, wounds: new Wounds(look, this.yard.wounds(look)), turn: new THREE.Quaternion() };
-    h.wounds.group.userData.apart = true;
-    h.group.add(h.wounds.group);
+    const h: Hull = { group, look, scars: new Scars(this.scarring, look, group) };
+    h.group.add(h.scars.group);
     this.ships.set(id, h);
     this.scene.add(h.group);
     return h;
@@ -116,6 +109,7 @@ export class Fleet {
 
   private drop(id: number): void {
     const h = this.ships.get(id);
+    h?.scars.dispose();
     if (h) forget(h.group);
     this.ships.delete(id);
   }
@@ -137,8 +131,8 @@ export class Fleet {
     }
   }
 
-  /** `rel`: where something is from the own ship. `place` puts a thing there, however far. */
-  draw(all: readonly SortieShip[], rel: (p: Vector) => THREE.Vector3, place: Place,
+  /** `worn`: whose scars have changed, and `read` tells them. `rel`: where something is from the own ship. `place` puts a thing there, however far. */
+  draw(all: readonly SortieShip[], { worn, read }: { worn: readonly WearView[]; read: (id: number) => readonly ScarView[] }, rel: (p: Vector) => THREE.Vector3, place: Place,
     glows: Glows, camera: THREE.Camera, time: number, dt: number): void {
     const alive = all.filter((s) => s.phase === SortiePhase.Free || s.phase === SortiePhase.Docked);
     const near = alive.map((s) => ({ s, p: rel(s.position) })).sort((a, b) => a.p.length() - b.p.length());
@@ -147,17 +141,15 @@ export class Fleet {
       gone.delete(s.id);
       const look = lookOf(s.model);
       if (this.ships.get(s.id)?.look !== look) this.drop(s.id);
-      const old = this.ships.get(s.id);
-      const h = old ?? this.hull(s.id, look);
+      const h = this.ships.get(s.id) ?? this.hull(s.id, look);
       const g = h.group;
       const d = p.length();
       place(g, p);
       this.afar.show(g, DETAIL_NEAR * this.quality.detail);
       const q = turnOf(s.attitude);
       g.quaternion.copy(q).multiply(MODEL_TURN);
-      h.turn.copy(q);
-      h.wounds.fit(s.hull, dt, old !== undefined);
-      if (d < GAS_NEAR) h.wounds.glow(p, g.quaternion, glows, camera, time);
+      h.scars.fit(worn.find((w) => w.id === s.id)?.version ?? 0, () => read(s.id));
+      if (d < GAS_NEAR) h.scars.glow(p, g.quaternion, glows, camera, time);
       const color = s.friend ? FRIEND : FOE;
       const up = new THREE.Vector3(0, 7 * look.blast, 0).applyQuaternion(q);
       // Lamps above and below in the colour of its side, flashing by turns.
@@ -190,10 +182,10 @@ export class Fleet {
       if (!s) continue;
       const look = lookOf(s.model);
       f.give(s.id, look);
-      const { group: g, wounds } = this.ships.get(s.id)!;
+      const { group: g, scars } = this.ships.get(s.id)!;
       f.group.position.copy(g.position);
       f.group.quaternion.copy(g.quaternion);
-      f.leaks.update((i) => Math.max(wounds.leak(i), lossAt(i, s.damage)), dt);
+      scars.blow(f.leaks, s.damage, false, dt);
       const push = s.engineMPerS2 / look.enginePush;
       f.main.update((i) => (push > 0.01 && !((s.damage.engines >> i) & 1) ? push : 0), dt);
       const side = vec(s.thrust);

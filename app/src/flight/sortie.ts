@@ -1,7 +1,7 @@
 // One flight near the Earth, alone: hands the player's input to the core in whole steps and
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
-import type { CombatEvent, CrewGear } from "@/core/combat";
+import type { CombatEvent, CrewGear, ScarView } from "@/core/combat";
 import { type HuntLevel, LessonStep, ShipModel, Sortie, SortieBody, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Troupe, type Waves } from "@/core/sortie";
 
 import type { RoomSkill, RoomSky } from "@/core/room";
@@ -172,6 +172,10 @@ export class SortieSession extends Flight {
 
   protected launch(target: number): void {
     this.become(this.flight.launch(target));
+  }
+
+  scars(id: number): ScarView[] {
+    return this.flight.scars(id);
   }
 
   orbit(points: number): SortieOrbit {
