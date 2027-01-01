@@ -244,7 +244,7 @@ async function chart() {
   await grab(page, "chart-scale");
   await page.waitForFunction(() => globalThis.M?.shown.length > 0 && R.resting, null, { timeout: 60_000 });
   const look = () => page.evaluate(() => ({
-    km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]").textContent,
+    km: M.eye.position.length(), focus: M.focus, shown: M.shown.map((s) => s.key), time: S.now.timeS, scale: document.querySelector("[data-testid=chart-scale]")?.textContent ?? "",
   }));
   /** Until the camera has arrived (`flight` in scene3d/renderer.ts). */
   const calm = () => page.waitForFunction(() => !M.flight, null, { timeout: 30_000 });
@@ -287,7 +287,6 @@ async function chart() {
   // The directory: a ship on its shelf, then the Earth
   await page.getByTestId("chart-list").click();
   await page.getByTestId("focus-tidewater").waitFor();
-  await shoot("map-list");
   await page.getByTestId("shelf-ships").click();
   await page.locator("[data-testid^=focus-vessel]").first().click();
   await page.locator("[data-testid^=about-vessel]").filter({ hasText: "Weg" }).waitFor();

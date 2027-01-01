@@ -144,7 +144,7 @@ export function Directory({ groups, focus, onGo, own, actions, more, onClose, st
 
 /** What has just unfolded is scrolled into sight. */
 const into = (v: unknown) => {
-  (v as HTMLElement | null)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  (v as HTMLElement | null)?.scrollIntoView?.({ block: "nearest" });
 };
 
 const Turn = ({ open }: { open: boolean }) => <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}><Icon name="forth" size={18} color={colors.muted} /></View>;
