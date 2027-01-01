@@ -3,12 +3,14 @@
 import * as THREE from "three/webgpu";
 
 import { FurnitureKind, quarterScene, RoomKind } from "@/core/sortie";
+import { ROOM_NAME } from "@/flight/words";
 
 import { Kit, type V3 } from "../kit";
 import { random } from "../textures";
 import type { Board } from "./board";
 import { FURNITURE, rail, type RoomKit, type RoomMat } from "./furniture";
 import { type Cell, type Layout, local, type Opening, type Portal, rolled, turnedAbout } from "./layout";
+import { CAB } from "./lift";
 import { PIT } from "./rail";
 
 /** What the rooms of one ship or station have in common. */
@@ -28,12 +30,6 @@ export interface Taste {
 }
 
 const { Lock, Corridor, Gallery, Airlock, Lobby, Mess, Quarters, Clinic, Hold, Hall, Office, Park, Garden } = RoomKind;
-
-/** What stands over a door that leads there. */
-export const ROOM_NAME: Partial<Record<RoomKind, string>> = {
-  [Lock]: "Schleuse", [Airlock]: "Anzüge", [RoomKind.Bridge]: "Brücke", [Lobby]: "Aufzug", [Mess]: "Messe", [Quarters]: "Kabinen",
-  [Clinic]: "Krankenstation", [Hold]: "Fracht", [Hall]: "Halle", [Office]: "Leitstand", [Corridor]: "Gang", [Gallery]: "Galerie", [Park]: "Park", [Garden]: "Gärten",
-};
 
 type Bay = "plain" | "window" | "locker" | "vent" | "screen" | "pipes" | "art";
 
@@ -556,14 +552,15 @@ function ring(k: RoomKit, mat: RoomMat, W: number, L: number, y: number, hole: H
 export const LADDER = { off: 0.07, rung: 0.3 };
 /** The hatches leave it so much room, m: along x from the edge of the shaft, and to both sides. */
 export const NOTCH = [0.17, 0.27] as const;
-/** So high is the door of a cab, m, and the cab itself inside. */
-export const CAB = { door: 2.05, high: 2.2 };
-
 /** The walls around the cab of a lift, with the frame of its door and a sign over it. */
 function housing(o: Walls, c: Cell, cab: NonNullable<Layout["cab"]>): void {
   const { k, taste } = o;
   const [y, high] = [c.a[1], c.high];
-  for (const { at: [x, , z], halfX, halfZ } of c.cab!) {
+  for (const { at: [x, , mid], halfX, halfZ: deep } of c.cab!) {
+    // Behind the window in the back of the cab one sees its shaft.
+    const back = mid < cab.at[2] - cab.radius;
+    const halfZ = back ? 0.01 : deep;
+    const z = back ? mid - deep + halfZ : mid;
     k.box(taste.wall, 2 * halfX, high, 2 * halfZ, [x, y + high / 2, z]);
     k.box("black", 2 * halfX + 0.02, 0.12, 2 * halfZ + 0.02, [x, y + 0.06, z]);
   }

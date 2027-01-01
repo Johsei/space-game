@@ -418,8 +418,8 @@ fn the_quarter_turns_with_the_cylinder_and_keeps_the_hours_of_the_earth() {
 #[test]
 fn in_carillon_a_cabin_takes_a_few_seconds_along_an_arm() {
     let place = Place::Station(Station::Carillon);
-    // Doors 2.2 s; 2.9 m down with 1.5 m/s² to 2 m/s: 2.9/2 + 2/1.5 = 2.783 s; 113 m at up to 25 m/s
-    // with 9.81 m/s²: 113/25 + 25/9.81 = 7.068 s; up again; doors 1.2 s: 16.035 s.
-    assert!((rail::lasts(place, 4, 5) - 16.035).abs() < 0.01);
+    // Doors 2.2 s; 2.9 m down with 0.8 m/s² to 1.1 m/s: 2.9/1.1 + 1.1/0.8 = 4.011 s; 113 m at up to
+    // 25 m/s with 9.81 m/s²: 113/25 + 25/9.81 = 7.068 s; up again; doors 1.2 s: 18.491 s.
+    assert!((rail::lasts(place, 4, 5) - 18.491).abs() < 0.01);
     assert!(!rail::leads(place, 4, 7));
 }

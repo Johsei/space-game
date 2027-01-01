@@ -251,6 +251,10 @@ export abstract class OnlineSession extends Flight {
     this.client.ride(up);
   }
 
+  rideTo(deck: number): void {
+    this.client.rideTo(deck);
+  }
+
   getIn(stop: number): void {
     this.client.getIn(stop);
   }

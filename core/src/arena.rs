@@ -102,6 +102,8 @@ pub enum Order {
     ToHelm,
     /// The lift under one's feet, `true` for up.
     Ride(bool),
+    /// The cab of the lift around one, to its stop of this number from the lowest.
+    RideTo(u8),
     /// Get into the capsule on rails beside them, to this stop, see [`crate::rail`].
     GetIn(u8),
     /// What the crew is to wear.
@@ -187,6 +189,7 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::SitDown => world.sit_down(i),
         Order::ToHelm => world.to_helm(i),
         Order::Ride(up) => world.ride(i, up),
+        Order::RideTo(n) => world.ride_to(i, n),
         Order::GetIn(to) => world.get_in(i, to),
         Order::Dress(gear) => world.dress(i, gear),
         Order::Dose => world.dose(i),

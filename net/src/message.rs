@@ -375,6 +375,10 @@ fn write_order(w: &mut Writer, o: Order) {
             w.exact(push);
         }
         Order::CallOff => w.byte(26),
+        Order::RideTo(n) => {
+            w.byte(27);
+            w.byte(n);
+        }
     }
 }
 
@@ -437,6 +441,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
             r.exact()?,
         ),
         26 => Order::CallOff,
+        27 => Order::RideTo(r.byte()?),
         n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
         n => Order::Board(pick(&Class::ALL, n.checked_sub(5)?)?),
     })
@@ -772,6 +777,7 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
             p.tipped,
             p.since,
             p.lift.unwrap_or(0.0),
+            p.shut,
             p.pitch,
             p.up,
             p.rise,
@@ -805,6 +811,7 @@ fn write_person(w: &mut Writer, p: &Person, exact: bool) {
         w.byte((p.low * 255.0) as u8);
         if let Some(y) = p.lift {
             w.short(y, LENGTH);
+            w.byte((p.shut * 255.0) as u8);
         }
     }
 }
@@ -834,6 +841,7 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
             &mut p.tipped,
             &mut p.since,
             &mut lift,
+            &mut p.shut,
             &mut p.pitch,
             &mut p.up,
             &mut p.rise,
@@ -873,6 +881,7 @@ fn read_person(rd: &mut Reader, ship: u32, exact: bool) -> Option<Person> {
         p.low = f64::from(rd.byte()?) / 255.0;
         if b & 2 != 0 {
             lift = rd.short(LENGTH)?;
+            p.shut = f64::from(rd.byte()?) / 255.0;
         }
         // Only that, not for how long.
         p.out = if b & 8 != 0 { 1.0 } else { 0.0 };

@@ -578,7 +578,7 @@ export function FlightDeck({
       )}
 
       {manned && onFoot && !map && (
-        <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} wide={wide}
+        <WalkControls session={session} where={renderer.current?.whereabouts ?? ""} top={insets.top} bottom={insets.bottom} right={insets.right} wide={wide}
           onTurn={(dx, dy) => renderer.current?.turnHead(dx, dy)} />
       )}
 

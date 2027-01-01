@@ -820,7 +820,7 @@ impl Thing {
 
 impl Shaft {
     /// Whether `p` is in it, `room` wider all around.
-    fn holds(&self, p: Vec3, room: f64) -> bool {
+    pub(crate) fn holds(&self, p: Vec3, room: f64) -> bool {
         let inside = p.y > self.stops[0] - 0.1 && p.y < self.end + 0.1;
         flat(p - self.at) < self.radius + room && inside
     }
@@ -1491,6 +1491,19 @@ impl Plan {
         let floors = self.areas.iter().filter(|a| a.holds(q));
         let floors = floors.map(|a| q.y - a.nearest(q, false).y);
         floors.filter(|d| *d > 0.0).reduce(f64::min)
+    }
+
+    /// What the rooms are for that one comes to on the deck at height `y`, every kind once: not the ways there.
+    #[must_use]
+    pub fn rooms_on(&self, y: f64) -> Vec<Kind> {
+        let way = [Kind::Lock, Kind::Door, Kind::Gap, Kind::Corridor, Kind::Lobby];
+        let mut all = Vec::new();
+        for a in self.areas {
+            if (a.from.y - y).abs() < 1.0 && !way.contains(&a.kind) && !all.contains(&a.kind) {
+                all.push(a.kind);
+            }
+        }
+        all
     }
 
     /// Whether somebody at `p` is on the bridge.

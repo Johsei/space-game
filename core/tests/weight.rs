@@ -275,12 +275,45 @@ fn a_ladder_is_climbed_hand_over_hand_and_a_lift_ridden() {
     assert_eq!(s.flights[0].person.lift, Some(from));
     // The cab is faster, and does not care for the stick.
     stand(&mut s, lift.at, from);
-    let mut fastest = 0.0_f64;
-    let mut n = 0;
+    let mut was = s.flights[0].person;
+    let (mut fastest, mut hardest, mut n) = (0.0_f64, 0.0_f64, 0);
     while s.flights[0].person.lift.is_some() {
-        fastest = fastest.max(step(&mut s, ahead(-1.0)).v.y);
+        let me = step(&mut s, ahead(-1.0));
+        fastest = fastest.max(me.v.y);
+        hardest = hardest.max((me.v.y - was.v.y).abs() / STEP.0);
+        // It never moves with open doors.
+        assert!(was.r == me.r || me.shut >= 1.0, "{me:?}");
+        was = me;
         n += 1;
     }
-    assert!((s.flights[0].person.r.y - lift.stops[2]).abs() < 0.1);
-    assert!(fastest > 4.0 && f64::from(n) * STEP.0 < took * 0.7);
+    assert!((s.flights[0].person.r.y - lift.stops[2]).abs() < 1e-9);
+    assert!(fastest > 3.0 && f64::from(n) * STEP.0 < took);
+    // Nobody is thrown off their feet: a quick lift in a house has 1.5 m/s².
+    assert!(hardest < 2.2, "{hardest} m/s²");
+}
+
+#[test]
+fn a_lift_goes_to_the_deck_one_chooses() {
+    let cab = ship(Class::Albatross).lift.unwrap();
+    let mut s = State::empty(5);
+    s.enter(1, Class::Albatross, Start::Raid);
+    s.get_up(0);
+    let (low, high) = (cab.stops[0], *cab.stops.last().unwrap());
+    let me = &mut s.flights[0].person;
+    (me.r, me.v) = (Vec3::new(cab.at.x, low, cab.at.z), Vec3::ZERO);
+    // Where it is already it does not go, and there is no seventh deck.
+    for n in [0, 6] {
+        s.ride_to(0, n);
+        assert_eq!(s.flights[0].person.lift, None);
+    }
+    s.ride_to(0, 5);
+    let mut t = 0.0;
+    while s.flights[0].person.lift.is_some() && t < 60.0 {
+        step(&mut s, Walk::default());
+        t += STEP.0;
+    }
+    assert!((s.flights[0].person.r.y - high).abs() < 1e-9);
+    // 49.4 m at 3.5 m/s, 2.5 s to gain and to lose that speed, and the doors twice
+    let least = (high - low) / 3.5 + 3.5 / 1.4 + 2.0;
+    assert!(t > least && t < least + 2.5, "{t} s, at least {least} s");
 }

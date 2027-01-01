@@ -2,7 +2,7 @@
 //!
 //! Under the floor of the long ways runs a tunnel. At every [`Stop`] a small cabin has come up through a
 //! hatch and stands on the floor, high enough to walk in, with a door on both sides and two seats. It
-//! closes, sinks into the tunnel and is off: in Carillon along each arm, in Tidewater from any row of
+//! closes, is lowered into the tunnel on a platform between two masts and is off: in Carillon along each arm, in Tidewater from any row of
 //! docks to the others, to the yard, and through the [`crate::gateway::RING`] to the hub of the cylinder
 //! or down the outside of a spoke to its ground. So nobody who walks is ever near something fast.
 //!
@@ -33,8 +33,8 @@ const SHORT: f64 = 25.0;
 /// Down the spoke of the cylinder: speed and what brings them to it. Straight up and down the seat does
 /// not turn, so it is gentle.
 const DOWN: (f64, f64) = (20.0, 3.0);
-/// The same into the tunnel and out of it.
-const SINK: (f64, f64) = (2.0, 1.5);
+/// The same on the platform that lowers it into the tunnel and lifts it out of it.
+const SINK: (f64, f64) = (1.1, 0.8);
 /// And over a few metres along the tunnel, from the hub to the spoke.
 const HOP: (f64, f64) = (4.0, 1.5);
 /// How long it takes to sit down and to close the doors before a trip, s …
@@ -53,6 +53,8 @@ pub const MIDDLE: f64 = 1.0;
 pub const DEEP: f64 = 2.9;
 /// Half the length and half the width of a cabin, m.
 pub const CABIN: (f64, f64) = (1.3, 0.85);
+/// The two masts that guide it on its way through the floor stand so far beyond its ends, m.
+const MASTS: f64 = 0.36;
 /// Beside a cabin, where one gets out, m from its middle.
 const BESIDE: f64 = 1.6;
 
@@ -120,7 +122,7 @@ pub const YARD: u8 = 26;
 
 /// A cabin that waits, as something one walks around: the tunnel under it runs along x, or along z.
 const fn cabin(x: f64, y: f64, z: f64, along_x: bool) -> Thing {
-    let (long, wide) = CABIN;
+    let (long, wide) = (CABIN.0 + MASTS, CABIN.1);
     Thing {
         what: What::Capsule,
         at: Vec3::new(x, y, z),

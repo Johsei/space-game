@@ -2,7 +2,7 @@
 import { railSeconds, ShipWatch, SortiePhase, SortieStation } from "@/core/sortie";
 
 import type { Flight, Grip } from "./flight";
-import { metres, pace } from "./words";
+import { metres, pace, ROOM_NAME } from "./words";
 
 /** Which keys, and how far ahead and to the right each of them goes. */
 export const STRIDES = [
@@ -84,6 +84,30 @@ export function tripWords(session: Pick<Flight, "now">): { text: string; share: 
   const where = places[0]?.station === SortieStation.Carillon ? (to % 2 ? "Zur Halle" : "Zur Schleuse")
     : to === HUB ? "Zur Nabe" : to === PARK ? "Zum Park" : to === YARD ? "Zur Werft" : `Zu Dock ${Math.floor(to / PAIRS) + 1}, Plätze ${berths(to)}`;
   return { text: `${where} · noch ${Math.max(1, Math.ceil(leftS))} s`, share: 1 - leftS / lastsS };
+}
+
+export interface DeckGoal {
+  /** Counted from the lowest, as the core does … */
+  n: number;
+  /** … and from the highest, as it is written on the walls. */
+  name: string;
+  rooms: string;
+  /** The cab stands there now. */
+  here: boolean;
+}
+
+/** Where the cab around the player can go, the highest deck first. */
+export function deckGoals({ cab, at }: Flight["now"]["foot"]): DeckGoal[] {
+  if (!cab) return [];
+  return cab.decks.map(({ yM, rooms }, n) => ({
+    n, name: `Deck ${cab.decks.length - n}`, rooms: rooms.flatMap((r) => ROOM_NAME[r] ?? []).join(", "), here: cab.goal === undefined && Math.abs(yM - at.y) < 0.1,
+  })).reverse();
+}
+
+/** What one reads in a cab on its way, and how much of the way is done. */
+export function cabWords(foot: Flight["now"]["foot"]): string | undefined {
+  const goal = deckGoals(foot).find(({ n }) => n === foot.cab?.goal);
+  return goal && `Zu ${goal.name}${goal.rooms && ` · ${goal.rooms}`}`;
 }
 
 /** What the player on foot has to know now: the way over, the fight for a bridge. */

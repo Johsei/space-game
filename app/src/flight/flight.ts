@@ -185,6 +185,8 @@ export abstract class Flight implements FightSource {
   abstract toHelm(): void;
   /** The lift the player stands on starts. */
   abstract ride(up: boolean): void;
+  /** The cab around the player goes to this deck, counted from the lowest. */
+  abstract rideTo(deck: number): void;
   /** Gets into the capsule beside the player, which takes them to this stop of the rail (sim::rail). */
   abstract getIn(stop: number): void;
   abstract orbit(points: number): SortieOrbit;
