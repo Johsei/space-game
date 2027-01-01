@@ -84,6 +84,26 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 export type Side = "L" | "R";
 
+/** The joints of a computed body, in the order of `sim::limbs`; where there are two, the left one comes first. */
+const J = { hips: 0, chest: 1, head: 2, shoulder: 3, elbow: 5, hand: 7, hip: 9, knee: 11, ankle: 13, toes: 15 } as const;
+
+/** How somebody holds themselves, as the core has worked it out (AP-88). */
+export interface Posture {
+  /** x, y, z of every joint, m, in the axes of the person … */
+  joints: ArrayLike<number>;
+  /** … once this has been added. */
+  shift: Vec;
+  /** Nobody is at home: the head hangs, the feet lie as they fall. */
+  limp: boolean;
+  /** How much of it counts, 0..1; the rest is the recorded pose. */
+  share: number;
+}
+
+/** Where joint `j` is. */
+export const jointOf = ({ joints, shift }: Pick<Posture, "joints" | "shift">, j: number): Vec => [joints[3 * j] + shift[0], joints[3 * j + 1] + shift[1], joints[3 * j + 2] + shift[2]];
+/** Between the shoulders. */
+export const chestOf = (p: Pick<Posture, "joints" | "shift">): Vec => jointOf(p, J.chest);
+
 export class Rig {
   readonly count: number;
   /** The pose: each bone against its parent. */
@@ -97,6 +117,8 @@ export class Rig {
   private readonly bone: Record<string, number>;
   /** What is ahead of the face, in the axes of the head. */
   private readonly ahead: Vec;
+  /** How the feet lie at rest, the left one first. */
+  private readonly soles: readonly [Quat, Quat];
 
   constructor(private readonly frame: Frame) {
     const n = (this.count = frame.names.length);
@@ -109,6 +131,8 @@ export class Rig {
     this.restQ = this.wq.slice();
     this.restT = this.wt.slice();
     this.ahead = turn(conj(this.worldTurn("Head")), [0, 0, 1]);
+    const sole = (s: Side) => this.sole(this.joint(`${s} Foot`), this.joint(`${s} Toe0`), this.joint(`${s} Calf`), false);
+    this.soles = [sole("L"), sole("R")];
   }
 
   private index(bone: string): number {
@@ -237,7 +261,7 @@ export class Rig {
   lookAt(target: Vec, share: number, see: Vec = target): void {
     if (share <= 0) return;
     const { index } = this;
-    const [neck, head] = [index.call(this, "Neck"), index.call(this, "Head")];
+    const head = index.call(this, "Head");
     const from = this.facing();
     const to = unit(sub(target, this.eyes()));
     const flat = (v: Vec) => Math.atan2(v[0], v[2]);
@@ -249,9 +273,25 @@ export class Rig {
     const pitch = clamp(steep(to), -0.7, 0.6) - steep(from);
     const side = unit(cross([0, 1, 0], from));
     const way = mul(about([0, 1, 0], yaw * share), about(side, -pitch * share));
+    this.nod(way);
+    // Eyes go the rest of the way, at most 25°.
+    const left = between(this.facing(), unit(sub(see, this.eyes())));
+    const angle = 2 * Math.acos(Math.min(1, Math.abs(left[3])));
+    const eyes = part(left, Math.min(1, 0.44 / Math.max(angle, 1e-6)));
+    for (const eye of ["LEye", "REye"]) {
+      const i = index.call(this, eye);
+      const straight = mul(this.getQ(this.wq, head), this.getQ(this.frame.turn, i));
+      this.setTurn(i, mul(eyes, straight));
+      this.wq.set(mul(eyes, straight), 4 * i);
+    }
+  }
+
+  /** Turns the head, and the neck with it. */
+  private nod(way: Quat): void {
+    const [neck, head] = [this.index("Neck"), this.index("Head")];
     // The collar bones hang on the neck; the arms must not follow the head.
     const kept = (["L", "R"] as const).map((s) => {
-      const i = index.call(this, `${s} Clavicle`);
+      const i = this.index(`${s} Clavicle`);
       return { i, q: this.getQ(this.wq, i), t: this.getT(this.wt, i) };
     });
     const headTurn = mul(way, this.getQ(this.wq, head));
@@ -264,16 +304,70 @@ export class Rig {
       this.t.set(turn(back, sub(t, this.getT(this.wt, neck))), 3 * i);
     }
     this.solve(neck);
-    // Eyes go the rest of the way, at most 25°.
-    const left = between(this.facing(), unit(sub(see, this.eyes())));
-    const angle = 2 * Math.acos(Math.min(1, Math.abs(left[3])));
-    const eyes = part(left, Math.min(1, 0.44 / Math.max(angle, 1e-6)));
-    for (const eye of ["LEye", "REye"]) {
-      const i = index.call(this, eye);
-      const straight = mul(this.getQ(this.wq, head), this.getQ(this.frame.turn, i));
-      this.setTurn(i, mul(eyes, straight));
-      this.wq.set(mul(eyes, straight), 4 * i);
+  }
+
+  /** Takes on a computed posture. What was played before still counts for what the core does not know: fingers, breathing,
+   *  the curve of the back. After `solve`. */
+  pose(p: Posture): void {
+    if (p.share <= 0) return;
+    const { q, t, wq, wt } = this;
+    const before = p.share < 1 ? { q: q.slice(), t: t.slice() } : undefined;
+    const at = (j: number) => jointOf(p, j);
+    const [hips, chest] = [at(J.hips), at(J.chest)];
+    const up = unit(sub(chest, hips));
+    // Whoever stands bends in the back, not only in the hips.
+    const low = p.limp ? up : unit(add(up, [0, 1, 0], 0.8 * Math.max(0, up[1])));
+    const pelvis = held(sub(at(J.hip), at(J.hip + 1)), low);
+    const ribs = held(sub(at(J.shoulder), at(J.shoulder + 1)), up);
+    for (const [name, way] of [["Pelvis", pelvis], ["Spine", pelvis], ["Spine1", towards(pelvis, ribs, 0.5)], ["Spine2", ribs]] as const) {
+      const i = this.index(name);
+      const own = mul(way, this.getQ(wq, i));
+      if (this.frame.parents[i] < 0) q.set(own, 4 * i);
+      else this.setTurn(i, own);
+      // The next one hangs on it.
+      wq.set(own, 4 * i);
     }
+    this.solve();
+    const [l, r] = [this.joint("L Thigh"), this.joint("R Thigh")];
+    const root = this.index("Pelvis");
+    // The pelvis hangs on nothing that turns.
+    for (let k = 0; k < 3; k++) {
+      const by = hips[k] - (l[k] + r[k]) / 2;
+      t[3 * root + k] += by;
+      for (let i = 0; i < this.count; i++) wt[3 * i + k] += by;
+    }
+    if (p.limp) this.nod(mul(held(sub(at(J.shoulder), at(J.shoulder + 1)), sub(at(J.head), chest)), conj(ribs)));
+    (["L", "R"] as const).forEach((side, k) => {
+      const shoulder = at(J.shoulder + k);
+      const own = this.joint(`${side} UpperArm`);
+      this.limb([`${side} UpperArm`, `${side} Forearm`, `${side} Hand`], add(own, sub(at(J.hand + k), shoulder)), 1, undefined, sub(at(J.elbow + k), shoulder), true);
+      const [hip, knee, ankle, toes] = [J.hip, J.knee, J.ankle, J.toes].map((j) => at(j + k));
+      const foot = this.index(`${side} Foot`);
+      const flat = this.soles[k];
+      const sole = this.sole(ankle, toes, knee, p.limp);
+      this.limb([`${side} Thigh`, `${side} Calf`, `${side} Foot`], ankle, 1, mul(mul(sole, conj(flat)), this.getQ(this.restQ, foot)), sub(knee, hip));
+      const toe = this.bone[`${side} Toe0`];
+      if (toe === undefined || p.limp) return;
+      // With the heel up the toes stay flat on the floor.
+      const across = turn(sole, [1, 0, 0]);
+      const ahead = cross(unit([across[0], 0, across[2]]), [0, 1, 0]);
+      if (turn(sole, [0, 0, 1])[1] < turn(flat, [0, 0, 1])[1] - 0.03) {
+        this.setTurn(toe, mul(held(cross([0, 1, 0], ahead), [0, 1, 0]), this.getQ(this.restQ, toe)));
+        this.solve(foot);
+      }
+    });
+    if (!before) return;
+    for (let i = 0; i < this.count; i++) q.set(towards(this.getQ(before.q, i), this.getQ(q, i), p.share), 4 * i);
+    for (let k = 0; k < t.length; k++) t[k] = before.t[k] + (t[k] - before.t[k]) * p.share;
+    this.solve();
+  }
+
+  /** How a foot lies: from the ankle to its ball, and not tipped to the side. */
+  private sole(ankle: Vec, toes: Vec, knee: Vec, limp: boolean): Quat {
+    const way = unit(sub(toes, ankle));
+    const shin = unit(sub(knee, ankle));
+    const across = cross(limp ? shin : add(shin, [0, 1, 0]), way);
+    return held(across, cross(way, across));
   }
 
   /** Brings a wrist to a place; the elbow stays on its side of the arm. `hold`: how the hand is
@@ -300,8 +394,9 @@ export class Rig {
     this.limb([`${side} Thigh`, `${side} Calf`, `${side} Foot`], target, share, hold, [side === "L" ? 0.5 : -0.5, 0, 1]);
   }
 
-  /** Two bones that end at a place. `knee`: the way they bend; without one the way they already do. */
-  private limb(bones: readonly [string, string, string], target: Vec, share: number, hold?: Quat, knee?: Vec): void {
+  /** Two bones that end at a place. `knee`: the way they bend; without one the way they already do. What is at their end
+   *  stays turned as it is, or `follows` the second bone. */
+  private limb(bones: readonly [string, string, string], target: Vec, share: number, hold?: Quat, knee?: Vec, follows = false): void {
     if (share <= 0) return;
     const [upper, fore, hand] = bones.map((b) => this.index(b));
     const [s, e, w] = [upper, fore, hand].map((i) => this.getT(this.wt, i));
@@ -317,12 +412,13 @@ export class Rig {
     const end = add(s, dir, d);
     const handTurn = this.getQ(this.wq, hand);
     const upperTurn = mul(between(sub(e, s), sub(elbow, s)), this.getQ(this.wq, upper));
-    const foreTurn = mul(between(sub(w, e), sub(end, elbow)), this.getQ(this.wq, fore));
+    const bends = between(sub(w, e), sub(end, elbow));
+    const foreTurn = mul(bends, this.getQ(this.wq, fore));
     this.setTurn(upper, upperTurn);
     this.wq.set(upperTurn, 4 * upper);
     this.setTurn(fore, foreTurn);
     this.wq.set(foreTurn, 4 * fore);
-    this.setTurn(hand, hold ? mul(part(mul(hold, conj(handTurn)), share), handTurn) : handTurn);
+    this.setTurn(hand, hold ? mul(part(mul(hold, conj(handTurn)), share), handTurn) : follows ? mul(bends, handTurn) : handTurn);
     this.solve(upper);
   }
 

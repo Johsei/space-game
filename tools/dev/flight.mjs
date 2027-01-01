@@ -36,6 +36,9 @@
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         stroll:25,0;27,0             on foot (after `tap:walk-stand`): to these places x,z in the plan of core/src/inside.rs
 //         eyes:180,-10                 where to look on foot: degrees to the left of the nose or port, and up
+//         watch:me,3,90,0.2            on foot, the camera 3 m beside the player (degrees round them from the nose or port to
+//                                      the left, and how far above their middle, m); `walker` is whoever walks about nearest,
+//                                      `does1` whoever talks (PersonDoing), a number the person with this id; without anything back to the own eyes
 //         ride:down | ride:up          the lift, up to its next stop
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
@@ -757,6 +760,38 @@ try {
     } else if (what === "eyes") await page.evaluate(([yaw, pitch]) => {
       Object.assign(R.stroll, { yaw: yaw * Math.PI / 180 - S.now.foot.turnedRad, pitch: (pitch ?? 0) * Math.PI / 180 });
     }, arg.split(",").map(Number));
+    else if (what === "watch") await page.evaluate(([who, far, deg, high]) => {
+      R.spied = { who, far: Number(far ?? 3), rad: Number(deg ?? 90) * Math.PI / 180, high: Number(high ?? 0.2) };
+      const { bridge } = R;
+      if (bridge.usual) return;
+      bridge.usual = bridge.around.bind(bridge);
+      bridge.around = (w, dt, ...rest) => {
+        const o = R.spied;
+        const people = S.now.foot.people;
+        const away = (p) => Math.hypot(p.at.x - w.at.x, 3 * (p.at.y - w.at.y), p.at.z - w.at.z);
+        if (o.who === "walker") o.who = people.filter((p) => Math.hypot(p.velocity.x, p.velocity.z) > 0.5 && Math.abs(p.at.y - w.at.y) < 1 && away(p) < 30).sort((a, b) => away(a) - away(b))[0]?.id ?? "walker";
+        const does = /^does(\d+)$/.exec(o.who);
+        if (does) o.who = people.filter((p) => p.doing === Number(does[1]) && Math.abs(p.at.y - w.at.y) < 1).sort((a, b) => away(a) - away(b))[0]?.id ?? o.who;
+        const at = o.who === "me" ? w.at : people.find((p) => p.id === Number(o.who))?.at;
+        if (at) {
+          // As they are drawn: the ground in the park is round. Softly, or the camera would hide every jerk.
+          const V = R.dir, shown = bridge.interior.walkers.all.get(`folk ${o.who} false`) ?? bridge.interior.walkers.all.get(`folk ${o.who} true`);
+          const now = o.who !== "me" && shown ? shown.at : V.clone().set(at.z, at.y, -at.x);
+          o.at = o.at?.distanceTo(now) < 2 ? o.at.lerp(now, 1 - Math.exp(-12 * dt)) : now.clone();
+          const about = (x, y, z) => {
+            const off = V.clone().set(x, y, z);
+            if (o.who !== "me" && shown) off.applyQuaternion(shown.turn);
+            return off.add(o.at).applyMatrix4(bridge.interior.frame);
+          };
+          const cam = bridge.camera;
+          cam.up.copy(about(0, 1, 0)).sub(about(0, 0, 0));
+          cam.position.copy(about(-o.far * Math.sin(o.rad), 1 + o.high, -o.far * Math.cos(o.rad)));
+          cam.lookAt(about(0, 0.95, 0));
+          cam.updateMatrixWorld();
+        }
+        bridge.usual(w, dt, ...rest);
+      };
+    }, arg ? arg.split(",") : ["nobody"]);
     else if (what === "ride") await page.evaluate((up) => {
       S.ride(up);
       for (let i = 0; i < 400; i++) S.advance(0.05);

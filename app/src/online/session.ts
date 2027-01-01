@@ -4,7 +4,7 @@
 import type { Moment } from "@/combat/session";
 import type { CrewGear } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
-import { type PassageOffer, type PassagePace, type ShipModel, SortieBody, type SortieOrbit, type SortieStation, type SortieView } from "@/core/sortie";
+import { type PassageOffer, type PassagePace, type ShipModel, SortieBody, type SortieOrbit, type SortieStation, type SortieView, type Troupe } from "@/core/sortie";
 import { stationKey } from "@/flight/contacts";
 import { Flight, surroundings } from "@/flight/flight";
 
@@ -270,6 +270,10 @@ export abstract class OnlineSession extends Flight {
 
   orbit(points: number): SortieOrbit {
     return this.client.orbit(points)!;
+  }
+
+  protected follow(troupe: Troupe, seconds: number): readonly number[] {
+    return troupe.followRoom(this.client, seconds);
   }
 
   /** Since the core has last heard what the player on foot holds, s. */

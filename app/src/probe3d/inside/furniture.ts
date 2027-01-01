@@ -42,13 +42,13 @@ const table: Make = (k, w, _d, rnd) => {
   }
 };
 
+/** Without a back: one sits on it from either side (`Plan::spots`). */
 const bench: Make = (k, w, d) => {
   k.box("panel", w, 0.34, d * 0.9, [0, 0.19, 0], [0, 0, 0], 0.03);
   const n = Math.max(1, Math.round(w / 0.62));
   for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) / n - 0.5) * w;
     k.box("leather", w / n - 0.02, 0.1, d * 0.96, [x, 0.41, 0], [0, 0, 0], 0.035);
-    k.box("leather", w / n - 0.02, 0.44, 0.09, [x, 0.74, -d / 2 + 0.05], [-0.1, 0, 0], 0.035);
     k.box("black", 0.045, 0.012, d * 0.9, [x, 0.463, 0.01]);
   }
   k.box("strip", w * 0.96, 0.01, 0.01, [0, 0.045, d * 0.45]);

@@ -3,7 +3,7 @@
 // are made in sound.ts.
 import { type CombatEvent, CombatHappening, CrewGear } from "@/core/combat";
 import {
-  factsOf, type FloorPlan, type FootView, type NearPerson, PersonDoing, quarterPlan, RoomKind, SortiePhase, type SortieShip, SortieStation, stationPlan, shipPlan,
+  factsOf, type FloorPlan, type FootView, type NearPerson, PersonDoing, PersonRole, quarterPlan, RoomKind, SortiePhase, type SortieShip, SortieStation, stationPlan, shipPlan,
 } from "@/core/sortie";
 import type { Flight } from "@/flight/flight";
 import { outdoors } from "@/flight/roll";
@@ -209,13 +209,14 @@ export class Hearing {
   private climbed?: number;
   private doors?: { key: string; open: Set<number> };
   private readonly strides = new Map<number | "me", number>();
+  private readonly feet = new Map<number | "me", number>();
   private warnAt = 0;
   private boardAt = 0;
   private creakAt = 0;
   private breathAt = 0;
 
   /** `dt` seconds after the last time. */
-  hear(session: Pick<Flight, "now" | "shots" | "boarders" | "paused" | "waiting" | "alone" | "warp">, events: readonly CombatEvent[], dt: number): Heard {
+  hear(session: Pick<Flight, "now" | "shots" | "boarders" | "paused" | "waiting" | "alone" | "warp"> & Partial<Pick<Flight, "bodies">>, events: readonly CombatEvent[], dt: number): Heard {
     this.t += dt;
     const { now } = session;
     const { foot, fight } = now;
@@ -312,8 +313,8 @@ export class Hearing {
     }
   }
 
-  private walk({ now, shots }: Pick<Flight, "now" | "shots">, ears: Ears, cues: Cue[], dt: number): void {
-    const { foot, fight } = now;
+  private walk(session: Pick<Flight, "now" | "shots"> & Partial<Pick<Flight, "bodies">>, ears: Ears, cues: Cue[], dt: number): void {
+    const { now: { foot, fight }, shots } = session;
     const add = (sound: Sound, through: Through, loud = 1) => cues.push({ sound, through, loud });
     for (const s of shots) {
       const d = s.mine ? 0 : far(s.start, foot.at);
@@ -346,13 +347,18 @@ export class Hearing {
     const climbed = foot.climbsUp === undefined ? undefined : Math.floor(foot.at.y / RUNG);
     if (climbed !== undefined && this.climbed !== undefined && climbed !== this.climbed) add("rung", "hull", 0.7);
     this.climbed = climbed;
-    this.steps(foot, ears, add, dt);
+    this.steps(session, ears, add, dt);
     this.slide(foot, add);
   }
 
-  private steps(foot: FootView, ears: Ears, add: (s: Sound, t: Through, loud?: number) => void, dt: number): void {
-    /** Whether a foot has come down. */
-    const falls = (who: number | "me", pace: number): boolean => {
+  private steps({ now: { foot, fight: { id: own } }, bodies }: Pick<Flight, "now"> & Partial<Pick<Flight, "bodies">>, ears: Ears, add: (s: Sound, t: Through, loud?: number) => void, dt: number): void {
+    /** Whether a foot has come down: the one to be seen, if there is one. */
+    const falls = (who: number | "me", pace: number, seen?: { steps: number }): boolean => {
+      if (seen) {
+        const last = this.feet.get(who);
+        this.feet.set(who, seen.steps);
+        return last !== undefined && seen.steps > last;
+      }
       const was = this.strides.get(who) ?? 0;
       const is = cadence(pace) === 0 ? 0 : was + cadence(pace) * dt;
       this.strides.set(who, is);
@@ -361,14 +367,15 @@ export class Hearing {
     const sound: Sound = ears.park ? "grass" : foot.booted ? "boot" : "step";
     const free = !foot.seated && !foot.adrift && !foot.riding && foot.climbsUp === undefined && !foot.trip && !foot.ride && foot.upM < 0.05 && foot.outS <= 0;
     const pace = free ? Math.hypot(foot.velocity.x, foot.velocity.z) : 0;
-    if (falls("me", pace)) add(sound, "hull", (0.45 + 0.11 * Math.min(5, pace)) * (1 - 0.6 * foot.low));
+    if (falls("me", pace, bodies?.of(true, own)) && pace > 0) add(sound, "hull", (0.45 + 0.11 * Math.min(5, pace)) * (1 - 0.6 * foot.low));
     // Somebody at the helm does not listen to who walks about behind them; and in a suit there is nobody beside one.
     const near = foot.seated || foot.ride ? [] : foot.people.filter((p) => walks(p) && far(p.at, foot.at) < FAR_STEP);
     for (const p of near) {
       const d = far(p.at, foot.at);
-      if (falls(p.id, Math.hypot(p.velocity.x, p.velocity.z))) add(sound, "air", (0.5 * (1 - 0.6 * p.low) * (1 - d / FAR_STEP)) / (1 + d / 2));
+      if (falls(p.id, Math.hypot(p.velocity.x, p.velocity.z), bodies?.of(p.role === PersonRole.Player, p.id))) add(sound, "air", (0.5 * (1 - 0.6 * p.low) * (1 - d / FAR_STEP)) / (1 + d / 2));
     }
     for (const id of this.strides.keys()) if (id !== "me" && !near.some((p) => p.id === id)) this.strides.delete(id);
+    for (const id of this.feet.keys()) if (id !== "me" && !near.some((p) => p.id === id)) this.feet.delete(id);
   }
 
   /** Doors open and close for whoever comes near, as the core has it. */

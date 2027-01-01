@@ -731,6 +731,10 @@ pub struct GunShot {
     pub mine: bool,
     /// Somebody was hit.
     pub hit: bool,
+    /// Who, as in `by`, and whether that is a player.
+    pub victim: Option<u32>,
+    /// See `victim`.
+    pub victim_player: bool,
     /// The one who looks was hit.
     pub hit_me: bool,
     /// In the head.
@@ -1075,6 +1079,10 @@ pub(crate) fn view(s: &State, i: usize, shots: &[Shot]) -> FootView {
             by_player,
             mine: x.by == Who::Player(own.id),
             hit: x.hit.is_some(),
+            victim: x.hit.map(|w| match w {
+                Who::Player(id) | Who::Folk(id) => id,
+            }),
+            victim_player: matches!(x.hit, Some(Who::Player(_))),
             hit_me: x.hit == Some(Who::Player(own.id)),
             head: x.head,
             down: x.down,

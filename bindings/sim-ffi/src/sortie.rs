@@ -882,6 +882,10 @@ pub struct Sortie {
 }
 
 impl Sortie {
+    pub(crate) const fn state(&self) -> &State {
+        &self.state
+    }
+
     /// The docking task knows no other way to change anything than [`Self::advance`].
     fn after(&self, change: impl FnOnce(&mut State)) -> Arc<Self> {
         let mut state = self.state.clone();

@@ -967,3 +967,15 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Auf der Karte der Startseite fehlt der zivile Verkehr. Die Texte sind vorläufig 🧑.
 
 **Abnahme:** 🧑 in der Karte einen Frachter, *Tidewater* und einen Mond des Jupiter finden.
+
+## AP-88 Körper, die sich physikalisch bewegen `[x]` (Wunsch von Jojo, 01.01.2027, E-076)
+
+- **Kern:** `limbs` rechnet für jeden Menschen Hüfte, Rumpf, Kopf, Arme und Beine aus Tempo, Gewicht und Boden aus. `troupe` tut das für alle, die man gerade um sich hat
+- **Zu sehen:** Füße rutschen nicht, Schritte passen zu Tempo und Schwere, man lehnt sich in Kurven und Anlauf, federt beim Landen ab und fängt sich vor Wänden mit den Händen. Getroffene zucken dort, wo sie getroffen wurden. Wer außer Gefecht ist, sackt zusammen oder treibt in der Schwerelosigkeit davon
+- **Der eigene Körper** ebenso: Der Blick wippt mit der berechneten Hüfte, Schritte klingen genau dann, wenn ein Fuß aufkommt, auch bei anderen
+- **Bänke** haben keine Lehne mehr, weil man sich von beiden Seiten daraufsetzt, und Leute sitzen jetzt wirklich darauf statt davor
+- **Tests:** `core/tests/limbs.rs`, `app/test/people.test.ts`. Ansehen: `flight.mjs … watch:me|walker|doesN,Abstand,Grad,Höhe`
+
+**Grenzen:** Körper stoßen nicht gegeneinander. Klettern, Sitzen und Handgriffe sind weiter vorgegeben, nicht berechnet.
+
+**Abnahme:** 🧑 im Park von *Tidewater* und schwerelos im Schiff gehen, rennen, springen, und jemandem beim Gehen zusehen.

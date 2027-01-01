@@ -6,7 +6,7 @@ import { forget } from "../kit";
 import { handOver } from "../textures";
 import { FILES, SKIN } from "./files";
 import { type Frame, type Motion, Pack, refine, type Shape } from "./pack";
-import { type Quat, Rig, type Vec } from "./rig";
+import { type Posture, type Quat, Rig, type Vec } from "./rig";
 import { type Dress, dressMaterial, hairMaterial, helmetMaterials, skinMaterial, suitMaterial } from "./skin";
 import { DEEP, HeadAt, helmetGeometry, suitGeometry } from "./suit";
 
@@ -200,6 +200,8 @@ export interface Doing {
   low?: number;
   /** Where the ankles are, and how firmly. */
   feet?: { left: Vec; right: Vec; share: number };
+  /** How the core has worked out that they hold themselves; the rest comes on top of it. */
+  body?: Posture;
 }
 
 export class Person {
@@ -276,6 +278,7 @@ export class Person {
     for (const [side, h] of hands) if (h?.fingers) rig.fingers(side, h.fingers, h.share);
     rig.solve();
     rig.crouch(doing.low ?? 0);
+    if (doing.body) rig.pose(doing.body);
     if (doing.feet) for (const [side, at] of [["L", doing.feet.left], ["R", doing.feet.right]] as const) rig.step(side, at, doing.feet.share);
     if (doing.look) rig.lookAt(doing.look.at, doing.look.share, doing.look.eyes);
     for (const [side, h] of hands) if (h) rig.reach(side, h.at, h.share, h.hold);
