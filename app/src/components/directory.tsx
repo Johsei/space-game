@@ -78,6 +78,7 @@ export function Directory({ groups, focus, onGo, own, onTravel, travelling, bert
                 <Text style={styles.name} numberOfLines={1}>{e.name}</Text>
                 <Text style={styles.kind} numberOfLines={1}>{e.kind}</Text>
                 {e.orbit !== undefined && <Text style={styles.orbit} numberOfLines={1} testID={`orbit-${e.id}`}>{e.orbit}</Text>}
+                {e.goal !== undefined && <Text style={[styles.orbit, styles.goal]} numberOfLines={1} testID={`goal-${e.id}`}>{e.goal}</Text>}
               </View>
               <View style={styles.right}>
                 {e.far !== undefined && <Text style={styles.far}>{e.far}</Text>}
@@ -188,6 +189,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontFamily: typeface, fontSize: 13, fontWeight: "700" },
   kind: { color: colors.muted, fontSize: 12 },
   orbit: { color: "#8fb4e8", fontSize: 11 },
+  goal: { color: colors.sun },
   berth: { paddingHorizontal: 8 },
   travel: { height: 34, paddingHorizontal: 9, marginRight: 4, justifyContent: "center", ...frame({ ...LOOKS.glass, cut: 8 }) },
   travelText: { color: colors.text, fontFamily: typeface, fontSize: 11, fontWeight: "700" },

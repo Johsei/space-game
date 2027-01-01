@@ -8,7 +8,7 @@ import type { Passing } from "@/core/combat";
 import { SortieClearance, SortiePointing, type SortieStation } from "@/core/sortie";
 import { STATION_LABELS } from "@/core/scene";
 import type { FlightChart } from "@/flight/chart";
-import { type Entry, onFlight } from "@/flight/directory";
+import { type Entry, onFlight, withJobs } from "@/flight/directory";
 import { contactOf, hailed, markOf, stationOf } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
@@ -81,7 +81,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
   useEffect(() => renderer.current?.setCovered(listing && list.wide ? room.left + list.px : 0, listing && !list.wide ? room.bottom + list.px : 0), [listing, list.wide, list.px, room.left, room.bottom]);
   // Distances twice a second are enough to read.
   const beat = listing ? Math.floor(2 * session.now.timeS) : -1;
-  const groups = useMemo(() => (listing ? onFlight(chart) : []), [chart, beat, listing]);
+  const groups = useMemo(() => (listing ? withJobs(onFlight(chart), session.kept, Date.now() / 1000) : []), [chart, beat, listing]);
   const ship = SHIP_NAME[session.now.model];
   const names = useMemo((): Record<FixedKey, string> => ({
     ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, ...STATION_LABELS,

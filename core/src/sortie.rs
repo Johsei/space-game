@@ -36,6 +36,7 @@ use crate::person::{Person, Place, Shot, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::rng::Rng;
 use crate::sight::{self, Danger, Passing};
+use crate::trade::jobs::PASS;
 use crate::units::{
     Et, Kilograms, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds,
 };
@@ -798,6 +799,35 @@ impl State {
         if !matches!(self.flights[i].phase, Phase::Lost(_)) {
             self.fight.crafts[i].supply();
         }
+    }
+
+    /// Ship `i` has got something at a station: fuel, ammunition and hull are now as in the record.
+    pub fn restock(&mut self, i: usize, record: &Record) {
+        let craft = &mut self.fight.crafts[i];
+        if record.hull > craft.ship.hull {
+            craft.ship.damage = Default::default();
+        }
+        craft.ship.fuel = record.fuel;
+        craft.ship.hull = record.hull;
+        craft.ship.decoys = record.decoys;
+        (craft.tubes, craft.stock) = (record.tubes, record.stock);
+    }
+
+    /// Whether ship `i` is so close to a station, and so slow, that one sees everything there
+    /// ([`PASS`]). Measured from the middle of the ship to the nearest part of the station.
+    #[must_use]
+    pub fn inspects(&self, i: usize, station: Station) -> bool {
+        let p = self.local(i);
+        let (near, slow) = PASS;
+        if self.flights[i].phase != Phase::Free
+            || self.body(i) != station.body()
+            || p.v.norm() > slow
+            || (p.r - station.centre()).norm() > station.size() + near
+        {
+            return false;
+        }
+        let walls = crate::station::solids(station, p.steps, p.site.sun);
+        station.room(&walls, (p.r, 0.0)).0 <= near
     }
 
     /// The state of ship `i` to keep, `None` outside of the universe. A lost ship is a new one

@@ -5,9 +5,12 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { IDLE } from "../src/combat/session";
-import { initCore } from "../src/core";
+import { dateToEt, initCore } from "../src/core";
 import { RoomHost } from "../src/core/generated/index";
 import { PassageHindrance, PassageLeg, PassagePace, ShipModel, SortieBody, SortieStation } from "../src/core/sortie";
+import { business, JobHindrance, PaidFor_Tags, TradeWare } from "../src/core/trade";
+import { atHome, withJobs } from "../src/flight/directory";
+import { businessNews, entryWords, goalWords, jobTitle, signed } from "../src/flight/trade";
 import { loadPlayer, storePlayer } from "../src/online/link";
 import { UniverseSession } from "../src/online/session";
 import {
@@ -208,4 +211,38 @@ it("the map brings the ship to another station without anybody on board, and the
   const own = around(ADA.key, now()).ships.find((s) => s.own)!;
   assert.deepEqual([own.dockedAt, own.model], [SortieStation.Tidewater, ShipModel.Heron]);
   assert.match(server.host.members()[0], /docked Tidewater/);
+});
+
+it("a job is taken at the board, shown on the map and paid where it ends", async () => {
+  const server = newWorld();
+  const s = await board(server, ADA);
+  pass(server, [s], 0.2);
+  const before = s.business!;
+  assert.deepEqual([before.balance, before.tasks.length, entryWords(before.entries[0])], [2000, 0, ["Startguthaben"]]);
+  assert.ok(s.jobs(SortieStation.Longshore).every((o) => o.hindrance === JobHindrance.Elsewhere));
+  const offers = s.jobs(SortieStation.Carillon);
+  const { job } = offers.find((o) => o.hindrance === undefined)!;
+  s.takeJob(job.id);
+  pass(server, [s], 0.2);
+  await pause(510);
+  const mine = s.business!;
+  assert.deepEqual([mine.tasks[0].job, mine.tasks[0].next], [job, job.to]);
+  assert.equal(s.jobs(SortieStation.Carillon).find((o) => o.job.id === job.id)!.hindrance, JobHindrance.Taken);
+  assert.ok(goalWords(mine.tasks, job.to)!.startsWith("Ziel"));
+  const shelf = withJobs(atHome(dateToEt(new Date()), { x: 0, y: 0, z: 0 }, []), s.kept, now())[0].entries;
+  assert.deepEqual(shelf.filter((e) => e.goal).map((e) => e.station), [job.to]);
+  assert.ok(jobTitle(job).includes(" nach "));
+
+  s.travel(job.to);
+  pass(server, [s], 0.3);
+  await pause(510);
+  const paid = s.business!;
+  assert.deepEqual([paid.balance, paid.tasks.length, paid.entries[0].reason.tag], [2000 + job.pay, 0, PaidFor_Tags.Job]);
+  assert.equal(businessNews(mine, paid), `Auftrag erledigt: ${signed(job.pay)}`);
+  assert.equal(businessNews(paid, paid), undefined);
+  // Full already: nothing to buy, nothing to pay.
+  assert.ok(s.supplies().every((o) => o.price === 0 && o.level === 1));
+  s.buy(TradeWare.Fuel);
+  pass(server, [s], 0.2);
+  assert.equal(business(s.kept!, now())!.balance, paid.balance);
 });

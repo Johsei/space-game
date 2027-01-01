@@ -111,8 +111,12 @@ Je Spieler eines Universums ein Text aus Zeilen `Name Werte`, geschrieben und ge
 | `docked` | Station und Liegeplatz, wenn angedockt |
 | `place`, `speed`, `attitude`, `goal` | sonst: Ort (m), Geschwindigkeit (m/s) und Lage (Quaternion) im Stationsrahmen (`sim::pilot`), dazu das Ziel |
 | `passage` | auf Reise (AP-36a): Zielstation. Dazu `place` und `attitude` beim Start im Stationsrahmen, `depart`, `ignite` und `arrive` (TDB-Sekunden seit J2000), `push` (m/s²), `tank` (kg beim Start) und `from` mit Station und Liegeplatz, wenn das Schiff dort lag |
+| `bank`, `balance` | Bank und Kontostand, Cr. Ab hier nur für den Besitzer (E-077) |
+| `entry` | eine Buchung: Zeitpunkt, Betrag, dann `opening`, `bought` mit Ware und Station, oder `job`/`late` mit Start, Ziel und Ladung. Höchstens 40, die neueste zuerst |
+| `task` | ein Auftrag: Nummer, erledigte Etappen, Frist (TDB-Sekunden seit J2000), Zeit (s), Lohn, Auftraggeber, Start, Ladung, dann die Etappen (`dock` oder `pass` mit Station) |
+| `taken` | Nummern der Angebote, die schon angenommen wurden und noch am Brett hängen |
 
-`GET /universe/<Code>` antwortet mit `{ "ships": [Text, …], "there": [id, …] }`; `there` sind die, die gerade an Bord sind. Texte, die der Kern nicht versteht, lässt er weg.
+`GET /universe/<Code>` antwortet mit `{ "ships": [Text, …], "there": [id, …] }`; `there` sind die, die gerade an Bord sind. Texte, die der Kern nicht versteht, lässt er weg. Konto und Aufträge stehen nur beim eigenen Schiff, und nur mit `Authorization: Bearer <Schlüssel>`.
 
 ## Ereignisse (AP-09)
 

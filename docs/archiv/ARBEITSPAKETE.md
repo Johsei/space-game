@@ -991,3 +991,25 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Ziviler Verkehr und Drohnen haben keine Bahn auf der Karte.
 
 **Abnahme:** 🧑 eine Station wählen, ihre Bahn finden, und sich dorthin versetzen.
+
+## AP-90 Konto `[x]` (Wunsch von Jojo, 01.01.2027, E-077)
+
+- **Saldo** auf der Startseite und im Menü an Bord, dahinter die letzten 40 Buchungen. Eine Bank, 2.000 Cr zum Start, nie unter null
+- **Versorgen** kostet jetzt: Treibstoff, Reparatur, Lenkwaffen, Köder, mit Preisen je Station. Ein Viertel von Tank und Hülle ist umsonst, damit niemand strandet
+- **Privat:** Nur das Gerät mit dem Schlüssel bekommt Geld und Aufträge zu sehen, auch beim Abruf der Startseite
+
+**Grenzen:** eine Bank, keine Kredite, keine Zahlungen unter Spielern.
+
+**Abnahme:** 🧑 etwas kaufen und die Buchung finden.
+
+## AP-36b Aufträge und Lohn `[x]` (E-049, E-077)
+
+- **Kern:** `sim::trade`. Bretter folgen aus Station und Uhrzeit, ein Auftrag ist eine Liste von Etappen
+- **An Bord:** Am Liegeplatz öffnet „Aufträge“ das Brett. „Ziel“ an einem Auftrag richtet das Schiff aus oder öffnet die Reise zum anderen Himmelskörper. Wer anlegt, hat abgeliefert, auch wenn das Schiff allein angekommen ist
+- **Karte:** Im Verzeichnis steht bei einer Station, was dorthin soll
+- **Startseite:** nächster Auftrag mit Restzeit, dahinter Konto, eigene Aufträge und Angebote der Station
+- **Ansehen:** `node tools/dev/trade.mjs --shots` spielt einen Auftrag durch
+
+**Grenzen:** Annehmen geht nur an Bord. Ladung sieht man nicht und wiegt im Flug nichts. Ereignisse, Morgenbericht und Logbuch der Frachtfahrt sind noch nicht im Universum (jetzt AP-36d).
+
+**Abnahme:** 🧑 Auftrag annehmen, abliefern, Geld bekommen und es für Tank oder Reparatur ausgeben.

@@ -75,6 +75,12 @@ impl Writer {
         self.byte(bytes.len() as u8);
         self.0.extend_from_slice(bytes);
     }
+
+    /// A text of any length.
+    pub fn page(&mut self, s: &str) {
+        self.count(s.len() as u32);
+        self.0.extend_from_slice(s.as_bytes());
+    }
 }
 
 /// Step for parts of a vector of length 1.
@@ -150,6 +156,14 @@ impl Reader<'_> {
     /// See [`Writer::text`].
     pub fn text(&mut self) -> Option<String> {
         let n = usize::from(self.byte()?);
+        let (a, rest) = self.0.split_at_checked(n)?;
+        self.0 = rest;
+        Some(String::from_utf8_lossy(a).into_owned())
+    }
+
+    /// See [`Writer::page`].
+    pub fn page(&mut self) -> Option<String> {
+        let n = self.count()? as usize;
         let (a, rest) = self.0.split_at_checked(n)?;
         self.0 = rest;
         Some(String::from_utf8_lossy(a).into_owned())

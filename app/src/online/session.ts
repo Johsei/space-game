@@ -5,6 +5,7 @@ import type { Moment } from "@/combat/session";
 import type { CrewGear } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
 import { type PassageOffer, type PassagePace, type ShipModel, SortieBody, type SortieOrbit, type SortieStation, type SortieView, type Troupe } from "@/core/sortie";
+import { business, type BusinessView, jobBoard, type JobOffer, supplies, type SupplyOffer, type TradeWare } from "@/core/trade";
 import { stationKey } from "@/flight/contacts";
 import { Flight, surroundings } from "@/flight/flight";
 
@@ -350,8 +351,43 @@ export class UniverseSession extends OnlineSession {
   }
 
   /** The own ship as those outside are going to see it; see `glance` in the core. */
-  get kept(): string | undefined {
+  override get kept(): string | undefined {
     return this.client.member();
+  }
+
+  private money?: { at: number; view?: BusinessView };
+
+  /** Money and jobs of the player. Times in it are right to half a second. */
+  get business(): BusinessView | undefined {
+    const at = Math.floor(Date.now() / 500);
+    if (this.money?.at !== at) {
+      const { kept } = this;
+      this.money = { at, view: kept === undefined ? undefined : business(kept, Date.now() / 1000) };
+    }
+    return this.money.view;
+  }
+
+  /** What a station offers at this moment. */
+  jobs(station: SortieStation): JobOffer[] {
+    return jobBoard(this.kept ?? "", station, Date.now() / 1000);
+  }
+
+  /** What the station sells at whose berth the ship is. */
+  supplies(): SupplyOffer[] {
+    return supplies(this.kept ?? "", Date.now() / 1000);
+  }
+
+  /** The server decides; what has come of it stands in `business`. */
+  takeJob(id: number): void {
+    this.client.takeJob(id);
+  }
+
+  dropJob(id: number): void {
+    this.client.dropJob(id);
+  }
+
+  buy(ware: TradeWare): void {
+    this.client.buy(ware);
   }
 
   /** Fills up and mends. For testing it works anywhere. */

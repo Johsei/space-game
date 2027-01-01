@@ -40,5 +40,6 @@ else
   step together room "node tools/dev/room.mjs --shots"
   step together boarding "node tools/dev/boarding.mjs --shots"
   step together universe "node tools/dev/universe.mjs --shots"
+  step together trade "node tools/dev/trade.mjs"
 fi
 exit $failed

@@ -85,7 +85,7 @@ export function useUniverse(active: boolean): { universe?: Universe; now?: Unive
     /** The player may have gone elsewhere meanwhile. */
     const mine = () => universe()?.code === before.code;
     const take = async () => {
-      const a = await ask(before.code);
+      const a = await ask(before.code, key);
       if (mine() && a.ships.length > 0) storeUniverse(withAnswer(universe()!, a, key, Date.now()));
       return a;
     };

@@ -15,7 +15,7 @@ import { SolarSystem3D } from "@/components/solar-system-3d";
 import { TouchButton } from "@/components/touch-controls";
 import { dateToEt } from "@/core";
 import type { SortieStation } from "@/core/sortie";
-import { atHome } from "@/flight/directory";
+import { atHome, withJobs } from "@/flight/directory";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { loadPlayer } from "@/online/link";
@@ -55,7 +55,8 @@ export default function SolarSystemScreen() {
     if (!listed) return [];
     const ships = inUniverse ? around(loadPlayer().key, et).ships : [];
     const anchored = ships.filter((s) => !s.own).map((s) => ({ go: `craft:${s.name}` as const, name: s.name, model: s.model, body: s.place.body, kind: s.there ? "wird gerade geflogen" : s.dockedAt === undefined ? "allein unterwegs" : `liegt an ${STATION_NAME[s.dockedAt]}` }));
-    return atHome(dateToEt(new Date(1000 * et)), ships.find((s) => s.own)?.place.position ?? { x: 0, y: 0, z: 0 }, anchored);
+    const all = atHome(dateToEt(new Date(1000 * et)), ships.find((s) => s.own)?.place.position ?? { x: 0, y: 0, z: 0 }, anchored);
+    return withJobs(all, inUniverse?.own, et);
   }, [listed, et, inUniverse]);
 
   const [plane, setPlane] = useState<PlaneKey>();

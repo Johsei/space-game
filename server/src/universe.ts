@@ -1,4 +1,4 @@
-import { type Host, RoomHost } from "./core";
+import { type Host, RoomHost, toldTo } from "./core";
 import { World } from "./world";
 
 /** What is kept of each player begins with this. */
@@ -14,13 +14,15 @@ const FORGOTTEN = 366 * 86_400_000;
 export class Universe extends World {
   private visited = false;
 
-  /** Without a connection: everybody's ship, and who is there. Whoever asks knows the code. The
-   *  app works out itself how things have gone on since; nothing keeps this object awake. */
+  /** Without a connection: everybody's ship, and who is there. Whoever asks knows the code, and with
+   *  the key of a ship they also get what only its owner may know: money and jobs. The app works
+   *  out itself how things have gone on since; nothing keeps this object awake. */
   override fetch(request: Request): Response {
     if (request.headers.get("Upgrade") === "websocket") return super.fetch(request);
     if (request.method !== "GET") return new Response("GET", { status: 405 });
     const ships = this.host?.members() ?? this.kept();
-    return Response.json({ ships, there: this.host?.present() ?? [] },
+    const key = (request.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+    return Response.json({ ships: toldTo(key, ships), there: this.host?.present() ?? [] },
       { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
   }
 

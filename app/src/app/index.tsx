@@ -12,9 +12,11 @@ import { lastShip } from "@/components/ship-picker";
 import { Joining, ShipArrives, UniverseCard } from "@/components/universe-parts";
 import { combatScene } from "@/core/combat";
 import type { UniverseGlance } from "@/core/room";
+import { business } from "@/core/trade";
 import { loadSetup, storeSetup } from "@/flight/setup";
+import { jobTitle, taskTime } from "@/flight/trade";
 import { SHIP_NAME } from "@/flight/words";
-import { duration } from "@/format";
+import { credits, duration } from "@/format";
 import { PLACE_NAMES } from "@/game-text";
 import { loadPlayer, storePlayer } from "@/online/link";
 import { enterUniverse, readShipKey, readUniverse, type Universe, universes } from "@/online/universe";
@@ -70,6 +72,7 @@ export default function StartScreen() {
           {link === "none"
             ? <Text style={text.warn}>Dieses Universum gibt es auf dem Server nicht mehr. Beginne unten ein neues oder lass dich einladen.</Text>
             : <Doors onBoard={onBoard} />}
+          <Money own={universe.own} />
         </>
       ) : !invited && (!universe || now) && (
         <>
@@ -136,6 +139,16 @@ function useInvitation(universe: Universe | undefined) {
     invited: code && !key && code !== universe?.code ? code : undefined, decline, taken,
     moving: moving && { take: () => take(moving), stay: () => setMoving(undefined) },
   };
+}
+
+/** What the player has and has to do; the rest is a tap away. */
+function Money({ own }: { own: string }) {
+  const mine = business(own, Date.now() / 1000);
+  if (!mine) return null;
+  const [first] = [...mine.tasks].sort((a, b) => a.leftS - b.leftS);
+  const more = mine.tasks.length - 1;
+  const hint = first ? `${jobTitle(first.job)}, ${taskTime(first)}${more > 0 ? ` · und ${more} weitere${more === 1 ? "r" : ""}` : ""}` : "Kein Auftrag. Jede Station hat welche.";
+  return <Way icon="account" title={credits(mine.balance)} testID="open-account" hint={hint} onPress={() => router.navigate("/konto")} />;
 }
 
 /** Who else is flying, and whether the server answers. */

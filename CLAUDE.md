@@ -46,6 +46,7 @@ node tools/dev/flight.mjs   # Bilder vom Flug ohne Handy, Schritte im Kopf der D
 node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server hier im Container
 node tools/dev/boarding.mjs --shots  # eins entert das Schiff des anderen
 node tools/dev/universe.mjs --shots  # Startseite und zwei Handys in einem Universum
+node tools/dev/trade.mjs --shots  # Auftrag annehmen, abliefern, Konto, Versorgen
 node tools/dev/map.mjs          # Karte und Startseite ohne Server, auch Kamerafahrten Bild für Bild
 (cd app && node --import tsx ../tools/dev/passage.mjs)  # eine Reise zum Mond in zwei Minuten, mit vorgestellter Uhr
 node tools/dev/minis.mjs         # die kleinen Bilder im Verzeichnis der Karte, nach neuen Modellen

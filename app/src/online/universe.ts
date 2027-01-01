@@ -151,9 +151,9 @@ export const around = (key: string, unixS: number, points = 0): UniverseGlance =
   return u ? at(u, key, unixS, points) : glance([], [], key, unixS, points);
 };
 
-/** Asks the server. Fails if it cannot be reached. */
-export async function ask(code: string): Promise<Answer> {
-  const r = await fetch(`${SERVER.replace(/^ws/, "http")}/universe/${code}`, { signal: AbortSignal.timeout(10_000) });
+/** Asks the server. The key tells it whose money and jobs to add. Fails if it cannot be reached. */
+export async function ask(code: string, key: string): Promise<Answer> {
+  const r = await fetch(`${SERVER.replace(/^ws/, "http")}/universe/${code}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(String(r.status));
   const a = await r.json() as Partial<Answer>;
   if (!Array.isArray(a.ships) || !Array.isArray(a.there)) throw new Error("not understood");

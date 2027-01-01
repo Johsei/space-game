@@ -20,6 +20,9 @@ use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
     Watch,
 };
+use sim::trade::jobs::JobId;
+use sim::trade::supply::Ware;
+use sim::trade::{Business, Deal};
 use sim::{Et, Kilograms, MetersPerSecond, MetersPerSecondSquared, Seconds, Vec3};
 
 use crate::wire::{Reader, UNIT, Writer};
@@ -70,6 +73,9 @@ pub enum Ask {
     Steps(Vec<Step>),
     /// Start all over; only from the captain.
     Restart(Setup),
+    /// Business with a station; in a universe only. No step of the flight, and nothing the player
+    /// foresees: the host decides and answers with [`Tell::Business`].
+    Deal(Deal),
 }
 
 /// Why a player cannot come in or stay.
@@ -192,6 +198,9 @@ pub enum Tell {
     Roster(Roster),
     /// The world.
     Snapshot(Box<Snapshot>),
+    /// The player's own money and jobs, when they come in and whenever something changes.
+    /// The bank is at every station; that news from there takes its time is left out (E-073).
+    Business(Box<Business>),
 }
 
 /// A name fit to show: no control characters, no long ones.
@@ -633,6 +642,23 @@ impl Ask {
                 w.byte(2);
                 write_setup(&mut w, *setup);
             }
+            Self::Deal(deal) => {
+                w.byte(3);
+                match deal {
+                    Deal::Take(id) => {
+                        w.byte(0);
+                        w.count(id.0);
+                    }
+                    Deal::Drop(id) => {
+                        w.byte(1);
+                        w.count(id.0);
+                    }
+                    Deal::Buy(ware) => {
+                        w.byte(2);
+                        w.byte(place(&Ware::ALL, ware));
+                    }
+                }
+            }
         }
         w.0
     }
@@ -667,6 +693,12 @@ impl Ask {
                 Self::Steps(steps)
             }
             2 => Self::Restart(read_setup(r)?),
+            3 => Self::Deal(match r.byte()? {
+                0 => Deal::Take(JobId(r.count()?)),
+                1 => Deal::Drop(JobId(r.count()?)),
+                2 => Deal::Buy(pick(&Ware::ALL, r.byte()?)?),
+                _ => return None,
+            }),
             _ => return None,
         })
     }
@@ -1688,6 +1720,10 @@ impl Tell {
                 }
             }
             Self::Snapshot(_) => {}
+            Self::Business(b) => {
+                w.byte(4);
+                w.page(&crate::ledger::write(b));
+            }
         }
         w.0
     }
@@ -1735,6 +1771,7 @@ impl Tell {
                 })
             }
             3 => Self::Snapshot(Box::new(read_snapshot(r)?)),
+            4 => Self::Business(Box::new(crate::ledger::read(&r.page()?, Et(0.0)))),
             _ => return None,
         })
     }

@@ -161,6 +161,11 @@ export abstract class Flight implements FightSource {
     return this.now.passage !== undefined;
   }
 
+  /** The ship as a universe keeps it, with money and jobs; only there. */
+  get kept(): string | undefined {
+    return undefined;
+  }
+
   /** Whether one may be anywhere at once here, for testing. */
   get travels(): boolean {
     return false;

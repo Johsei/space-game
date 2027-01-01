@@ -53,7 +53,8 @@ export interface Panel {
   /** Takes more room beside the dial on a phone held sideways. */
   broad?: boolean;
   title: string;
-  body: (close: () => void) => ReactNode;
+  /** `open` goes on to another one. */
+  body: (close: () => void, open: (panel: string) => void) => ReactNode;
 }
 
 export interface FlightDeckProps {
@@ -657,7 +658,7 @@ export function FlightDeck({
             <Text style={styles.title}>{shown.title}</Text>
             <TouchButton icon="close" label="Schließen" testID="panel-close" height={40} onTap={() => setPanel(undefined)} />
           </View>
-          <Scroll contentContainerStyle={{ gap: space.m }}>{shown.body(() => setPanel(undefined))}</Scroll>
+          <Scroll contentContainerStyle={{ gap: space.m }}>{shown.body(() => setPanel(undefined), setPanel)}</Scroll>
         </View>
       )}
 

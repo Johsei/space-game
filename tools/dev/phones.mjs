@@ -90,7 +90,8 @@ export async function start({ width, height, graphics, name, pictures }) {
     await page.route(/\/(trial\/\d+|universe\/\w+)$/, async (route) => {
       if (!open) return route.abort();
       const { pathname } = new URL(route.request().url());
-      const r = await fetch(`http://localhost:${PORT}${pathname}`, { method: route.request().method(), body: route.request().postData() ?? undefined });
+      const { authorization } = route.request().headers();
+      const r = await fetch(`http://localhost:${PORT}${pathname}`, { method: route.request().method(), body: route.request().postData() ?? undefined, headers: authorization ? { authorization } : {} });
       await route.fulfill({ status: r.status, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: await r.text() });
     });
     return {
