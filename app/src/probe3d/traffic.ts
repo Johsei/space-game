@@ -11,6 +11,7 @@ import type { Afar } from "./far";
 import type { Materials } from "./models";
 import { type Nozzle, Plumes } from "./plumes";
 import type { Quality } from "./quality";
+import type { Plated } from "./scars";
 import { FLAME } from "./ships";
 import { MODEL_TURN } from "./stage";
 import { buildPier, buildVessel, VESSELS, vesselName } from "./vessels";
@@ -39,7 +40,7 @@ export class Traffic {
 
   /** `made`: gets the first vessel of each kind while it is still far away, to have it drawn once unseen. */
   constructor(private readonly scene: THREE.Scene, private readonly materials: Materials, private readonly afar: Afar, private readonly quality: Quality,
-    private readonly made: (o: THREE.Object3D) => void) {
+    private readonly made: (o: THREE.Object3D, kind: VesselKind) => void) {
     for (const f of this.flames) scene.add(f.gas.mesh);
   }
 
@@ -57,13 +58,19 @@ export class Traffic {
       this.afar.prepare(hull);
       hull.visible = false;
       this.scene.add(hull);
-      this.made(hull);
+      this.made(hull, kind);
     }
     g = hull.clone();
     g.add(vesselName(kind, name));
     this.vessels.set(name, g);
     this.scene.add(g);
     return g;
+  }
+
+  /** The model of a vessel in the picture. */
+  plated(v: SortieVessel): Plated | undefined {
+    const body = this.vessels.get(v.name);
+    return body && { key: `vessel ${v.kind}`, body };
   }
 
   /** `at` gives the place of vessel `i` from the own ship. */

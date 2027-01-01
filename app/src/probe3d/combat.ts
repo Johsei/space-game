@@ -22,7 +22,7 @@ import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
 import { lookOf, type ShipLook } from "./ships";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
-import { leakPlumes, NO_LEAKS, ScarKit, Scars } from "./scars";
+import { leakPlumes, NO_LEAKS, ScarKit, Scars, shipOf } from "./scars";
 import { Wrecks } from "./wreck";
 
 export interface CombatOptions extends StageOptions {
@@ -131,7 +131,7 @@ export class CombatRenderer extends Stage {
     this.ship.add(this.puffs.plumes.mesh);
     this.wrecks = new Wrecks(this.materials, this.yard, WRECKS);
     this.scarring = new ScarKit(this.materials);
-    this.scars = new Scars(this.scarring, this.look, this.body!);
+    this.scars = new Scars(this.scarring, shipOf(this.look, this.body!));
     this.leaks = leakPlumes(this.look);
     this.ship.add(this.scars.group, this.leaks.mesh);
     const { gunSpeedMPerS, gunSpreadRad } = this.opt.session.scene;
@@ -152,7 +152,7 @@ export class CombatRenderer extends Stage {
 
   /** What may come out of the own ship. */
   private readyGas(): void {
-    const marks = this.scarring.prepare(this.look, this.body!);
+    const marks = this.scarring.prepare(shipOf(this.look, this.body!));
     for (const o of marks) o.visible = false;
     this.scene.add(...marks);
     this.soon.add(...marks, this.leaks!.mesh, this.puffs!.plumes.mesh);
@@ -162,7 +162,7 @@ export class CombatRenderer extends Stage {
     super.dress(look);
     this.puffs?.dress(look);
     if (!this.scars) return;
-    this.scars.dress(look, this.body!);
+    this.scars.dress(shipOf(look, this.body!));
     this.expect(look);
     this.readyGas();
     this.leaks?.place(NO_LEAKS, look.hole);
@@ -266,7 +266,7 @@ export class CombatRenderer extends Stage {
     this.scarring.begin(this.time);
     const scars = this.scars!;
     scars.fit(view.worn.find((w) => w.id === view.id)?.version ?? 0, () => this.opt.session.scars(view.id));
-    scars.blow(this.leaks!, view.damage, lost, dt);
+    scars.blow(this.leaks!, this.look, view.damage, lost, dt);
     this.hull = Math.max(0, view.hull);
     this.moveCamera(view, nose, thrust, dt);
 
@@ -456,8 +456,6 @@ export class CombatRenderer extends Stage {
   protected other(_id: number): Body | undefined {
     return undefined;
   }
-
-  /** Something hit another ship at `at`, seen from its middle. */
 
   private happen(e: CombatEvent, view: CombatView): void {
     const at = vec(e.at);

@@ -340,7 +340,6 @@ Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Sp
 | Heute | In echt | Was wir tun |
 |---|---|---|
 | Abwärme zählt nur bei den PDCs, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | Konzept AP-76, dann AP-77 |
-| Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | AP-79 |
 | Anzüge im Gefecht sind ein Befehl, die Crew sitzt für Treffer in einem Raum, beim Entern im Anzug entweicht keine Luft | alle im Anzug, Räume verlieren einzeln Druck | AP-80 |
 | Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | AP-81, nicht jetzt |
 | Unterwegs zum Mond steuert nur der Bordcomputer, ausgewichen wird nicht | man könnte eingreifen | später 🧑 (E-075). Die Schnellreise bleibt nur zum Testen |
@@ -441,13 +440,19 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
 - *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
 
-**Löcher, wo es trifft (E-078, AP-78 umgesetzt für Schiffe von außen, AP-79 offen):** Jeder Treffer hinterlässt eine bleibende Spur, genau dort, wo er saß:
+**Löcher, wo es trifft (E-078, von außen umgesetzt, innen offen: AP-91):** Jeder Treffer hinterlässt eine bleibende Spur, genau dort, wo er saß:
 - *Eine Liste je Schiff:* Ort, Richtung, Größe, Zeit und Art (Kerbe, Durchschuss, Krater, Delle, Brandfleck). Höchstens 24 je Schiff, für alle Spieler gleich. Was sich berührt, wächst zusammen, bis höchstens 4,5 m.
 - *Größe:* Sie hängt am Geschoss, von 0,12 m für ein kleines Geschoss bis 1,6 m für die Explosion einer Rakete. Wo die Hülle offen ist, hält sie nichts mehr auf.
 - *Folgen:* Unter der halben Hülle trägt das Gerippe weniger Schub, am Ende noch 40 %. Kabine und Tank lecken aus dem nächsten Loch.
 - *Im Bild:* ausgefranste Ränder, die glühen und abkühlen, verbogene Bleche, Ruß, blankes Metall, dahinter Spanten und Leitungen. Heile Schiffe kosten dabei nichts.
 - *Reparieren* schließt die größten Spuren zuerst. Im Universum bleiben sie bis dahin.
-- *Noch offen (AP-79):* Stationen und zivile Schiffe, und dasselbe Loch im Raum dahinter mit Blick auf die Sterne.
+- *Noch offen (AP-91):* dasselbe Loch im Raum dahinter, mit Blick auf die Sterne.
+
+**Schüsse treffen alles (E-079, umgesetzt mit AP-79) 🧑:** Stationen, geparkte und zivile Schiffe und die eigene Seite sind im Weg wie jeder andere.
+- *Deckung:* Hinter einer Station ist man sicher.
+- *Türme* halten das Feuer, solange jemand in der Linie steht, den es nicht treffen soll. Wer von Hand zielt, muss selbst aufpassen.
+- *Spuren* bekommen Stationen und zivile Schiffe wie jedes Schiff, auch auf drehenden Teilen. Sie gehen nicht kaputt, ihre Besatzung flickt sie in 20 Minuten.
+- *Im Universum* wird nicht geschossen (E-049).
 
 **Gefechtsbereit (E-073, AP-80, noch nicht umgesetzt):** Im Gefecht tragen alle Anzug und Helm. Löcher sind dann kein Todesurteil, sondern Alltag. Vorschlag 🧑: Der Bordcomputer pumpt vor dem Kampf die Luft aus den Räumen in Tanks. Dann reißt kein Loch jemanden mit, nichts brennt, und an Bord wird es still (E-072). Beim Entern dichtet die Kapsel an der Hülle ab, bevor sie schneidet. Der einzelne Enteranzug kann das nicht, dort entweicht Luft.
 

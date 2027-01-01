@@ -255,12 +255,40 @@ impl Station {
 
     /// Point in the station's own axes: y towards the port of Highwatch and Longshore, y up the
     /// tower of Carillon.
-    fn local(self, p: Vec3) -> Vec3 {
+    pub(crate) fn local(self, p: Vec3) -> Vec3 {
         let d = p - self.centre();
         match self {
             Self::Carillon | Self::Tidewater => d,
             Self::Highwatch => Vec3::new(d.y, -d.x, d.z),
             Self::Longshore => Vec3::new(-d.y, d.x, d.z),
+        }
+    }
+
+    /// Which of its parts that turn as one a place in its own axes belongs to, 0 for what stands
+    /// still, and the angle of that part about y now.
+    pub(crate) fn part(self, p: Vec3, steps: u32, sun: Vec3) -> (u8, f64) {
+        let flat = (p.x * p.x + p.z * p.z).sqrt();
+        match self {
+            Self::Highwatch if flat > 23.5 && p.y.abs() < 16.0 => (1, ring_angle(steps).0),
+            Self::Carillon => {
+                let here = |&(i, &(y, _)): &(usize, &(f64, f64))| {
+                    let (low, high) = if i + 1 == LEVELS.len() {
+                        (y - 340.0, y + 50.0)
+                    } else {
+                        (y - 34.0, y + 70.0)
+                    };
+                    // The mast and its sails stand still between them.
+                    (flat > 80.0 && p.y > low && p.y < high)
+                        || (flat > 20.0 && (p.y - y).abs() < 28.5)
+                };
+                let level = LEVELS.iter().enumerate().find(here);
+                level.map_or((0, 0.0), |(i, _)| (i as u8 + 1, level_angle(i, steps).0))
+            }
+            Self::Tidewater if p.y > CYLINDER.0 - 0.1 && p.y < CYLINDER.1 + 0.1 && flat > 20.0 => {
+                (1, cylinder_angle(steps).0)
+            }
+            Self::Tidewater if p.y > CYLINDER.1 && flat > FIELD.0 - 1.0 => (2, field_angle(sun).0),
+            _ => (0, 0.0),
         }
     }
 

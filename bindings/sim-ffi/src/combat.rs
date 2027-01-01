@@ -5,9 +5,11 @@ use sim::arsenal::{Shot, layout};
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
 use sim::condition::Gear;
 use sim::helm::{self, Jets, Rules, Steering};
+use sim::scenery::Thing;
 use sim::wear::{self, Mark};
 
 use crate::pilot::{Quaternion, Vector};
+use crate::sortie::SortieStation;
 
 /// Input, sticks from -1 to 1.
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
@@ -315,11 +317,17 @@ pub struct ScarView {
     pub age_s: f64,
 }
 
-/// A ship with scars.
+/// A ship, a part of a station or a civil vessel with scars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct WearView {
     /// Its number.
     pub id: u32,
+    /// The station it is a part of …
+    pub station: Option<SortieStation>,
+    /// … and which one that turns as a whole: 0 stands still, then from top to bottom.
+    pub part: u32,
+    /// The number of the civil vessel, [`crate::sortie::SortieVessel::number`].
+    pub vessel: Option<u32>,
     /// Another one whenever the scars have changed.
     pub version: u32,
 }
@@ -766,9 +774,19 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
             .wear
             .all
             .iter()
-            .map(|t| WearView {
-                id: t.of,
-                version: t.version,
+            .map(|t| {
+                let (station, part, vessel) = match Thing::of(t.of) {
+                    Some(Thing::Station(s, part)) => (Some(s.into()), u32::from(part), None),
+                    Some(Thing::Vessel(n)) => (None, 0, Some(u32::from(n))),
+                    None => (None, 0, None),
+                };
+                WearView {
+                    id: t.of,
+                    station,
+                    part,
+                    vessel,
+                    version: t.version,
+                }
             })
             .collect(),
         events,

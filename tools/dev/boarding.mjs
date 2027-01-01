@@ -56,6 +56,8 @@ await run(async () => {
     await draw(x.page, false);
   }
   const [ada, ben] = [await id(a), await id(b)];
+  // The guns are for other tests: they get some of the suits, and a slow machine tells the server too late to hold fire.
+  for (const x of [a, b]) await x.page.evaluate(() => void (S.guns = false));
   // Out of the zone of the station, both down along its axis: backwards they would part
   for (const x of [a, b]) await x.page.evaluate((o) => S.setInput("tool", { ...o, up: -1 }), REST);
   for (const x of [a, b]) {
@@ -66,8 +68,6 @@ await run(async () => {
   check(true, "outside of the zone of the station Ada can board Ben's ship");
   await shot(a, "ready");
   await a.page.getByTestId("board-suit").waitFor({ timeout: 90_000 });
-  // Ben's guns would get one suit in ten.
-  await b.page.evaluate(() => void (S.guns = false));
   await a.tap("board-suit");
   await a.until(() => S.now.foot.ride);
   await shot(a, "ride");

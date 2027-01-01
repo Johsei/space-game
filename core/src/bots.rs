@@ -348,7 +348,8 @@ pub fn duel_near(
         // Close by the guns are faster than a missile.
         c.fire = coming.is_empty()
             && ship.heat < skill.reserve()
-            && guns.is_some_and(|a| a.dir.dot(nose) > libm::cos(GUN_AIM) && a.chance > 0.35);
+            && guns.is_some_and(|a| a.dir.dot(nose) > libm::cos(GUN_AIM) && a.chance > 0.35)
+            && guns.is_some_and(|a| s.open_line(i, a.id));
         c.target = guns.map_or(0, |a| a.id);
         if skill == Skill::Hard && guns.is_some() {
             // Never where the rounds go that are under way already.
@@ -403,6 +404,7 @@ pub fn duel_near(
     };
     let shot = prey
         .filter(|&(id, to)| to.norm() < reach && ready(id, to.norm()) && fight.can_launch(i, id))
+        .filter(|&(id, _)| s.open_line(i, id))
         .map(|(id, _)| id);
     (x, shot)
 }

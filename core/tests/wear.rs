@@ -30,6 +30,7 @@ fn under_fire(seed: u32, shot: Shot, many: u32, grow: f64) -> State {
         grow,
         age: 0.0,
         left: 5.0,
+        clear: 0.0,
     });
     for _ in 0..60 {
         s.step(&[drift()]);

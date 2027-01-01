@@ -35,6 +35,7 @@ use crate::passage::{Course, Departure, Hindrance, Leg};
 use crate::person::{Person, Place, Shot, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::rng::Rng;
+use crate::scenery::Scenery;
 use crate::sight::{self, Danger, Passing};
 use crate::trade::jobs::PASS;
 use crate::units::{
@@ -92,6 +93,8 @@ const COAST_STEP: Seconds = Seconds(1.0);
 const STATION_REFERENCE: f64 = 20_000.0;
 /// Other ships and boats closer than this are in the way of the ship's sensors, m.
 const NEIGHBOURS: f64 = 500.0;
+/// Stations and vessels this near to whoever shoots may be in the way, m.
+const SHOOTING: f64 = 3_000.0;
 /// Where the player's own three ships lie at Carillon, in the order of [`Class::ALL`]: on the
 /// side that looks towards the other stations.
 const HOME: [u8; 3] = [4, 3, 5];
@@ -1263,6 +1266,54 @@ impl State {
         }
     }
 
+    /// What stands in the way of shots during the next step (E-078): nothing while nobody has any
+    /// reason to shoot, and none in the universe, where nobody does (E-049).
+    fn scenery(&self) -> Scenery {
+        let mut all = Scenery::default();
+        let f = &self.fight;
+        let calm = f.rounds.is_empty() && f.missiles.is_empty() && f.drones.is_empty();
+        let hostile = |c: &combat::Craft| c.alive() && c.team != f.crafts[0].team;
+        if self.universe.is_some() || (calm && !f.crafts.iter().any(hostile)) {
+            return all;
+        }
+        for body in Body::ALL {
+            let (was, now) = (self.frame(body), self.frame_in(body, STEP));
+            let near = |r: Vec3, reach: f64| {
+                let at = was.out(r, Vec3::ZERO).0;
+                let close = |x: &Vec3| (*x - at).norm() < reach;
+                f.crafts.iter().any(|c| close(&c.ship.r))
+                    || f.missiles.iter().any(|m| close(&m.r))
+                    || f.rounds.iter().any(|p| close(&p.r))
+            };
+            let site = self.site(body);
+            for &s in body.stations() {
+                if near(s.centre(), s.size() + SHOOTING) {
+                    all.station(s, was, now, self.ring_steps(), site.sun);
+                }
+            }
+            for x in self.vessels.iter().filter(|x| x.body == body) {
+                if near(x.r, SHOOTING) {
+                    all.vessel(x, was, now, STEP.0);
+                }
+            }
+            for p in self.parked.iter().filter(|p| p.port.station.body() == body) {
+                let there = pilot::State::docked(p.class, p.port);
+                if near(there.r, SHOOTING) {
+                    all.parked(p.class, there.r, there.attitude, was, now);
+                }
+            }
+        }
+        all
+    }
+
+    /// Whether nothing fixed stands between ship `i` and its target: who aims a missile looks first.
+    #[must_use]
+    pub fn open_line(&self, i: usize, target: u32) -> bool {
+        let from = self.fight.crafts[i].ship.r;
+        let to = self.fight.place(target);
+        to.is_none_or(|(to, _)| self.scenery().sees(from, to, 15.0))
+    }
+
     /// Everything that may touch ship `i` besides walls: balls in the station frame, m, and how
     /// they move, m/s.
     fn neighbours(&self, i: usize, p: &pilot::State) -> Vec<(Vec3, f64, Vec3)> {
@@ -1535,7 +1586,8 @@ impl State {
                 moved
             })
             .collect();
-        self.fight.others(&controls, gravity);
+        let scene = self.scenery();
+        self.fight.others(&controls, gravity, &scene);
         self.time.0 += STEP.0;
         self.follow_timetable();
         for (i, moved) in moved.iter().enumerate() {

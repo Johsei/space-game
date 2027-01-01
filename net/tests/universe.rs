@@ -13,6 +13,7 @@ use sim::helm::{Steering, TANK};
 use sim::passage::Pace;
 use sim::person::{Person, Place, Walk};
 use sim::pilot::{Attitude, Port, Station};
+use sim::scenery::Thing;
 use sim::sortie::{Input, Phase, Start, State};
 use sim::trade::account::{OPENING, Reason};
 use sim::trade::jobs::{Job, Leg, Load, board};
@@ -1269,6 +1270,13 @@ fn scars_stay_and_are_the_same_for_everybody() {
     };
     let world = &mut s.host.as_mut().unwrap().arena_mut().world;
     world.fight.wear.set(id, 0.7, vec![dent]);
+    // At the far end of Tidewater, 2.4 km from its middle.
+    let yard = Thing::Station(Station::Tidewater, 0).id();
+    let far = Vec3::new(0.0, -2_400.0, 30.0);
+    world
+        .fight
+        .wear
+        .set(yard, 1.0, vec![Scar { at: far, ..dent }]);
     s.run(1.0);
     let same = |x: &[Scar]| {
         let [y] = x else { panic!("{x:?}") };
@@ -1277,6 +1285,7 @@ fn scars_stay_and_are_the_same_for_everybody() {
     };
     for i in [a, b] {
         same(s.sees(i).fight.wear.of(id));
+        assert!((s.sees(i).fight.wear.of(yard)[0].at - far).norm() < 0.1);
     }
     // Everybody leaves, the server forgets all but what is kept.
     s.cut(b);

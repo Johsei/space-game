@@ -4,7 +4,7 @@
 import * as THREE from "three/webgpu";
 
 import { BRIDGE_RIM, type HudData, type HudMark, type Tag } from "@/combat/hud";
-import { type CombatView, Danger, type Passing } from "@/core/combat";
+import { type CombatView, Danger, type Passing, type WearView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import { ShipModel, HunterMood, PersonDoing, type PlanBreach, shipPlan, SortieBody, SortieClearance, type SortieOrbit, SortiePhase, SortieStation } from "@/core/sortie";
 import { boatName, passingStation, stationKey, STATIONS_AT } from "@/flight/contacts";
@@ -34,8 +34,10 @@ import { qualityOf } from "./quality";
 import type { Scope, ScopeSpot } from "./scope";
 import { lookOf, type ShipLook } from "./ships";
 import { type Inset, type Light, type LightKey, LIGHTS, sunHeight, View } from "./stage";
+import type { Plated } from "./scars";
 import { buildTidewater, type Tidewater } from "./tidewater";
 import { buildPiers, Traffic } from "./traffic";
+import { Worn } from "./worn";
 
 /** Share of the side engines' gas one sees from the bridge. */
 const JETS_FROM_INSIDE = 0.22;
@@ -141,6 +143,8 @@ export interface Cover {
 export class SortieRenderer extends CombatRenderer {
   private fleet!: Fleet;
   private traffic!: Traffic;
+  /** Scars of stations and civil vessels. */
+  private worn!: Worn;
   private station?: Station;
   private carillon?: Carillon;
   private tidewater?: Tidewater;
@@ -234,7 +238,11 @@ export class SortieRenderer extends CombatRenderer {
     this.scene.add(this.cabin, this.cut, this.molten.mesh);
     this.soon.add(this.cabin, this.cut, this.molten.mesh);
     this.fleet = new Fleet(this.scene, this.yard, this.afar, this.scarring, this.look, qualityOf(this.opt.quality));
-    this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality), (o) => this.soon.add(o));
+    this.worn = new Worn(this.scarring);
+    this.traffic = new Traffic(this.scene, m, this.afar, qualityOf(this.opt.quality), (o, kind) => {
+      this.soon.add(o);
+      this.classes.push(() => this.soon.add(...this.hidden(this.scarring.prepare({ key: `vessel ${kind}`, body: o }))));
+    });
     this.gases.push(...this.fleet.gases, ...this.traffic.gases);
     this.soon.add(...this.fleet.gas, ...this.traffic.gases.map((g) => g.mesh));
     this.lit(this.opt.light);
@@ -255,7 +263,18 @@ export class SortieRenderer extends CombatRenderer {
       this.near[s].add(this.stationModel(s), harbour.group, buildPiers(this.materials, place.piers.filter((p) => p.station === s)));
       this.scene.add(this.near[s]);
       this.afar.cast(this.near[s]);
+      for (let part = 0, on = this.partOf(s, part); on; on = this.partOf(s, ++part)) {
+        const plated = on;
+        this.classes.push(() => this.soon.add(...this.hidden(this.scarring.prepare(plated))));
+      }
     }
+  }
+
+  /** Into the picture, but not to be seen yet. */
+  private hidden(all: THREE.Object3D[]): THREE.Object3D[] {
+    for (const o of all) o.visible = false;
+    if (all.length > 0) this.scene.add(...all);
+    return all;
   }
 
   private stationModel(s: SortieStation): THREE.Group {
@@ -543,9 +562,11 @@ export class SortieRenderer extends CombatRenderer {
     const here = vec(session.view.position);
     const rel = (p: Vector) => vec(p).sub(here);
     const put = (g: THREE.Object3D, p: THREE.Vector3) => this.place(g, p);
-    this.fleet.draw(around.ships, { worn: session.view.worn, read: (id) => session.scars(id) }, rel, put, this.glows, this.camera, this.time, live);
+    const read = (id: number) => session.scars(id);
+    this.fleet.draw(around.ships, { worn: session.view.worn, read }, rel, put, this.glows, this.camera, this.time, live);
     this.fleet.berths(now.parked.map((s, i) => ({ ...s, position: around.parked[i] })), put);
     this.traffic.draw(now.traffic, around.traffic, put, this.glows, this.camera, this.time, live);
+    this.worn.draw(session.view.worn, read, (w) => this.plated(w), this.glows, this.camera, this.time);
     if (session.armed || session.expecting) this.prepareClass();
     for (const s of around.ships) {
       this.expect(lookOf(s.model));
@@ -558,6 +579,26 @@ export class SortieRenderer extends CombatRenderer {
     this.shipTurn.copy(q);
     this.boarders(live);
     if (now.heat > 0.004 && session.running) this.burn(now.heat, vec(now.velocity).normalize(), live);
+  }
+
+  /** What has scars besides ships, as long as it is in the picture. */
+  private plated({ station, part, vessel }: WearView): Plated | undefined {
+    if (station === undefined) {
+      const v = this.opt.session.now.traffic.find((x) => x.number === vessel);
+      return v && this.traffic.plated(v);
+    }
+    return this.partOf(station, part);
+  }
+
+  private partOf(station: SortieStation, part: number): Plated | undefined {
+    const body = this.near[station];
+    const axes = body.children[0]?.quaternion;
+    if (!axes) return undefined;
+    const turning = { [MAIN]: this.carillon?.levels, [WATCH]: this.station && [this.station.spin], [TIDE]: this.tidewater && [this.tidewater.living, this.tidewater.fields],
+      [SortieStation.Longshore]: undefined }[station] ?? [];
+    if (part === 0) return { key: `station ${station}`, body, without: turning, axes };
+    const turns = turning[part - 1];
+    return turns && { key: `station ${station} ${part}`, body: turns, axes: new THREE.Quaternion(), stands: turns.position };
   }
 
   /** Tidewater turns, and in its yard there is welding. */

@@ -38,14 +38,21 @@ const BAD = [
   CombatHappening.TankHit, CombatHappening.GunOut, CombatHappening.TubeOut, CombatHappening.JetOut, CombatHappening.Found,
 ];
 
+/** Numbers from here on are stations, from the second one on civil vessels (sim::scenery). */
+const STATIONS = 0xe0000000;
+const VESSELS = 0xf0000000;
+
 /** The most important of these happenings in words for the ship `me`, if any is worth it. */
 export function headline(events: readonly CombatEvent[], me: number): { text: string; bad: boolean } | undefined {
   for (const [what, ours, byUs, others] of LINES) {
     for (const e of events) {
       if (e.what !== what) continue;
+      if (e.to >= STATIONS) continue;
       const text = e.to === me ? ours : e.by === me ? byUs : others;
       if (text !== undefined) return { text, bad: e.to === me && BAD.includes(what) };
     }
   }
-  return undefined;
+  // Somebody who has nothing to do with it
+  const hit = events.find((e) => e.by === me && e.to >= STATIONS);
+  return hit && { text: hit.to >= VESSELS ? "Ziviles Schiff getroffen!" : "Station getroffen!", bad: true };
 }
