@@ -3,15 +3,18 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { UniverseGlance } from "@/core/room";
+import type { SortieStation } from "@/core/sortie";
 
 import { loadPlayer, universeUrl } from "./link";
-import { UniverseSession } from "./session";
+import { type Open, UniverseSession } from "./session";
 import { ask, at, storeUniverse, subscribeUniverse, type Universe, universe, unknownThere, withAnswer } from "./universe";
 
 /** Between two questions while the page is open, ms. */
 const AGAIN = 75_000;
 /** Time to introduce a new ship to the server, ms. */
 const MEET = 12_000;
+/** Steps of a flight nobody looks at, s. */
+const MOVE_S = 0.05;
 
 /** `asking`: no answer yet; `off`: the server cannot be reached; `none`: it knows no such universe. */
 export type Link = "asking" | "on" | "off" | "none";
@@ -34,6 +37,35 @@ function introduce(u: Universe, me: UniverseGlance["ships"][number]): Promise<vo
     s.onChange = () => {
       if (s.line === "on" || s.line === "refused") over();
     };
+  });
+}
+
+/** Brings the own ship to a berth of a station without going on board, for testing. `false`: the server was not reached,
+ *  or the ship may not go right now, as when it is under fire. */
+export function moveShip(u: Universe, station: SortieStation, open?: Open): Promise<boolean> {
+  return new Promise((done) => {
+    const s = new UniverseSession(u.code, universeUrl(u.code), { ...loadPlayer(), model: at(u, loadPlayer().key, Date.now() / 1000).ships.find((x) => x.own)!.model }, u.found, open);
+    const there = () => s.ready && s.now.dockedAt === station;
+    const over = () => {
+      clearTimeout(late);
+      clearInterval(clock);
+      s.onChange = () => {};
+      const { kept } = s;
+      s.leave();
+      const now = universe();
+      if (kept && now?.code === u.code) storeUniverse({ ...now, own: kept, heard: Date.now() });
+      done(there());
+    };
+    const late = setTimeout(over, MEET);
+    let asked = 0;
+    // Orders travel with the steps of the flight.
+    const clock = setInterval(() => {
+      if (s.line === "refused") return over();
+      if (s.line !== "on" || !s.ready) return;
+      if (there() && asked > 0) return over();
+      if (asked++ % 20 === 0) s.travel(station);
+      s.advance(MOVE_S);
+    }, 1000 * MOVE_S);
   });
 }
 

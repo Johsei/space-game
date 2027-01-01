@@ -5,13 +5,13 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { SCENE_NAMES } from "@/bodies";
 import type { Passing } from "@/core/combat";
-import { SortieClearance, SortiePointing, SortieStation } from "@/core/sortie";
+import { SortieClearance, SortiePointing, type SortieStation } from "@/core/sortie";
 import { STATION_LABELS } from "@/core/scene";
 import type { FlightChart } from "@/flight/chart";
 import { type Entry, onFlight } from "@/flight/directory";
-import { contactOf, hailed, markOf, stationKey, stationOf, STATIONS_AT } from "@/flight/contacts";
+import { contactOf, hailed, markOf, stationOf } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
-import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME, STATION_NAME } from "@/flight/words";
+import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { usePageSize } from "@/page-size";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
@@ -32,6 +32,9 @@ export function scaleLine(plane: PlaneKey | undefined, rings: number | undefined
   const name = PLANES.find((p) => p.key === plane)!.name;
   return `Ebene: ${name} · Ringe alle ${mapLength(rings)}${arrows ? ` · Pfeile: Weg in ${arrows} s` : ""}`;
 }
+
+/** Whether the map knows an orbit of it: not of the Sun, nor of what it has only as a sign. */
+export const orbits = (key: FocusKey): boolean => key !== "sun" && !/^craft:(vessel|drone|missile|decoy|pod)-/.test(key);
 
 /** How much of the map the directory takes: a column beside it, or the lower part, px. */
 export const directoryRoom = (width: number, height: number) => (width > height ? { wide: true, px: Math.min(350, Math.round(0.44 * width)) } : { wide: false, px: Math.round(0.47 * height) });
@@ -106,7 +109,12 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
   useEffect(() => {
     if (picked && !contact) setPicked(undefined);
   }, [picked, contact === undefined]);
+  // Without a contact the orbit of whatever the camera looks at.
   useEffect(() => renderer.current?.setPicked(contact && picked), [picked, contact === undefined]);
+  const whole = (key: FocusKey) => {
+    renderer.current?.showOrbit(key);
+    setFocus(key);
+  };
 
   const go = (key: FocusKey | "overview") => {
     setFocus(key);
@@ -129,7 +137,10 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
         active={chart.isGoal(key) && session.now.clearance !== SortieClearance.None} onTap={() => onAsk(key)} />
     )}
   </>;
-  const entryDeeds = (e: Entry) => (picked === e.go && contact ? <View style={styles.deeds}>{deeds(e.go)}</View> : undefined);
+  const entryDeeds = (e: Entry) => <View style={styles.deeds}>
+    {orbits(e.go) && <TouchButton icon="orbit" label="Ganze Bahn" testID="chart-orbit" height={40} both onTap={() => whole(e.go)} />}
+    {picked === e.go && contact && deeds(e.go)}
+  </View>;
 
   return (
     <View style={[StyleSheet.absoluteFill, !open && styles.hidden]} pointerEvents={open ? "auto" : "none"} testID={open ? "flight-chart" : "flight-chart-ahead"}>
@@ -177,11 +188,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
           if (key !== "overview" && contactOf(session, key)) setPicked(key);
           go(key);
         }}
-        more={onTravel && <View style={styles.tests}>
-          {([SortieStation.Carillon, SortieStation.Tidewater] as const).filter((s) => !(session.docked && STATIONS_AT[session.now.body].includes(s))).map((s) => (
-            <TouchButton key={s} label={`Test: nach ${STATION_NAME[s]}`} testID={`travel-${stationKey(s)}`} height={36} onTap={() => onTravel(s)} />
-          ))}
-        </View>} />}
+        onTravel={onTravel} berth={session.now.dockedAt} />}
     </View>
   );
 }
@@ -195,7 +202,6 @@ const styles = StyleSheet.create({
   foot: { flexDirection: "row", alignItems: "center", gap: 8 },
   fill: { flex: 1 },
   deeds: { flexDirection: "row", gap: 6 },
-  tests: { gap: 6, paddingTop: space.m, alignItems: "flex-start" },
   scale: { color: colors.text, fontFamily: typeface, fontSize: 11, textShadowColor: "#000", textShadowRadius: 5 },
   card: {
     flexDirection: "row", alignItems: "center", gap: 6, padding: space.s, paddingLeft: space.m, maxWidth: 420, ...frame(LOOKS.plate),

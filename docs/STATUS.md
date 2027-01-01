@@ -14,7 +14,7 @@
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. Alle Körper bewegen sich nach berechneter Physik (E-076). An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
-  - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen, Bezugsebene und einem Verzeichnis aller Stationen, Schiffe und Himmelskörper.
+  - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen, Bezugsebene und einem Verzeichnis aller Stationen, Schiffe und Himmelskörper. Was man wählt, zeigt seine Umlaufbahn.
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Karte: Sieht man jetzt gut, worum und wo eine Station kreist? Hilft „Ganze Bahn“? Liegt „Versetzen“ richtig? | AP-89 |
 | Körper: Gehen, Rennen, Landen und Umfallen natürlich? Wippt der eigene Blick angenehm oder zu stark? Passt der Gang in Schwerelosigkeit mit Magnetschuhen? | AP-88, E-076 |
 | Verzeichnis der Karte: Findet man sich darin zurecht? Stimmen Reihenfolge und Menge der Angaben? Gefallen die kurzen Texte zu Stationen und Himmelskörpern (vorläufig)? | AP-87 |
 | Aufzug in *Heron* oder *Albatross*: Fühlt sich die Fahrt echt an? Ist sie zu langsam (3,5 m/s)? | AP-84, E-069 |
@@ -54,7 +55,7 @@
 | Drohnen treffen wieder (seit PR #73 taten ihre Geschosse nichts). Ist das Gefecht auf „Leicht“ noch fair? | AP-65 |
 | Läuft es vor den Stationen und zu Fuß flüssiger, auf dem iPhone 14 (das iPhone 15 Pro ist gemessen)? Fällt an Schiffen oder Stationen auf, dass sie unterwegs gröber werden? Sehen die weichen Schatten in den Räumen gut aus? | AP-65, E-066 |
 | Tidewater von innen: Gefallen die Docks? Findet man sich zurecht? Was soll als Nächstes dazu (Werft zum Betreten, laufende Griffe)? | AP-64, E-066 |
-| Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → „Test: nach Tidewater“ | AP-63, E-066 |
+| Tidewater von außen: Entspricht sie deiner Skizze? Gefallen Werft, Docks, Zylinder und Solarfelder? Schnellreise: Karte → Verzeichnis → „Versetzen“ | AP-63, E-066 |
 | Der Mond von nahem: Wirkt er echt, hell genug? Schärfere Krater wären mit der Höhenkarte der NASA möglich, dafür müsste der Host `assets.science.nasa.gov` freigegeben werden | AP-62, E-066 |
 | Schweben: Magnetschuhe aus, abstoßen, durch den Schacht. Kommt man ohne Erklärung zurecht, oder wird einem schlecht? Sind Tempo und Kraft richtig? | AP-60, E-066 |
 | Schiffe als Turm: Findest du dich auf den Decks und auf der Brücke zurecht, auf der der Sitz über dir liegt? | AP-61, E-066 |

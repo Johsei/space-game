@@ -8,11 +8,13 @@ import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { RoomHost } from "../src/core/generated/index";
 import { PassageHindrance, PassageLeg, PassagePace, ShipModel, SortieBody, SortieStation } from "../src/core/sortie";
+import { loadPlayer, storePlayer } from "../src/online/link";
 import { UniverseSession } from "../src/online/session";
 import {
   type Answer, around, at, enterUniverse, forgetUniverses, readShipKey, readUniverse, shipLink, spoken, storeUniverse, universe, universeLink,
   universes, unknownThere, withAnswer,
 } from "../src/online/universe";
+import { moveShip } from "../src/online/use-universe";
 import { CORE } from "./core-file";
 import { Server } from "./server";
 
@@ -193,4 +195,17 @@ describe("the own ship in the world", () => {
     const old = withAnswer({ ...then, own: first.own }, { ships: [], there: [] }, ADA.key, Date.now());
     assert.equal(old.own, first.own);
   });
+});
+
+it("the map brings the ship to another station without anybody on board, and the server knows", async () => {
+  storePlayer(ADA);
+  const u = enterUniverse(loadPlayer(), ShipModel.Heron);
+  const server = newWorld();
+  const clock = setInterval(() => server.tick(), 50);
+  const moved = await moveShip(u, SortieStation.Tidewater, server.open);
+  clearInterval(clock);
+  assert.ok(moved);
+  const own = around(ADA.key, now()).ships.find((s) => s.own)!;
+  assert.deepEqual([own.dockedAt, own.model], [SortieStation.Tidewater, ShipModel.Heron]);
+  assert.match(server.host.members()[0], /docked Tidewater/);
 });

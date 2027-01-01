@@ -9,16 +9,18 @@ import { SCENE_NAMES } from "@/bodies";
 import { frame, LOOKS } from "@/components/frame";
 import { IconButton, orbitWords } from "@/components/home-parts";
 import { Directory } from "@/components/directory";
-import { directoryRoom, PLANES, scaleLine } from "@/components/flight-chart";
+import { directoryRoom, orbits, PLANES, scaleLine } from "@/components/flight-chart";
 import { Icon } from "@/components/icon";
 import { SolarSystem3D } from "@/components/solar-system-3d";
+import { TouchButton } from "@/components/touch-controls";
 import { dateToEt } from "@/core";
+import type { SortieStation } from "@/core/sortie";
 import { atHome } from "@/flight/directory";
 import { SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { loadPlayer } from "@/online/link";
 import { around } from "@/online/universe";
-import { useStoredUniverse } from "@/online/use-universe";
+import { moveShip, useStoredUniverse } from "@/online/use-universe";
 import { heightOfShip, orbitOfShip, type SaveGame, viewAt } from "@/core/game";
 import { orbitMotion, STATION_LABELS } from "@/core/scene";
 import { dateTime, distance, duration, speed } from "@/format";
@@ -52,7 +54,7 @@ export default function SolarSystemScreen() {
   const groups = useMemo(() => {
     if (!listed) return [];
     const ships = inUniverse ? around(loadPlayer().key, et).ships : [];
-    const anchored = ships.filter((s) => !s.own).map((s) => ({ go: `craft:${s.name}` as const, name: s.name, model: s.model, kind: s.there ? "wird gerade geflogen" : s.dockedAt === undefined ? "allein unterwegs" : `liegt an ${STATION_NAME[s.dockedAt]}` }));
+    const anchored = ships.filter((s) => !s.own).map((s) => ({ go: `craft:${s.name}` as const, name: s.name, model: s.model, body: s.place.body, kind: s.there ? "wird gerade geflogen" : s.dockedAt === undefined ? "allein unterwegs" : `liegt an ${STATION_NAME[s.dockedAt]}` }));
     return atHome(dateToEt(new Date(1000 * et)), ships.find((s) => s.own)?.place.position ?? { x: 0, y: 0, z: 0 }, anchored);
   }, [listed, et, inUniverse]);
 
@@ -72,8 +74,22 @@ export default function SolarSystemScreen() {
 
   useEffect(() => renderer.current?.setCovered(listed && list.wide ? insets.left + 10 + list.px : 0, listed && !list.wide ? 10 + list.px : 0), [listed, list.wide, list.px, insets.left]);
 
+  const [travelling, setTravelling] = useState<SortieStation>();
+  const [said, setSaid] = useState<string>();
+  const travel = (station: SortieStation) => {
+    setTravelling(station);
+    setSaid(undefined);
+    void moveShip(inUniverse!, station).then((ok) => {
+      setTravelling(undefined);
+      if (ok) {
+        renderer.current?.lookAgain();
+        choose("own");
+      } else setSaid("Versetzen hat nicht geklappt. Bist du online, und wird dein Schiff gerade nicht beschossen?");
+    });
+  };
   const choose = (key: FocusKey | "overview") => {
     setFocus(key);
+    renderer.current?.setPicked(key === "overview" ? undefined : key);
     if (key === "overview") renderer.current?.overview();
     else renderer.current?.setFocus(key);
   };
@@ -88,7 +104,10 @@ export default function SolarSystemScreen() {
           renderer.current = r;
           r.setPlane(plane);
         }}
-        onFocus={setFocus}
+        onFocus={(key) => {
+          setFocus(key);
+          renderer.current?.setPicked(key);
+        }}
         onScale={(rings, arrows) => setScale({ rings, arrows })}
       />}
       <View style={[styles.top, { paddingTop: insets.top + space.s }]} pointerEvents="box-none">
@@ -99,6 +118,7 @@ export default function SolarSystemScreen() {
             <Text style={styles.time}>Jetzt: {dateTime(now)}</Text>
           </View>
         </View>
+        {said !== undefined && <Text style={styles.said} testID="map-said">{said}</Text>}
         {where !== undefined && (
           <Text style={styles.where} testID="ship-where">{where}</Text>
         )}
@@ -131,7 +151,8 @@ export default function SolarSystemScreen() {
         </Text>
       </View>}
       {listed && <Directory groups={groups} focus={focus} own={own ? { go: "own", name: ownName! } : shipName ? { go: "ship", name: shipName } : undefined}
-        onGo={choose} onClose={() => setListed(false)}
+        onGo={choose} onClose={() => setListed(false)} onTravel={own && travel} travelling={travelling} berth={own?.dockedAt}
+        actions={(e) => orbits(e.go) && <View style={styles.deeds}><TouchButton icon="orbit" label="Ganze Bahn" testID="chart-orbit" height={40} both onTap={() => renderer.current?.showOrbit(e.go)} /></View>}
         style={list.wide ? { left: insets.left + 10, top: insets.top + 64, bottom: 10, width: list.px } : { left: 10, right: 10, bottom: 10, height: list.px }} />}
     </View>
   );
@@ -156,6 +177,8 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontFamily: typeface, fontSize: 20, fontWeight: "700" },
   time: { color: colors.text, textShadowColor: "#000", textShadowRadius: 5, fontSize: 13, marginTop: 2 },
   where: { color: colors.good, fontSize: 13, marginTop: 2 },
+  said: { color: "#ffb1a6", fontSize: 13, marginTop: 2, textShadowColor: "#000", textShadowRadius: 5 },
+  deeds: { flexDirection: "row" },
   side: { position: "absolute", gap: 6 },
   plane: {
     width: 44, height: 44, alignItems: "center", justifyContent: "center", ...frame(LOOKS.glass),

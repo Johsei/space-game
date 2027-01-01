@@ -103,10 +103,11 @@ await run(async () => {
     await a.tap("focus-earth");
     await a.has("about-earth", "Durchmesser");
     await a.page.waitForTimeout(2500);
+    await a.shot("map");
+    // The line with the scale is under the directory.
+    await a.tap("directory-close");
     await a.has("chart-scale", /Ringe alle .*000 km/);
     check(true, "the map shows her orbit with a plane to measure by");
-    await a.shot("map");
-    await a.tap("directory-close");
     await a.tap("map-back");
     await a.has("ship-class", "Heron");
   }
@@ -139,6 +140,19 @@ await run(async () => {
   await c.tap("ship-stay");
   await c.has("ship-class", "Heron");
   check((await c.page.evaluate(() => localStorage.getItem("spacegame.player.v1"))).includes(key), "a link with another ship does not take this one away");
+
+  // For testing the map brings the ship to another station, without anybody on board.
+  await c.tap("open-map");
+  await c.tap("chart-list");
+  await c.tap("travel-tidewater");
+  await c.page.getByTestId("travel-carillon").waitFor({ timeout: PATIENCE });
+  await c.page.waitForFunction(() => !document.querySelector("[data-testid=travel-tidewater]"), undefined, { timeout: PATIENCE });
+  await c.page.waitForTimeout(1500);
+  await c.shot("travelled");
+  await c.tap("directory-close");
+  await c.tap("map-back");
+  await c.has("ship-where", /Tidewater/);
+  check(true, "the map has brought her ship to the Moon");
 
   // Without the net the page goes on with what it knows.
   c.cut(true);

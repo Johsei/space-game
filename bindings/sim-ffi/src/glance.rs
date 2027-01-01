@@ -193,6 +193,54 @@ pub fn glance(
     }
 }
 
+/// A station on its way, as the directory of the map tells it.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct StationWay {
+    /// Which one.
+    pub station: SortieStation,
+    /// What it goes round.
+    pub body: SortieBody,
+    /// Height above the ground of that, m.
+    pub height_m: f64,
+    /// Speed round it, m/s.
+    pub speed_m_per_s: f64,
+    /// Time once round, s.
+    pub period_s: f64,
+    /// How far it is from whoever asks, m.
+    pub distance_m: f64,
+}
+
+/// All stations at a date, seen from a place as in [`MapPlace::position`].
+#[uniffi::export]
+#[must_use]
+pub fn station_ways(from: Vector, unix_s: f64) -> Vec<StationWay> {
+    let now = unix_to_et(UnixTime(unix_s));
+    let from: sim::vec3::Vec3 = from.into();
+    Station::ALL
+        .into_iter()
+        .map(|s| {
+            let at = station_on_map(s, now);
+            StationWay {
+                station: s.into(),
+                body: at.body.into(),
+                height_m: at.height().0,
+                speed_m_per_s: at.v.norm(),
+                period_s: 2.0 * sim::constants::PI / at.body.mean_motion(),
+                distance_m: (at.r - from).norm(),
+            }
+        })
+        .collect()
+}
+
+/// The orbit of a station at a date, in the axes of [`MapPlace`] and from the centre of its body,
+/// as `points` + 1 places. The first one is where it is.
+#[uniffi::export]
+#[must_use]
+pub fn station_orbit(station: SortieStation, unix_s: f64, points: u32) -> SortieOrbit {
+    let at = station_on_map(station.into(), unix_to_et(UnixTime(unix_s)));
+    orbit_view(at.body, Orbit::of(at.body, at.near, at.v, points))
+}
+
 /// What [`glance`] needs of somebody who has a ship but has not been on board yet: until then the
 /// server knows nothing of them.
 #[uniffi::export]
