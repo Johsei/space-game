@@ -12,8 +12,8 @@ import { SolarSystem3D } from "@/components/solar-system-3d";
 import { roomScene, type ShipGlance } from "@/core/room";
 import { STATION_LABELS } from "@/core/scene";
 import { factsOf, type ShipModel, SortieBody } from "@/core/sortie";
-import { SHIP_NAME, STATION_NAME } from "@/flight/words";
-import { distance, duration, num, speed } from "@/format";
+import { legWords, SHIP_NAME, STATION_NAME } from "@/flight/words";
+import { distance, duration, num, shortTime, speed } from "@/format";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
 import { loadPlayer, storePlayer } from "@/online/link";
 import type { FocusKey } from "@/scene3d/renderer";
@@ -45,6 +45,7 @@ export function IconButton({ icon, label, onPress, testID }: { icon: IconName; l
 /** Where the ship is, in words. */
 export function whereabouts(s: ShipGlance): string {
   if (s.dockedAt !== undefined) return `Angedockt an ${STATION_NAME[s.dockedAt]}, Liegeplatz ${s.berth + 1}`;
+  if (s.passage) return `Unterwegs nach ${STATION_NAME[s.passage.goal]}, Ankunft ${shortTime(new Date(s.passage.arriveUnixS * 1000), new Date())} Uhr`;
   return s.there ? "Im Flug, jemand ist an Bord" : `Zieht allein seine Bahn um ${s.place.body === SortieBody.Moon ? "den Mond" : "die Erde"}`;
 }
 
@@ -66,7 +67,8 @@ export function ShipState({ ship, decoys }: { ship: ShipGlance; decoys: number }
 const degrees = (rad: number, plus: string, minus: string) => `${num(Math.abs(rad * 180) / Math.PI)}° ${rad < 0 ? minus : plus}`;
 
 /** Pace, and time of one turn. */
-export function orbitWords({ orbit: { periodS }, place: { velocity: v } }: ShipGlance): string {
+export function orbitWords({ orbit: { periodS }, place: { velocity: v }, passage }: ShipGlance): string {
+  if (passage) return `${speed(Math.hypot(v.x, v.y, v.z))} · ${legWords(passage)}`;
   return `${speed(Math.hypot(v.x, v.y, v.z))}${periodS === undefined ? "" : ` · ein Umlauf in ${duration(periodS)}`}`;
 }
 
@@ -74,9 +76,9 @@ export function orbitWords({ orbit: { periodS }, place: { velocity: v } }: ShipG
 function OrbitLine({ ship }: { ship: ShipGlance }) {
   return (
     <View style={styles.facts}>
-      <Text style={styles.fact} testID="state-height">Höhe {distance(ship.heightM)}</Text>
+      <Text style={styles.fact} testID="state-height">{ship.passage ? `In ${duration(ship.passage.arriveS)} am Ziel` : `Höhe ${distance(ship.heightM)}`}</Text>
       <Text style={styles.small}>{orbitWords(ship)}</Text>
-      <Text style={styles.small}>über {ship.place.body === SortieBody.Moon ? "dem Mond, " : ""}{degrees(ship.latitudeRad, "N", "S")}, {degrees(ship.longitudeRad, "O", "W")}</Text>
+      {ship.passage ? undefined : <Text style={styles.small}>über {ship.place.body === SortieBody.Moon ? "dem Mond, " : ""}{degrees(ship.latitudeRad, "N", "S")}, {degrees(ship.longitudeRad, "O", "W")}</Text>}
     </View>
   );
 }

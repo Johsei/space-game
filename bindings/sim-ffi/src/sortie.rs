@@ -24,6 +24,7 @@ use crate::combat::{
 };
 use crate::foot::{self, FootView, FootWalk};
 use crate::net::RoomSkill;
+use crate::passage::{self, PassageView};
 use crate::pilot::{Quaternion, Vector};
 
 /// Where a flight begins.
@@ -741,6 +742,8 @@ pub struct SortieView {
     pub intruders: bool,
     /// How far they have taken it, 0 to 1.
     pub losing: f64,
+    /// The passage it is on; the sticks do nothing until it is over.
+    pub passage: Option<PassageView>,
 }
 
 /// The orbit of the ship with its engines off.
@@ -1254,8 +1257,13 @@ fn hunt_view(s: &State, h: &Stealth) -> Hunt {
     }
 }
 
-/// The orbit of ship `i`.
+/// The orbit of ship `i`, or the way of the passage it is on.
 pub(crate) fn orbit(s: &State, i: usize, points: u32) -> SortieOrbit {
+    if let (Some(course), Some(began)) = (&s.flights[i].passage, s.universe) {
+        let now = began + s.time;
+        let way = course.line_in_flight(began, now, points);
+        return passage::line(way, course.passage.arrive - now);
+    }
     orbit_view(s.body(i), s.orbit(i, points))
 }
 
@@ -1450,6 +1458,7 @@ pub(crate) fn view(
         ready_s: flight.hangar,
         intruders: s.crafts_boarded(i),
         losing: flight.losing / sim::boarding::TAKING.0,
+        passage: passage::view_of(s, i),
     }
 }
 

@@ -15,7 +15,7 @@ Grundsatz: schnell etwas, das Spaß macht, danach wachsen Umfang und Realismus. 
 | # | Paket | Warum an dieser Stelle |
 |---|---|---|
 | 1 | AP-75 Ton | erledigt am 31.12.2026 |
-| 2 | AP-36a Zum Mond und zurück | das eigene Schiff reist wirklich, auch über Nacht |
+| 2 | AP-36a Zum Mond und zurück | erledigt am 01.01.2027 |
 | 3 | AP-36b Aufträge und Lohn | gibt einen Grund zu fliegen: annehmen, reisen, andocken, verdienen |
 | 4 | AP-78 Probe Löcher | größter sichtbarer Gewinn im Gefecht. Klappt die Probe nicht, kostet sie wenig |
 | 5 | AP-46 Rückmeldung | die Testspieler brauchen den Knopf |
@@ -43,7 +43,7 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 | 15 | AP-82 Triebwerksstrahl | braucht AP-76 und den Hafengang |
 | 16 | AP-03 Genaue Ephemeriden | nicht dringend, wichtig für Ziele jenseits des Mondes |
 
-**Warten auf das Apple Developer Program:** AP-06b und AP-07b. Himmelsmarke: Mars-Opposition am 20.02.2027. Eine Marsfahrt der Testcrew geht bis dahin nur, wenn AP-36a früh fertig ist, sonst ohne Mars weiter.
+**Warten auf das Apple Developer Program:** AP-06b und AP-07b. Himmelsmarke: Mars-Opposition am 20.02.2027. Eine Marsfahrt der Testcrew bräuchte vorher Ziele jenseits des Mondes, sonst ohne Mars weiter.
 
 ---
 
@@ -93,10 +93,8 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
-In drei Paketen, jedes für sich spielbar:
+In drei Paketen, jedes für sich spielbar. Das erste, zum Mond und zurück (AP-36a), ist seit dem 01.01.2027 erledigt und steht im Archiv:
 
-- **AP-36a Zum Mond und zurück:** Die Reise beginnt mit dem echten Ablegen von Carillon und endet an einem Liegeplatz von *Tidewater*, mit demselben Schiff, Tank und derselben Brücke. Sie läuft offline weiter und endet immer sicher. Die Schnellreise bleibt als Test
-  **Abnahme:** 🧑 Abends ablegen und Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.
 - **AP-36b Aufträge und Lohn:** Aufträge, Ereignisse, Morgenbericht und Logbuch der Frachtfahrt gelten für das eigene Schiff. Karte, Brücke, Außenansicht und Logbuch zeigen einen Stand. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
   **Abnahme:** 🧑 Auftrag annehmen, abliefern, Geld bekommen und es für etwas Sinnvolles ausgeben (Tank, Reparatur).
 - **AP-36c Einander unterwegs sehen:** Schiffe auf Reise sehen einander auf der Karte. Später Begegnungen unterwegs, vorerst nur mit Piraten

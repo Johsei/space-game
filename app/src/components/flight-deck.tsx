@@ -21,7 +21,7 @@ import { StealthGauge } from "@/components/stealth-gauge";
 import { TargetPanel } from "@/components/target-panel";
 import { Named, PressArea, TouchButton } from "@/components/touch-controls";
 import type { CombatEvent } from "@/core/combat";
-import { factsOf, type SortieOrbit, SortiePhase, SortiePointing, SortieBody, SortieReference, ShipWatch, standingLimitMPerS2 } from "@/core/sortie";
+import { factsOf, type SortieOrbit, SortiePhase, SortiePointing, SortieBody, SortieReference, type SortieStation, ShipWatch, standingLimitMPerS2 } from "@/core/sortie";
 import { FlightChart } from "@/flight/chart";
 import { contactOf, hailed, stationKey, stationOf, STATIONS_AT } from "@/flight/contacts";
 import type { Flight } from "@/flight/flight";
@@ -50,6 +50,8 @@ export interface Banner {
 
 /** A menu that opens over the picture. */
 export interface Panel {
+  /** Takes more room beside the dial on a phone held sideways. */
+  broad?: boolean;
   title: string;
   body: (close: () => void) => ReactNode;
 }
@@ -68,6 +70,8 @@ export interface FlightDeckProps {
   /** What there is to do while the own ship lies docked: a bar below the picture. The player stays
    *  on board (`Flight.manned`), so gauges, hologram and menu stay, too. */
   berth?: (open: (panel: string) => void) => ReactNode;
+  /** The same place while the ship is on a passage. */
+  voyage?: ReactNode;
   leave: { label: string; go: () => void };
   /** Further entries of the menu; `open` opens a panel. */
   items: (open: (panel: string | undefined) => void) => MenuItem[];
@@ -90,7 +94,7 @@ const keyboard = typeof matchMedia !== "undefined" && matchMedia("(pointer: fine
 const [MAP_AHEAD_MS, PAUSE_MS] = [2500, 120];
 
 export function FlightDeck({
-  session, begun, visible, graphics, light, sound, card, berth, leave, items: more, panels, notes, status, tell, onFrame, onReady,
+  session, begun, visible, graphics, light, sound, card, berth, voyage, leave, items: more, panels, notes, status, tell, onFrame, onReady,
 }: FlightDeckProps) {
   const { quality, picture } = graphics;
   const insets = useSafeAreaInsets();
@@ -187,6 +191,26 @@ export function FlightDeck({
     setPanel(undefined);
   }, [free]);
 
+  // On a passage nothing is held: else it would push on at the end. There the station is to hand.
+  const bound = useRef<SortieStation>(undefined);
+  const goal = now.passage?.goal;
+  useEffect(() => {
+    if (goal !== undefined) {
+      setLever(0);
+      setPanel(undefined);
+      session.pick(undefined);
+      session.order({ autopilot: false, berth: false, pointing: SortiePointing.Free });
+      bound.current = goal;
+    } else if (bound.current !== undefined) {
+      if (session.now.nearStation && STATIONS_AT[session.now.body].includes(bound.current)) {
+        session.aimFor(bound.current);
+        setBanner({ text: `${STATION_NAME[bound.current]} liegt vor dir`, bad: false });
+        clock.current.banner = performance.now() + 4000;
+      }
+      bound.current = undefined;
+    }
+  }, [goal, session]);
+
   // Back at the helm the lever is where the engine is.
   const left = useRef<ShipWatch>(undefined);
   if (session.onFoot) left.current = now.foot.watch;
@@ -274,7 +298,9 @@ export function FlightDeck({
     setFold(false);
     session.getUp();
   };
-  const flying = manned && free && !onFoot;
+  /** The computer flies all the way: there is nothing to steer. */
+  const carried = free && session.carried;
+  const flying = manned && free && !onFoot && !carried;
   /** Until the ship is safe. */
   const hunt = flying && session.hunt?.doneS === undefined ? session.hunt : undefined;
   const advice = hunt && advise(session, hunt, setup);
@@ -292,7 +318,7 @@ export function FlightDeck({
   /** What stands in the corner with the hologram, and beside it (below it on a narrow phone) what is chosen. */
   const box = bow ? { width: bow.width, height: bow.height + 38 } : corner && setup.holoPlace !== "bottom" ? { width: corner.size, height: corner.size } : { width: 0, height: 10 };
   const edge = mirrored ? insets.left : insets.right;
-  const rig = flying && !map && camera === "chase";
+  const rig = (flying || (manned && carried && !onFoot)) && !map && camera === "chase";
   const targetAt = wide ? { top: insets.top + 8 + (box.width ? 0 : 10), side: edge + (box.width ? box.width + 18 : rig ? 60 : 12), width: 158 }
     : { top: insets.top + 14 + box.height, side: edge + (rig ? 58 : 12), width: 150 };
   const targetEnd = contact ? targetAt.top + targetHeight + 6 : 0;
@@ -344,7 +370,7 @@ export function FlightDeck({
   const beside = wide ? { top: besideTop, width: 330, [mirrored ? "right" : "left"]: 180 + (mirrored ? insets.right : insets.left) }
     : { top: besideTop, left: 12, right: 12 };
   /** Room for them down to the edge; what is longer scrolls. */
-  const below = height - besideTop - insets.bottom - 12;
+  const below = height - besideTop - insets.bottom - 12 - (berthed && !onFoot && !map ? bar + space.s : 0);
   /** Above the row of symbols between the sticks. */
   const row = insets.bottom + (heading !== undefined ? 52 : 0) + (wide ? 78 : setup.roll ? 274 : 250);
   const engine: LeverProps = {
@@ -356,7 +382,7 @@ export function FlightDeck({
     : pointings(now.body).find(([p]) => p === session.orders.pointing)?.[1] ?? "auf Ziel";
   const dialNotes = map ? [] : [
     ...(notes ?? []), `Höhe ${metres(now.heightM)}`,
-    berthed ? `an ${STATION_NAME[now.dockedAt!]}` : now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
+    berthed ? `an ${STATION_NAME[now.dockedAt!]}` : carried ? `gegen ${now.body === SortieBody.Moon ? "den Mond" : "die Erde"}` : now.leaving ? "legt ab …" : now.fine ? "Feinsteuerung" : `gegen ${station ? "Station" : "Umlaufbahn"}`,
     ...(held && free ? [`Nase: ${held}`] : []),
   ];
 
@@ -409,7 +435,7 @@ export function FlightDeck({
   };
   const carded = ready && !menu && (!begun || (lost ? ended : !free && !berthed));
   // From outside the docked ship stands above the bar; from the bridge nothing gives way to it.
-  const barred = manned && berthed && !onFoot && camera !== "bridge";
+  const barred = manned && (berthed || carried) && !onFoot && camera !== "bridge";
   const cover = barred ? { right: 0, bottom: bar + insets.bottom + 2 * space.s } : !carded || size.height === 0 ? undefined
     : wide ? { right: size.width + insets.right + 2 * space.m, bottom: 0 } : { right: 0, bottom: size.height + insets.bottom + space.l };
   const battle: Panel = { title: "Gefechtsstand", body: () => <BattlePanel session={session} doses={!session.lasting} /> };
@@ -514,11 +540,11 @@ export function FlightDeck({
                 {(looked || (rig && setup.cameraFree)) && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
               {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
-              {wide && map && orbit && !hunt && <OrbitTable orbit={orbit} body={now.body} />}
+              {wide && map && orbit && !hunt && !carried && <OrbitTable orbit={orbit} body={now.body} />}
             </View>
           </HudCorner>
         ) : !menu && <TouchButton icon="back" label="Zurück" testID="flight-back" onTap={leave.go} />}
-        {manned && map && orbit && !wide && !hunt && <OrbitTable orbit={orbit} body={now.body} />}
+        {manned && map && orbit && !wide && !hunt && !carried && <OrbitTable orbit={orbit} body={now.body} />}
         {problem && <Text style={styles.problem}>{problem.text}</Text>}
       </View>
 
@@ -623,7 +649,7 @@ export function FlightDeck({
       )}
 
       {manned && shown && !map && (
-        <View style={[styles.panel, beside, { maxHeight: below }]} testID={`panel-${panel}`}>
+        <View style={[styles.panel, beside, shown.broad && wide && { width: Math.min(560, width - 192 - insets.left - insets.right), maxWidth: 560 }, { maxHeight: below }]} testID={`panel-${panel}`}>
           <View style={styles.between}>
             <Text style={styles.title}>{shown.title}</Text>
             <TouchButton icon="close" label="Schließen" testID="panel-close" height={40} onTap={() => setPanel(undefined)} />
@@ -637,10 +663,10 @@ export function FlightDeck({
           maxHeight={below} />
       )}
 
-      {manned && berthed && !onFoot && !map && (
+      {manned && (berthed || carried) && !onFoot && !map && (
         <View style={[styles.cardBox, { paddingBottom: insets.bottom + space.s }]} pointerEvents="box-none">
           <View style={styles.berth} testID="flight-berth-bar" onLayout={(e) => setBar(Math.round(e.nativeEvent.layout.height))}>
-            {berth?.(openPanel)}
+            {carried ? voyage : berth?.(openPanel)}
           </View>
         </View>
       )}

@@ -7,6 +7,7 @@
 //! by about half a metre. Where a new snapshot disagrees, the picture glides over.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use sim::arena::{Mode, Order, Setup, alone, fair, obey};
 use sim::class::Class;
@@ -339,9 +340,21 @@ impl Client {
     }
 
     /// Goes on from what the host tells.
-    fn look(&mut self, s: Snapshot) {
+    fn look(&mut self, mut s: Snapshot) {
         if self.id != Some(s.world.own) {
             return;
+        }
+        // The way of a passage is calculated once, not twenty times a second.
+        if let Some(i) = s.world.fight.index(s.world.own)
+            && let Some(p) = s.passage
+        {
+            let known = self.now.as_ref().and_then(|now| {
+                let i = now.fight.index(now.own)?;
+                let course = now.flights[i].passage.clone()?;
+                (course.passage == p).then_some(course)
+            });
+            let class = s.world.fight.crafts[i].ship.class;
+            s.world.flights[i].passage = known.or_else(|| p.course(class).map(Arc::new));
         }
         self.silent = 0.0;
         while self.open.front().is_some_and(|x| x.number <= s.done) {

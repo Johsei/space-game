@@ -4,12 +4,14 @@
 use net::book::{Member, identity};
 use sim::body::sunward;
 use sim::helm::{self, TANK};
+use sim::passage::Course;
 use sim::sortie::Orbit;
 use sim::station::{LEVELS, Station, cylinder_angle, field_angle, level_angle, ring_angle};
 use sim::time::{et_to_unix, unix_to_et};
 use sim::units::UnixTime;
 use sim::universe::{Seen, Whereabouts, station_on_map};
 
+use crate::passage::{self, PassageView};
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{ShipModel, SortieBody, SortieOrbit, SortieStation, orbit_view};
 
@@ -69,6 +71,8 @@ pub struct ShipGlance {
     pub lost: u32,
     /// The station it is docked at; unset under way.
     pub docked_at: Option<SortieStation>,
+    /// The passage it is on.
+    pub passage: Option<PassageView>,
     /// Which of its ports, from 0.
     pub berth: u32,
     /// Where it is.
@@ -79,7 +83,7 @@ pub struct ShipGlance {
     pub latitude_rad: f64,
     /// Longitude of the ground below, rad, east is positive.
     pub longitude_rad: f64,
-    /// Its orbit, in the axes of [`MapPlace`] and from the centre of the body.
+    /// Its orbit or the way of its passage, in the axes of [`MapPlace`] and from the centre of the body.
     pub orbit: SortieOrbit,
 }
 
@@ -131,12 +135,18 @@ pub fn glance(
     let now = unix_to_et(UnixTime(unix_s));
     let me = identity(&key);
     let ship = |m: Member| {
+        let under_way = m.ship.place;
         let ship = m.ship.by(now);
         let at = ship.on_map();
         let (latitude, longitude) = at.below(now);
         let port = match ship.place {
             Whereabouts::Docked(port) => Some(port),
-            Whereabouts::Free { .. } => None,
+            Whereabouts::Free { .. } | Whereabouts::Passage(_) => None,
+        };
+        let course: Option<Course> = match under_way {
+            // Over already: the ship is where it has come to rest.
+            Whereabouts::Passage(p) if now < p.arrive => p.course(ship.class),
+            _ => None,
         };
         ShipGlance {
             own: m.id == me,
@@ -157,7 +167,11 @@ pub fn glance(
             height_m: at.height().0,
             latitude_rad: latitude.0,
             longitude_rad: longitude.0,
-            orbit: orbit_view(at.body, Orbit::of(at.body, at.near, at.v, points)),
+            orbit: match &course {
+                Some(c) => passage::line(c.line(now, points), c.passage.arrive - now),
+                None => orbit_view(at.body, Orbit::of(at.body, at.near, at.v, points)),
+            },
+            passage: course.map(|c| passage::view(&c, now)),
         }
     };
     let station = |s: Station| station_on_map(s, now).into();

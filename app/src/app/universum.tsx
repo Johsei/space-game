@@ -8,12 +8,13 @@ import { Button } from "@/components/button";
 import { type Banner, FlightDeck, type Panel } from "@/components/flight-deck";
 import { flightStyles } from "@/components/flight-parts";
 import { Crowd, UniverseInvitation } from "@/components/universe-parts";
+import { PassageBar, PassagePanel } from "@/components/passage-parts";
 import { Screen } from "@/components/screen";
 import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
-import { SortiePhase, SortieStation } from "@/core/sortie";
+import { SortieBody, SortiePhase, SortieStation } from "@/core/sortie";
 import { figureOf, loadSetup } from "@/flight/setup";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, SHIP_NAME, STATION_NAME } from "@/flight/words";
@@ -119,12 +120,20 @@ function OnBoard({ session, visible, sound, onLeave }: {
             ...room.entries.map((e) => ({ name: e.name, own: e.id === room.me, there: e.pilot !== RoomPilot.Away, note: e.id === room.me ? "du" : e.pilot === RoomPilot.Away ? "Verbindung weg" : "fliegt gerade" })),
             ...room.away.map((a) => ({
               name: a.name, own: false, there: false,
-              note: `${SHIP_NAME[a.model]}, ${a.dockedAt === undefined ? "auf einer Umlaufbahn" : `an ${STATION_NAME[a.dockedAt]}`}`,
+              note: `${SHIP_NAME[a.model]}, ${a.dockedAt === undefined ? "im Flug" : `an ${STATION_NAME[a.dockedAt]}`}`,
             })),
           ]} />
           <UniverseInvitation code={session.code} />
         </>
       )),
+    },
+    passage: {
+      title: now.body === SortieBody.Moon ? "Reise zur Erde" : "Reise zum Mond",
+      broad: true,
+      body: (close) => <PassagePanel session={session} onLeave={() => {
+        sound.wake();
+        close();
+      }} />,
     },
     test: {
       title: "Zum Testen",
@@ -177,10 +186,12 @@ function OnBoard({ session, visible, sound, onLeave }: {
             sound.wake();
             session.undock();
           }} />
+          <TouchButton label="Reise" testID="universe-passage" height={48} onTap={() => open("passage")} />
           {!full && <TouchButton label="Versorgen" testID="universe-supply" height={48} onTap={() => session.refit()} />}
           {session.mayBoard && <TouchButton label="Anderes Schiff" testID="universe-ship" height={48} onTap={() => open("ship")} />}
         </View>
       )}
+      voyage={now.passage && <PassageBar passage={now.passage} onCallOff={() => session.callOff()} />}
       card={lost && (
         <>
           <Text style={flightStyles.title} testID="universe-lost">{ENDS[now.phase]?.[0]}</Text>
@@ -189,6 +200,9 @@ function OnBoard({ session, visible, sound, onLeave }: {
       )}
       panels={panels} leave={{ label: "Von Bord", go: onLeave }} status={status} tell={tell} onFrame={onFrame}
       items={(open) => [
+        ...(now.passage ? [] : [{
+          icon: "route" as const, label: now.body === SortieBody.Moon ? "Reise zur Erde" : "Reise zum Mond", testID: "flight-passage", onTap: () => open("passage"),
+        }]),
         { icon: "people", label: "Universum", testID: "flight-universe", onTap: () => open("universe") },
         { icon: "wrench", label: "Zum Testen", testID: "flight-test", onTap: () => open("test") },
       ]} />

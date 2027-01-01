@@ -11,7 +11,7 @@
 //! near the Earth that of the Moon. At Tidewater the tide of the Earth is 0.03 % of the Moon's
 //! gravity. Where the real Moon stands in the sky and on the map, and where the Earth stands seen
 //! from the Moon, comes from the ephemeris ([`crate::universe`]), not from here. Nobody flies by
-//! hand from one to the other yet; ships change over with [`crate::sortie::State::travel`].
+//! hand from one to the other: a passage ([`crate::passage`]) takes the ship there.
 //!
 //! **Station frame.** At the Earth it turns with the orbit of the stations. At the Moon it is the
 //! orbit of Tidewater, 3,000 km up, that goes round, while its axes stay as they are: the station

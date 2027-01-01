@@ -7,8 +7,9 @@ use net::message::{Absent, Refusal};
 use sim::arena::{Mode, Order, Setup};
 use sim::class::Class;
 use sim::combat::{DECOYS, magazine, tubes};
-use sim::constants::GM_EARTH;
+use sim::constants::{G0, GM_EARTH};
 use sim::helm::{Steering, TANK};
+use sim::passage::Pace;
 use sim::person::{Person, Place, Walk};
 use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
@@ -191,14 +192,14 @@ fn quiet() -> Input {
 fn docked(r: &Record) -> Port {
     match r.place {
         Whereabouts::Docked(port) => port,
-        Whereabouts::Free { .. } => panic!("under way"),
+        _ => panic!("under way"),
     }
 }
 
 fn free(r: &Record) -> (Vec3, Vec3) {
     match r.place {
         Whereabouts::Free { r, v, .. } => (r, v),
-        Whereabouts::Docked(port) => panic!("at {port:?}"),
+        ref other => panic!("{other:?}"),
     }
 }
 
@@ -759,7 +760,7 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
     // The turn is brought to length 1 again, everything else comes back to the last bit.
     let turn = |m: &Member| match m.ship.place {
         Whereabouts::Free { attitude, .. } => attitude,
-        Whereabouts::Docked(_) => Attitude::IDENTITY,
+        _ => Attitude::IDENTITY,
     };
     assert!((turn(&same).v - turn(&m).v).norm() < 1e-15);
     assert_eq!(state(&same.ship), state(&m.ship));
@@ -969,4 +970,72 @@ fn a_player_at_the_moon_and_one_at_the_earth_know_of_each_other() {
     // So close to a station the ship's computer brings it in.
     let docked = matches!(found.place, Whereabouts::Docked(p) if p.station == Station::Tidewater);
     assert!(docked, "{found:?}");
+}
+
+/// In the evening to the Moon, in the morning there (AP-36a): the same ship, whether its player stays on
+/// board or hangs up in the middle of it, and the other one sees where it is.
+#[test]
+fn a_ship_leaves_for_the_moon_and_is_there_in_the_morning() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let b = s.join("Bo", Class::Heron, false);
+    let w = s.sees(a);
+    let now = w.date + w.time;
+    let plan = w.departure(0).plan(Station::Tidewater, Pace::Gentle, now);
+    let p = plan.expect("there is a way").passage;
+    let times = (p.ignition, p.arrive);
+    let order = Order::Depart(p.goal, times, p.acceleration.0);
+    s.players[a].0.order(order);
+    s.run(2.0);
+    let Whereabouts::Passage(own) = s.ship(a).place else {
+        panic!("under way");
+    };
+    // Kept at once, and it comes back from the text to the last bit.
+    assert_eq!(s.kept("Ada").ship.place, Whereabouts::Passage(own));
+    // Both have calculated the same way: nothing to correct, also once the engine burns.
+    let wait = (p.ignition - now).0 - 5.0;
+    s.date += wait;
+    s.host.as_mut().unwrap().arena_mut().world.time.0 += wait;
+    s.run(20.0);
+    let (here, there) = (s.sees(a), &s.host().arena().world);
+    let ship = |w: &State, id: u32| w.fight.crafts[w.fight.index(id).unwrap()].ship;
+    let id = here.own;
+    let (x, y) = (ship(here, id), ship(there, id));
+    let ahead = here.time - there.time;
+    assert!((x.r - y.r - x.v * ahead.0).norm() < 0.5, "{:?}", x.r - y.r);
+    assert!((x.engine - 0.3 * G0).abs() < 1e-9);
+    // Bo sees it speed up, too.
+    assert!((ship(s.sees(b), id).r - y.r).norm() < 4_000.0);
+    s.cut(a);
+    // Two minutes later the seat is free; the ship is on its way in the book.
+    s.run(140.0);
+    assert_eq!(s.host().arena().seats.len(), 1);
+    s.cut(b);
+    s.run(3.0 * HOUR);
+    s.connect(a);
+    let half = s.ship(a);
+    assert_eq!(half.place, Whereabouts::Passage(own));
+    let far = half.on_map().r.norm();
+    assert!((50e6..400e6).contains(&far), "{far}");
+    assert!(half.fuel.0 < TANK.0 - 3e3);
+    // Somebody at Carillon, hundred thousands of kilometres away, has it in the right place.
+    s.connect(b);
+    let (w, me) = (s.sees(b), s.ship(a).on_map().r);
+    let there = ship(
+        w,
+        w.fight
+            .crafts
+            .iter()
+            .map(|c| c.id)
+            .find(|&i| i != w.own)
+            .unwrap(),
+    );
+    assert!((there.r.norm() / me.norm() - 1.0).abs() < 0.01);
+    s.cut(a);
+    s.cut(b);
+    s.run(8.0 * HOUR);
+    s.connect(a);
+    let morning = s.ship(a);
+    assert_eq!(docked(&morning).station, Station::Tidewater);
+    assert_eq!(morning.class, Class::Kestrel);
 }

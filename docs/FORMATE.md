@@ -110,6 +110,7 @@ Je Spieler eines Universums ein Text aus Zeilen `Name Werte`, geschrieben und ge
 | `at` | Zeitpunkt, für den der Ort gilt, TDB-Sekunden seit J2000 |
 | `docked` | Station und Liegeplatz, wenn angedockt |
 | `place`, `speed`, `attitude`, `goal` | sonst: Ort (m), Geschwindigkeit (m/s) und Lage (Quaternion) im Stationsrahmen (`sim::pilot`), dazu das Ziel |
+| `passage` | auf Reise (AP-36a): Zielstation. Dazu `place` und `attitude` beim Start im Stationsrahmen, `depart`, `ignite` und `arrive` (TDB-Sekunden seit J2000), `push` (m/s²), `tank` (kg beim Start) und `from` mit Station und Liegeplatz, wenn das Schiff dort lag |
 
 `GET /universe/<Code>` antwortet mit `{ "ships": [Text, …], "there": [id, …] }`; `there` sind die, die gerade an Bord sind. Texte, die der Kern nicht versteht, lässt er weg.
 

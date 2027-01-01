@@ -19,6 +19,8 @@
 //! In the universe ([`State::universe`]) the flight takes place at a date, and what happens to a
 //! ship stays: [`State::record`] and [`State::resume`] carry it over, see [`crate::universe`].
 
+use std::sync::Arc;
+
 use crate::boarding::Boat;
 use crate::body::{self, Body, Frame};
 use crate::bots;
@@ -26,14 +28,17 @@ use crate::civil::{self, Vessel};
 use crate::class::Class;
 use crate::combat::{self, Controls, LAUNCH_RANGE};
 use crate::condition::{self, Crew, Gear};
-use crate::constants::PI;
+use crate::constants::{G0, PI};
 use crate::folk::{Crowd, Folk};
 use crate::helm::{self, Around, Beam, Near, Rules, Steering};
+use crate::passage::{Course, Departure, Hindrance, Leg};
 use crate::person::{Person, Place, Shot, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::rng::Rng;
 use crate::sight::{self, Danger, Passing};
-use crate::units::{Et, Kilograms, Meters, MetersPerSecond, Radians, Seconds};
+use crate::units::{
+    Et, Kilograms, Meters, MetersPerSecond, MetersPerSecondSquared, Radians, Seconds,
+};
 use crate::universe::{self, Record, Whereabouts};
 use crate::vec3::Vec3;
 
@@ -338,6 +343,8 @@ pub struct Flight {
     pub holding: f64,
     /// Seconds that boarders have held the bridge of this ship.
     pub losing: f64,
+    /// On its way to the other body, by itself; only in the universe. See [`crate::passage`].
+    pub passage: Option<Arc<Course>>,
 }
 
 impl Flight {
@@ -361,6 +368,7 @@ impl Flight {
             hangar: 0.0,
             holding: 0.0,
             losing: 0.0,
+            passage: None,
         }
     }
 }
@@ -637,8 +645,10 @@ impl State {
     /// Whether ship `i` can ask this station for a port.
     #[must_use]
     pub fn can_ask(&self, i: usize, station: Station) -> bool {
-        self.flights[i].phase == Phase::Free
-            && self.flights[i].grip.is_none()
+        let f = &self.flights[i];
+        f.phase == Phase::Free
+            && f.grip.is_none()
+            && f.passage.is_none()
             && (self.fight.crafts[i].ship.r - self.station(station).0).norm() < HAILING_RANGE.0
     }
 
@@ -796,6 +806,13 @@ impl State {
     pub fn record(&self, i: usize) -> Option<Record> {
         let at = self.universe? + self.time;
         let craft = &self.fight.crafts[i];
+        if let Some(course) = &self.flights[i].passage {
+            let place = Whereabouts::Passage(course.passage);
+            return Some(Record {
+                at,
+                ..self.keep(i, place)
+            });
+        }
         let p = self.local(i);
         let place = match self.flights[i].phase {
             Phase::Lost(_) => return Some(Record::new(craft.ship.class, at)),
@@ -848,10 +865,19 @@ impl State {
                     }
                 }
             },
-            free => free,
+            other => other,
         };
         match place {
             Whereabouts::Docked(port) => self.begin(i, Start::Docked(port)),
+            Whereabouts::Passage(p) => {
+                self.begin(i, Start::Docked(Port::first(p.goal)));
+                // A course that was flown once is there again; if ever not, the ship has arrived.
+                if let Some(course) = p.course(record.class) {
+                    self.cast_off(i, course);
+                    self.sail(i, Seconds::ZERO);
+                    self.put_here(i);
+                }
+            }
             Whereabouts::Free {
                 body,
                 r,
@@ -881,7 +907,7 @@ impl State {
     }
 
     /// Brings ship `i` to a free berth of a station, at the Earth or at the Moon, as it is. For
-    /// testing (E-049, E-066): there is no other way to the Moon yet. Who is under fire stays.
+    /// testing (E-049, E-066); the real way is [`Self::depart`]. Who is under fire stays.
     pub fn travel(&mut self, i: usize, station: Station) {
         let there = matches!(self.flights[i].phase, Phase::Docked(p) if p.station == station);
         let lost = matches!(self.flights[i].phase, Phase::Lost(_));
@@ -896,9 +922,132 @@ impl State {
         self.resume(i, &record);
     }
 
+    /// Ship `i` as somebody who wants to leave for the other body has to know it.
+    #[must_use]
+    pub fn departure(&self, i: usize) -> Departure {
+        let p = self.local(i);
+        Departure {
+            class: p.class,
+            fuel: self.fight.crafts[i].ship.fuel,
+            body: self.body(i),
+            port: match self.flights[i].phase {
+                Phase::Docked(port) => Some(port),
+                _ => None,
+            },
+            r: p.r,
+            v: p.v,
+            attitude: p.attitude,
+        }
+    }
+
+    /// Whether ship `i` may leave for a station of the other body now.
+    ///
+    /// # Errors
+    /// What is in the way.
+    pub fn may_depart(&self, i: usize, goal: Station) -> Result<(), Hindrance> {
+        let f = &self.flights[i];
+        let ready = f.passage.is_none() && f.grip.is_none() && !matches!(f.phase, Phase::Lost(_));
+        if self.universe.is_none() || !ready {
+            return Err(Hindrance::NoWay);
+        }
+        self.departure(i).may_leave(goal)
+    }
+
+    /// Ship `i` leaves for a station of the other body, to ignite and to arrive at these dates, see
+    /// [`Departure::plan`]. Nothing happens if that cannot be flown.
+    pub fn depart(&mut self, i: usize, goal: Station, times: (Et, Et), push: f64) {
+        let Some(began) = self.universe else {
+            return;
+        };
+        let now = began + self.time;
+        let from = self.departure(i);
+        let (ignition, arrive) = times;
+        let soon = ignition - now;
+        // Whoever ordered it may have taken a moment.
+        let sensible = soon.0 > 0.5 * from.time_to_leave().0
+            && soon.0 < 4.0 * 3_600.0
+            && (arrive - now).0 < 48.0 * 3_600.0
+            && push > 0.0
+            && push <= G0;
+        if !sensible || self.may_depart(i, goal).is_err() {
+            return;
+        }
+        let passage = from.passage(goal, now, times, MetersPerSecondSquared(push));
+        if let Some(course) = passage.course(from.class)
+            && course.affordable().is_ok()
+        {
+            self.cast_off(i, course);
+        }
+    }
+
+    fn cast_off(&mut self, i: usize, course: Course) {
+        let goal = course.passage.goal;
+        let f = &mut self.flights[i];
+        f.phase = Phase::Free;
+        f.leaving = None;
+        f.clearance = Clearance::None;
+        f.goal = Port::first(goal);
+        f.passage = Some(Arc::new(course));
+    }
+
+    /// What ship `i` does on its passage, if it is on one.
+    #[must_use]
+    pub fn leg(&self, i: usize) -> Option<Leg> {
+        let course = self.flights[i].passage.as_ref()?;
+        Some(course.fix(self.date + self.time).leg)
+    }
+
+    /// Calls off the passage of ship `i`. Only before ignition: afterwards there is no way back that
+    /// would be shorter.
+    pub fn call_off(&mut self, i: usize) {
+        if self.leg(i) == Some(Leg::Leaving) {
+            let home = self.body(i).home();
+            self.flights[i].passage = None;
+            self.fight.crafts[i].ship.rate = Vec3::ZERO;
+            self.aim_for(i, home);
+        }
+    }
+
+    /// Moves ship `i` along its passage to where it is `ahead` from now. At the end it is a ship at
+    /// rest before the station like any other.
+    fn sail(&mut self, i: usize, ahead: Seconds) {
+        let Some(course) = self.flights[i].passage.clone() else {
+            return;
+        };
+        let fix = course.fix(self.date + self.time + ahead);
+        let (r, v, attitude) = fix.in_flight(self.date);
+        let ship = &mut self.fight.crafts[i].ship;
+        let turned = ship.attitude.inverse().times(attitude).vector();
+        if Body::at(ship.r) != Body::at(r) {
+            // From one body to the other everything starts from a new place.
+            let f = &mut self.flights[i];
+            f.origin = r + (f.origin - ship.r);
+        }
+        ship.rate = turned / STEP.0;
+        (ship.r, ship.v, ship.attitude) = (r, v, attitude);
+        ship.thrust = Vec3::new(fix.push, 0.0, 0.0);
+        ship.engine = fix.push;
+        ship.fuel = fix.fuel;
+        ship.spent = MetersPerSecond(ship.spent.0 + fix.push * ahead.0);
+        ship.strain = (ship.strain - 0.09 * ahead.0).max(0.0);
+        ship.exhausted &= ship.strain >= 0.5;
+        self.flights[i].heat = 0.0;
+        if fix.leg == Leg::There {
+            ship.rate = Vec3::ZERO;
+            self.flights[i].passage = None;
+            self.aim_for(i, course.passage.goal);
+            self.flights[i].clearance = Clearance::None;
+        }
+    }
+
     /// Puts ship `i` somewhere new, as if it had always been there.
     pub(crate) fn put(&mut self, i: usize, p: &pilot::State) {
         self.take(i, p, self.time);
+        self.put_here(i);
+    }
+
+    /// The same where it is.
+    fn put_here(&mut self, i: usize) {
         self.to_helm(i);
         let ship = &self.fight.crafts[i].ship;
         let at = (ship.r, ship.v);
@@ -1246,6 +1395,7 @@ impl State {
         let p = self.local(i);
         let goal = self.flights[i].goal;
         self.flights[i].phase == Phase::Free
+            && self.flights[i].passage.is_none()
             && (p.port() - goal.place()).norm() < range.0
             && p.v.norm() < speed.0
             && !self.occupied(i, goal)
@@ -1263,6 +1413,7 @@ impl State {
     pub fn can_warp(&self) -> bool {
         self.flights.len() == 1
             && self.flights[0].phase == Phase::Free
+            && self.flights[0].passage.is_none()
             && !self.pressed(0)
             && self.height(0).0 > self.body(0).warp_floor().0
             && self.station_distance(0).0 > WARP_ROOM.0
@@ -1545,6 +1696,11 @@ impl State {
         f.berthing = false;
         f.fine = false;
         f.origin = f.origin + reference * STEP.0;
+        if f.passage.is_some() && (!self.fight.mirror || self.fight.crafts[i].id == self.own) {
+            self.sail(i, STEP);
+            return Moved::Held;
+        }
+        let f = &mut self.flights[i];
         match f.phase {
             Phase::Docked(at) => {
                 f.heat = 0.0;
@@ -1814,7 +1970,11 @@ impl State {
     fn arrive(&mut self, i: usize, moved: &Moved, x: &Input) {
         match moved {
             Moved::Held => {
-                let up = self.around(i, x.orders.reference, Vec3::ZERO);
+                let mut up = self.around(i, x.orders.reference, Vec3::ZERO);
+                if self.flights[i].passage.is_some() && !self.by_station(i, Reference::Auto) {
+                    // Between the bodies no orbit is a measure: against the middle of the nearer one.
+                    up.reference = Vec3::ZERO;
+                }
                 self.fight.crafts[i].around = up;
             }
             Moved::Berthed(p) => {

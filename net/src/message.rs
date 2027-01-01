@@ -12,6 +12,7 @@ use sim::combat::{
 use sim::condition::{Crew, Damage, Gear};
 use sim::folk::{Doing, Folk, Role};
 use sim::helm::{Around, Rules, Steering};
+use sim::passage::Passage;
 use sim::person::{Person, Place as Whereto, Shot as GunShot, Walk, Who, wrapped};
 use sim::pilot::{Attitude, Port, Station};
 use sim::rail::Trip;
@@ -19,7 +20,7 @@ use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
     Watch,
 };
-use sim::{Et, Kilograms, MetersPerSecond, Seconds, Vec3};
+use sim::{Et, Kilograms, MetersPerSecond, MetersPerSecondSquared, Seconds, Vec3};
 
 use crate::wire::{Reader, UNIT, Writer};
 
@@ -172,6 +173,8 @@ pub struct Snapshot {
     pub back: f64,
     /// The world, a [`combat::State::mirror`].
     pub world: State,
+    /// What the own ship is on; the world lacks it, because its way takes a moment to calculate.
+    pub passage: Option<Passage>,
     /// What happened since the last one.
     pub news: Vec<News>,
     /// Shots with handguns since then, near the player.
@@ -365,7 +368,52 @@ fn write_order(w: &mut Writer, o: Order) {
             w.byte(22 + u8::from(pod));
             w.count(id);
         }
+        Order::Depart(goal, (ignition, arrive), push) => {
+            write_station(w, 25, goal);
+            w.exact(ignition.0);
+            w.exact(arrive.0);
+            w.exact(push);
+        }
+        Order::CallOff => w.byte(26),
     }
+}
+
+/// The numbers of a passage, bit for bit: everybody flies the same way.
+fn write_passage(w: &mut Writer, p: &Passage) {
+    w.byte(write_port(Port::first(p.goal)));
+    w.byte(p.port.map_or(0, |p| 1 + write_port(p)));
+    w.exact3(p.from);
+    w.exact3(p.attitude.v);
+    for x in [
+        p.attitude.w,
+        p.depart.0,
+        p.ignition.0,
+        p.arrive.0,
+        p.acceleration.0,
+        p.fuel.0,
+    ] {
+        w.exact(x);
+    }
+}
+
+fn read_passage(r: &mut Reader) -> Option<Passage> {
+    Some(Passage {
+        goal: read_port(r.byte()?)?.station,
+        port: match r.byte()? {
+            0 => None,
+            n => Some(read_port(n - 1)?),
+        },
+        from: r.exact3()?,
+        attitude: {
+            let v = r.exact3()?;
+            Attitude { v, w: r.exact()? }
+        },
+        depart: Et(r.exact()?),
+        ignition: Et(r.exact()?),
+        arrive: Et(r.exact()?),
+        acceleration: MetersPerSecondSquared(r.exact()?),
+        fuel: Kilograms(r.exact()?),
+    })
 }
 
 fn read_order(r: &mut Reader) -> Option<Order> {
@@ -383,8 +431,14 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         n @ 18..=20 => Order::Dress(pick(&Gear::ALL, n - 18)?),
         21 => Order::Dose,
         24 => Order::GetIn(r.byte()?),
+        25 => Order::Depart(
+            pick(&Station::ALL, r.byte()?)?,
+            (Et(r.exact()?), Et(r.exact()?)),
+            r.exact()?,
+        ),
+        26 => Order::CallOff,
         n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
-        n => Order::Board(pick(&Class::ALL, n - 5)?),
+        n => Order::Board(pick(&Class::ALL, n.checked_sub(5)?)?),
     })
 }
 
@@ -616,6 +670,10 @@ impl Ask {
 /// Steps for lengths, m; speeds, m/s; accelerations, m/s²; turning rates, rad/s,
 /// and how fast those change, rad/s².
 const LENGTH: f64 = 0.01;
+/// Farther away than this a ship is a dot, and its place gets the coarse step: it may be on its way between the
+/// bodies.
+const DOT: f64 = 10_000e3;
+const FAR_LENGTH: f64 = 1.0;
 const SPEED: f64 = 0.001;
 const PUSH: f64 = 0.01;
 const TURN: f64 = 0.000_1;
@@ -628,12 +686,20 @@ const KINDS: [Kind; 4] = [Kind::Seeker, Kind::Hunter, Kind::Pod, Kind::Suit];
 
 /// Place and velocity against the player's ship.
 fn write_motion(w: &mut Writer, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
-    w.long3(r - from.0, LENGTH);
+    write_motion_by(w, LENGTH, from, r, v);
+}
+
+fn write_motion_by(w: &mut Writer, step: f64, from: (Vec3, Vec3), r: Vec3, v: Vec3) {
+    w.long3(r - from.0, step);
     w.long3(v - from.1, SPEED);
 }
 
 fn read_motion(r: &mut Reader, from: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
-    Some((from.0 + r.long3(LENGTH)?, from.1 + r.long3(SPEED)?))
+    read_motion_by(r, LENGTH, from)
+}
+
+fn read_motion_by(r: &mut Reader, step: f64, from: (Vec3, Vec3)) -> Option<(Vec3, Vec3)> {
+    Some((from.0 + r.long3(step)?, from.1 + r.long3(SPEED)?))
 }
 
 fn write_place(w: &mut Writer, x: Whereto) {
@@ -1040,6 +1106,7 @@ fn empty_flight(id: u32, phase: Phase) -> Flight {
         hangar: 0.0,
         holding: 0.0,
         losing: 0.0,
+        passage: None,
     }
 }
 
@@ -1249,8 +1316,11 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     // From the middle of its own body, else the way to the Moon would not fit in.
     let far = Body::at(s.r) != Body::at(from.0);
     let shift = if far { across(from.0) } else { Vec3::ZERO };
-    w.byte(bits(&[c.shelter, far]) | place(&Class::ALL, &s.class) << 2);
-    write_motion(w, from, s.r - shift, s.v);
+    let at = s.r - shift;
+    let dot = (at - from.0).norm() > DOT;
+    let class = place(&Class::ALL, &s.class) << 2;
+    w.byte(bits(&[c.shelter, far]) | class | u8::from(dot) << 4);
+    write_motion_by(w, if dot { FAR_LENGTH } else { LENGTH }, from, at, s.v);
     w.attitude(s.attitude);
     w.short3(s.rate, TURN);
     w.short3(s.thrust, PUSH);
@@ -1270,7 +1340,8 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
 fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     let (id, team) = (rd.count()?, rd.count()?);
     let b = rd.byte()?;
-    let (r, v) = read_motion(rd, from)?;
+    let step = if b & 16 != 0 { FAR_LENGTH } else { LENGTH };
+    let (r, v) = read_motion_by(rd, step, from)?;
     let r = if b & 2 != 0 { r + across(from.0) } else { r };
     let attitude = rd.attitude()?;
     let (rate, thrust) = (rd.short3(TURN)?, rd.short3(PUSH)?);
@@ -1279,7 +1350,7 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     let mut c = craft(id, team, r, v, attitude, phase);
     let s = &mut c.ship;
     (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
-    s.class = pick(&Class::ALL, b >> 2)?;
+    s.class = pick(&Class::ALL, b >> 2 & 3)?;
     c.shelter = b & 1 != 0;
     read_outside(rd, &mut c)?;
     let b = rd.byte()?;
@@ -1461,6 +1532,11 @@ pub fn snapshot(a: &Arena, me: usize, p: Progress, heard: (&[News], &[GunShot]))
     let own = &s.fight.crafts[me];
     w.byte(u8::from(s.fight.expected()));
     write_own(&mut w, own, &s.flights[me]);
+    let passage = s.flights[me].passage.as_ref();
+    w.byte(u8::from(passage.is_some()));
+    if let Some(course) = passage {
+        write_passage(&mut w, &course.passage);
+    }
     let from = (own.ship.r, own.ship.v);
     let others = || (0..a.seats.len()).filter(|&i| i != me && seen(a, me, i));
     w.count(others().count() as u32);
@@ -1517,6 +1593,10 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
     }
     let expected = rd.byte()? != 0;
     let (own, flight) = read_own(rd)?;
+    let passage = match rd.byte()? {
+        0 => None,
+        _ => Some(read_passage(rd)?),
+    };
     world.own = own.id;
     if expected {
         world.fight.expect(own.id);
@@ -1554,6 +1634,7 @@ fn read_snapshot(rd: &mut Reader) -> Option<Snapshot> {
         pause,
         back,
         world,
+        passage,
         news,
         shots,
     })

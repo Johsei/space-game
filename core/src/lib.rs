@@ -35,6 +35,7 @@ pub mod gateway;
 pub mod helm;
 pub mod inside;
 pub mod moon;
+pub mod passage;
 pub mod person;
 pub mod pilot;
 pub mod planner;

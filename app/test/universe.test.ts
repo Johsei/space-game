@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { IDLE } from "../src/combat/session";
 import { initCore } from "../src/core";
 import { RoomHost } from "../src/core/generated/index";
-import { ShipModel, SortieStation } from "../src/core/sortie";
+import { PassageHindrance, PassageLeg, PassagePace, ShipModel, SortieBody, SortieStation } from "../src/core/sortie";
 import { UniverseSession } from "../src/online/session";
 import {
   type Answer, around, at, enterUniverse, forgetUniverses, readShipKey, readUniverse, shipLink, spoken, storeUniverse, universe, universeLink,
@@ -143,6 +143,34 @@ describe("the own ship in the world", () => {
     pass(later, [third], 1);
     assert.equal(third.now.model, ShipModel.Heron);
     assert.ok(third.view.fuel <= again.view.fuel && third.view.fuel > fuel - 0.03);
+  });
+
+  it("leaves for the Moon with one tap, is under way on the start page, and there hours later", async () => {
+    const server = newWorld();
+    const a = await board(server, ADA);
+    pass(server, [a], 1);
+    const offers = a.offers(SortieStation.Tidewater);
+    assert.deepEqual(offers.map((o) => o.hindrance), [undefined, undefined, undefined]);
+    assert.deepEqual(a.offers(SortieStation.Carillon).map((o) => o.hindrance), Array(3).fill(PassageHindrance.Here));
+    const [fast, gentle, coasting] = offers;
+    assert.ok(fast.longS < gentle.longS && gentle.longS < coasting.longS && coasting.longS < 12 * 3600);
+    assert.ok(coasting.fuelLeft > gentle.fuelLeft && gentle.fuelLeft > fast.fuelLeft && coasting.weightlessS > 3600);
+    assert.ok(a.depart(SortieStation.Tidewater, PassagePace.Fast));
+    pass(server, [a], 30);
+    const { passage } = a.now;
+    assert.ok(passage && !a.docked && a.carried && a.jumps === 0);
+    assert.deepEqual([passage.goal, passage.leg, passage.canCallOff], [SortieStation.Tidewater, PassageLeg.Leaving, true]);
+    assert.ok(Math.abs(passage.arriveS - fast.longS + 30) < 2);
+    const u = enterUniverse(ADA, ShipModel.Kestrel, "ABCDEFGH");
+    const own = a.kept!;
+    a.leave();
+    const on = (s: number) => at({ ...u, own }, ADA.key, now() + s, 60).ships[0];
+    const half = on(fast.longS / 2);
+    assert.deepEqual([half.dockedAt, half.passage?.goal, half.place.body], [undefined, SortieStation.Tidewater, SortieBody.Earth]);
+    // About half way: the Moon is 356,000 to 407,000 km away, and the engine may wait an hour for its moment.
+    assert.ok(half.passage!.leftM > 150e6 && half.passage!.leftM < 300e6, `${half.passage!.leftM}`);
+    assert.equal(half.orbit.points.length, 61);
+    assert.deepEqual([on(fast.longS + 600).dockedAt, on(fast.longS + 600).passage], [SortieStation.Tidewater, undefined]);
   });
 
   it("the server's answer: others come in, the own ship stays the newer one", async () => {

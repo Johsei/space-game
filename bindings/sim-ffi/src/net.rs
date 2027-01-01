@@ -18,6 +18,7 @@ use sim::universe::{Sky, lit};
 
 use crate::combat::{CombatControls, CrewGear, HelmRules};
 use crate::foot::FootWalk;
+use crate::passage::{self, PassageOffer};
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
 
@@ -489,6 +490,29 @@ impl RoomClient {
     /// Brings the ship to a station, for testing; in a universe only.
     pub fn travel(&self, station: SortieStation) {
         open(&self.0).order(Order::Travel(station.into()));
+    }
+
+    /// How the own ship could fly to a station of the other body from here, right now. Takes some
+    /// milliseconds: ask when somebody is going to read it.
+    #[must_use]
+    pub fn offers(&self, goal: SortieStation) -> Vec<PassageOffer> {
+        let c = open(&self.0);
+        let Some((s, i)) = c.world().and_then(|s| Some((s, s.fight.index(s.own)?))) else {
+            return Vec::new();
+        };
+        passage::offers(s, i, goal.into())
+    }
+
+    /// Leaves for a station of the other body as offered a moment ago.
+    pub fn depart(&self, goal: SortieStation, offer: PassageOffer) {
+        let et = |unix_s: f64| unix_to_et(UnixTime(unix_s));
+        let times = (et(offer.ignition_unix_s), et(offer.arrive_unix_s));
+        open(&self.0).order(Order::Depart(goal.into(), times, offer.push_m_per_s2));
+    }
+
+    /// Stays after all; only before the engine has ignited.
+    pub fn call_off(&self) {
+        open(&self.0).order(Order::CallOff);
     }
 
     /// Gets up from the helm.

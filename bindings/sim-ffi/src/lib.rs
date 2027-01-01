@@ -38,6 +38,7 @@ mod foot;
 mod game;
 mod glance;
 mod net;
+mod passage;
 mod pilot;
 mod scene;
 mod sortie;

@@ -4,7 +4,7 @@
 import type { Moment } from "@/combat/session";
 import type { CrewGear } from "@/core/combat";
 import { RoomClient, type RoomEntry, RoomPilot, type RoomSetup, type RoomSky, type RoomView } from "@/core/room";
-import type { ShipModel, SortieOrbit, SortieStation, SortieView } from "@/core/sortie";
+import { type PassageOffer, type PassagePace, type ShipModel, SortieBody, type SortieOrbit, type SortieStation, type SortieView } from "@/core/sortie";
 import { stationKey } from "@/flight/contacts";
 import { Flight, surroundings } from "@/flight/flight";
 
@@ -34,8 +34,13 @@ function join(who: Pilot, client: ReturnType<typeof RoomClient.join>): ReturnTyp
 }
 
 /** Whether the ship is suddenly somewhere else, or some time has been left out. */
-const jumped = (a: SortieView, b: SortieView): boolean => Math.abs(b.timeS - a.timeS) > GAP
-  || Math.hypot(b.carillon.x - a.carillon.x, b.carillon.y - a.carillon.y, b.carillon.z - a.carillon.z) > JUMP;
+function jumped(a: SortieView, b: SortieView): boolean {
+  if (Math.abs(b.timeS - a.timeS) > GAP || a.body !== b.body) return true;
+  // On a passage it gets far between two pictures by flying.
+  if (a.passage && b.passage) return false;
+  const [p, q] = [a, b].map((v) => (v.body === SortieBody.Moon ? v.tidewater : v.carillon));
+  return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > JUMP;
+}
 
 export abstract class OnlineSession extends Flight {
   override readonly alone = false;
@@ -344,6 +349,26 @@ export class UniverseSession extends OnlineSession {
   /** Fills up and mends. For testing it works anywhere. */
   refit(): void {
     this.client.refit();
+  }
+
+  /** How the ship could fly to a station of the other body right now. Takes some milliseconds. */
+  offers(goal: SortieStation): PassageOffer[] {
+    return this.client.offers(goal);
+  }
+
+  /** Sets off at once, with the numbers of this moment; `false`: there is no such way any more. */
+  depart(goal: SortieStation, pace: PassagePace): boolean {
+    const offer = this.offers(goal).find((o) => o.pace === pace);
+    if (!offer || offer.hindrance !== undefined) return false;
+    this.client.depart(goal, offer);
+    this.onChange();
+    return true;
+  }
+
+  /** Stays after all; only before the engine has ignited. */
+  callOff(): void {
+    this.client.callOff();
+    this.onChange();
   }
 
   override get travels(): boolean {

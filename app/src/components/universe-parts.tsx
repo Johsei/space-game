@@ -167,7 +167,7 @@ export function UniverseCard({ universe, now, link, onChange }: { universe: Univ
   const people = now.ships.map((s): Person => ({
     name: s.name, own: s.own, there: s.there && !s.own,
     note: `${SHIP_NAME[s.model]}, ${s.own ? "dein Schiff" : s.there ? "fliegt gerade"
-      : `${s.dockedAt === undefined ? "auf einer Umlaufbahn" : `an ${STATION_NAME[s.dockedAt]}`}, zuletzt da ${shortTime(new Date(s.seenUnixS * 1000), date)}`}`,
+      : `${s.passage ? `unterwegs nach ${STATION_NAME[s.passage.goal]}` : s.dockedAt === undefined ? "auf einer Umlaufbahn" : `an ${STATION_NAME[s.dockedAt]}`}, zuletzt da ${shortTime(new Date(s.seenUnixS * 1000), date)}`}`,
   }));
   const others = universes().filter((u) => u.code !== universe.code);
   return (
