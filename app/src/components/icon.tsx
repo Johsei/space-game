@@ -71,6 +71,8 @@ const SHAPES = {
   screen: "M3 4.500h18v12H3zM9 20h6M12 16.500V20",
   bell: "M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15L6 16.500ZM10 20.500h4",
   disk: "M4 4h13l3 3v13H4V4ZM8 4v5h7V4M7.500 20v-7h9v7",
+  // A card with its strip and a sum on it
+  account: "M3 6h18v12.500H3zM3 10h18M6.500 14.500h4.500M16 14.500h2",
   info: { d: "M12 11v5.500M12 7.500v.1", o: [[12, 12, 9]] },
   alert: "M12 4 21 19.500H3L12 4ZM12 10v4.500M12 17v.1",
   // Into the picture and out of it, up and down: the small thrusters

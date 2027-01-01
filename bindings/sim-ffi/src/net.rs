@@ -13,6 +13,8 @@ use sim::body::Body;
 use sim::bots::Skill;
 use sim::sortie::{Input, State};
 use sim::time::{et_to_unix, unix_to_et};
+use sim::trade::Deal;
+use sim::trade::jobs::JobId;
 use sim::units::{Et, Radians, Seconds, UnixTime};
 use sim::universe::{Sky, lit};
 
@@ -21,6 +23,7 @@ use crate::foot::FootWalk;
 use crate::passage::{self, PassageOffer};
 use crate::pilot::{Quaternion, Vector};
 use crate::sortie::{self, ShipModel, SortieOrbit, SortieOrders, SortieStation, SortieView};
+use crate::trade::TradeWare;
 
 /// Who fights whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -494,6 +497,21 @@ impl RoomClient {
     /// Fills up and mends the ship; in a universe only.
     pub fn refit(&self) {
         open(&self.0).order(Order::Refit);
+    }
+
+    /// Takes a job from the board of the station where the ship is docked.
+    pub fn take_job(&self, id: u32) {
+        open(&self.0).deal(Deal::Take(JobId(id)));
+    }
+
+    /// Gives a job back.
+    pub fn drop_job(&self, id: u32) {
+        open(&self.0).deal(Deal::Drop(JobId(id)));
+    }
+
+    /// Fills up with something at the station, as far as the money goes.
+    pub fn buy(&self, ware: TradeWare) {
+        open(&self.0).deal(Deal::Buy(ware.into()));
     }
 
     /// Brings the ship to a station, for testing; in a universe only.

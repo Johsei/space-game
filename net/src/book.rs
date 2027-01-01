@@ -7,9 +7,11 @@ use sim::class::Class;
 use sim::helm::TANK;
 use sim::passage::Passage;
 use sim::pilot::{Attitude, Port, Station};
+use sim::trade::{Business, Deal};
 use sim::universe::{Record, Whereabouts};
 use sim::{Et, Kilograms, MetersPerSecondSquared, Vec3};
 
+use crate::ledger;
 use crate::message::{Refusal, clean};
 
 /// Most players of a universe.
@@ -26,6 +28,8 @@ pub struct Member {
     pub seen: Et,
     /// The ship.
     pub ship: Record,
+    /// Money and jobs; only for the player's own eyes.
+    pub business: Business,
 }
 
 /// Everybody who belongs to a universe, and what has changed since it was last kept.
@@ -36,6 +40,16 @@ pub struct Book(Vec<Page>);
 struct Page {
     member: Member,
     fresh: bool,
+    /// Counts the changes of the business, from 1.
+    turn: u32,
+}
+
+impl Page {
+    /// The business has changed: that counts at once.
+    fn news(&mut self) {
+        self.turn += 1;
+        self.fresh = true;
+    }
 }
 
 impl Book {
@@ -45,6 +59,7 @@ impl Book {
         let page = |member| Page {
             member,
             fresh: false,
+            turn: 1,
         };
         Self(members.into_iter().map(page).collect())
     }
@@ -84,17 +99,58 @@ impl Book {
         self.0.push(Page {
             member,
             fresh: true,
+            turn: 1,
         });
         ship
     }
 
-    /// Writes down how a ship is. A new place, class or loss counts at once, everything else
+    /// Money and jobs of a player, and a number that changes with them.
+    #[must_use]
+    pub fn business(&self, id: &str) -> Option<(&Business, u32)> {
+        let p = self.0.iter().find(|p| p.member.id == id)?;
+        Some((&p.member.business, p.turn))
+    }
+
+    /// Does what a player asks for, with the ship as it is now. Answers whether anything came of it.
+    pub fn deal(&mut self, id: &str, deal: Deal, ship: &mut Record, now: Et) -> bool {
+        let Some(p) = self.page(id) else {
+            return false;
+        };
+        let done = p.member.business.deal(deal, ship, now);
+        if done {
+            p.news();
+        }
+        done
+    }
+
+    /// The ship has flown past a station.
+    pub fn passed(&mut self, id: &str, at: Station, now: Et) {
+        if let Some(p) = self.page(id)
+            && p.member.business.passed(at, now)
+        {
+            p.news();
+        }
+    }
+
+    /// The ship is lost, with everything on board.
+    pub fn lost(&mut self, id: &str) {
+        if let Some(p) = self.page(id)
+            && p.member.business.lost()
+        {
+            p.news();
+        }
+    }
+
+    /// Writes down how a ship is, and pays for what it has brought. A new place, class or loss counts at once, everything else
     /// only if `all` is wanted: under way there is something new in every step.
     pub fn note(&mut self, id: &str, ship: Record, all: bool) {
         let Some(p) = self.page(id) else {
             return;
         };
         let old = p.member.ship;
+        if p.member.business.catch_up(&old, &ship, ship.at) {
+            p.news();
+        }
         let port = |s: &Record| match s.place {
             Whereabouts::Docked(port) => (Some(port), None),
             Whereabouts::Free { .. } => (None, None),
@@ -156,18 +212,18 @@ const CLASSES: [(&str, Class); 3] = [
     ("Heron", Class::Heron),
     ("Albatross", Class::Albatross),
 ];
-const STATIONS: [(&str, Station); 4] = [
+pub(crate) const STATIONS: [(&str, Station); 4] = [
     ("Tidewater", Station::Tidewater),
     ("Carillon", Station::Carillon),
     ("Highwatch", Station::Highwatch),
     ("Longshore", Station::Longshore),
 ];
 
-fn name<T: PartialEq>(list: &[(&'static str, T)], x: &T) -> &'static str {
+pub(crate) fn name<T: PartialEq>(list: &[(&'static str, T)], x: &T) -> &'static str {
     list.iter().find(|y| y.1 == *x).map_or("", |y| y.0)
 }
 
-fn named<T: Copy>(list: &[(&str, T)], name: &str) -> Option<T> {
+pub(crate) fn named<T: Copy>(list: &[(&str, T)], name: &str) -> Option<T> {
     list.iter().find(|y| y.0 == name).map(|y| y.1)
 }
 
@@ -187,7 +243,17 @@ impl Member {
             name: clean(name),
             seen: now,
             ship: Record::new(class, now),
+            business: Business::new(now),
         }
+    }
+
+    /// As everything has become by `now` if nobody was on board meanwhile.
+    #[must_use]
+    pub fn by(mut self, now: Et) -> Self {
+        let ship = self.ship.by(now);
+        self.business.catch_up(&self.ship, &ship, now);
+        self.ship = ship;
+        self
     }
 
     /// One line for each fact: its name, a blank, the value. Numbers are written so that they
@@ -250,6 +316,7 @@ impl Member {
                 }
             }
         }
+        lines.push(ledger::write(&self.business));
         lines.join("\n")
     }
 
@@ -314,6 +381,7 @@ impl Member {
             id,
             name: clean(get("name").unwrap_or_default()),
             seen: one("seen").map_or(at, Et),
+            business: ledger::read(text, at),
             ship: Record {
                 fuel: Kilograms(one("fuel").unwrap_or(TANK.0).clamp(0.0, TANK.0)),
                 hull: one("hull").unwrap_or(1.0).clamp(0.01, 1.0),

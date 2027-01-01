@@ -13,11 +13,16 @@ import { Screen } from "@/components/screen";
 import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
+import { AccountView, JobBoard, roomWords, Supplies, Tasks } from "@/components/trade-parts";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
 import { SortieBody, SortiePhase, SortieStation } from "@/core/sortie";
+import type { BusinessView, TaskView } from "@/core/trade";
+import { STATIONS_AT } from "@/flight/contacts";
 import { figureOf, loadSetup } from "@/flight/setup";
+import { businessNews } from "@/flight/trade";
 import { useFlightSound } from "@/flight/use-sound";
 import { ENDS, SHIP_NAME, STATION_NAME } from "@/flight/words";
+import { credits } from "@/format";
 import { loadPlayer, universeUrl } from "@/online/link";
 import { UniverseSession } from "@/online/session";
 import { storeUniverse, universe } from "@/online/universe";
@@ -92,13 +97,15 @@ function OnBoard({ session, visible, sound, onLeave }: {
   const { height } = usePageSize();
   const graphics = useQuality(session.running || session.onFoot);
   const [, redraw] = useState(0);
-  const last = useRef({ entries: session.room.entries as readonly RoomEntry[], drawn: 0 });
-  const { room, now } = session;
+  const last = useRef({ entries: session.room.entries as readonly RoomEntry[], business: undefined as BusinessView | undefined, drawn: 0 });
+  const { room, now, business: mine } = session;
   const { fight } = now;
 
   const tell = (): Banner | undefined => {
-    const news = changes(last.current.entries, session.room.entries, session.room.me);
+    const { business } = session;
+    const news = businessNews(last.current.business, business) ?? changes(last.current.entries, session.room.entries, session.room.me);
     last.current.entries = session.room.entries;
+    last.current.business = business;
     return news === undefined ? undefined : { text: news, bad: false };
   };
   const onFrame = () => {
@@ -108,10 +115,40 @@ function OnBoard({ session, visible, sound, onLeave }: {
     redraw((n) => n + 1);
   };
 
-  const long = (body: Panel["body"]): Panel["body"] => (close) => (
-    <Scroll style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>{body(close)}</Scroll>
+  const long = (body: Panel["body"]): Panel["body"] => (close, open) => (
+    <Scroll style={{ maxHeight: height * 0.55 }} contentContainerStyle={styles.list}>{body(close, open)}</Scroll>
   );
+  /** Sets course for where a job goes on: there, or first to the Moon or the Earth. */
+  const head = (t: TaskView, close: () => void, open: (panel: string) => void) => {
+    if (!STATIONS_AT[now.body].includes(t.next)) return open("passage");
+    session.aimFor(t.next);
+    close();
+  };
+  const jobs: Panel = {
+    title: "Aufträge",
+    broad: true,
+    body: (close, open) => mine && (
+      <>
+        <Tasks business={mine} onGo={(t) => head(t, close, open)} onDrop={(id) => session.dropJob(id)} />
+        {now.dockedAt === undefined ? <Text style={flightStyles.small}>Neue Aufträge gibt es an jeder Station, sobald du angelegt hast.</Text> : (
+          <JobBoard station={now.dockedAt} offers={session.jobs(now.dockedAt)} onTake={(id) => session.takeJob(id)} />
+        )}
+        <Text style={flightStyles.small}>{roomWords(mine)}. Wer zu spät kommt, bekommt den halben Lohn, mehr passiert nicht.</Text>
+      </>
+    ),
+  };
   const panels: Record<string, Panel> = {
+    jobs,
+    account: { title: "Konto", body: () => mine && <AccountView business={mine} /> },
+    supply: {
+      title: now.dockedAt === undefined ? "Versorgen" : `Versorgen an ${STATION_NAME[now.dockedAt]}`,
+      body: () => mine && (
+        <>
+          <Supplies balance={mine.balance} offers={session.supplies()} onBuy={(w) => session.buy(w)} />
+          <Text style={flightStyles.small}>Auf dem Konto: {credits(mine.balance)}</Text>
+        </>
+      ),
+    },
     universe: {
       title: "Dein Universum",
       body: long(() => (
@@ -157,13 +194,12 @@ function OnBoard({ session, visible, sound, onLeave }: {
       body: () => (
         <>
           <ShipPicker model={now.model} onPick={(m) => session.board(m)} />
-          <Text style={flightStyles.small}>Tank, Hülle und Munition bleiben, wie sie sind.</Text>
+          <Text style={flightStyles.small}>Tank, Hülle und Munition bleiben, wie sie sind.{mine && mine.tonnes + mine.people > 0 && ` ${roomWords(mine)}. Es geht nur ein Schiff, in das das alles passt.`}</Text>
         </>
       ),
     },
   };
 
-  const full = fight.hull > 0.995 && fight.fuel > 0.995;
   const lost = now.phase !== SortiePhase.Free && now.phase !== SortiePhase.Docked;
   const status: Banner | undefined = session.line !== "on"
     ? { text: "Verbindung weg. Der Bordcomputer fliegt, bis du wieder da bist …", bad: true } : undefined;
@@ -180,7 +216,8 @@ function OnBoard({ session, visible, sound, onLeave }: {
             session.undock();
           }} />
           <TouchButton label="Reise" testID="universe-passage" height={48} onTap={() => open("passage")} />
-          {!full && <TouchButton label="Versorgen" testID="universe-supply" height={48} onTap={() => session.refit()} />}
+          <TouchButton label="Aufträge" testID="universe-jobs" height={48} onTap={() => open("jobs")} />
+          <TouchButton label="Versorgen" testID="universe-supply" height={48} onTap={() => open("supply")} />
           {session.mayBoard && <TouchButton label="Anderes Schiff" testID="universe-ship" height={48} onTap={() => open("ship")} />}
         </View>
       )}
@@ -196,6 +233,10 @@ function OnBoard({ session, visible, sound, onLeave }: {
         ...(now.passage ? [] : [{
           icon: "route" as const, label: now.body === SortieBody.Moon ? "Reise zur Erde" : "Reise zum Mond", testID: "flight-passage", onTap: () => open("passage"),
         }]),
+        ...(mine ? [
+          { icon: "account" as const, label: `Konto: ${credits(mine.balance)}`, testID: "flight-account", onTap: () => open("account") },
+          { icon: "freight" as const, label: mine.tasks.length > 0 ? `Aufträge (${mine.tasks.length})` : "Aufträge", testID: "flight-jobs", onTap: () => open("jobs") },
+        ] : []),
         { icon: "people", label: "Universum", testID: "flight-universe", onTap: () => open("universe") },
         { icon: "wrench", label: "Zum Testen", testID: "flight-test", onTap: () => open("test") },
       ]} />

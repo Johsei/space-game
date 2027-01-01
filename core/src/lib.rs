@@ -50,6 +50,7 @@ pub mod sortie;
 pub mod station;
 pub mod stealth;
 pub mod time;
+pub mod trade;
 pub mod traffic;
 pub mod trial;
 pub mod trip;

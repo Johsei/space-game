@@ -42,6 +42,7 @@ mod passage;
 mod pilot;
 mod scene;
 mod sortie;
+mod trade;
 mod traffic;
 mod troupe;
 pub use combat::*;

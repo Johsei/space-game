@@ -34,6 +34,11 @@ const phone = (name: string, code: string, found = false, ship = ShipModel.Kestr
   phones.push(p);
   return p.join(`ws://${url.host}/universe/${code}`);
 };
+/** The texts of the ships, as whoever has this key is told. */
+const told = async (code: string, key?: string) => {
+  const r = await fetch(new URL(`/universe/${code}`, url), key ? { headers: { Authorization: `Bearer ${key}` } } : {});
+  return ((await r.json()) as { ships: string[] }).ships;
+};
 /** What the start page gets, without a connection. */
 const look = async (code: string, name: string) => {
   const r = await fetch(new URL(`/universe/${code}`, url));
@@ -95,4 +100,22 @@ it("whoever leaves finds the ship as it was, also after the server was started a
   assert.ok(Math.abs(after - before) < 30, `${before} m, then ${after} m`);
   assert.equal((await look("PERSEVER", "Ben")).length, 2);
   assert.equal(now.goal, left.goal);
+});
+
+it("only the owner is told about money, also by a server that has just woken up", async () => {
+  const pre = await fetch(new URL("/universe/RCHESKPF", url), { method: "OPTIONS", headers: { Origin: "https://x.test", "Access-Control-Request-Headers": "authorization" } });
+  assert.deepEqual([pre.status, pre.headers.get("access-control-allow-headers")], [204, "Authorization"]);
+  const ada = await phone("Ada", "RCHESKPF", true);
+  await ada.until("in", () => ada.client.view());
+  const ben = await phone("Ben", "RCHESKPF");
+  await ben.until("in", () => ben.client.view());
+  const check = async () => {
+    const money = (texts: string[]) => texts.map((t) => [/^name (.*)$/m.exec(t)![1], /^balance 2000$/m.test(t)]).sort();
+    assert.deepEqual(money(await told("RCHESKPF", "the secret of Ada")), [["Ada", true], ["Ben", false]]);
+    assert.deepEqual(money(await told("RCHESKPF")), [["Ada", false], ["Ben", false]]);
+  };
+  await check();
+  ada.leave();
+  ben.leave();
+  await check();
 });

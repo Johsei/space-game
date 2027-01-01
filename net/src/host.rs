@@ -10,6 +10,7 @@ use sim::arena::{Arena, Mode, Order, Pilot, SEATS, Setup};
 use sim::body::Body;
 use sim::person::Walk;
 use sim::sortie::{Input, Phase};
+use sim::trade::Deal;
 use sim::universe::{Whereabouts, is_near};
 use sim::{Et, Vec3};
 
@@ -62,6 +63,8 @@ struct Guest {
     input: Input,
     /// Steps since the last input.
     silent: u32,
+    /// Which change of their business the player knows, see [`Book::business`].
+    told: u32,
 }
 
 /// A room or a universe.
@@ -208,9 +211,54 @@ impl Host {
                 }
                 true
             }
+            (Ask::Deal(deal), Some(i)) => {
+                self.deal(i, deal);
+                true
+            }
             // The rest of a connection that somebody else has taken over.
-            (Ask::Steps(_) | Ask::Restart(_), None) => true,
+            (Ask::Steps(_) | Ask::Restart(_) | Ask::Deal(_), None) => true,
             (Ask::Hello(_), Some(_)) => false,
+        }
+    }
+
+    /// A player wants to do business.
+    fn deal(&mut self, i: usize, deal: Deal) {
+        let now = self.now();
+        let id = self.guests[i].id;
+        let (Some(book), Some(n)) = (&mut self.book, self.arena.index(id)) else {
+            return;
+        };
+        let world = &mut self.arena.world;
+        if matches!(world.flights[n].phase, Phase::Lost(_)) {
+            return;
+        }
+        let Some(mut ship) = world.record(n) else {
+            return;
+        };
+        let who = &self.guests[i].who;
+        if book.deal(who, deal, &mut ship, now) {
+            world.restock(n, &ship);
+            book.note(who, ship, true);
+            self.tell_business();
+        }
+    }
+
+    /// Tells every player about their own money and jobs, if there is something new.
+    fn tell_business(&mut self) {
+        let Some(book) = &self.book else {
+            return;
+        };
+        for g in &mut self.guests {
+            if let (Some(line), Some((b, turn))) = (g.line, book.business(&g.who))
+                && g.told != turn
+            {
+                g.told = turn;
+                self.letters.push(Letter {
+                    line,
+                    bytes: Tell::Business(Box::new(b.clone())).encode(),
+                    last: false,
+                });
+            }
         }
     }
 
@@ -241,9 +289,11 @@ impl Host {
         g.queue.clear();
         g.progress = Progress::default();
         g.silent = 0;
+        g.told = 0;
         let id = g.id;
         self.arena.hand_over(id, Pilot::Player);
         self.send(line, &Tell::Welcome(id));
+        self.tell_business();
         // The next tick tells everybody who is there.
         self.roster = Roster::default();
     }
@@ -286,6 +336,7 @@ impl Host {
             progress: Progress::default(),
             input: Input::default(),
             silent: 0,
+            told: 0,
         });
         // The ship no longer lies in its berth as one of those whose players are away.
         self.park();
@@ -346,7 +397,24 @@ impl Host {
         let Some(book) = &mut self.book else {
             return;
         };
+        let world = &self.arena.world;
         for g in &self.guests {
+            let Some(i) = self.arena.index(g.id) else {
+                continue;
+            };
+            // A lost ship counts as a new one at Carillon, but what was on board never gets there.
+            if matches!(world.flights[i].phase, Phase::Lost(_)) {
+                book.lost(&g.who);
+            }
+            let passed: Vec<_> = book
+                .business(&g.who)
+                .into_iter()
+                .flat_map(|(b, _)| b.to_pass())
+                .filter(|&s| world.inspects(i, s))
+                .collect();
+            for station in passed {
+                book.passed(&g.who, station, now);
+            }
             if let Some(ship) = self.arena.record(g.id) {
                 book.note(&g.who, ship, all);
             }
@@ -392,6 +460,7 @@ impl Host {
         self.ticks = self.ticks.wrapping_add(1);
         let all = self.ticks.is_multiple_of(NOTE);
         self.note(all);
+        self.tell_business();
         if all {
             self.park();
         }
@@ -443,6 +512,14 @@ impl Host {
                 g.progress.done = s.number;
                 g.input = s.input;
                 for order in s.orders {
+                    // What is on board has to find room in the new ship.
+                    let fits = |class| {
+                        let b = self.book.as_ref().and_then(|b| b.business(&g.who));
+                        b.is_none_or(|(b, _)| b.fits(class))
+                    };
+                    if matches!(order, Order::Board(class) if !fits(class)) {
+                        continue;
+                    }
                     self.arena.obey(g.id, order);
                 }
             } else {

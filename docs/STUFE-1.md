@@ -2,7 +2,7 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-89.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-91.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
@@ -16,7 +16,7 @@ Grundsatz: schnell etwas, das Spaß macht, danach wachsen Umfang und Realismus. 
 |---|---|---|
 | 1 | AP-75 Ton | erledigt am 31.12.2026 |
 | 2 | AP-36a Zum Mond und zurück | erledigt am 01.01.2027 |
-| 3 | AP-36b Aufträge und Lohn | gibt einen Grund zu fliegen: annehmen, reisen, andocken, verdienen |
+| 3 | AP-36b Aufträge und Lohn | erledigt am 01.01.2027, mit Konto (AP-90) |
 | 4 | AP-78 Probe Löcher | größter sichtbarer Gewinn im Gefecht. Klappt die Probe nicht, kostet sie wenig |
 | 5 | AP-46 Rückmeldung | die Testspieler brauchen den Knopf |
 | 6 | AP-10 Spaß-Test 🧑 | entscheidet, was in Etappe 2 zuerst kommt |
@@ -37,7 +37,7 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 
 | # | Paket | Warum an dieser Stelle |
 |---|---|---|
-| 12 | AP-36c Einander unterwegs sehen | erst sinnvoll, wenn mehrere reisen |
+| 12 | AP-36c Einander unterwegs sehen, AP-36d Ereignisse und Logbuch | erst sinnvoll, wenn mehrere reisen |
 | 13 | AP-81 Funk mit Lichtgeschwindigkeit | wird mit weiten Reisen spürbar, Grundlage für „Die Jagd“ (Konzept 6.5) |
 | 14 | AP-08 Synchronisation der Reisen | sobald mehrere Geräte dasselbe Schiff befehligen |
 | 15 | AP-82 Triebwerksstrahl | braucht AP-76 und den Hafengang |
@@ -93,10 +93,10 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 
 ## AP-36 Reisen im selben Universum `[ ]` (E-049)
 
-In drei Paketen, jedes für sich spielbar. Das erste, zum Mond und zurück (AP-36a), ist seit dem 01.01.2027 erledigt und steht im Archiv:
+In Paketen, jedes für sich spielbar. Zum Mond und zurück (AP-36a) sowie Aufträge und Lohn (AP-36b) sind seit dem 01.01.2027 erledigt und stehen im Archiv:
 
-- **AP-36b Aufträge und Lohn:** Aufträge, Ereignisse, Morgenbericht und Logbuch der Frachtfahrt gelten für das eigene Schiff. Karte, Brücke, Außenansicht und Logbuch zeigen einen Stand. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
-  **Abnahme:** 🧑 Auftrag annehmen, abliefern, Geld bekommen und es für etwas Sinnvolles ausgeben (Tank, Reparatur).
+- **AP-36d Ereignisse und Logbuch:** Ereignisse, Morgenbericht und Logbuch der Frachtfahrt gelten für das eigene Schiff. Das alte Cockpit (`/cockpit`) geht in der Brücke auf
+  **Abnahme:** 🧑 Morgens lesen, was nachts an Bord geschehen ist.
 - **AP-36c Einander unterwegs sehen:** Schiffe auf Reise sehen einander auf der Karte. Später Begegnungen unterwegs, vorerst nur mit Piraten
   **Abnahme:** 🧑 Zwei Handys, zwei Reisen, eine Karte.
 

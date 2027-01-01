@@ -6,12 +6,14 @@ import type { Passing } from "@/core/combat";
 import { type StationWay, stationWays } from "@/core/room";
 import { factsOf, MOON_PARENT, type SceneKey, type Vec, waysFrom } from "@/core/scene";
 import { type ShipFacts, shipFacts, SortieBody, SortiePhase, SortieStation, type SortieVessel, type ShipModel } from "@/core/sortie";
-import { distance, duration, gForce, num, speed } from "@/format";
+import { credits, distance, duration, gForce, num, speed } from "@/format";
+import { business, jobBoard } from "@/core/trade";
 import type { FocusKey } from "@/scene3d/renderer";
 
 import type { FlightChart } from "./chart";
 import { homeOf, passingStation, stationKey, STATIONS_AT } from "./contacts";
 import { type Mini, SHIP_MINI, VESSEL_MINI } from "./minis";
+import { goalWords } from "./trade";
 import { metres, SHIP_KIND, SHIP_NAME, STATION_NAME, VESSEL_KIND } from "./words";
 
 export interface Entry {
@@ -25,6 +27,8 @@ export interface Entry {
   /** What it goes round, in small letters. */
   orbit?: string;
   station?: SortieStation;
+  /** A job leads there. */
+  goal?: string;
   /** How far away. */
   far?: string;
   /** How it moves against the own ship. */
@@ -203,4 +207,17 @@ export function atHome(et: number, from: Vec, ships: readonly Anchored[]): Group
     ...(ships.length > 0 ? [group("ships", ships.map(({ go, name, model, kind, body }): Entry => ({ id: go, go, name, kind, orbit: orbitAt(body), ...shipEntry(model) })))] : []),
     group("bodies", bodies(waysFrom(from, et), stations)),
   ];
+}
+
+/** The same with what the player has to do at the stations, and what is offered there. `member`: the own ship as it is kept. */
+export function withJobs(groups: Group[], member: string | undefined, unixS: number): Group[] {
+  const mine = member === undefined ? undefined : business(member, unixS);
+  if (!mine) return groups;
+  const told = (e: Entry): Entry => {
+    if (e.station === undefined) return e;
+    const offers = jobBoard(member!, e.station, unixS);
+    const best = Math.max(...offers.map((o) => o.job.pay));
+    return { ...e, goal: goalWords(mine.tasks, e.station), facts: [...e.facts, ["Aufträge dort", `${offers.length}, bis ${credits(best)}`]] };
+  };
+  return groups.map((g) => (g.id === "stations" ? { ...g, entries: g.entries.map(told) } : g));
 }

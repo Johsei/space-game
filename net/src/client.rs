@@ -15,6 +15,7 @@ use sim::combat::Event;
 use sim::person::{Person, Place as Whereto, Shot, wrapped};
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
+use sim::trade::{Business, Deal};
 use sim::{Seconds, Vec3};
 
 use crate::book::{Member, identity};
@@ -86,6 +87,7 @@ pub struct Client {
     pub look: u8,
     id: Option<u32>,
     refused: Option<Refusal>,
+    business: Option<Business>,
     now: Option<State>,
     seen: Option<Snapshot>,
     /// Steps the host has not told about yet.
@@ -119,6 +121,7 @@ impl Client {
             look: 0,
             id: None,
             refused: None,
+            business: None,
             now: None,
             seen: None,
             open: VecDeque::new(),
@@ -230,16 +233,34 @@ impl Client {
             name: self.name.clone(),
             seen: ship.at,
             ship,
+            business: self.business.clone()?,
         })
     }
 
     /// Orders something with the next step.
     pub fn order(&mut self, order: Order) {
         if let Order::Board(class) = order {
+            // The host does not do it either, see there.
+            if self.business.as_ref().is_some_and(|b| !b.fits(class)) {
+                return;
+            }
             self.class = class;
         }
         if self.orders.len() < 8 {
             self.orders.push(order);
+        }
+    }
+
+    /// Money and jobs, as the host has told last; unset in a room.
+    #[must_use]
+    pub fn business(&self) -> Option<&Business> {
+        self.business.as_ref()
+    }
+
+    /// Wants to do business. The answer is a new [`Client::business`], or none if it was not possible.
+    pub fn deal(&mut self, deal: Deal) {
+        if self.id.is_some() {
+            self.letters.push(Ask::Deal(deal).encode());
         }
     }
 
@@ -335,6 +356,7 @@ impl Client {
                 self.setup = self.roster.setup;
             }
             Some(Tell::Snapshot(s)) => self.look(*s),
+            Some(Tell::Business(b)) => self.business = Some(*b),
         }
         true
     }

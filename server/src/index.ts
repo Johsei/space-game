@@ -25,6 +25,10 @@ export default {
     if (what === "health") return Response.json({ ok: true, version: ROOM.version }, { headers: { "Access-Control-Allow-Origin": "*" } });
     const world = what === "room" && CODE.test(code ?? "") ? env.ROOMS
       : what === "universe" && UNIVERSE.test(code ?? "") ? env.UNIVERSES : undefined;
+    // A browser asks first whether it may send the key. That need not wake anybody.
+    if (world === env.UNIVERSES && request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization", "Access-Control-Max-Age": "86400" } });
+    }
     if (world) {
       if (world === env.ROOMS && request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket expected", { status: 426 });
       // The hint counts only for the first call to a world: the players are in Europe.

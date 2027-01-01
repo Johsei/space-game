@@ -11,6 +11,7 @@
 pub mod book;
 pub mod client;
 pub mod host;
+pub mod ledger;
 pub mod message;
 pub mod trial;
 pub mod wire;

@@ -3,6 +3,7 @@
 use net::book::{MEMBERS, Member, identity};
 use net::client::Client;
 use net::host::Host;
+use net::ledger;
 use net::message::{Absent, Refusal};
 use sim::arena::{Mode, Order, Setup};
 use sim::class::Class;
@@ -13,6 +14,10 @@ use sim::passage::Pace;
 use sim::person::{Person, Place, Walk};
 use sim::pilot::{Attitude, Port, Station};
 use sim::sortie::{Input, Phase, Start, State};
+use sim::trade::account::{OPENING, Reason};
+use sim::trade::jobs::{Job, Leg, Load, board};
+use sim::trade::supply::Ware;
+use sim::trade::{Business, Deal};
 use sim::universe::{Record, Whereabouts, axes};
 use sim::{Et, Kilograms, Seconds, Vec3};
 
@@ -145,6 +150,30 @@ impl Server {
 
     fn away(&self, i: usize) -> &[Absent] {
         &self.players[i].0.roster().away
+    }
+
+    /// Money and jobs as this player knows them.
+    fn business(&self, i: usize) -> &Business {
+        self.players[i].0.business().expect("told")
+    }
+
+    fn deal(&mut self, i: usize, deal: Deal) {
+        self.players[i].0.deal(deal);
+        self.run(0.2);
+    }
+
+    /// Waits until the station of this player's ship offers a job like this, and takes it.
+    fn take(&mut self, i: usize, at: Station, like: impl Fn(&Job) -> bool) -> Job {
+        loop {
+            let w = &self.host().arena().world;
+            let now = w.date + w.time;
+            if let Some(job) = board(at, now).into_iter().find(&like) {
+                self.deal(i, Deal::Take(job.id));
+                return job;
+            }
+            self.host.as_mut().unwrap().arena_mut().world.time.0 += HOUR;
+            self.date += HOUR;
+        }
     }
 
     fn kept(&self, name: &str) -> Member {
@@ -465,6 +494,7 @@ fn no_more_than_a_hundred_belong_to_a_universe() {
             id: identity(&format!("secret-{i}")),
             name: format!("Pilot {i}"),
             seen: Et(DATE - 1e4 * i as f64),
+            business: Business::new(Et(DATE)),
             ship: Record::new(Class::ALL[i % 3], Et(DATE - 1e4 * i as f64)),
         };
         s.kept.push((m.id.clone(), m.encode()));
@@ -753,6 +783,7 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
             },
             ..Record::new(Class::Albatross, Et(DATE))
         },
+        business: Business::new(Et(DATE)),
     };
     let text = m.encode();
     println!("{text}");
@@ -780,7 +811,7 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
     assert_eq!(Member::decode(&home.encode()), Some(home.clone()));
 
     // What a later version writes in addition is skipped.
-    let more = format!("cargo 3 crates\n{text}\ncredits 12");
+    let more = format!("cargo 3 crates\n{text}\ncredits 12\nentry 1 5 present\ntask 7");
     assert_eq!(Member::decode(&more), Member::decode(&text));
     // Without these nobody knows whose ship it is, or what.
     for key in ["id", "class", "at"] {
@@ -1038,4 +1069,182 @@ fn a_ship_leaves_for_the_moon_and_is_there_in_the_morning() {
     let morning = s.ship(a);
     assert_eq!(docked(&morning).station, Station::Tidewater);
     assert_eq!(morning.class, Class::Kestrel);
+}
+
+/// Money and jobs (AP-36b, AP-90): the host decides, the player hears of it, and it is kept at once.
+#[test]
+fn a_job_is_taken_at_one_station_and_paid_at_the_other() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let b = s.join("Ben", Class::Kestrel, false);
+    assert_eq!(s.business(a).account.balance, OPENING);
+    let near = |j: &Job| {
+        matches!(j.load, Load::Freight(_, t) if t <= 10)
+            && matches!(j.legs[..], [Leg::Dock(Station::Highwatch)])
+    };
+    let job = s.take(a, Station::Carillon, near);
+    assert_eq!(s.business(a).tasks[0].job, job);
+    assert_eq!(s.kept("Ada").business, *s.business(a));
+    assert!(s.business(b).tasks.is_empty());
+    s.players[a].0.order(Order::Travel(Station::Highwatch));
+    s.run(0.5);
+    let paid = s.business(a).clone();
+    assert_eq!(paid.account.balance.0, OPENING.0 + job.pay.0);
+    assert!(paid.tasks.is_empty());
+    assert_eq!(s.kept("Ada").business, paid);
+    // Whoever comes back hears of it again, also from a new server.
+    s.cut(a);
+    s.cut(b);
+    s.run(HOUR);
+    s.connect(a);
+    assert_eq!(*s.business(a), paid);
+}
+
+/// Everything that can stand in it comes back from the text as it was, and others do not get it.
+#[test]
+fn an_account_is_kept_to_the_last_credit_and_for_its_owner_alone() {
+    let mut b = Business::new(Et(DATE));
+    let mut ship = Record::new(Class::Albatross, Et(DATE));
+    for (n, at) in Station::ALL.into_iter().cycle().take(40).enumerate() {
+        let now = Et(DATE + 2.5 * HOUR * n as f64 + 0.1);
+        ship.place = Whereabouts::Docked(Port::first(at));
+        ship.fuel.0 -= 3_000.0;
+        ship.decoys -= 1;
+        b.docked(at, now);
+        b.deal(Deal::Buy(Ware::ALL[n % 4]), &mut ship, now);
+        for job in board(at, now) {
+            b.deal(Deal::Take(job.id), &mut ship, now);
+        }
+        b.to_pass().collect::<Vec<_>>().into_iter().for_each(|s| {
+            b.passed(s, now);
+        });
+        assert_eq!(ledger::read(&ledger::write(&b), Et(0.0)), b, "{n}");
+        ship.decoys = DECOYS;
+    }
+    let all = &b.account.entries;
+    assert!(all.iter().any(|e| matches!(e.reason, Reason::Job { .. })));
+    assert!(all.iter().any(|e| matches!(e.reason, Reason::Bought(..))));
+    let m = Member {
+        business: b,
+        ..Member::new("x", "Ada", Class::Heron, Et(DATE))
+    };
+    let told = ledger::without(&m.encode());
+    assert!(!told.contains("balance") && !told.contains("entry") && !told.contains("task"));
+    let seen = Member::decode(&told).unwrap();
+    assert_eq!((seen.ship, seen.id), (m.ship, m.id));
+}
+
+#[test]
+fn freight_arrives_with_nobody_on_board_and_is_lost_with_the_ship() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let far = |j: &Job| {
+        matches!(j.load, Load::People(n) if n <= 4) && j.legs == [Leg::Dock(Station::Tidewater)]
+    };
+    let job = s.take(a, Station::Carillon, far);
+    let w = s.sees(a);
+    let plan = w
+        .departure(0)
+        .plan(Station::Tidewater, Pace::Gentle, w.date + w.time);
+    let p = plan.expect("there is a way").passage;
+    let times = (p.ignition, p.arrive);
+    s.players[a]
+        .0
+        .order(Order::Depart(p.goal, times, p.acceleration.0));
+    s.run(1.0);
+    s.cut(a);
+    // From outside one sees it arrive, and the money with it, without a server.
+    let morning = s.kept("Ada").by(Et(p.arrive.0 + 2.0 * HOUR));
+    assert_eq!(morning.business.account.balance.0, OPENING.0 + job.pay.0);
+    let entry = morning.business.account.entries[1];
+    assert!(entry.at.0 >= p.arrive.0 && entry.at.0 < p.arrive.0 + 300.0);
+    s.run(9.0 * HOUR);
+    s.connect(a);
+    s.run(0.3);
+    assert_eq!(
+        s.business(a).account.balance,
+        morning.business.account.balance
+    );
+    assert_eq!(s.business(a).account.entries.len(), 2, "paid once");
+
+    // Back with something for the Earth; the ship is lost on the way.
+    let home = |j: &Job| {
+        matches!(j.load, Load::People(n) if n <= 4) && j.legs == [Leg::Dock(Station::Carillon)]
+    };
+    s.take(a, Station::Tidewater, home);
+    assert_eq!(s.business(a).tasks.len(), 1);
+    // Straight down.
+    s.put(a, Vec3::new(50e3, -300e3, 0.0), Vec3::ZERO);
+    let world = &mut s.host.as_mut().unwrap().arena_mut().world;
+    let ship = &mut world.fight.crafts[0].ship;
+    ship.r = ship.r * (6_380e3 / ship.r.norm());
+    s.run(1.0);
+    assert!(s.business(a).tasks.is_empty());
+    s.run(30.0);
+    assert_eq!(docked(&s.ship(a)).station, Station::Carillon);
+    assert_eq!(
+        s.business(a).account.balance,
+        morning.business.account.balance
+    );
+}
+
+#[test]
+fn a_station_sells_and_a_full_ship_cannot_be_changed_for_a_small_one() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Albatross, true);
+    s.put(a, Vec3::new(50e3, 9e3, 0.0), Vec3::ZERO);
+    s.deal(a, Deal::Buy(Ware::Fuel));
+    assert_eq!(
+        s.business(a).account.balance,
+        OPENING,
+        "nobody sells out here"
+    );
+    s.players[a].0.order(Order::Travel(Station::Carillon));
+    s.run(0.5);
+    // 0.3 of the hull of eleven Kestrels costs 13,200, and there are 2,000: a tenth and a half of 0.3.
+    s.deal(a, Deal::Buy(Ware::Repairs));
+    assert_eq!(s.business(a).account.balance.0, 0);
+    let hull = 0.7 + 0.3 * 2_000.0 / 13_200.0;
+    assert!((s.ship(a).hull - hull).abs() < 1e-9, "{}", s.ship(a).hull);
+    assert!((s.kept("Ada").ship.hull - hull).abs() < 1e-9);
+    let much = |j: &Job| {
+        matches!(j.load, Load::Freight(_, t) if t > 60)
+            || matches!(j.load, Load::People(n) if n > 16)
+    };
+    let job = s.take(a, Station::Carillon, much);
+    for class in [Class::Kestrel, Class::Heron] {
+        s.players[a].0.order(Order::Board(class));
+        s.run(0.5);
+        assert_eq!(s.ship(a).class, Class::Albatross);
+    }
+    s.deal(a, Deal::Drop(job.id));
+    s.players[a].0.order(Order::Board(Class::Kestrel));
+    s.run(0.5);
+    assert_eq!(s.ship(a).class, Class::Kestrel);
+}
+
+/// Looking at a station: near and slow, by the real outline.
+#[test]
+fn an_inspection_counts_near_and_slow() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    s.players[a].0.order(Order::Travel(Station::Highwatch));
+    s.run(0.5);
+    let job = s.take(a, Station::Highwatch, |j| {
+        j.legs[0] == Leg::Pass(Station::Longshore)
+    });
+    let done = |s: &Server| s.business(a).tasks[0].done;
+    // Longshore is 3 km behind, some 130 m long, 65 m at most from its middle.
+    let centre = Station::Longshore.centre();
+    let by = |d| centre + Vec3::new(0.0, 0.0, d);
+    s.put(a, by(600.0), Vec3::ZERO);
+    assert_eq!(done(&s), 0, "too far");
+    s.put(a, by(250.0), Vec3::new(0.0, 25.0, 0.0));
+    assert_eq!(done(&s), 0, "too fast");
+    s.put(a, by(250.0), Vec3::new(0.0, 10.0, 0.0));
+    assert_eq!(done(&s), 1);
+    s.players[a].0.order(Order::Travel(Station::Highwatch));
+    s.run(0.5);
+    let b = s.business(a);
+    assert!(b.tasks.is_empty() && b.account.balance.0 == OPENING.0 + job.pay.0);
 }
