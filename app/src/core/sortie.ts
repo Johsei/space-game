@@ -7,7 +7,7 @@ export {
   RoomKind, ShipWatch, standingLimitMPerS2, shipPlan, stationPlan, quarterPlan, quarterScene, railParts, railSeconds, railStops, type RailStop, type TripView,
   pathOf, SortieBody, type YardChamber, replayTrial, type Lesson, LessonStep, type ParkedShip, type PortScene, type ShipFacts, shipFacts, ShipModel, Sortie, type SortieApproach,
   SortieAttack, SortieClearance, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene, type SortieShip,
-  SortieStart, SortieStation, type SortieVessel, type SortieView, SortieWarning, sortieScene, type TrialScene, trialScene, VesselKind, type Waves,
+  PassageHindrance, PassageLeg, type PassageOffer, PassagePace, type PassageView, SortieStart, SortieStation, type SortieVessel, type SortieView, SortieWarning, sortieScene, type TrialScene, trialScene, VesselKind, type Waves,
 } from "./generated/index";
 
 const FACTS = new Map<ShipModel, ShipFacts>();

@@ -203,7 +203,7 @@ impl Fix {
 
     /// Place and velocity from the middle of the body it belongs to, and how it is turned: in the
     /// axes that `turn` leads to.
-    fn from_body(&self, turn: Attitude) -> (Body, Vec3, Vec3, Attitude) {
+    fn seen_from_body(&self, turn: Attitude) -> (Body, Vec3, Vec3, Attitude) {
         let body = self.body();
         let m = middle(body, self.at);
         (
@@ -217,14 +217,14 @@ impl Fix {
     /// In the axes of a flight that began at `began`, see [`crate::body`].
     #[must_use]
     pub fn in_flight(&self, began: Et) -> (Vec3, Vec3, Attitude) {
-        let (body, r, v, a) = self.from_body(to_stars(self.body(), began).inverse());
+        let (body, r, v, a) = self.seen_from_body(to_stars(self.body(), began).inverse());
         (r + body.centre(), v, a)
     }
 
     /// In the axes of the map: the ecliptic.
     #[must_use]
     pub fn on_map(&self) -> (Body, Vec3, Vec3, Attitude) {
-        self.from_body(to_ecliptic())
+        self.seen_from_body(to_ecliptic())
     }
 }
 
@@ -549,16 +549,35 @@ impl Course {
         )
     }
 
-    /// The way as a line on the map, `points` + 1 places from ignition to the end: from the middle of
-    /// the Earth in the axes of the ecliptic, m.
-    #[must_use]
-    pub fn line(&self, points: u32) -> Vec<Vec3> {
-        let (v, turn) = (&self.voyage, to_ecliptic());
-        let long = v.arrive - v.ignition;
+    /// The way as a line, `points` + 1 places from ignition to the end, from the middle of `body` as
+    /// it stands at `et`, in the axes that `turn` leads to.
+    fn drawn(&self, body: Body, et: Et, turn: Attitude, points: u32) -> Vec<Vec3> {
+        let v = &self.voyage;
+        let (long, here) = (v.arrive - v.ignition, middle(body, et).r);
         (0..=points)
             .map(|i| v.ignition + long * (f64::from(i) / f64::from(points.max(1))))
-            .map(|t| turn.apply(v.path.at(t).r))
+            .map(|t| turn.apply(v.path.at(t).r - here))
             .collect()
+    }
+
+    /// The way as a line on the map at `et`, in the axes and from the middle of the body that
+    /// [`Fix::on_map`] tells for that moment.
+    #[must_use]
+    pub fn line(&self, et: Et, points: u32) -> Vec<Vec3> {
+        self.drawn(self.fix(et).body(), et, to_ecliptic(), points)
+    }
+
+    /// The same in the axes of a flight that began at `began`.
+    #[must_use]
+    pub fn line_in_flight(&self, began: Et, et: Et, points: u32) -> Vec<Vec3> {
+        let body = self.fix(et).body();
+        self.drawn(body, et, to_stars(body, began).inverse(), points)
+    }
+
+    /// How far it is yet.
+    #[must_use]
+    pub fn left(&self, et: Et) -> Meters {
+        Meters((self.fix(et).state.r - self.voyage.destination.state(et).r).norm())
     }
 }
 

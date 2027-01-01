@@ -344,7 +344,7 @@ Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Sp
 | Schäden sitzen an wenigen festen Stellen des Modells | Löcher sind dort, wo es traf | Probe AP-78 |
 | Anzüge im Gefecht sind ein Befehl, die Crew sitzt für Treffer in einem Raum, beim Entern im Anzug entweicht keine Luft | alle im Anzug, Räume verlieren einzeln Druck | AP-80 |
 | Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | AP-81, nicht jetzt |
-| Zum Mond geht es im Flug per Schnellreise | Stunden | mit dem Reisen (AP-36) |
+| Unterwegs zum Mond steuert nur der Bordcomputer, ausgewichen wird nicht | man könnte eingreifen | später 🧑 (E-075). Die Schnellreise bleibt nur zum Testen |
 | Trifft es den Reaktor, explodieren alle Klassen gleich, und der Knall schadet niemandem | je nach Antrieb, vom Ausgehen bis zum Blitz über Kilometer | AP-77, neue Klassen AP-83 |
 | Der Strahl des Triebwerks schadet niemandem | eine Waffe, Abstand an Stationen ist Pflicht | später, AP-82 |
 | Kleine Düsen drehen mit über 10 g am Bug und verbrauchen ein Zehntel | ein Zehntel davon, volle Kosten. „Realistisch“ ist einstellbar | bleibt, macht Spaß. Später überdenken |

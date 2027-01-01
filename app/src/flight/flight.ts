@@ -153,6 +153,11 @@ export abstract class Flight implements FightSource {
   private readonly gone = new Set<Grip>();
   private danger = false;
 
+  /** On a passage the ship's computer flies all the way, whatever the sticks say. */
+  get carried(): boolean {
+    return this.now.passage !== undefined;
+  }
+
   /** Whether one may be anywhere at once here, for testing. */
   get travels(): boolean {
     return false;

@@ -13,6 +13,8 @@ interface Flown {
   rules: HelmRules;
   paused: boolean;
   readonly running: boolean;
+  /** Nobody steers by hand now. */
+  readonly carried: boolean;
   /** The ship is coming to rest by itself. */
   readonly stopping: boolean;
   setInput(source: string, input: CombatInput): void;
@@ -119,7 +121,7 @@ export function useHelm(session: Flown, visible: boolean, onKey?: (code: string)
     const way = latest.current.lever ? leverKeys(keys.current) : 0;
     // Whoever takes over again starts with the engine off.
     if (session.stopping && latest.current.throttle > 0) setLever(0);
-    if (way && session.running) setLever(Math.max(0, Math.min(1, latest.current.throttle + way * passed * 0.9)));
+    if (way && session.running && !session.carried) setLever(Math.max(0, Math.min(1, latest.current.throttle + way * passed * 0.9)));
   };
 
   return { setup, change, look, menu, setMenu, lever, throttle, setLever, grab, stop, thumbs, poll };

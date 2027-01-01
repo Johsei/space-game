@@ -1,9 +1,9 @@
 // German words for the one flight near the Earth. The core only gives facts (E-017).
 import {
-  type ShipFacts, ShipModel, SortieBody, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
+  PassageHindrance, PassageLeg, type PassageOffer, PassagePace, type PassageView, type ShipFacts, ShipModel, SortieBody, type SortieOrbit, SortiePhase, SortieClearance, SortiePointing, SortieStation, type SortieView, SortieWarning, VesselKind,
 } from "@/core/sortie";
 import { Danger, type Passing } from "@/core/combat";
-import { distance } from "@/format";
+import { distance, duration as long, gForce, shortTime } from "@/format";
 
 export const STATION_NAME: Record<SortieStation, string> = {
   [SortieStation.Carillon]: "Carillon", [SortieStation.Highwatch]: "Highwatch", [SortieStation.Longshore]: "Longshore",
@@ -118,6 +118,38 @@ export function alarm(v: SortieView, orbit: SortieOrbit | undefined): { text: st
   if (v.fight.fuel <= 0) return { text: "Tank leer", bad: true };
   if (v.warning === SortieWarning.Approach) return { text: `Annäherung an ${ahead(v)}`, bad: false, calm: true };
   return undefined;
+}
+
+/** The ways to fly between the Earth and the Moon. */
+export const PASSAGE: Record<PassagePace, string> = {
+  [PassagePace.Fast]: "Schnell", [PassagePace.Gentle]: "Schonend", [PassagePace.Coasting]: "Sparsam",
+};
+
+export const HINDRANCE: Record<PassageHindrance, string> = {
+  [PassageHindrance.Here]: "Dort bist du schon.",
+  [PassageHindrance.Far]: "Zu weit weg: Reisen beginnen höchstens 20 km von einer Station.",
+  [PassageHindrance.Close]: "Zu dicht an der Station. Entferne dich ein Stück, oder docke an und starte von dort.",
+  [PassageHindrance.Fast]: "Zu schnell. Halte erst an.",
+  [PassageHindrance.Fuel]: "Dafür reicht der Tank nicht.",
+  [PassageHindrance.NoWay]: "Im Moment findet der Bordcomputer keinen Weg. Versuch es in ein paar Minuten noch einmal.",
+};
+
+/** When it is there and how full the tank is then; the weight on board. */
+export const offerWords = (o: PassageOffer): string[] => [
+  `an ${shortTime(new Date(o.arriveUnixS * 1000), new Date())}, Tank ${Math.round(100 * o.fuelLeft)} %`,
+  `${gForce(o.pushMPerS2)}${o.weightlessS > 600 ? `, schwerelos ${long(o.weightlessS)}` : ""}`,
+];
+
+/** What the ship does on its way, and for how long yet. */
+export function legWords(p: PassageView): string {
+  switch (p.leg) {
+    case PassageLeg.Leaving: return `Ablegen und Abstand gewinnen. Zündung in ${long(Math.max(0, p.ignitionS))}`;
+    case PassageLeg.Burn: return `Beschleunigt noch ${long(p.burnEndS)}. Noch ${distance(p.leftM)}`;
+    case PassageLeg.Coast: return `Schwerelos, Triebwerk aus. Bremst in ${long(p.brakingS)}. Noch ${distance(p.leftM)}`;
+    case PassageLeg.Flip: return "Triebwerk aus. Das Schiff dreht um";
+    case PassageLeg.Braking: return `Bremst noch ${long(p.arriveS)}. Noch ${distance(p.leftM)}`;
+    case PassageLeg.There: return "Angekommen";
+  }
 }
 
 /** What the station has said to the request for a port. */

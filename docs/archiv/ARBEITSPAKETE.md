@@ -916,3 +916,16 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die Luft gilt für das ganze Schiff, noch nicht je Raum (AP-80). Stimmengewirr und Durchsagen in Stationen fehlen, ebenso Hall und Richtung. Das Cockpit der Frachtfahrt behält seinen eigenen, einfacheren Ton.
 
 **Abnahme:** 🧑 Gefecht von der Brücke und von außen: Draußen explodiert es lautlos, das eigene Schiff dröhnt.
+
+## AP-36a Zum Mond und zurück `[x]` (Auftrag von Jojo, 31.12.2026, E-075)
+
+- **Im Universum** steht am Liegeplatz und im Flugmenü „Reise“. Drei Arten stehen zur Wahl, mit Dauer, Ankunft, Schub und Tank: *Schnell* (rund 4 h, 31–40 t von 120 t), *Schonend* (6–8 h, rund 20 t), *Sparsam* (höchstens 11 h, 7–9 t, die meiste Zeit schwerelos). Zurück geht es zu jeder der drei Stationen an der Erde
+- **Ein Tippen genügt:** Das Schiff legt ab, gewinnt Abstand, zündet im richtigen Moment, dreht um, bremst und hält vor der Station. Bis zur Zündung lässt sich abbrechen. Unten steht, was es gerade tut und wie lange noch
+- **Echt bleibt:** Ort, Tempo und Lage jede Sekunde, der echte Stand des Mondes, Verbrauch nach der Raketengleichung, Schwere an Bord nach Schub. Erde und Mond wachsen und schrumpfen im Bild, die Karte zeigt die Linie
+- **Läuft ohne App weiter:** Die Startseite zeigt Ziel und Ankunft. Zwei Minuten nach der Ankunft dockt der Bordcomputer an, wenn niemand da ist
+- **Kern:** `sim::passage`. Eine Reise sind elf Werte, daraus rechnen alle denselben Weg in rund 2 ms
+- **Tests:** `core/tests/passage.rs` (Weg, Abstände, Verbrauch, kein Sprung in Ort und Tempo), `net/tests/universe.rs` (ablegen, Server startet neu, morgens am Mond), `app/test/universe.test.ts`. Angesehen mit `tools/dev/passage.mjs`, das die Uhr vorstellt
+
+**Grenzen:** Unterwegs steuert niemand, ausgewichen wird nicht. Schiffe auf Reise sieht man noch nicht auf der Karte der anderen (AP-36c). Ereignisse, Lohn und Morgenbericht folgen mit AP-36b.
+
+**Abnahme:** 🧑 Abends ablegen und Reise starten, am nächsten Morgen am Mond andocken, ohne das Schiff zu wechseln.

@@ -47,6 +47,7 @@ node tools/dev/room.mjs --shots  # zwei Handys in einem Raum, mit echtem Server 
 node tools/dev/boarding.mjs --shots  # eins entert das Schiff des anderen
 node tools/dev/universe.mjs --shots  # Startseite und zwei Handys in einem Universum
 node tools/dev/map.mjs          # Karte und Startseite ohne Server, auch Kamerafahrten Bild für Bild
+(cd app && node --import tsx ../tools/dev/passage.mjs)  # eine Reise zum Mond in zwei Minuten, mit vorgestellter Uhr
 (cd app && npm run light)     # Licht der Räume neu ausrechnen, nach Änderungen an Räumen, Leuchten, Farben
 tools/dev/pr-wait.sh 28     # wartet auf Merge und Veröffentlichung (im Hintergrund)
 cargo run --release -p lab -- run --voyages 10000   # Zeitraffer-Labor mit Bots

@@ -800,7 +800,7 @@ export class SortieRenderer extends CombatRenderer {
     if (!now) return undefined;
     const turn = (q: Quaternion) => new THREE.Quaternion(q.x, q.y, q.z, q.w);
     return {
-      sun: vec(now.sun), stars: turn(now.stars), ground: turn(now.ground), other: vec(now.other).multiplyScalar(0.001), otherGround: turn(now.otherGround),
+      sun: vec(now.sun), stars: turn(now.stars), ground: turn(now.ground), other: vec(now.other).sub(vec(this.opt.session.now.position)).multiplyScalar(0.001), otherGround: turn(now.otherGround),
     };
   }
 

@@ -90,3 +90,4 @@
 | 31.12.2026 | Wärme, Lichtlaufzeit, echte Treffer | PR #89, nur Doku. Richtung beschlossen (E-073), Antrieb und Wärme überschlagen (§4.2), AP-76 bis AP-82 geplant |
 | 31.12.2026 | Antrieb je Klasse, Reihenfolge | PR #90, nur Doku. Fusion für alle, Unterschiede je Schiffsklasse, offene Pakete in drei Etappen (E-074), AP-83 geplant |
 | 31.12.2026 | Ton nach echten Regeln | PR #91. Draußen still, an Bord Körperschall, Lüftung, Düsen, Klammern, Schritte, Türen und eigene Klänge der Stationen (AP-75) |
+| 01.01.2027 | Zum Mond und zurück | Das eigene Schiff reist im Universum in Echtzeit zwischen Erde und Mond, auch ohne App (AP-36a, E-075) |

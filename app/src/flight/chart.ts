@@ -146,6 +146,8 @@ export class FlightChart {
   get reach(): number {
     const { now, place, view } = this.session;
     if (this.session.hunt?.doneS === undefined && this.session.hunt) return STEALTH_REACH;
+    // On a passage the whole way.
+    if (now.passage) return 2.4 * Math.max(now.passage.leftM, Math.hypot(now.position.x, now.position.y, now.position.z));
     const foes = [...view.missiles, ...view.drones, ...now.ships.filter((s) => !s.friend && s.phase === SortiePhase.Free)]
       .map((x) => x.passing!.distanceM).filter((d) => d < 20_000);
     if (now.threatened && foes.length > 0) return Math.max(3_000, 3 * Math.max(...foes));

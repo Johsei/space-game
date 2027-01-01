@@ -907,7 +907,7 @@ impl State {
     }
 
     /// Brings ship `i` to a free berth of a station, at the Earth or at the Moon, as it is. For
-    /// testing (E-049, E-066): there is no other way to the Moon yet. Who is under fire stays.
+    /// testing (E-049, E-066); the real way is [`Self::depart`]. Who is under fire stays.
     pub fn travel(&mut self, i: usize, station: Station) {
         let there = matches!(self.flights[i].phase, Phase::Docked(p) if p.station == station);
         let lost = matches!(self.flights[i].phase, Phase::Lost(_));
