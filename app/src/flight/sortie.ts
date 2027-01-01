@@ -2,7 +2,7 @@
 // gives the picture a moment between the last two. No physics here.
 import type { Moment } from "@/combat/session";
 import type { CombatEvent, CrewGear } from "@/core/combat";
-import { type HuntLevel, LessonStep, ShipModel, Sortie, SortieBody, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Waves } from "@/core/sortie";
+import { type HuntLevel, LessonStep, ShipModel, Sortie, SortieBody, type SortieAttack, type SortieOrbit, type SortieOrders, SortieStart, type SortieStation, type SortieView, type Troupe, type Waves } from "@/core/sortie";
 
 import type { RoomSkill, RoomSky } from "@/core/room";
 import { botName } from "@/online/words";
@@ -218,6 +218,10 @@ export class SortieSession extends Flight {
       ahead: (1 - t) * step,
       events,
     };
+  }
+
+  protected follow(troupe: Troupe, seconds: number): readonly number[] {
+    return troupe.follow(this.flight, seconds);
   }
 
   private become(next: Handle, smooth = false): void {

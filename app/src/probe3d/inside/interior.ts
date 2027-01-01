@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { type BoatView, type FootView, type GunShot, type NearPerson, type NearPlace, PersonRole, type PlanBreach, railParts, railStops, RoomKind, shipPlan, ShipModel, SortieStation, stationPlan, type TripView } from "@/core/sortie";
 import type { Quaternion } from "@/core/pilot";
 import { outdoors } from "@/flight/roll";
+import { type Bodies } from "@/flight/bodies";
 import { FIGURES } from "@/flight/setup";
 import { ROOM_NAME, SHIP_NAME, STATION_NAME } from "@/flight/words";
 
@@ -108,6 +109,8 @@ export interface Afoot {
   /** Shots with handguns since the last picture, and the pods and suits at hulls (E-064). */
   shots: readonly GunShot[];
   boats: readonly BoatView[];
+  /** How everybody holds themselves (AP-88). */
+  bodies?: Bodies;
   /** The player comes through the hole that this pod or suit has made, 0..1. */
   enters?: { boat: number; ship: number; t: number };
   /** The crew of this ship is, or was, on the other side. */
@@ -969,6 +972,9 @@ export class Interior {
         return [];
       }).filter((q) => !lifted(q.x) || here.kind.layout.cab === undefined || (inCab && q.far < 1.5)).sort((a, b) => a.far - b.far).flatMap(({ x, at, turn, lit }) => {
         const one = this.someone(x, at, turn, near, w);
+        const isPlayer = x.role === PersonRole.Player;
+        w.bodies?.build(isPlayer, x.id, one.figure[0] === "m");
+        one.body = w.bodies?.of(isPlayer, x.id);
         if (x.rides) return [{ ...one, ...this.sits(x, at, turn), lit }];
         return this.climb(one, x, here, w.enters !== undefined) ? [{ ...one, lit }] : [];
       });
@@ -976,6 +982,7 @@ export class Interior {
     // They live in the axes of the place, like the rooms.
     view.planes.forEach((q) => q.applyMatrix4(this.back));
     if (this.still) return;
+    w.bodies?.build(true, w.ship, FIGURES[w.figure]?.[0] === "m");
     this.walkers.update(dt, list, new THREE.Vector3(...looks), view);
     this.fight(dt, w, places, camera, people);
 
@@ -991,7 +998,7 @@ export class Interior {
     this.body.update(dt, {
       at: seat ? new THREE.Vector3(...seat.at) : new THREE.Vector3(me[0], me[1] + foot.upM, me[2]), yaw: seat ? 0 : yaw + Math.atan2(Math.sin(TO_LADDER - yaw), Math.cos(TO_LADDER - yaw)) * w.climbs, eye: new THREE.Vector3(...looks), seat,
       speed: ride ? 0 : foot.adrift ? Math.hypot(x, y, z) : Math.hypot(x, z), low: foot.low, looks: ride ? yaw - ride.looks : seat ? yaw : (yaw - TO_LADDER) * w.climbs, dressed: foot.onFoe ? 1 : this.dressed, weapon: w.weapon,
-      floats: w.floats, pitch: w.pitch, pulls: foot.inReach, climbs: w.climbs,
+      floats: w.floats, pitch: w.pitch, pulls: foot.inReach, climbs: w.climbs, body: w.bodies?.of(true, w.ship),
     });
   }
 

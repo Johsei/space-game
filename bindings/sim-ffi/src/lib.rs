@@ -43,6 +43,7 @@ mod pilot;
 mod scene;
 mod sortie;
 mod traffic;
+mod troupe;
 pub use combat::*;
 pub use game::*;
 pub use glance::*;

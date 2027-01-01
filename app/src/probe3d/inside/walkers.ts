@@ -5,11 +5,12 @@ import * as THREE from "three/webgpu";
 import { PersonDoing } from "@/core/sortie";
 
 import { type Doing, type HandAt, type People, type Person, type PersonKey } from "../people/person";
-import { held, type Vec } from "../people/rig";
+import { chestOf, held, type Posture, type Vec } from "../people/rig";
 import { MUZZLE, Things } from "../people/things";
+import type { BodyNow } from "@/flight/bodies";
 import type { QualityKey } from "../quality";
 import type { Lit } from "./light";
-import { AFLOAT, climb, drift, grip, type Stance, stance } from "./poses";
+import { AFLOAT, climb, drift, grip, SHOULDER, SINK, type Stance, stance } from "./poses";
 import { LADDER } from "./rooms";
 
 /** Somebody as the picture needs them: all in the axes of the place where the player is. */
@@ -38,6 +39,8 @@ export interface Someone {
   up: number;
   low: number;
   loading: boolean;
+  /** How the core says that they move (AP-88); whoever sits has none. */
+  body?: BodyNow;
   /** They wear a suit. */
   suit: boolean;
   /** Of the room they are in. */
@@ -108,8 +111,10 @@ interface Shown {
   /** What they did before, and for how long they have done something else, s. */
   before: PersonDoing;
   since: number;
-  /** How far they lie, 0..1. */
+  /** How far they lie, 0..1, if nobody has worked out how they fall. */
   lying: number;
+  /** How much of their computed body counts, 0..1: on a bench or a ladder the recorded pose does. */
+  moved: number;
   gun?: THREE.Object3D;
   cup?: THREE.Object3D;
   suited: boolean;
@@ -117,7 +122,20 @@ interface Shown {
   away: number;
 }
 
-const [EULER, UP] = [new THREE.Euler(), new THREE.Vector3()];
+const [EULER, UP, BACK] = [new THREE.Euler(), new THREE.Vector3(), new THREE.Quaternion()];
+
+/** What hands do comes on top of a computed body: they move along with its chest, except at a desk or a handle. */
+function computed(body: Posture, act: Doing, s: Pick<Shown, "doing" | "floats" | "low" | "speed" | "pitch"> & { person?: Pick<Person, "sex"> }): Doing {
+  const { share } = body;
+  const rest = { low: (act.low ?? 0) * (1 - share), lean: act.lean && [act.lean[0] * (1 - share), act.lean[1] * (1 - share)] as const };
+  if (body.limp) return { body, ...rest };
+  const look = act.look ?? { at: [0, 1.6 + 5 * Math.sin(0.8 * s.pitch), 5 * Math.cos(0.8 * s.pitch)] as Vec, share };
+  if (s.doing === PersonDoing.Work || s.doing === PersonDoing.Brace) return { ...act, ...rest, look, body };
+  const chest = chestOf(body);
+  const nominal = [0, SHOULDER[s.person?.sex ?? "f"] - (s.floats > 0.4 ? AFLOAT : 1.12 * SINK * s.low), 0.16 * s.low];
+  const along = (h?: HandAt): HandAt | undefined => h && { ...h, at: [0, 1, 2].map((i) => h.at[i] + (chest[i] - nominal[i]) * share) as unknown as Vec };
+  return { ...act, ...rest, look, body, left: along(act.left), right: along(act.right) };
+}
 
 /** Somebody not seen for so long is forgotten, s. */
 const AWAY_S = 60;
@@ -173,7 +191,7 @@ export class Walkers {
       if (!s) {
         const made: Shown = {
           at: p.at.clone(), turn: p.turn.clone(), floats: p.adrift ? 1 : 0, along: 0, climbs: p.climbs ? 1 : 0, yaw: p.yaw, speed: p.speed, pitch: p.pitch, low: p.low, time: 40 * Math.random(), doing: p.doing, before: p.doing, since: 9,
-          lying: p.doing === PersonDoing.Down ? 1 : 0, suited: false, away: 0,
+          lying: p.doing === PersonDoing.Down ? 1 : 0, moved: p.body ? 1 : 0, suited: false, away: 0,
         };
         s = made;
         this.all.set(p.key, made);
@@ -197,7 +215,8 @@ export class Walkers {
       s.climbs = THREE.MathUtils.clamp(s.climbs + (p.climbs ? dt : -dt) / GRAB_S, 0, 1);
       const goal = p.climbs ? TO_LADDER : p.yaw;
       const turn = Math.atan2(Math.sin(goal - s.yaw), Math.cos(goal - s.yaw));
-      s.yaw += turn * (1 - Math.exp(-dt * 9));
+      if (p.body && !p.climbs) s.yaw = p.body.face;
+      else s.yaw += turn * (1 - Math.exp(-dt * 9));
       s.speed += (p.speed - s.speed) * (1 - Math.exp(-dt * 8));
       s.pitch += (p.pitch - s.pitch) * (1 - Math.exp(-dt * 12));
       s.low += (p.low - s.low) * (1 - Math.exp(-dt * 14));
@@ -205,7 +224,9 @@ export class Walkers {
       s.since += dt;
       if (p.doing !== s.doing) [s.before, s.doing, s.since] = [s.doing, p.doing, 0];
       const down = s.doing === PersonDoing.Down;
-      s.lying = THREE.MathUtils.clamp(s.lying + (down ? dt : -dt) / FALL_S, 0, 1);
+      const moves = p.body !== undefined && p.seat === undefined && (s.doing !== PersonDoing.Sit || s.speed > WALK);
+      s.moved = THREE.MathUtils.clamp(s.moved + (moves ? dt : -dt) / CHANGE_S, 0, 1);
+      s.lying = p.body ? 0 : THREE.MathUtils.clamp(s.lying + (down ? dt : -dt) / FALL_S, 0, 1);
       s.away = 0;
       const { person } = s;
       if (!person) continue;
@@ -219,20 +240,24 @@ export class Walkers {
       // They fall on their back, the feet where they stood; afloat they turn about their middle and lie along their way.
       const fall = s.lying * s.lying * (3 - 2 * s.lying);
       const floats = THREE.MathUtils.smoothstep(s.floats, 0, 1);
-      const tip = floats * (0.75 * s.pitch - 0.35 * Math.min(1, s.speed) + 0.07 * Math.sin(0.5 * s.time));
-      group.quaternion.setFromEuler(EULER.set(-0.5 * Math.PI * fall - tip, s.yaw + Math.PI, 0.06 * floats * Math.sin(0.37 * s.time), "YXZ")).premultiply(s.turn);
+      const tip = p.body ? 0 : floats * (0.75 * s.pitch - 0.35 * Math.min(1, s.speed) + 0.07 * Math.sin(0.5 * s.time));
+      group.quaternion.setFromEuler(EULER.set(-0.5 * Math.PI * fall - tip, s.yaw + Math.PI, p.body ? 0 : 0.06 * floats * Math.sin(0.37 * s.time), "YXZ")).premultiply(s.turn);
       const up = UP.set(0, 1, 0).applyQuaternion(s.turn);
-      group.position.copy(s.at).addScaledVector(up, p.up + (p.seat?.up ?? 0) + 0.13 * fall + floats);
+      group.position.copy(s.at).addScaledVector(up, (p.body ? 0 : p.up + floats) + (p.seat?.up ?? 0) + 0.13 * fall);
       ball.center.copy(s.at).addScaledVector(up, 0.9);
-      group.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(group.quaternion), -floats);
+      if (!p.body) group.position.addScaledVector(up.set(0, 1, 0).applyQuaternion(group.quaternion), -floats);
       group.updateMatrixWorld();
       if (!view.intersectsSphere(ball)) continue;
       // Whoever stands close to them is looked at.
       const way = group.worldToLocal(eye.clone());
       const busy = [PersonDoing.Down, PersonDoing.Aim, PersonDoing.Guard, PersonDoing.Yield, PersonDoing.Work].includes(s.doing);
       const seen = !busy && s.speed < WALK && way.length() < 3.5 && way.z > 0.4;
-      const act = this.act(s, person, p);
-      animate(person, dt, { speed: p.adrift || p.climbs ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
+      const share = THREE.MathUtils.smoothstep(s.moved, 0, 1) * (1 - THREE.MathUtils.smoothstep(s.climbs, 0, 1));
+      // The place they are drawn at comes after the one the body was worked out for.
+      const behind = p.at.clone().sub(s.at).applyQuaternion(BACK.copy(group.quaternion).conjugate());
+      const body = p.body && share > 0 ? { joints: p.body.joints, limp: p.body.limp, shift: behind.toArray() as Vec, share } : undefined;
+      const act = body ? computed(body, this.act(s, person, p), s) : this.act(s, person, p);
+      animate(person, dt, { speed: p.adrift || p.climbs || body?.share === 1 ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
       if (s.suited) person.wear(p.suit ? 1 : 0);
     }
   }
@@ -243,7 +268,8 @@ export class Walkers {
     if (s.floats > 0.4 && !armed && s.doing !== PersonDoing.Down) {
       person.take(undefined);
       const { left, right, low, lean } = drift(person.sex, s.time, Math.min(1, s.speed / 0.8), s.along);
-      const share = THREE.MathUtils.smoothstep(s.floats, 0.4, 1);
+      // Arms hang in the air by themselves; only to get on they have to do something.
+      const share = THREE.MathUtils.smoothstep(s.floats, 0.4, 1) * (p.body ? THREE.MathUtils.smoothstep(s.speed, 0.3, 0.8) : 1);
       return { left: { ...left!, share }, right: { ...right!, share }, low: low! * share, lean };
     }
     if (s.climbs > 0 && !armed && s.doing !== PersonDoing.Down) {
@@ -316,7 +342,6 @@ function open(person: Person, body: THREE.BufferGeometry, more = 0): THREE.Buffe
 
 /** How high the eyes are over the soles, m. */
 const SIGHT_UP = { f: 1.56, m: 1.66 } as const;
-const BACK = new THREE.Quaternion();
 
 /** The player's own body as it is in this picture: in the axes of `OwnBody.hang`. */
 export interface Own {
@@ -339,6 +364,8 @@ export interface Own {
   pulls: boolean;
   /** How firmly they hold a ladder, 0..1. */
   climbs: number;
+  /** How the core says that they move; nothing in a seat. */
+  body?: BodyNow;
 }
 
 /** The player's own body: all of it but the head, which would be in the way of the eyes. */
@@ -355,6 +382,7 @@ export class OwnBody {
   private time = 0;
   private along = 0;
   private pulls = 0;
+  private moved = 0;
   private readonly gun: THREE.Object3D;
   private drawn = 0;
 
@@ -404,7 +432,7 @@ export class OwnBody {
     this.group.quaternion.copy(turn);
   }
 
-  update(dt: number, { at, yaw, speed, eye, low, seat, looks, dressed, weapon, floats, pitch, pulls, climbs }: Own): void {
+  update(dt: number, { at, yaw, speed, eye, low, seat, looks, dressed, weapon, floats, pitch, pulls, climbs, body }: Own): void {
     const { person } = this;
     if (!person) return;
     this.time += dt;
@@ -418,7 +446,7 @@ export class OwnBody {
     const back = seat ? seat.back : (0.19 - 0.13 * this.drawn - 0.07 * (weapon?.aimed ?? 0)) * (1 - 0.75 * climbs);
     const stands = new THREE.Vector3(at.x + back * Math.sin(yaw), at.y + (seat?.up ?? 0), at.z + back * Math.cos(yaw));
     // Afloat the body hangs from the eyes and follows them only partly up and down: so one sees one's own legs behind one.
-    const tip = seat ? 0 : floats * 0.6 * pitch;
+    const tip = seat || body ? 0 : floats * 0.6 * pitch;
     person.group.quaternion.setFromEuler(EULER.set(-tip, yaw + Math.PI, 0, "YXZ"));
     const below = new THREE.Vector3(0, SIGHT_UP[person.sex] - AFLOAT, back + 0.05).applyQuaternion(person.group.quaternion);
     person.group.position.copy(stands).lerp(eye.clone().sub(below), seat ? 0 : floats);
@@ -434,7 +462,19 @@ export class OwnBody {
       const from = floats > 0 ? eye.clone().sub(person.group.position).applyQuaternion(BACK.copy(person.group.quaternion).conjugate()) : new THREE.Vector3(0, eye.y - at.y, back);
       Object.assign(act, this.hands({ ...weapon, pitch: weapon.pitch - tip }, from));
     } else person.take(undefined);
-    animate(person, dt, { speed: this.speed * (1 - floats) * (1 - climbs), seat }, act);
+    this.moved = THREE.MathUtils.clamp(this.moved + (body && !seat ? dt : -dt) / CHANGE_S, 0, 1);
+    const share = this.moved * (1 - climbs);
+    if (body && !seat && share > 0) {
+      // The eyes stay where the core has them, and the chest right below them: the legs make up for it.
+      const c = chestOf({ joints: body.joints, shift: [0, 0, 0] });
+      const e = eye.clone().sub(person.group.position).applyQuaternion(BACK.copy(person.group.quaternion).conjugate());
+      const hangs = [0, 1, 2].map((i) => e.getComponent(i) - c[i] - [0, 0.23, 0.17][i]);
+      const shift = [0, 1, 2].map((i) => THREE.MathUtils.lerp(i === 1 ? 0 : -c[i], hangs[i], floats)) as unknown as Vec;
+      act.body = { joints: body.joints, limp: body.limp, shift, share };
+      act.low = act.low! * (1 - share);
+      if (!weapon && floats > 0) for (const h of [act.left, act.right]) if (h) h.share *= this.pulls;
+    }
+    animate(person, dt, { speed: act.body?.share === 1 ? 0 : this.speed * (1 - floats) * (1 - climbs), seat }, act);
     // The helmet would only be a rim around the picture.
     person.wear(Math.min(1, dressed));
     const [x, y, z] = person.rig.joint("Neck");

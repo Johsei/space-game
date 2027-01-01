@@ -132,6 +132,8 @@ export class Bridge implements Inner {
   private readonly others: (() => void)[] = [];
   private readonly theirCrews: { crew: Crew; group: THREE.Group }[] = [];
   private stride = 0;
+  /** Height of the own hips on average, m. */
+  private level = 0.9;
   /** How firmly the player holds a ladder, 0..1. */
   private climbs = 0;
   private standing = 0;
@@ -470,7 +472,7 @@ export class Bridge implements Inner {
     this.fallen = THREE.MathUtils.clamp(this.fallen + (foot.outS > 0 ? dt : -dt) / 0.6, 0, 1);
     const height = THREE.MathUtils.lerp(rise - SINK * foot.low, 0.3, THREE.MathUtils.smoothstep(this.fallen, 0, 1));
     this.floats = THREE.MathUtils.clamp(this.floats + (foot.adrift ? dt : -dt) / FLOAT_S, 0, 1);
-    const stands = new THREE.Vector3(at.z, at.y + foot.upM + height + BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride), -at.x);
+    const stands = new THREE.Vector3(at.z, at.y + foot.upM + height + this.bob(w, speed, dt), -at.x);
     // On a ladder the weight goes from one side to the other, once for two rungs.
     this.climbs = THREE.MathUtils.clamp(this.climbs + (foot.climbsUp !== undefined ? dt : -dt) / 0.3, 0, 1);
     const swing = Math.sin((Math.PI * at.y) / LADDER.rung) * this.climbs;
@@ -481,6 +483,15 @@ export class Bridge implements Inner {
     const sight = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const afloat = new THREE.Vector3(at.z, at.y + 1, -at.x).addScaledVector(sight, 0.2);
     return this.stood.copy(this.step(stands.lerp(afloat, THREE.MathUtils.smoothstep(this.floats, 0, 1)), dt));
+  }
+
+  /** The head goes up and down with the hips (AP-88), only less: a neck makes up for some of it, and stomachs are thankful. */
+  private bob({ bodies, ship, foot }: Walk, speed: number, dt: number): number {
+    const own = foot.adrift || foot.climbsUp !== undefined ? undefined : bodies?.of(true, ship);
+    if (!own || own.limp) return BOB * Math.min(1, speed / 1.5) * Math.sin(this.stride);
+    const high = own.joints[1] - foot.upM;
+    this.level += (high - this.level) * (1 - Math.exp(-3 * dt));
+    return THREE.MathUtils.clamp(0.55 * (high - this.level), -0.04, 0.04);
   }
 
   /** On the way into a cabin or out of it: through its door, not through its wall. */

@@ -36,6 +36,9 @@
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         stroll:25,0;27,0             on foot (after `tap:walk-stand`): to these places x,z in the plan of core/src/inside.rs
 //         eyes:180,-10                 where to look on foot: degrees to the left of the nose or port, and up
+//         watch:me,3,90,0.2            on foot, the camera 3 m beside the player (degrees round them from the nose or port to
+//                                      the left, and how far above their middle, m); `walker` is whoever walks about nearest,
+//                                      a number the person with this id; without anything back to the own eyes
 //         ride:down | ride:up          the lift, up to its next stop
 //         order:{"autopilot":true}     orders to the ship's computer (SortieOrders)
 //         tap:flight-map               a button by its testID; opens the menu if it is in there
@@ -757,6 +760,30 @@ try {
     } else if (what === "eyes") await page.evaluate(([yaw, pitch]) => {
       Object.assign(R.stroll, { yaw: yaw * Math.PI / 180 - S.now.foot.turnedRad, pitch: (pitch ?? 0) * Math.PI / 180 });
     }, arg.split(",").map(Number));
+    else if (what === "watch") await page.evaluate(([who, far, deg, high]) => {
+      R.spied = { who, far: Number(far ?? 3), rad: Number(deg ?? 90) * Math.PI / 180, high: Number(high ?? 0.2) };
+      const { bridge } = R;
+      if (bridge.usual) return;
+      bridge.usual = bridge.around.bind(bridge);
+      bridge.around = (w, dt, ...rest) => {
+        const o = R.spied;
+        const people = S.now.foot.people;
+        const away = (p) => Math.hypot(p.at.x - w.at.x, 3 * (p.at.y - w.at.y), p.at.z - w.at.z);
+        if (o.who === "walker") o.who = people.filter((p) => Math.hypot(p.velocity.x, p.velocity.z) > 0.5).sort((a, b) => away(a) - away(b))[0]?.id ?? "walker";
+        const at = o.who === "me" ? w.at : people.find((p) => p.id === Number(o.who))?.at;
+        if (at) {
+          // Softly, or the camera would hide every jerk
+          o.at = o.at ? o.at.lerp(R.dir.clone().set(at.x, at.y, at.z), 1 - Math.exp(-12 * dt)) : R.dir.clone().set(at.x, at.y, at.z);
+          const room = (x, y, z) => R.dir.clone().set(z, y, -x).applyMatrix4(bridge.interior.frame);
+          const cam = bridge.camera;
+          cam.up.copy(room(0, 1, 0)).sub(room(0, 0, 0));
+          cam.position.copy(room(o.at.x + o.far * Math.cos(o.rad), o.at.y + 1 + o.high, o.at.z - o.far * Math.sin(o.rad)));
+          cam.lookAt(room(o.at.x, o.at.y + 0.95, o.at.z));
+          cam.updateMatrixWorld();
+        }
+        bridge.usual(w, dt, ...rest);
+      };
+    }, arg ? arg.split(",") : ["nobody"]);
     else if (what === "ride") await page.evaluate((up) => {
       S.ride(up);
       for (let i = 0; i < 400; i++) S.advance(0.05);

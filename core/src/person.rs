@@ -469,7 +469,7 @@ impl Person {
     }
 
     /// What pulls at them, m/s².
-    fn felt(&self, motion: &Motion) -> Vec3 {
+    pub(crate) fn felt(&self, motion: &Motion) -> Vec3 {
         motion.felt(self.r + MIDDLE, self.v)
     }
 

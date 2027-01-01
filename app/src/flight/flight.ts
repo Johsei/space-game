@@ -7,10 +7,11 @@ import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
   type BoatView, footScene, type FootScene, type FootWalk, type GunShot, type Hunt, type Lesson, SortieClearance, SortieMark, type SortieOrbit, type SortieOrders, SortiePhase, SortiePointing, SortieReference, type SortieScene,
-  sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView, type TripView,
+  sortieScene, type SortieShip, SortieStation, type ShipModel, type SortieView, type TripView, type Troupe,
 } from "@/core/sortie";
 
 import { blend, turn } from "./blend";
+import { Bodies } from "./bodies";
 import { boardersOf, inCall, markOf, stationKey, stationOf, STATIONS_AT } from "./contacts";
 import { hunted } from "./stealth";
 import { DEFAULT_SETUP, rulesOf } from "./setup";
@@ -136,6 +137,8 @@ export abstract class Flight implements FightSource {
   gunOut = false;
   /** Shots with handguns since the last picture. */
   shots: GunShot[] = [];
+  /** How everybody around the player holds themselves (AP-88); nothing until a picture has asked for it. */
+  bodies?: Bodies;
   /** Which of the `FIGURES` the player is. */
   figure = 0;
   /** Drones and ships marked for guided missiles. */
@@ -205,6 +208,16 @@ export abstract class Flight implements FightSource {
   nameOf(_id: number): string {
     return "";
   }
+
+  /** The bodies go on by `dt`, s: once a picture, for whoever shows them. */
+  move(dt: number): Bodies {
+    this.bodies ??= new Bodies();
+    this.bodies.step(this.shots, (troupe) => this.follow(troupe, this.alone && (this.paused || this.waiting) ? 0 : dt));
+    return this.bodies;
+  }
+
+  /** Asks the core for it. */
+  protected abstract follow(troupe: Troupe, seconds: number): readonly number[];
 
   /** Which of the `FIGURES` the player of the ship with this number is. */
   figureAt(_id: number): number {

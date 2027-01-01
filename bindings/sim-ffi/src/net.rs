@@ -11,7 +11,7 @@ use net::message::Refusal;
 use sim::arena::{self, Mode, Order, Pilot, SEATS, Setup};
 use sim::body::Body;
 use sim::bots::Skill;
-use sim::sortie::Input;
+use sim::sortie::{Input, State};
 use sim::time::{et_to_unix, unix_to_et};
 use sim::units::{Et, Radians, Seconds, UnixTime};
 use sim::universe::{Sky, lit};
@@ -375,7 +375,20 @@ pub struct RoomView {
 
 /// A player in a room or a universe.
 #[derive(uniffi::Object)]
-pub struct RoomClient(Mutex<Client>);
+pub struct RoomClient(
+    Mutex<Client>,
+    /// What [`RoomClient::view`] has shown last.
+    Mutex<Option<State>>,
+);
+
+impl RoomClient {
+    /// Does something with what was shown last, and with the number of the own ship in it.
+    pub(crate) fn with_shown<T>(&self, f: impl FnOnce(&State, usize) -> T) -> Option<T> {
+        let s = open(&self.1);
+        let s = s.as_ref()?;
+        Some(f(s, s.fight.index(s.own)?))
+    }
+}
 
 #[uniffi::export]
 impl RoomClient {
@@ -383,12 +396,8 @@ impl RoomClient {
     #[uniffi::constructor]
     #[must_use]
     pub fn join(key: String, name: String, model: ShipModel, setup: RoomSetup) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(Client::new(
-            &key,
-            &name,
-            model.into(),
-            setup.into(),
-        ))))
+        let client = Client::new(&key, &name, model.into(), setup.into());
+        Arc::new(Self(Mutex::new(client), Mutex::default()))
     }
 
     /// A player of a universe. The key is the way to the own ship, on any device. `model` is for
@@ -398,7 +407,7 @@ impl RoomClient {
     #[must_use]
     pub fn universe(key: String, name: String, model: ShipModel, found: bool) -> Arc<Self> {
         let client = Client::universe(&key, &name, model.into(), found);
-        Arc::new(Self(Mutex::new(client)))
+        Arc::new(Self(Mutex::new(client), Mutex::default()))
     }
 
     /// A connection is there, the first or a new one.
@@ -566,7 +575,9 @@ impl RoomClient {
         s.fight.happenings = c.events();
         let events = sortie::events_of(&s, me).collect();
         let shots = c.shots();
-        Some(sortie::view(&s, me, events, &shots))
+        let view = sortie::view(&s, me, events, &shots);
+        *open(&self.1) = Some(s);
+        Some(view)
     }
 
     /// The orbit of the own ship as `points` + 1 places.

@@ -1059,6 +1059,7 @@ export class SortieRenderer extends CombatRenderer {
     const attitude = this.placeAttitude(view);
     const { now } = session;
     const { foot, feet, shots } = this.afoot;
+    const bodies = session.move(dt);
     bridge.update(dt, {
       attitude, sun: this.sun, sunAt: this.backdrop.sun.value, up: this.sky.up, earth: this.earthshine.groundColor,
       earthPower: this.earthshine.intensity, thrust, shake: this.shake, hurried: this.hurried,
@@ -1066,7 +1067,7 @@ export class SortieRenderer extends CombatRenderer {
       foot, at: feet.at, ship: session.view.id, model: now.model, figure: session.figure, figures: (id) => session.figureAt(id),
       yaw: this.stroll.yaw + now.foot.turnedRad + session.around.lag, trip: session.around.trip, pitch: this.stroll.pitch + now.foot.tippedRad,
       enters: this.hole && !this.rides ? { ...this.hole, t: (this.time - this.hole.at) / ENTER_S } : undefined,
-      shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
+      bodies, shots, boats: session.around.boats, hostile: (id) => now.ships.some((s) => s.id === id && (!s.friend || s.prize)),
     });
   }
 
