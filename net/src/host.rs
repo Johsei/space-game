@@ -333,7 +333,7 @@ impl Host {
                 class: m.ship.class,
                 port: match m.ship.place {
                     Whereabouts::Docked(port) => Some(port),
-                    Whereabouts::Free { .. } => None,
+                    Whereabouts::Free { .. } | Whereabouts::Passage(_) => None,
                 },
                 seen: m.seen,
             })

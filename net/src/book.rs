@@ -5,9 +5,10 @@ use sha2::{Digest, Sha256};
 use sim::body::Body;
 use sim::class::Class;
 use sim::helm::TANK;
+use sim::passage::Passage;
 use sim::pilot::{Attitude, Port, Station};
 use sim::universe::{Record, Whereabouts};
-use sim::{Et, Kilograms, Vec3};
+use sim::{Et, Kilograms, MetersPerSecondSquared, Vec3};
 
 use crate::message::{Refusal, clean};
 
@@ -95,8 +96,10 @@ impl Book {
         };
         let old = p.member.ship;
         let port = |s: &Record| match s.place {
-            Whereabouts::Docked(port) => Some(port),
-            Whereabouts::Free { .. } => None,
+            Whereabouts::Docked(port) => (Some(port), None),
+            Whereabouts::Free { .. } => (None, None),
+            // From the first moment on it goes on without its player.
+            Whereabouts::Passage(p) => (None, Some(p)),
         };
         let turned = (old.class, old.lost, port(&old)) != (ship.class, ship.lost, port(&ship));
         if turned || all && old != (Record { at: old.at, ..ship }) {
@@ -227,6 +230,25 @@ impl Member {
                 format!("attitude {} {}", a.w, three(a.v)),
                 format!("goal {}", name(&STATIONS, &goal)),
             ]),
+            Whereabouts::Passage(p) => {
+                lines.extend([
+                    format!("passage {}", name(&STATIONS, &p.goal)),
+                    format!("place {}", three(p.from)),
+                    format!("attitude {} {}", p.attitude.w, three(p.attitude.v)),
+                    format!("depart {}", p.depart.0),
+                    format!("ignite {}", p.ignition.0),
+                    format!("arrive {}", p.arrive.0),
+                    format!("push {}", p.acceleration.0),
+                    format!("tank {}", p.fuel.0),
+                ]);
+                if let Some(port) = p.port {
+                    lines.push(format!(
+                        "from {} {}",
+                        name(&STATIONS, &port.station),
+                        port.berth
+                    ));
+                }
+            }
         }
         lines.join("\n")
     }
@@ -250,22 +272,41 @@ impl Member {
         let at = Et(one("at")?);
         let new = Record::new(named(&CLASSES, get("class")?)?, at);
         let station = |key: &str| get(key).and_then(|x| named(&STATIONS, x));
-        let docked = get("docked").and_then(|x| {
-            let (station, berth) = x.split_once(' ')?;
+        let port = |key: &str| {
+            let (station, berth) = get(key)?.split_once(' ')?;
             let (station, berth) = (named(&STATIONS, station)?, berth.parse().ok()?);
             (berth < station.berths()).then_some(Port { station, berth })
-        });
-        let free = || {
+        };
+        let attitude = || {
             let [w, x, y, z] = get("attitude").and_then(numbers::<4>)?;
             let v = Vec3::new(x, y, z);
             let n = (w * w + v.dot(v)).sqrt();
+            // One that is right already stays as it is, to the last bit.
+            let n = if (n - 1.0).abs() < 1e-9 { 1.0 } else { n };
+            (n > 0.5).then(|| Attitude { w: w / n, v: v / n })
+        };
+        let passage = || {
+            let p = Passage {
+                goal: station("passage")?,
+                port: port("from"),
+                from: three("place")?,
+                attitude: attitude()?,
+                depart: Et(one("depart")?),
+                ignition: Et(one("ignite")?),
+                arrive: Et(one("arrive")?),
+                acceleration: MetersPerSecondSquared(one("push")?),
+                fuel: Kilograms(one("tank")?.clamp(0.0, TANK.0)),
+            };
+            Some(Whereabouts::Passage(p))
+        };
+        let free = || {
             Some(Whereabouts::Free {
                 body: get("near")
                     .and_then(|x| named(&BODIES, x))
                     .unwrap_or(Body::Earth),
                 r: three("place")?,
                 v: three("speed")?,
-                attitude: (n > 0.5).then(|| Attitude { w: w / n, v: v / n })?,
+                attitude: attitude()?,
                 goal: station("goal").unwrap_or(Station::Carillon),
             })
         };
@@ -280,8 +321,9 @@ impl Member {
                 stock: count("magazine").unwrap_or(new.stock).min(new.stock),
                 decoys: count("decoys").unwrap_or(new.decoys).min(new.decoys),
                 lost: count("lost").unwrap_or(0),
-                place: docked
+                place: port("docked")
                     .map(Whereabouts::Docked)
+                    .or_else(passage)
                     .or_else(free)
                     .unwrap_or(new.place),
                 ..new

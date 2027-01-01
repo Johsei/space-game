@@ -5,7 +5,7 @@
 //! Being away never costs anything (architecture rule 5). After a short break the ship is where
 //! it was. After a longer one its computer has docked it where it was heading if the stations were
 //! near; on an orbit it simply goes on, unless that leads into the air or out of reach: then it is
-//! home at Carillon.
+//! home at Carillon. On the way to the other body it goes on and arrives, see [`crate::passage`].
 //!
 //! **Frame.** A place under way is kept as the stations see it, in the *station frame* of
 //! [`crate::pilot`], which turns with their orbit. Together with the date it is a place among
@@ -21,6 +21,7 @@ use crate::constants::{OBLIQUITY_J2000, PI};
 use crate::ephemeris::{EphemerisError, solve_kepler};
 use crate::helm::TANK;
 use crate::moon;
+use crate::passage::{Fix, Passage};
 use crate::pilot::Attitude;
 use crate::region::{Place, earth_rotation_angle};
 use crate::scene::earth_state;
@@ -151,6 +152,8 @@ pub enum Whereabouts {
         /// The station its player wants to dock at next.
         goal: Station,
     },
+    /// On its way from one body to the other.
+    Passage(Passage),
 }
 
 /// Something as the map has it: from the centre of the Earth, in the axes of [`crate::scene`].
@@ -166,6 +169,23 @@ pub struct Seen {
     pub v: Vec3,
     /// How it is turned.
     pub attitude: Attitude,
+}
+
+impl From<Fix> for Seen {
+    fn from(fix: Fix) -> Self {
+        let (body, near, v, attitude) = fix.on_map();
+        let r = match body {
+            Body::Earth => near,
+            Body::Moon => near + to_ecliptic().apply(moon::geocentric_position(fix.at)),
+        };
+        Self {
+            body,
+            near,
+            r,
+            v,
+            attitude,
+        }
+    }
 }
 
 impl Seen {
@@ -230,7 +250,7 @@ fn on_map(now: Et, body: Body, (r, v): (Vec3, Vec3), attitude: Attitude) -> Seen
 }
 
 /// Turn from the equatorial axes to those of the ecliptic, both of J2000.
-fn to_ecliptic() -> Attitude {
+pub(crate) fn to_ecliptic() -> Attitude {
     Attitude::about(Vec3::new(1.0, 0.0, 0.0), OBLIQUITY_J2000).inverse()
 }
 
@@ -301,6 +321,10 @@ impl Record {
                 attitude,
                 ..
             } => on_map(self.at, body, (r, v), attitude),
+            Whereabouts::Passage(p) => match p.course(self.class) {
+                Some(course) => course.fix(self.at).into(),
+                None => station_on_map(p.goal, self.at),
+            },
         }
     }
 
@@ -326,7 +350,8 @@ impl Record {
                     Whereabouts::Docked(Port::first(body.home()))
                 }
             }
-            docked => docked,
+            // The course is known to its end.
+            other => other,
         };
         Self { place, ..self }
     }
@@ -334,6 +359,9 @@ impl Record {
     /// What has become of the ship by `now` if nobody was on board meanwhile.
     #[must_use]
     pub fn by(self, now: Et) -> Self {
+        if let Whereabouts::Passage(p) = self.place {
+            return self.under_way(p, now);
+        }
         let away = Seconds(now.0 - self.at.0);
         if away.0 <= BREAK.0 {
             return Self { at: now, ..self };
@@ -357,6 +385,45 @@ impl Record {
             }
         }
         s
+    }
+}
+
+impl Record {
+    /// What has become of a ship on a passage: it goes on, or it has come to rest at the end, and what
+    /// happens from there on is as for any other.
+    fn under_way(self, p: Passage, now: Et) -> Self {
+        let Some(course) = p.course(self.class) else {
+            // Cannot be: it was flown before. Then it is there already.
+            let place = Whereabouts::Docked(Port::first(p.goal));
+            return Self {
+                place,
+                at: now,
+                ..self
+            };
+        };
+        let fuel = course.fuel(now);
+        if now < p.arrive {
+            return Self {
+                fuel,
+                at: now,
+                ..self
+            };
+        }
+        let (r, attitude) = course.end();
+        let place = Whereabouts::Free {
+            body: p.goal.body(),
+            r,
+            v: Vec3::ZERO,
+            attitude,
+            goal: p.goal,
+        };
+        Self {
+            fuel,
+            place,
+            at: p.arrive,
+            ..self
+        }
+        .by(now)
     }
 }
 

@@ -169,7 +169,7 @@ impl Attitude {
     }
 
     /// Axis times angle (at most half a turn) of the rotation, in the body frame.
-    fn vector(self) -> Vec3 {
+    pub(crate) fn vector(self) -> Vec3 {
         let q = if self.w < 0.0 {
             Self {
                 w: -self.w,

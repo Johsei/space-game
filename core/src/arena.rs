@@ -73,7 +73,7 @@ pub enum Pilot {
 }
 
 /// Something a player orders once.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Order {
     /// Open the latches.
     Undock,
@@ -89,6 +89,11 @@ pub enum Order {
     Refit,
     /// Bring the ship to a station at the Earth or at the Moon, for testing.
     Travel(Station),
+    /// Leave for a station of the other body: when to ignite and to arrive, and the acceleration,
+    /// m/s². In the universe only, see [`crate::passage`].
+    Depart(Station, (Et, Et), f64),
+    /// Stay after all, before the engine has ignited.
+    CallOff,
     /// Get up from the helm.
     GetUp,
     /// Take the helm again, standing beside it.
@@ -158,7 +163,13 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
     let at_helm = world.flights[i].person.seated;
     match order {
         // From the helm only
-        Order::Undock | Order::Launch(_) | Order::AimFor(_) | Order::Ask(_) | Order::Dose
+        Order::Undock
+        | Order::Launch(_)
+        | Order::AimFor(_)
+        | Order::Ask(_)
+        | Order::Dose
+        | Order::Depart(..)
+        | Order::CallOff
             if !at_helm => {}
         Order::Undock => world.undock(i),
         Order::AimFor(station) => world.aim_for(i, station),
@@ -168,6 +179,8 @@ pub fn obey(world: &mut State, i: usize, order: Order) {
         Order::Refit if world.universe.is_some() => world.refit(i),
         Order::Refit => {}
         Order::Travel(station) if world.universe.is_some() => world.travel(i, station),
+        Order::Depart(goal, times, push) => world.depart(i, goal, times, push),
+        Order::CallOff => world.call_off(i),
         // In a room that would be a way out of a fight.
         Order::Travel(_) => {}
         Order::GetUp => world.get_up(i),

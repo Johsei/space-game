@@ -26,7 +26,7 @@ use crate::constants::{self, GM_EARTH, GM_MOON, R_EARTH, R_MOON};
 use crate::ephemeris::EphemerisError;
 use crate::flight::{Burns, Path, RegionField, Step, free_space_burns, integrate, transfer};
 use crate::planner::{self, Profile};
-use crate::region::Place;
+use crate::region::{Centre, Place};
 use crate::time::{et_to_unix, unix_to_et};
 use crate::units::{Et, Meters, MetersPerSecond, MetersPerSecondSquared, Seconds, UnixTime};
 use crate::vec3::{StateVector, Vec3};
@@ -45,6 +45,29 @@ pub const CLIMB_RATIO: f64 = 0.5;
 pub const EARTH_CLEARANCE: Meters = Meters(200e3);
 /// Lowest altitude above the Moon on a voyage.
 pub const MOON_CLEARANCE: Meters = Meters(40e3);
+
+/// Where a voyage begins or ends: something that moves on an orbit of its own.
+pub trait End: Copy {
+    /// Its state in the region frame at a moment.
+    fn state(&self, et: Et) -> StateVector;
+    /// What it circles.
+    fn around(&self) -> Centre;
+}
+
+impl End for Place {
+    fn state(&self, et: Et) -> StateVector {
+        Place::state(*self, et)
+    }
+
+    fn around(&self) -> Centre {
+        // Fulcrum circles neither; the pull of the Earth is what a climb from there would meet.
+        if *self == Self::Selene {
+            Centre::Moon
+        } else {
+            Centre::Earth
+        }
+    }
+}
 
 /// How the voyage is flown.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -147,7 +170,7 @@ pub struct ShipFix {
 impl ShipFix {
     /// Docked at a place.
     #[must_use]
-    pub fn docked(place: Place, et: Et, phase: Phase, flown: Meters) -> Self {
+    pub fn docked(place: impl End, et: Et, phase: Phase, flown: Meters) -> Self {
         let state = place.state(et);
         Self {
             state,
@@ -162,11 +185,11 @@ impl ShipFix {
 
 /// A planned voyage from one place to another.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Voyage {
+pub struct Voyage<E = Place> {
     /// Origin.
-    pub origin: Place,
+    pub origin: E,
     /// Destination.
-    pub destination: Place,
+    pub destination: E,
     /// Departure (casting off).
     pub depart: Et,
     /// Ignition of the first burn.
@@ -185,7 +208,7 @@ pub struct Voyage {
     pub profile: Profile,
 }
 
-impl Voyage {
+impl<E: End> Voyage<E> {
     /// Start of the turnaround ([`Phase::Flip`]).
     #[must_use]
     pub fn flip_start(&self) -> Et {
@@ -299,13 +322,13 @@ const MAX_CLIMB: Seconds = Seconds(12.0 * 3_600.0);
 /// `None` if the thrust is too weak.
 fn climb(
     field: &RegionField,
-    place: Place,
+    place: impl End,
     dock: Et,
     acceleration: MetersPerSecondSquared,
     forwards: bool,
 ) -> Option<Leg> {
     let a = acceleration.0;
-    let lunar = place == Place::Selene;
+    let lunar = place.around() == Centre::Moon;
     let body = |t: Et| {
         if lunar {
             field.moon(t)
@@ -396,17 +419,17 @@ fn estimate(field: &RegionField, out: &Leg, inn: &Leg, a: MetersPerSecondSquared
     Some(a.0 * (burning + (out.at - out.dock).0 + (inn.dock - inn.at).0))
 }
 
-struct Search<'a> {
+struct Search<'a, E> {
     field: &'a RegionField,
-    origin: Place,
-    destination: Place,
+    origin: E,
+    destination: E,
     depart: Et,
     acceleration: MetersPerSecondSquared,
     exhaust_velocity: Option<MetersPerSecond>,
     climbs: Vec<Leg>,
 }
 
-impl Search<'_> {
+impl<E: End> Search<'_, E> {
     /// Candidates arriving at `arrive`: descents and the climbs with their estimated delta-v.
     fn candidates(&self, arrive: Et) -> Vec<(f64, &Leg, Leg)> {
         let Some(inn) = climb(
@@ -427,7 +450,7 @@ impl Search<'_> {
     }
 
     /// Solve one candidate under gravity.
-    fn solve(&self, out: &Leg, inn: &Leg) -> Option<Voyage> {
+    fn solve(&self, out: &Leg, inn: &Leg) -> Option<Voyage<E>> {
         let a = self.acceleration;
         let t = transfer(
             self.field,
@@ -480,7 +503,7 @@ impl Search<'_> {
     }
 
     /// The first of the `tries` candidates with the lowest estimate that works.
-    fn first(&self, arrive: Et, tries: usize) -> Option<Voyage> {
+    fn first(&self, arrive: Et, tries: usize) -> Option<Voyage<E>> {
         let mut c = self.candidates(arrive);
         c.sort_by(|a, b| a.0.total_cmp(&b.0));
         c.iter()
@@ -488,7 +511,7 @@ impl Search<'_> {
             .find_map(|(_, out, inn)| self.solve(out, inn))
     }
 
-    fn fastest(&self, scale: Seconds) -> Option<Voyage> {
+    fn fastest(&self, scale: Seconds) -> Option<Voyage<E>> {
         let mut arrive = slot_from(slot_from(self.depart) + scale * 0.4);
         let limit = slot_from(self.depart) + search_span(scale);
         while arrive < limit {
@@ -502,7 +525,7 @@ impl Search<'_> {
 
     /// Lowest delta-v over [`ARRIVAL_SLOTS`] slots before `latest` and as many spread over
     /// the time before (on short hops a long coast is not the cheapest).
-    fn cheapest_by(&self, latest: Et) -> Option<Voyage> {
+    fn cheapest_by(&self, latest: Et) -> Option<Voyage<E>> {
         let last = slot_until(latest);
         let n = f64::from(ARRIVAL_SLOTS);
         let early = last - SLOT * n;
@@ -512,7 +535,7 @@ impl Search<'_> {
         let arrivals = (0..ARRIVAL_SLOTS)
             .map(|j| last - SLOT * f64::from(j))
             .chain((0..ARRIVAL_SLOTS).map(|j| early - SLOT * (spread * f64::from(j))));
-        let mut best: Option<Voyage> = None;
+        let mut best: Option<Voyage<E>> = None;
         for v in arrivals
             .filter(|&t| t > self.depart)
             .filter_map(|t| self.first(t, 2))
@@ -601,4 +624,80 @@ pub fn plan_voyage(
             }
         }),
     }
+}
+
+/// What [`plan_course`] is asked for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wish {
+    /// Casting off.
+    pub depart: Et,
+    /// The first moment to ignite …
+    pub ready: Et,
+    /// … and how many more to try, this far apart.
+    pub tries: (u32, Seconds),
+    /// Acceleration during the burns.
+    pub acceleration: MetersPerSecondSquared,
+    /// With a long coast: arrive by then with as little delta-v as possible. Else: as early as possible.
+    pub latest: Option<Et>,
+}
+
+/// Like [`plan_voyage`], but between any two ends and with ignition at any moment. Arrivals lie on
+/// full [`SLOT`]s.
+pub(crate) fn plan_course<E: End>(
+    (origin, destination): (E, E),
+    wish: Wish,
+    exhaust_velocity: MetersPerSecond,
+) -> Option<Voyage<E>> {
+    let (from, to) = (origin.state(wish.ready), destination.state(wish.ready));
+    let scale = fastest_duration(from.distance_to(&to), wish.acceleration);
+    let end = wish.latest.unwrap_or(wish.ready + search_span(scale));
+    let margin = Seconds(constants::SECONDS_PER_DAY);
+    let field = RegionField::new(wish.depart - margin, end + margin).ok()?;
+    let ignitions = (0..wish.tries.0).map(|i| wish.ready + wish.tries.1 * f64::from(i));
+    let search = Search {
+        field: &field,
+        origin,
+        destination,
+        depart: wish.depart,
+        acceleration: wish.acceleration,
+        exhaust_velocity: Some(exhaust_velocity),
+        climbs: ignitions
+            .filter_map(|t| climb(&field, origin, t, wish.acceleration, true))
+            .collect(),
+    };
+    match wish.latest {
+        Some(latest) => search.cheapest_by(latest),
+        None => search.fastest(scale),
+    }
+}
+
+/// The one voyage between two ends that ignites and arrives at these moments, `None` if there is
+/// no safe one. Unlike [`plan_voyage`] this searches for nothing: the moments may be any, and the same
+/// numbers always give the same path.
+#[must_use]
+pub fn fixed_voyage<E: End>(
+    (origin, destination): (E, E),
+    (depart, ignition, arrive): (Et, Et, Et),
+    acceleration: MetersPerSecondSquared,
+    exhaust_velocity: MetersPerSecond,
+) -> Option<Voyage<E>> {
+    if acceleration.0.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) || arrive <= ignition
+    {
+        return None;
+    }
+    let margin = Seconds(constants::SECONDS_PER_DAY);
+    let field = RegionField::new(ignition - margin, arrive + margin).ok()?;
+    let out = climb(&field, origin, ignition, acceleration, true)?;
+    let inn = climb(&field, destination, arrive, acceleration, false)?;
+    estimate(&field, &out, &inn, acceleration)?;
+    let search = Search {
+        field: &field,
+        origin,
+        destination,
+        depart,
+        acceleration,
+        exhaust_velocity: Some(exhaust_velocity),
+        climbs: Vec::new(),
+    };
+    search.solve(&out, &inn)
 }
