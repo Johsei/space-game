@@ -492,6 +492,12 @@ export class CombatRenderer extends Stage {
       case CombatHappening.ShipDown:
         // The own one falls apart once its hull is gone in the picture.
         if (!ours && ship) this.fallApart(ship, lookOf("model" in ship && ship.model !== undefined ? ship.model : ShipModel.Kestrel));
+        else if (!ours) {
+          // A civil vessel: its own wreck nobody has built, but there is enough to fly about.
+          this.explode(at, v, 3.5);
+          this.blasts.add(at, v, 180, 3, 1.4, this.rnd());
+          this.wrecks.shed(at, v, 40, 30, 1.3);
+        }
         break;
       case CombatHappening.DroneDown:
         this.explode(at, v, 1.8);

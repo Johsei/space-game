@@ -451,8 +451,13 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 **Schüsse treffen alles (E-079, umgesetzt mit AP-79) 🧑:** Stationen, geparkte und zivile Schiffe und die eigene Seite sind im Weg wie jeder andere.
 - *Deckung:* Hinter einer Station ist man sicher.
 - *Türme* halten das Feuer, solange jemand in der Linie steht, den es nicht treffen soll. Wer von Hand zielt, muss selbst aufpassen.
-- *Spuren* bekommen Stationen und zivile Schiffe wie jedes Schiff, auch auf drehenden Teilen. Sie gehen nicht kaputt, ihre Besatzung flickt sie in 20 Minuten.
-- *Im Universum* wird nicht geschossen (E-049).
+- *Spuren* bekommen Stationen und zivile Schiffe wie jedes Schiff, auch auf drehenden Teilen. Ihre Besatzung flickt sie in 20 Minuten. Stationen gehen nicht kaputt.
+
+**Waffen gehen immer (E-080, umgesetzt mit AP-93) 🧑:**
+- *Raketen* starten, solange ein Rohr geladen ist, PDCs feuern, solange sie nicht überhitzt sind. Ohne Ziel geht es geradeaus. Gelenkt fliegen Raketen auf Ziele bis 12 km Abstand.
+- *Schutz* gibt nur das Anlegen. Wer ablegt, behält ihn bis 2,5 km Abstand oder bis zum eigenen ersten Schuss.
+- *Zivile Schiffe* lassen sich zerstören, wenn man sie antippt. Nach 20 Minuten kommt Ersatz, sobald niemand in 4 km Umkreis ist.
+- *Im Universum* schaltet man den Gefechtsmodus im Menü. Nur wer ihn an hat, kann schießen und getroffen werden, und nur von anderen, die ihn auch an haben und gezielt anvisieren. Wer die Verbindung verliert, ist sofort geschützt.
 
 **Gefechtsbereit (E-073, AP-80, noch nicht umgesetzt):** Im Gefecht tragen alle Anzug und Helm. Löcher sind dann kein Todesurteil, sondern Alltag. Vorschlag 🧑: Der Bordcomputer pumpt vor dem Kampf die Luft aus den Räumen in Tanks. Dann reißt kein Loch jemanden mit, nichts brennt, und an Bord wird es still (E-072). Beim Entern dichtet die Kapsel an der Hülle ab, bevor sie schneidet. Der einzelne Enteranzug kann das nicht, dort entweicht Luft.
 
@@ -467,7 +472,7 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 
 **Andocken (E-057):** Wer an eine Station will, fragt an (bis 20 km). Nach 2,5 s kommt die Freigabe mit einem Platz oder „voll“. In den letzten 60 m führt ein Leitstrahl, ab 2,5 m greifen Klammern: bis 1,2 m daneben, 15° schief und 1,2 m/s schnell. Ohne Freigabe hält der Kollisionsschutz vor dem Port. Vereinfacht: Funk braucht keine Laufzeit, Leitstrahl und Klammern wirken als sanfte Führung statt als Kräfte an der Station.
 
-**Drei Stationen (E-048):** Carillon ist die Hauptstation: 1,3 km hoch, rund 800 m breit, bewohnte Ebenen drehen sich gegenläufig, am ruhenden Fuß liegen acht Arme zum Andocken. Highwatch liegt 5 km davor auf derselben Bahn, Longshore 8 km. Das Gefecht mit anderen beginnt 15 km entfernt, unter 2,5 km Abstand zu einer Station schießt niemand.
+**Drei Stationen (E-048):** Carillon ist die Hauptstation: 1,3 km hoch, rund 800 m breit, bewohnte Ebenen drehen sich gegenläufig, am ruhenden Fuß liegen acht Arme zum Andocken. Highwatch liegt 5 km davor auf derselben Bahn, Longshore 8 km. Das Gefecht mit anderen beginnt 15 km entfernt, wer gerade abgelegt hat, ist bis 2,5 km Abstand geschützt (E-080).
 
 **Drei Schiffe (E-048):** An Carillon wählt der Spieler, welches er fliegt. Vorläufige Startwerte 🧑:
 
@@ -481,7 +486,7 @@ Köder sind bei allen gleich, PDCs haben sie vier, sechs und acht, Raketenrohre 
 
 **Drei Brücken (E-050):** Von außen oder von der Brücke aus fliegen, umschalten geht jederzeit. Die Kestrel hat ein enges Cockpit für einen, die Heron einen Gefechtsstand mit vier Leuten, die Albatross eine Brücke auf zwei Ebenen mit acht. Vor den Fenstern ist zu sehen, was wirklich draußen ist, und alle Anzeigen kommen aus demselben Stand wie das Bild von außen.
 
-**Universum und Simulator (E-049, E-051):** Das eigene Schiff gibt es genau einmal, in einem Universum, das nie endet und in das man mit einem Code kommt. Klasse, Tank, Hülle, Munition und Ort bleiben, wie sie sind. Tag und Nacht, Sterne und der Boden darunter stehen dort, wie sie jetzt gerade stehen. Wer geht, dessen Schiff wartet zwei Minuten an Ort und Stelle. Danach hat der Bordcomputer es angelegt, wenn eine Station näher als 20 km ist, auf einer sicheren Bahn zieht es allein weiter, und sonst wartet es an Carillon. Mitspieler können einander nicht beschießen. Gefechte, Übungen und die Aufgabe des Tages finden im Simulator statt und ändern am Schiff nichts. Solange getestet wird, lassen sich Tank, Hülle und Ort zurücksetzen, und ein verlorenes Schiff kommt nach zehn Sekunden wieder.
+**Universum und Simulator (E-049, E-051):** Das eigene Schiff gibt es genau einmal, in einem Universum, das nie endet und in das man mit einem Code kommt. Klasse, Tank, Hülle, Munition und Ort bleiben, wie sie sind. Tag und Nacht, Sterne und der Boden darunter stehen dort, wie sie jetzt gerade stehen. Wer geht, dessen Schiff wartet zwei Minuten an Ort und Stelle. Danach hat der Bordcomputer es angelegt, wenn eine Station näher als 20 km ist, auf einer sicheren Bahn zieht es allein weiter, und sonst wartet es an Carillon. Mitspieler können einander nur treffen, wenn beide den Gefechtsmodus eingeschaltet haben (E-080). Gefechte gegen Wellen, Übungen und die Aufgabe des Tages finden im Simulator statt und ändern am Schiff nichts. Solange getestet wird, lassen sich Tank, Hülle und Ort zurücksetzen, und ein verlorenes Schiff kommt nach zehn Sekunden wieder.
 
 **Ziviler Verkehr (E-048):** Zwölf Schiffe fahren nach festem Fahrplan zwischen den Stationen: Fähren, Containerfrachter, Tanker, Schlepper, ein Großfrachter von weit her, zwei Arbeitskapseln und eine Patrouille. Der Fahrplan folgt allein aus der Zeit, deshalb sehen in einem Raum alle dasselbe. Vereinfachung: Sie weichen niemandem aus, und Schüsse gehen durch sie hindurch.
 
@@ -606,7 +611,7 @@ Fortschritt ohne Levelbalken:
 
 ### 6.9 Die soziale Ebene: Echos
 
-Geteilte Welt in Stufen. Das Fundament für Begegnungen in Echtzeit wurde mit einem Test bewusst vorgezogen (E-041), als Nächstes folgt ein gemeinsames Universum um die Erde, in dem jedes Schiff genau einmal existiert (E-049). Spieler können einander dort vorerst nicht treffen, dafür gibt es Gefechtsräume im Simulator:
+Geteilte Welt in Stufen. Das Fundament für Begegnungen in Echtzeit wurde mit einem Test bewusst vorgezogen (E-041), als Nächstes folgt ein gemeinsames Universum um die Erde, in dem jedes Schiff genau einmal existiert (E-049). Spieler können einander dort nur treffen, wenn beide das wollen (E-080), sonst gibt es Gefechtsräume im Simulator:
 
 | Stufe | Inhalt | Wann |
 |---|---|---|

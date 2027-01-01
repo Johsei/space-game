@@ -9,6 +9,7 @@ use sim::body::Body;
 use sim::civil::{self, Kind};
 use sim::class::Class;
 use sim::pilot::{self, Port, STEP, Station};
+use sim::scenery::Thing;
 use sim::school::{School, Step};
 use sim::sortie::{self as core, State};
 use sim::stealth::{self, Level, Mood, Stealth};
@@ -456,6 +457,10 @@ impl From<Kind> for VesselKind {
 pub struct SortieVessel {
     /// The same at any time.
     pub number: u32,
+    /// As a target of the weapons, like the number of a ship.
+    pub id: u32,
+    /// What is left of its hull, 0 to 1.
+    pub hull: f64,
     /// What it is.
     pub kind: VesselKind,
     /// Its name.
@@ -630,8 +635,10 @@ pub struct SortieShip {
     pub hull: f64,
     /// Where it is in its flight.
     pub phase: SortiePhase,
-    /// Under the protection of a station.
+    /// Nobody can attack it now.
     pub sheltered: bool,
+    /// In a universe: its player wants to fight.
+    pub armed: bool,
     /// Its turrets.
     pub guns: Vec<GunView>,
     /// What is broken; of the air only whether some is left.
@@ -723,7 +730,8 @@ pub struct SortieView {
     pub can_warp: bool,
     /// Enemies are here or on their way.
     pub threatened: bool,
-    /// Drones and ships a guided missile can be sent after now.
+    /// Enemies a guided missile can be sent after now, and what the player has chosen. With a missile
+    /// in a tube one can always be sent after nobody, 0: it flies straight ahead.
     pub targets: Vec<u32>,
     /// The other ships.
     pub ships: Vec<SortieShip>,
@@ -732,8 +740,13 @@ pub struct SortieView {
     pub parked: Vec<ParkedShip>,
     /// The civil traffic.
     pub traffic: Vec<SortieVessel>,
-    /// Under the protection of a station: nobody shoots.
+    /// Nobody can attack the ship: until it leaves the station or fires, in a universe until its
+    /// player wants to fight.
     pub sheltered: bool,
+    /// In a universe: the player wants to fight.
+    pub armed: bool,
+    /// They may stop it now.
+    pub can_disarm: bool,
     /// Hardest contact with a station, m/s.
     pub bump_m_per_s: f64,
     /// The way to the port.
@@ -1355,6 +1368,7 @@ pub(crate) fn view(
             hull: c.ship.hull,
             phase: s.flights[k].phase.into(),
             sheltered: c.shelter,
+            armed: c.armed,
             guns: combat::guns(&seen, k),
             damage: combat::damage(&c.ship),
             prize: c.prize,
@@ -1377,6 +1391,8 @@ pub(crate) fn view(
     let traffic = s.vessels.iter().filter(|x| x.body == body);
     let traffic = traffic.map(|x| SortieVessel {
         number: x.number.into(),
+        id: Thing::Vessel(x.number).id(),
+        hull: s.fight.vessel_hull(Thing::Vessel(x.number).id()),
         kind: x.kind.into(),
         name: x.name.to_owned(),
         position: place(x.r),
@@ -1397,8 +1413,14 @@ pub(crate) fn view(
         traffic: traffic.collect(),
         ships: ships.collect(),
         sheltered: craft.shelter,
+        armed: craft.armed,
+        can_disarm: s.can_disarm(i),
         time_s: s.time.0,
-        fight: combat::view(&seen, i, events),
+        fight: {
+            let fight = combat::view(&seen, i, events);
+            let aim = fight.aim.filter(|_| s.may_fire(i));
+            CombatView { aim, ..fight }
+        },
         phase: flight.phase.into(),
         goal: flight.goal.station.into(),
         berth: flight.goal.berth.into(),
@@ -1466,7 +1488,7 @@ pub(crate) fn view(
         can_autopilot: s.can_autopilot(i),
         can_warp: s.can_warp(),
         threatened: s.fight.threatened(i),
-        targets: s.fight.targets(i),
+        targets: s.targets(i),
         bump_m_per_s: flight.bump.0,
         approach: SortieApproach {
             distance_m: a.distance.0,

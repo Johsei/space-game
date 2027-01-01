@@ -152,7 +152,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
     last.current.sheltered = session.now.sheltered;
     if (down) return down;
     if (news !== undefined) return { text: news, bad: false };
-    return out ? { text: "Schutzzone verlassen: Ab hier wird geschossen", bad: true } : undefined;
+    return out ? { text: "Der Schutz ist vorbei: Ab jetzt wird geschossen", bad: true } : undefined;
   };
   const onFrame = () => {
     const t = performance.now();
@@ -202,7 +202,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
         <Table room={room} nameOf={nameOf} />
         {rules}
         <Text style={text.note}>
-          Du startest angedockt an Carillon, im Schutz der Station. Ab zweieinhalb Kilometern Abstand wird geschossen. Gegner antippen, dann „Rakete“.
+          Du startest angedockt an Carillon, im Schutz der Station. Er endet zweieinhalb Kilometer weiter oder sobald du schießt. Zurück bekommst du ihn nur angedockt. Gegner antippen, dann „Rakete“.
         </Text>
       </Scroll>
       <Button title="Losfliegen" testID="room-start" onPress={() => {
@@ -237,7 +237,7 @@ function RoomFlight({ session, visible, sound, onLeave }: {
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light="day" sound={sound}
       card={card} berth={() => <TouchButton label="Ablegen" testID="room-cast-off" height={48} main onTap={() => session.undock()} />}
-      panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Schutzzone"] : [])]}
+      panels={{ room: panel }} leave={{ label: "Raum verlassen", go: onLeave }} notes={[standing(room), ...(now.sheltered ? ["Geschützt"] : [])]}
       status={status} tell={tell} onFrame={onFrame}
       items={(open) => [{ icon: "people", label: "Raum", testID: "flight-room", onTap: () => open("room") }]} />
   );

@@ -35,7 +35,7 @@ use crate::passage::{Course, Departure, Hindrance, Leg};
 use crate::person::{Person, Place, Shot, Walk};
 use crate::pilot::{self, Attitude, Port, STEP, Station};
 use crate::rng::Rng;
-use crate::scenery::Scenery;
+use crate::scenery::{Scenery, Thing, VESSELS};
 use crate::sight::{self, Danger, Passing};
 use crate::trade::jobs::PASS;
 use crate::units::{
@@ -43,8 +43,10 @@ use crate::units::{
 };
 use crate::universe::{self, Record, Whereabouts};
 use crate::vec3::Vec3;
+use crate::wear;
 
-/// Where the harbours are respected ([`State::harbours`]) nobody fights closer than this to a
+/// Where the harbours are respected ([`State::harbours`]) a ship that casts off or starts there is not
+/// attacked until it fires or has once been farther away than this (E-080). Nobody fights closer than this to a
 /// station.
 pub const HARBOUR: Meters = Meters(2_500.0);
 /// Where ships meet to fight: ahead of Highwatch on its orbit, ten kilometres past Carillon and
@@ -95,6 +97,8 @@ const STATION_REFERENCE: f64 = 20_000.0;
 const NEIGHBOURS: f64 = 500.0;
 /// Stations and vessels this near to whoever shoots may be in the way, m.
 const SHOOTING: f64 = 3_000.0;
+/// Another vessel takes the place of a lost one only if nobody is nearer than this, m.
+const WATCHED: f64 = 4_000.0;
 /// Where the player's own three ships lie at Carillon, in the order of [`Class::ALL`]: on the
 /// side that looks towards the other stations.
 const HOME: [u8; 3] = [4, 3, 5];
@@ -420,7 +424,7 @@ pub struct State {
     pub fight: combat::State,
     /// How each ship flies, in the order of [`combat::State::crafts`].
     pub flights: Vec<Flight>,
-    /// Close to a station nobody attacks and nobody is attacked, see [`HARBOUR`].
+    /// Whoever has just cast off is not attacked, see [`HARBOUR`].
     pub harbours: bool,
     /// Ships that nobody flies.
     pub parked: Vec<Parked>,
@@ -1086,6 +1090,7 @@ impl State {
         self.to_helm(i);
         let ship = &self.fight.crafts[i].ship;
         let at = (ship.r, ship.v);
+        self.fight.crafts[i].shelter = true;
         self.fight.crafts[i].was = at;
         self.fight.crafts[i].around = self.around(i, Reference::Auto, Vec3::ZERO);
         self.flights[i].origin = at.0;
@@ -1263,17 +1268,71 @@ impl State {
             self.vessels = bodies
                 .flat_map(|b| civil::vessels(b, t + self.time))
                 .collect();
+            self.replace_lost();
+            let down = |x: &Vessel| self.fight.vessel_hull(Thing::Vessel(x.number).id()) <= 0.0;
+            self.vessels.retain(|x| !down(x));
         }
     }
 
+    /// Vessels that were hit are mended after a while, and for those that are gone another one
+    /// comes: where nobody sees it appear.
+    fn replace_lost(&mut self) {
+        if self.fight.mirror || self.fight.harmed.is_empty() {
+            return;
+        }
+        let (now, frames) = (self.fight.time(), Body::ALL.map(|b| (b, self.frame(b))));
+        let watched = |id: u32| {
+            let place = self
+                .vessels
+                .iter()
+                .find(|x| Thing::Vessel(x.number).id() == id);
+            place.is_some_and(|x| {
+                let frame = frames.iter().find(|f| f.0 == x.body);
+                let at = frame.map_or(Vec3::ZERO, |f| f.1.out(x.r, x.v).0);
+                let close = |c: &combat::Craft| (c.ship.r - at).norm() < WATCHED;
+                self.fight.crafts.iter().any(close)
+            })
+        };
+        let stays = |h: &combat::Harmed| {
+            now.0 - h.since.0 < wear::MENDED || (h.hull <= 0.0 && watched(h.id))
+        };
+        let left = self.fight.harmed.iter().copied().filter(stays).collect();
+        self.fight.harmed = left;
+    }
+
+    /// Tells the fight where the civil vessels are, now and after the next step, that somebody aims
+    /// at.
+    fn point_out(&mut self, inputs: &[Controls]) {
+        let f = &self.fight;
+        let chosen = inputs.iter().map(|c| c.target);
+        let after = f.missiles.iter().map(|m| m.after);
+        let wanted: Vec<u32> = chosen.chain(after).filter(|&id| id >= VESSELS).collect();
+        let aimed = |x: &&Vessel| wanted.contains(&Thing::Vessel(x.number).id());
+        let at = |x: &Vessel| {
+            let now = self.frame_in(x.body, STEP);
+            let (r, v) = now.out(x.r + x.v * STEP.0, x.v);
+            combat::Bystander {
+                id: Thing::Vessel(x.number).id(),
+                kind: x.kind,
+                was: self.frame(x.body).out(x.r, x.v),
+                r,
+                v,
+                attitude: now.turn.times(x.attitude),
+            }
+        };
+        let all = self.vessels.iter().filter(aimed).map(at).collect();
+        self.fight.bystanders = all;
+    }
+
     /// What stands in the way of shots during the next step (E-078): nothing while nobody has any
-    /// reason to shoot, and none in the universe, where nobody does (E-049).
+    /// reason to shoot.
     fn scenery(&self) -> Scenery {
         let mut all = Scenery::default();
         let f = &self.fight;
         let calm = f.rounds.is_empty() && f.missiles.is_empty() && f.drones.is_empty();
+        // By hand they fire without looking, see [`combat::State::free_line`].
         let hostile = |c: &combat::Craft| c.alive() && c.team != f.crafts[0].team;
-        if self.universe.is_some() || (calm && !f.crafts.iter().any(hostile)) {
+        if calm && !f.crafts.iter().any(hostile) {
             return all;
         }
         for body in Body::ALL {
@@ -1469,12 +1528,12 @@ impl State {
         f.threatened(i) || (self.war && !f.crafts[i].shelter && (0..f.crafts.len()).any(near))
     }
 
-    /// Whether the docking computer can take over: near a free port, slow, nobody attacks.
+    /// Whether the docking computer can take over: near a free port, slow, nothing is after the ship.
     #[must_use]
     pub fn can_berth(&self, i: usize) -> bool {
         self.flights[i].clearance == Clearance::Granted
             && self.port_within(i, BERTH_RANGE, BERTH_SPEED)
-            && !self.pressed(i)
+            && !self.fight.threatened(i)
     }
 
     /// Whether ship `i` flies slower than `speed` within `range` of its goal, and that is free.
@@ -1528,21 +1587,65 @@ impl State {
         }
     }
 
-    /// Sends a guided missile after a drone or ship, see [`combat::State::can_launch`].
+    /// Sends a guided missile after somebody, or straight ahead, see [`combat::State::can_launch`].
+    /// Whoever does has no protection any more.
     pub fn launch(&mut self, i: usize, target: u32) {
-        if self.flights[i].phase == Phase::Free && self.universe.is_none() {
+        if self.may_fire(i) && self.fight.can_launch(i, target) {
             self.fight.launch(i, target);
+            self.fight.crafts[i].shelter = false;
         }
     }
 
-    /// Whether the player has a hand on anything that moves or turns the ship.
+    /// Whether the weapons of ship `i` are free: under way, and in the universe only if its player
+    /// wants that.
+    #[must_use]
+    pub fn may_fire(&self, i: usize) -> bool {
+        self.phase_is_free(i)
+            && (self.universe.is_none()
+                || self.fight.crafts[i].armed && self.flights[i].passage.is_none())
+    }
+
+    /// Everything ship `i` can send a guided missile after now.
+    #[must_use]
+    pub fn targets(&self, i: usize) -> Vec<u32> {
+        if self.may_fire(i) {
+            self.fight.targets(i)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Whether ship `i` may put its weapons away: nothing is after it, and nothing it has sent
+    /// is still under way.
+    #[must_use]
+    pub fn can_disarm(&self, i: usize) -> bool {
+        let id = self.fight.crafts[i].id;
+        !self.fight.threatened(i) && !self.fight.missiles.iter().any(|m| m.by == id)
+    }
+
+    /// The player of ship `i` wants to fight, or no longer (E-080). In the universe only whoever
+    /// does can be attacked, and only by others who do.
+    pub fn arm(&mut self, i: usize, on: bool) {
+        let lost = matches!(self.flights[i].phase, Phase::Lost(_));
+        if self.universe.is_some() && !lost && (on || self.can_disarm(i)) {
+            self.fight.crafts[i].armed = on;
+            self.shelter(i);
+        }
+    }
+
+    /// Nobody is there any more who could want to fight.
+    pub(crate) fn disarm(&mut self, i: usize) {
+        self.fight.crafts[i].armed = false;
+        self.shelter(i);
+    }
+
     /// Tells the crew of ship `i` what to wear.
     pub fn dress(&mut self, i: usize, gear: Gear) {
         self.fight.crafts[i].ship.crew.told = gear;
     }
 
     /// Gives the crew of ship `i` something to bear more, see [`crate::condition::Crew::dose`]. Not in
-    /// the universe, where nobody fights.
+    /// the universe, where it would last.
     pub fn dose(&mut self, i: usize) {
         if self.universe.is_none() && self.phase_is_free(i) {
             self.fight.crafts[i].ship.crew.dose();
@@ -1553,6 +1656,7 @@ impl State {
         self.flights[i].phase == Phase::Free
     }
 
+    /// Whether the player has a hand on anything that moves or turns the ship.
     fn touched(c: &Controls) -> bool {
         c.halt || c.stop || helm::steered(c)
     }
@@ -1568,13 +1672,23 @@ impl State {
         let inputs: Vec<Input> = (0..self.flights.len())
             .map(|i| self.decide(i, inputs.get(i).copied().unwrap_or_default()))
             .collect();
-        let armed = self.universe.is_none();
-        let controls = inputs.iter().map(|x| Controls {
-            fire: x.controls.fire && armed,
-            decoy: x.controls.decoy && armed,
-            ..x.controls
+        let free = self.universe.is_none();
+        let controls = inputs.iter().enumerate().map(|(i, x)| {
+            let armed = free || self.may_fire(i);
+            Controls {
+                fire: x.controls.fire && armed,
+                decoy: x.controls.decoy && armed,
+                ..x.controls
+            }
         });
         let controls: Vec<Controls> = controls.collect();
+        self.fight.truce = !free;
+        for (i, c) in controls.iter().enumerate() {
+            // Whoever fires has no protection any more.
+            if c.fire && self.may_fire(i) {
+                self.fight.crafts[i].shelter = false;
+            }
+        }
         let moved: Vec<Moved> = (0..inputs.len())
             .map(|i| {
                 let before = self.fight.crafts[i].ship.rate;
@@ -1586,6 +1700,7 @@ impl State {
                 moved
             })
             .collect();
+        self.point_out(&controls);
         let scene = self.scenery();
         self.fight.others(&controls, gravity, &scene);
         self.time.0 += STEP.0;
@@ -2298,6 +2413,7 @@ impl State {
 
     pub(crate) fn lose(&mut self, i: usize, cause: Cause) {
         self.flights[i].phase = Phase::Lost(cause);
+        self.fight.crafts[i].armed = false;
         // Without a crew it drifts on in one piece.
         self.fight.fall(i);
     }
@@ -2322,11 +2438,14 @@ impl State {
         }
     }
 
-    /// Whether ship `i` is under the protection of a station.
+    /// Whether nobody can attack ship `i`: at a port, and until it has left the station or fired;
+    /// in the universe whoever does not want to fight.
     fn shelter(&mut self, i: usize) {
+        let craft = &self.fight.crafts[i];
         self.fight.crafts[i].shelter = match self.flights[i].phase {
             Phase::Docked(_) => true,
-            _ => self.harbours && self.station_distance(i).0 < HARBOUR.0,
+            _ if self.universe.is_some() => !craft.armed || self.flights[i].passage.is_some(),
+            _ => craft.shelter && self.harbours && self.station_distance(i).0 < HARBOUR.0,
         };
     }
 

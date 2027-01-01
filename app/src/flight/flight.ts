@@ -440,20 +440,24 @@ export abstract class Flight implements FightSource {
     }
   }
 
-  /** The number of the chosen ship, drone or pod, if it is one. */
+  /** The number of the chosen ship, drone, pod or civil vessel, if it is one. */
   get target(): number | undefined {
     const mark = markOf(this, this.picked);
-    return mark && SortieMark.Ship.instanceOf(mark) ? mark.inner.id : undefined;
+    if (!mark || SortieMark.Station.instanceOf(mark)) return undefined;
+    if (SortieMark.Ship.instanceOf(mark)) return mark.inner.id;
+    return this.now.traffic.find((v) => v.number === mark.inner.number)?.id;
   }
 
-  /** One missile for every marked target; without a mark for the chosen one, else the first in reach. The guns keep
-   *  theirs. */
+  /** One missile for every marked target; without a mark for the chosen one, else the first in reach, else straight
+   *  ahead. The guns keep theirs. */
   fire(): void {
     const ready = this.now.targets;
     const { target } = this;
     const chosen = ready.filter((id) => this.marked.has(id));
     const next = target !== undefined && ready.includes(target) ? [target] : ready.slice(0, 1);
     for (const id of chosen.length > 0 ? chosen : next) this.launch(id);
+    // Not where one still learns to aim, nor where silence counts.
+    if (ready.length === 0 && !this.lesson && !this.hunt) this.launch(0);
     this.marked.clear();
   }
 

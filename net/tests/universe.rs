@@ -593,6 +593,59 @@ fn testing_is_easy_and_nobody_harms_anybody() {
 }
 
 #[test]
+fn who_wants_to_can_fight_and_nobody_else() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let b = s.join("Ben", Class::Kestrel, false);
+    s.put(a, Vec3::new(50e3, 9e3, 0.0), Vec3::ZERO);
+    s.put(b, Vec3::new(50e3, 9e3, 900.0), Vec3::ZERO);
+    let [ada, ben] = [a, b].map(|i| s.players[i].0.id().unwrap());
+    let at_ben = |i: usize| {
+        let mut x = quiet();
+        if i == 0 {
+            x.controls.target = ben;
+        }
+        x
+    };
+    // Only one of them wants to: nothing happens.
+    s.players[a].0.order(Order::Arm(true));
+    s.fly(1.0, at_ben);
+    s.players[a].0.order(Order::Launch(ben));
+    s.fly(1.0, at_ben);
+    assert!(s.host().arena().world.fight.missiles.is_empty());
+    // Both do: what is chosen can be fired at, and the other one knows of it.
+    s.players[b].0.order(Order::Arm(true));
+    s.fly(1.0, at_ben);
+    s.players[a].0.order(Order::Launch(ben));
+    s.fly(0.6, at_ben);
+    let w = s.players[b].0.world().unwrap();
+    let me = w.fight.index(ben).unwrap();
+    assert_eq!(w.fight.missiles.len(), 1);
+    assert!(w.fight.hunts(me, &w.fight.missiles[0]) && w.fight.threatened(me));
+    // Nobody gets out of it in the last moment.
+    for i in [a, b] {
+        s.players[i].0.order(Order::Arm(false));
+    }
+    s.fly(0.5, at_ben);
+    let armed = |s: &Server, id: u32| {
+        let f = &s.host().arena().world.fight;
+        f.crafts[f.index(id).unwrap()].armed
+    };
+    assert!(armed(&s, ada) && armed(&s, ben));
+    s.fly(30.0, at_ben);
+    s.players[a].0.order(Order::Arm(false));
+    s.fly(0.5, at_ben);
+    assert!(!armed(&s, ada));
+    // Whoever is not there does not fight.
+    if armed(&s, ben) {
+        s.cut(b);
+        s.fly(5.0, at_ben);
+        let f = &s.host().arena().world.fight;
+        assert!(f.index(ben).is_none_or(|i| f.crafts[i].shelter));
+    }
+}
+
+#[test]
 fn a_room_is_no_universe_and_a_universe_has_no_captain() {
     let universe = Setup {
         mode: Mode::Universe,

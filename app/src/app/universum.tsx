@@ -14,6 +14,7 @@ import { Scroll } from "@/components/scroll";
 import { lastShip, ShipPicker } from "@/components/ship-picker";
 import { TouchButton } from "@/components/touch-controls";
 import { AccountView, JobBoard, roomWords, Supplies, Tasks } from "@/components/trade-parts";
+import type { CombatEvent } from "@/core/combat";
 import { type RoomEntry, RoomPilot, RoomRefusal } from "@/core/room";
 import { SortieBody, SortiePhase, SortieStation } from "@/core/sortie";
 import type { BusinessView, TaskView } from "@/core/trade";
@@ -28,7 +29,7 @@ import { UniverseSession } from "@/online/session";
 import { storeUniverse, universe } from "@/online/universe";
 import { useSession } from "@/online/use-session";
 import { useStoredUniverse } from "@/online/use-universe";
-import { changes, TURNED_AWAY } from "@/online/words";
+import { changes, shotDown, TURNED_AWAY } from "@/online/words";
 import { usePageSize } from "@/page-size";
 import { text } from "@/text-styles";
 import { colors, space } from "@/theme";
@@ -97,21 +98,35 @@ function OnBoard({ session, visible, sound, onLeave }: {
   const { height } = usePageSize();
   const graphics = useQuality(session.running || session.onFoot);
   const [, redraw] = useState(0);
-  const last = useRef({ entries: session.room.entries as readonly RoomEntry[], business: undefined as BusinessView | undefined, drawn: 0 });
+  const last = useRef({ entries: session.room.entries as readonly RoomEntry[], business: undefined as BusinessView | undefined, drawn: 0, word: undefined as Banner | undefined });
   const { room, now, business: mine } = session;
   const { fight } = now;
 
-  const tell = (): Banner | undefined => {
+  const tell = (events: readonly CombatEvent[]): Banner | undefined => {
     const { business } = session;
     const news = businessNews(last.current.business, business) ?? changes(last.current.entries, session.room.entries, session.room.me);
     last.current.entries = session.room.entries;
     last.current.business = business;
+    const { word } = last.current;
+    last.current.word = undefined;
+    const down = shotDown(events, session.view.id, (id) => session.nameOf(id));
+    if (word ?? down) return word ?? down;
     return news === undefined ? undefined : { text: news, bad: false };
   };
   const onFrame = () => {
     const t = performance.now();
     if (t - last.current.drawn < 250) return;
     last.current.drawn = t;
+    redraw((n) => n + 1);
+  };
+
+  const toggleFight = () => {
+    if (now.armed && !now.canDisarm) last.current.word = { text: "Erst wenn keine Rakete mehr unterwegs ist", bad: true };
+    else {
+      session.arm(!now.armed);
+      last.current.word = now.armed ? { text: "Waffen gesichert: Niemand kann dich angreifen", bad: false }
+        : { text: "Waffen frei: Wer auch im Gefechtsmodus ist, kann dich treffen", bad: true };
+    }
     redraw((n) => n + 1);
   };
 
@@ -230,6 +245,7 @@ function OnBoard({ session, visible, sound, onLeave }: {
       )}
       panels={panels} leave={{ label: "Von Bord", go: onLeave }} status={status} tell={tell} onFrame={onFrame}
       items={(open) => [
+        ...(now.passage ? [] : [{ icon: "fight" as const, label: now.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: now.armed, onTap: toggleFight }]),
         ...(now.passage ? [] : [{
           icon: "route" as const, label: now.body === SortieBody.Moon ? "Zur Erde" : "Zum Mond", testID: "flight-passage", onTap: () => open("passage"),
         }]),

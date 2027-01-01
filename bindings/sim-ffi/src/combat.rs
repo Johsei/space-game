@@ -743,7 +743,7 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         missiles: s
             .missiles
             .iter()
-            .filter(|m| m.team != craft.team)
+            .filter(|m| s.hunts(i, m))
             .map(|m| CombatBody {
                 flag: m.lock == Lock::Ship(craft.id),
                 time_to_go_s: core::time_to_go(m.r - ship.r, m.v - ship.v)
@@ -776,14 +776,14 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         own: s
             .missiles
             .iter()
-            .filter(|m| m.team == craft.team)
+            .filter(|m| !s.hunts(i, m))
             .map(missile)
             .collect(),
         tubes_left: craft.tubes,
         tube_loading: craft.tube_loading(),
         stock: craft.stock,
         guns: guns(s, i),
-        aim: s.aim(i).filter(|_| !craft.shelter).map(|a| AimView {
+        aim: s.aim(i).map(|a| AimView {
             id: a.id,
             way: a.dir.into(),
             ready: a.ready,

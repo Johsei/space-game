@@ -517,11 +517,11 @@ export function FlightDeck({
             <>
               <TouchButton icon="decoy" label="Köder" count={fight.decoysLeft} testID="combat-decoy" height={46} fight disabled={fight.decoysLeft === 0}
                 onHold={(d) => thumbs({ decoy: d })} />
-              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready && fight.aim.chance > WORTH_IT && !unseen} disabled={!fight.aim || fight.overheated}
+              <TouchButton icon="gun" label="PDC feuern" testID="flight-guns" height={46} fight lit={fight.aim?.ready && fight.aim.chance > WORTH_IT && !unseen} disabled={fight.overheated}
                 onHold={(d) => thumbs({ fire: d })} />
               {!hunt && <TouchButton icon="missile" label="Rakete" count={fight.tubesLeft} testID="flight-fire" height={46} fight
                 lit={session.marked.size > 0 || guide?.show === "fire"}
-                disabled={now.targets.length === 0 || fight.tubesLeft === 0} onTap={() => session.fire()} />}
+                disabled={fight.tubesLeft === 0 || (session.lesson !== undefined && now.targets.length === 0)} onTap={() => session.fire()} />}
             </>
           )}
         </HelmControls>

@@ -7,7 +7,7 @@ use sim::body::Body;
 use sim::bots::Skill;
 use sim::class::Class;
 use sim::combat::{
-    self, Craft, Decoy, Drone, Happening, Kind, Lock, Missile, Outcome, Round, Ship,
+    self, Craft, Decoy, Drone, Happening, Harmed, Kind, Lock, Missile, Outcome, Round, Ship,
 };
 use sim::condition::{Crew, Damage, Gear};
 use sim::folk::{Doing, Folk, Role};
@@ -16,7 +16,7 @@ use sim::passage::Passage;
 use sim::person::{Person, Place as Whereto, Shot as GunShot, Walk, Who, wrapped};
 use sim::pilot::{Attitude, Port, Station};
 use sim::rail::Trip;
-use sim::scenery::STATIONS;
+use sim::scenery::{STATIONS, VESSELS};
 use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
     Watch,
@@ -402,6 +402,7 @@ fn write_order(w: &mut Writer, o: Order) {
             w.byte(27);
             w.byte(n);
         }
+        Order::Arm(on) => w.byte(28 + u8::from(on)),
     }
 }
 
@@ -465,6 +466,7 @@ fn read_order(r: &mut Reader) -> Option<Order> {
         ),
         26 => Order::CallOff,
         27 => Order::RideTo(r.byte()?),
+        n @ 28..=29 => Order::Arm(n == 29),
         n @ 22..=23 => Order::GoOver(r.count()?, n == 23),
         n => Order::Board(pick(&Class::ALL, n.checked_sub(5)?)?),
     })
@@ -1121,6 +1123,7 @@ fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
         c.decoy_held,
         f.berthing,
         f.fine,
+        c.armed,
     ]));
     w.byte(write_phase(f.phase));
     w.byte(place(&Class::ALL, &s.class));
@@ -1231,6 +1234,7 @@ fn craft(id: u32, team: u32, r: Vec3, v: Vec3, attitude: Attitude, phase: Phase)
         stock: 0,
         tally: combat::Tally::default(),
         shelter: false,
+        armed: false,
         struck_by: 0,
         was: (r, v),
         decoy_held: false,
@@ -1330,6 +1334,7 @@ fn read_own(rd: &mut Reader) -> Option<(Craft, Flight)> {
     c.decoy_held = b & 16 != 0;
     f.berthing = b & 32 != 0;
     f.fine = b & 64 != 0;
+    c.armed = b & 128 != 0;
     f.phase = read_phase(rd.byte()?)?;
     s.class = pick(&Class::ALL, rd.byte()?)?;
     if matches!(f.phase, Phase::Lost(_)) {
@@ -1399,7 +1404,7 @@ fn write_other(w: &mut Writer, from: (Vec3, Vec3), c: &Craft, f: &Flight) {
     let at = s.r - shift;
     let dot = (at - from.0).norm() > DOT;
     let class = place(&Class::ALL, &s.class) << 2;
-    w.byte(bits(&[c.shelter, far]) | class | u8::from(dot) << 4);
+    w.byte(bits(&[c.shelter, far]) | class | bits(&[dot, c.armed]) << 4);
     write_motion_by(w, if dot { FAR_LENGTH } else { LENGTH }, from, at, s.v);
     w.attitude(s.attitude);
     w.short3(s.rate, TURN);
@@ -1432,6 +1437,7 @@ fn read_other(rd: &mut Reader, from: (Vec3, Vec3)) -> Option<(Craft, Flight)> {
     (s.rate, s.thrust, s.engine, s.hull) = (rate, thrust, engine, hull);
     s.class = pick(&Class::ALL, b >> 2 & 3)?;
     c.shelter = b & 1 != 0;
+    c.armed = b & 32 != 0;
     read_outside(rd, &mut c)?;
     let b = rd.byte()?;
     c.prize = b & 1 != 0;
@@ -1485,6 +1491,11 @@ fn write_things(w: &mut Writer, from: (Vec3, Vec3), f: &combat::State) {
         w.count(p.team);
         write_motion(w, from, p.r, p.v);
         w.short(p.left, TIME);
+    }
+    w.count(f.harmed.len() as u32);
+    for h in &f.harmed {
+        w.count(h.id - VESSELS);
+        w.short(h.hull, UNIT);
     }
     w.count(f.decoys.len() as u32);
     for d in &f.decoys {
@@ -1552,6 +1563,13 @@ fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Op
             v,
             left: rd.short(TIME)?,
             clear: 0.0,
+        });
+    }
+    for _ in 0..rd.count()? {
+        f.harmed.push(Harmed {
+            id: VESSELS.checked_add(rd.count()?)?,
+            hull: rd.short(UNIT)?,
+            since: f.time(),
         });
     }
     for _ in 0..rd.count()? {

@@ -79,6 +79,7 @@ Register: eine Zeile je Entscheidung. Begründung und Einzelheiten stehen in der
 - [E-077](entscheidungen/E-077.md) Konto, Aufträge und Versorgung: Bretter folgen aus Station und Uhrzeit, Zuspätkommen kostet nur halben Lohn 🧑
 - [E-078](entscheidungen/E-078.md) Treffer hinterlassen bleibende Spuren: eine kurze Liste je Schiff für Regeln, Netz und Bild 🧑
 - [E-079](entscheidungen/E-079.md) Schüsse treffen alles: Stationen sind Deckung und bekommen Spuren, Türme schonen Eigene und Unbeteiligte 🧑
+- [E-080](entscheidungen/E-080.md) Waffen gehen immer: keine Schutzzone mehr, zivile Schiffe als Ziel, Gefechtsmodus im Universum nur gegenseitig 🧑
 - [E-074](entscheidungen/E-074.md) Fusionsantrieb, je Schiffsklasse anders; offene Pakete: erst Spaß, dann Tiefe, dann Umfang und Realismus
 - [E-055](entscheidungen/E-055.md) Zu Fuß durch Schiffe und Stationen: Personen und Grundrisse im Kern
 - [E-054](entscheidungen/E-054.md) Vor dem Merge das Wichtige, nachts alles

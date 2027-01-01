@@ -281,7 +281,7 @@ export default function FlightScreen() {
   return (
     <FlightDeck session={session} begun={begun} visible={visible} graphics={graphics} light={light} sound={sound}
       card={card} berth={() => <TouchButton label="Ablegen" testID="flight-undock" height={48} main onTap={() => begin(SortieStart.Docked)} />}
-      notes={waves && !docked ? [waveLine(waves.wave, waves.pauseS, waves.raid), ...(now.sheltered ? ["Schutzzone"] : [])] : undefined}
+      notes={waves && !docked ? [waveLine(waves.wave, waves.pauseS, waves.raid), ...(now.sheltered ? ["Geschützt"] : [])] : undefined}
       tell={tell} onFrame={onFrame} panels={{ enemies }} leave={{ label: "Flug verlassen", go: () => router.navigate("/") }}
       items={(open) => lesson ? [{ icon: "close", label: "Einstieg beenden", testID: "lesson-leave", onTap: leaveLesson }] : [{
         icon: "fight", label: session.armed ? "Gefecht an" : "Gefecht", testID: "flight-armed", active: session.armed, onTap: () => {

@@ -6,10 +6,10 @@
 
 - **Phase:** Stufe 1 – Fundament und Spaß-Test (Konzept §10).
 - **Was es gibt:** die Web-App. Die README nennt die Adresse bewusst nicht, damit der Server nicht überlaufen wird (Jojo, 24.12.2026).
-  - *Universum:* Das eigene Schiff gibt es genau einmal, sein Stand liegt auf dem Server. Es reist in echter Zeit zum Mond und zurück, auch wenn die App zu ist. Freunde kommen mit einem Code dazu. Jede Station bietet Aufträge, der Lohn kommt aufs Konto und bezahlt Treibstoff, Reparatur und Munition (E-077).
+  - *Universum:* Das eigene Schiff gibt es genau einmal, sein Stand liegt auf dem Server. Es reist in echter Zeit zum Mond und zurück, auch wenn die App zu ist. Freunde kommen mit einem Code dazu. Jede Station bietet Aufträge, der Lohn kommt aufs Konto und bezahlt Treibstoff, Reparatur und Munition (E-077). Wer kämpfen will, schaltet im Menü den Gefechtsmodus ein (E-080).
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
-  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater*, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort mit bleibenden Löchern in der Hülle (E-078), Anzüge und Helme.
+  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater*, ziviler Verkehr (auch zerstörbar) und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort mit bleibenden Löchern in der Hülle (E-078), Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. Alle Körper bewegen sich nach berechneter Physik (E-076). An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Waffen gehen jetzt immer, auch an Stationen: Fühlt es sich richtig an? Gefällt der Gefechtsmodus im Universum, und reicht es, dass beide ihn einschalten müssen? Ist ein ziviles Schiff zu leicht oder zu schwer zu zerstören? | AP-93, E-080 |
 | Löcher von innen: Findet man sie beim Gang durchs Schiff? Sehen sie gut aus, auch frisch? | AP-91, E-078 |
 | Schüsse auf Stationen und zivile Schiffe: Sehen die Spuren gut aus? Hilft Deckung im Gefecht? Halten die Türme zu oft das Feuer? Was soll dem drohen, der Unbeteiligte trifft? | AP-79, E-079 |
 | Löcher nach Treffern: Sehen sie echt aus? Läuft ein Gefecht mit beschädigten Schiffen auf dem iPhone noch flüssig? Passt es, dass unter halber Hülle der Schub nachlässt? | AP-78, E-078 |

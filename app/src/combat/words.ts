@@ -40,7 +40,7 @@ const BAD = [
 
 /** Numbers from here on are stations, from the second one on civil vessels (sim::scenery). */
 const STATIONS = 0xe0000000;
-const VESSELS = 0xf0000000;
+export const VESSELS = 0xf0000000;
 
 /** The most important of these happenings in words for the ship `me`, if any is worth it. */
 export function headline(events: readonly CombatEvent[], me: number): { text: string; bad: boolean } | undefined {
@@ -54,5 +54,7 @@ export function headline(events: readonly CombatEvent[], me: number): { text: st
   }
   // Somebody who has nothing to do with it
   const hit = events.find((e) => e.by === me && e.to >= STATIONS);
+  const gone = events.some((e) => e.what === CombatHappening.ShipDown && e.by === me && e.to >= VESSELS);
+  if (gone) return { text: "Ziviles Schiff zerstört", bad: true };
   return hit && { text: hit.to >= VESSELS ? "Ziviles Schiff getroffen!" : "Station getroffen!", bad: true };
 }

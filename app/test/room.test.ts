@@ -236,7 +236,7 @@ describe("words and links", () => {
     assert.equal(standing(s.room), "0 : 0");
     assert.equal(standing({ ...s.room, setup: { ...DUEL, mode: RoomMode.Together }, wave: 3, pauseS: 0 }), "Welle 3");
     assert.equal(standing({ ...s.room, setup: { ...DUEL, mode: RoomMode.Together }, wave: 3, pauseS: 5 }), "Welle 4 in 5 s");
-    assert.equal(standing({ ...s.room, setup: { ...DUEL, mode: RoomMode.Together }, wave: 3, pauseS: 1 / 60 }), "Welle 4 wartet vor der Schutzzone");
+    assert.equal(standing({ ...s.room, setup: { ...DUEL, mode: RoomMode.Together }, wave: 3, pauseS: 1 / 60 }), "Welle 4 wartet, bis du weiter draußen bist");
     // Neighbours never share a name.
     assert.equal(new Set(Array.from({ length: 13 }, (_, i) => botName(i))).size, 13);
   });

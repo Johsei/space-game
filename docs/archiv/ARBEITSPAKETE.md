@@ -1046,3 +1046,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Die Brücke hat eigene Wände und bekommt noch keine Löcher, obwohl bei der Kestrel jeder dritte Treffer in einen Raum dort ankommt (AP-92). Räume von Stationen bleiben heil, auch wenn außen ein Loch ist. Über ein Loch im Boden kann man noch laufen. Sterne sieht man nur durch Wände nahe an der Hülle, unter Böden und hinter Tanks ist es dunkel. Druck je Raum kommt mit AP-80. Nicht auf einem iPhone gemessen.
 
 **Abnahme:** 🧑 Nach ein paar Treffern aufstehen, durchs Schiff gehen und durch ein Loch nach draußen sehen.
+
+## AP-93 Waffen gehen immer `[x]` (E-080, Wunsch von Jojo, 01.01.2027)
+
+- **Ursache:** Gegner im Umkreis von 2,5 km um eine Station waren unangreifbar, die Knöpfe grau. Der Schutz gilt jetzt nur am Dock und nach dem Ablegen (`sortie::State::shelter`)
+- **Kern:** Rakete ohne Ziel (`launch(i, 0)`), zivile Schiffe als Ziel (`combat::Bystander`, `Harmed`, `Kind::harm`), Ersatz nach 20 Minuten (`replace_lost`), `Order::Arm` im Universum (`arm`, `can_disarm`, `truce`)
+- **App:** Raketen- und PDC-Knopf nur noch gesperrt, wenn leer oder überhitzt. Im Gefecht lassen sich zivile Schiffe antippen, mit Zustand in Prozent. Schalter „Gefecht“ im Menü des Universums, „Waffen frei“ am Namen anderer
+- **Ansehen:** `flight.mjs` mit `near:picked`: Kamera neben dem gewählten zivilen Schiff, auch nachdem es zerstört ist
+
+**Grenzen:** Keine Strafe und kein Ausweichen ziviler Schiffe. Angedockte zivile Schiffe sind ebenfalls Ziele. Im geführten Flug und in der Schleichfahrt startet ohne Ziel weiterhin keine Rakete. Ein Kampf zwischen zwei Handys im Universum ist im Netztest geprüft, nicht von Hand gespielt.
+
+**Abnahme:** 🧑 Im Simulator nahe Carillon kämpfen und ein ziviles Schiff abschießen. Im Universum zu zweit den Gefechtsmodus einschalten.

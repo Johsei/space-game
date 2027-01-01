@@ -54,7 +54,7 @@ use crate::constants::PI;
 use crate::helm::{self, Around, Rules};
 use crate::pilot::{Attitude, STEP};
 use crate::rng::Rng;
-use crate::scenery::{Scenery, Stop};
+use crate::scenery::{STATIONS, Scenery, Stop, Thing, VESSELS};
 use crate::units::{Kilograms, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
 use crate::wear::{self, Mark, Scar, Wear};
@@ -554,8 +554,11 @@ pub struct Craft {
     pub stock: u32,
     /// Counts so far.
     pub tally: Tally,
-    /// Under the protection of a station: does not attack and is not attacked.
+    /// Nobody can attack it, and it attacks nobody: at a port, and see [`State::truce`]. Right after
+    /// it has cast off it is not attacked either, until it fires (E-080).
     pub shelter: bool,
+    /// Its player wants to fight, where there is a [`State::truce`].
+    pub armed: bool,
     /// The ship that last harmed it.
     pub struck_by: u32,
     /// Place and velocity at the start of the step.
@@ -720,6 +723,34 @@ pub(crate) struct Wave {
     pub(crate) after: u32,
 }
 
+/// A civil vessel that somebody aims at (E-080); the others only stand in the way of shots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bystander {
+    /// Its number, see [`Thing::id`].
+    pub id: u32,
+    /// What it is.
+    pub kind: crate::civil::Kind,
+    /// Place and velocity at the start of the step …
+    pub was: (Vec3, Vec3),
+    /// … and now.
+    pub r: Vec3,
+    /// See [`Bystander::r`].
+    pub v: Vec3,
+    /// Attitude.
+    pub attitude: Attitude,
+}
+
+/// What a civil vessel has taken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Harmed {
+    /// Its number, see [`Thing::id`].
+    pub id: u32,
+    /// What is left of its hull, from 1; at 0 it is gone.
+    pub hull: f64,
+    /// When it was hit last.
+    pub since: Seconds,
+}
+
 /// Complete state of the fight.
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
@@ -745,6 +776,13 @@ pub struct State {
     pub reload: Seconds,
     /// What one sees of hits on the hulls.
     pub wear: Wear,
+    /// The civil vessels that somebody aims at.
+    pub bystanders: Vec<Bystander>,
+    /// Civil vessels that were hit, until they are mended or replaced.
+    pub harmed: Vec<Harmed>,
+    /// Nobody is an enemy (the universe, E-049). Whoever is [`Craft::armed`] can be fired at by
+    /// others who are, if they choose that ship.
+    pub truce: bool,
     pub(crate) waves: Vec<Wave>,
     pub(crate) next_id: u32,
     rng: Rng,
@@ -843,6 +881,9 @@ impl State {
             mirror: false,
             reload: Seconds(f64::INFINITY),
             wear: Wear::default(),
+            bystanders: Vec::new(),
+            harmed: Vec::new(),
+            truce: false,
             waves: Vec::new(),
             next_id: 1,
             rng: Rng::new(u64::from(seed), &[0xF164]),
@@ -908,6 +949,7 @@ impl State {
             stock: 0,
             tally: Tally::default(),
             shelter: false,
+            armed: false,
             struck_by: 0,
             was: (Vec3::ZERO, Vec3::ZERO),
             decoy_held: false,
@@ -980,6 +1022,10 @@ impl State {
         self.decoys
             .iter_mut()
             .for_each(|b| go((&mut b.r, &mut b.v)));
+        for b in &mut self.bystanders {
+            go((&mut b.r, &mut b.v));
+            go((&mut b.was.0, &mut b.was.1));
+        }
         for h in &mut self.happenings {
             h.at = h.at + r;
         }
@@ -1313,7 +1359,8 @@ impl State {
                 .crafts
                 .iter()
                 .find(|c| c.id == id && c.alive() && !c.shelter)
-                .map(|c| c.was),
+                .map(|c| c.was)
+                .or_else(|| self.bystander(id).map(|b| b.was)),
             Lock::Drone(id) => self.drones.iter().find(|d| d.id == id).map(|d| d.was),
             Lock::Decoy(id) => self.decoys.iter().find(|d| d.id == id).map(|d| d.was),
             Lock::Lost => None,
@@ -1336,7 +1383,7 @@ impl State {
                 return true;
             };
             let place = before + (m.r - before) * stop.share;
-            self.hit(&stop, place, m.by, true, CRATER, 1.0);
+            self.hit(&stop, place, m.by, None);
             false
         });
         self.missiles = all;
@@ -1439,11 +1486,20 @@ impl State {
         let Some((r, v)) = goal else {
             m.lock = Lock::Lost;
             m.push = 0.0;
-            let fall = field(m.r);
-            drift(&mut m.r, &mut m.v, fall);
-            let gone = self
-                .index(m.after)
-                .is_none_or(|i| (self.crafts[i].ship.r - m.r).norm() > 6_000.0);
+            if m.after == 0 && m.age >= make.light && m.fuel > 0.0 {
+                // Sent after nobody: straight ahead, for as long as its engine burns.
+                m.push = make.burn;
+                m.fuel -= make.burn * STEP.0;
+            }
+            drift(&mut m.r, &mut m.v, m.nose * m.push + field(before));
+            if m.after == 0 && self.met(m, before, make) {
+                return false;
+            }
+            let gone = match self.index(m.after) {
+                Some(i) => (self.crafts[i].ship.r - m.r).norm() > 6_000.0,
+                // Who sent nobody after anybody sees it go.
+                None => m.after != 0 && m.after < STATIONS,
+            };
             return m.age < make.life && !gone;
         };
         let (to, rel) = (r - m.r, v - m.v);
@@ -1468,9 +1524,22 @@ impl State {
     }
 
     /// Whether a missile has reached what it follows, and what comes of it. Missiles do not hit
-    /// by chance what they do not follow.
+    /// by chance what they do not follow, but for those that follow nothing from the start.
     fn met(&mut self, m: &Missile, before: Vec3, make: &Make) -> bool {
-        match m.lock {
+        let lock = match m.lock {
+            Lock::Lost if m.after == 0 => {
+                let met = self.crafts.iter().find(|c| {
+                    let near = |(a, b, radius): (Vec3, Vec3, f64)| {
+                        sweeps(before - a, m.r - b, make.fuse + radius)
+                    };
+                    c.id != m.by && c.alive() && !c.shelter && c.hull().any(near)
+                });
+                met.map_or(Lock::Lost, |c| Lock::Ship(c.id))
+            }
+            lock => lock,
+        };
+        match lock {
+            Lock::Ship(id) if id >= STATIONS => return self.met_bystander(id, m, before, make),
             Lock::Ship(id) => {
                 let Some(i) = self.index(id) else {
                     return false;
@@ -1519,6 +1588,35 @@ impl State {
             Lock::Lost => return false,
         }
         true
+    }
+
+    /// The same for a civil vessel.
+    fn met_bystander(&mut self, id: u32, m: &Missile, before: Vec3, make: &Make) -> bool {
+        let Some(b) = self.bystander(id).copied() else {
+            return false;
+        };
+        let near = |part: &&Ball| {
+            let off = b.attitude.apply(part.0);
+            sweeps(before - b.was.0 - off, m.r - b.r - off, make.fuse + part.1)
+        };
+        let Some(&(middle, radius)) = b.kind.hull().iter().find(near) else {
+            return false;
+        };
+        let back = b.attitude.inverse();
+        // It goes off on the side it came from.
+        let out = unit(back.apply(before - b.was.0) - middle);
+        let stop = Stop {
+            thing: Thing::of(id),
+            share: 1.0,
+            at: middle + out * radius,
+            way: back.apply(unit(m.v - b.v)),
+        };
+        self.hit(&stop, m.r, m.by, None);
+        true
+    }
+
+    fn bystander(&self, id: u32) -> Option<&Bystander> {
+        self.bystanders.iter().find(|b| b.id == id)
     }
 
     /// Where on its way from `before` to `after` in this step something came nearest to ship `i`.
@@ -1609,26 +1707,52 @@ impl State {
         a.team != b.team && b.alive() && !b.shelter && b.boarded != a.team
     }
 
-    /// Whether ship `i` can send a guided missile after this drone or ship now.
+    /// Whether ship `by` may fire at ship `i` if its player has chosen that one.
+    fn fair_game(&self, by: usize, i: usize) -> bool {
+        let b = &self.crafts[i];
+        self.foe(by, i) || (self.truce && by != i && b.armed && b.alive() && !b.shelter)
+    }
+
+    /// Whether this missile is after the side of ship `i`.
+    #[must_use]
+    pub fn hunts(&self, i: usize, m: &Missile) -> bool {
+        let c = &self.crafts[i];
+        m.team != c.team || (self.truce && m.by != c.id && m.after == c.id)
+    }
+
+    /// Whether ship `i` can send a guided missile after this drone, ship or civil vessel now; 0:
+    /// straight ahead, after nobody.
     #[must_use]
     pub fn can_launch(&self, i: usize, target: u32) -> bool {
         let c = &self.crafts[i];
-        let ship =
-            |j: usize| self.foe(i, j) && (self.crafts[j].ship.r - c.ship.r).norm() < LAUNCH_RANGE;
+        let ship = |j: usize| {
+            self.fair_game(i, j) && (self.crafts[j].ship.r - c.ship.r).norm() < LAUNCH_RANGE
+        };
+        let near = |b: &Bystander| (b.r - c.ship.r).norm() < LAUNCH_RANGE;
         c.tubes > 0
             && c.alive()
-            && !c.shelter
-            && (self.drones.iter().any(|d| d.id == target) || self.index(target).is_some_and(ship))
+            && (target == 0
+                || self.drones.iter().any(|d| d.id == target)
+                || self.index(target).is_some_and(ship)
+                || self.bystander(target).is_some_and(near))
     }
 
-    /// Everything ship `i` can send a guided missile after now.
+    /// Everything ship `i` can send a guided missile after now: enemies, and what its player has
+    /// chosen, whoever that is.
     #[must_use]
     pub fn targets(&self, i: usize) -> Vec<u32> {
         let drones = self.drones.iter().map(|d| d.id);
         drones
             .chain(self.crafts.iter().map(|c| c.id))
+            .filter(|&id| self.index(id).is_none_or(|k| self.foe(i, k)))
+            .chain(Some(self.crafts[i].target).filter(|&t| t != 0 && !self.hostile(i, t)))
             .filter(|&id| self.can_launch(i, id))
             .collect()
+    }
+
+    /// Whether this is a drone or an enemy of ship `i`.
+    fn hostile(&self, i: usize, id: u32) -> bool {
+        self.drones.iter().any(|d| d.id == id) || self.index(id).is_some_and(|k| self.foe(i, k))
     }
 
     /// Sends a guided missile after a drone or ship. Nothing happens if [`State::can_launch`]
@@ -1650,7 +1774,7 @@ impl State {
         let out = s.attitude.apply(tube.out);
         let swing = s.attitude.apply(s.rate.cross(tube.at));
         let r = s.r + s.attitude.apply(tube.at);
-        let manned = self.index(target).is_some();
+        let manned = !self.drones.iter().any(|d| d.id == target);
         let kind = if manned { Kind::Seeker } else { Kind::Hunter };
         self.missiles.push(Missile {
             id,
@@ -1664,7 +1788,9 @@ impl State {
             fuel: kind.make().fuel,
             age: 0.0,
             after: target,
-            lock: if manned {
+            lock: if target == 0 {
+                Lock::Lost
+            } else if manned {
                 Lock::Ship(target)
             } else {
                 Lock::Drone(target)
@@ -1801,13 +1927,13 @@ impl State {
         let far = |r: Vec3| (r - ship.r).norm();
         let mine = |id: u32| {
             let k = self.index(id);
-            k.is_some_and(|k| self.crafts[k].team == craft.team)
+            k.is_some_and(|k| k == i || (!self.truce && self.crafts[k].team == craft.team))
         };
         let mut missiles: Vec<_> = self
             .missiles
             .iter()
             .filter(|m| {
-                m.team != craft.team
+                self.hunts(i, m)
                     && matches!(m.lock, Lock::Ship(id) if mine(id))
                     && far(m.r) < DEFENCE_RANGE
             })
@@ -1960,7 +2086,9 @@ impl State {
             self.index(id)
                 .map(|k| (self.crafts[k].ship.r, self.crafts[k].ship.v))
         };
-        missile.map(|m| (m.r, m.v)).or_else(drone).or_else(ship)
+        let bystander = || self.bystander(id).map(|b| (b.r, b.v));
+        let all = missile.map(|m| (m.r, m.v)).or_else(drone).or_else(ship);
+        all.or_else(bystander)
     }
 
     /// The turrets of ship `i`: where each points (body axes), and whether it fires. A
@@ -2038,9 +2166,15 @@ impl State {
         let pods = coming.filter(move |m| self.boards(i, m));
         let drones = drones.chain(pods.map(|m| (m.id, m.r, m.v, None)));
         let ships = (0..self.crafts.len())
-            .filter(move |&k| self.foe(i, k))
+            .filter(move |&k| {
+                let chosen = self.crafts[k].id == self.crafts[i].target;
+                self.foe(i, k) || (chosen && self.fair_game(i, k))
+            })
             .map(|k| &self.crafts[k])
             .map(|c| (c.id, c.ship.r, c.ship.v, Some(&c.ship)));
+        // Nobody fires at those by accident.
+        let chosen = self.bystanders.iter().filter(move |b| b.id == c.target);
+        let ships = ships.chain(chosen.map(|b| (b.id, b.r, b.v, None)));
         drones.chain(ships).filter_map(move |(id, r, v, ship)| {
             let (p, after) = lead(r - s.r, v - s.v, GUN_SPEED)?;
             let dir = unit(p);
@@ -2135,8 +2269,7 @@ impl State {
             match scene.stop(before, after, p.clear) {
                 Ok(stop) => {
                     let way = before + (after - before) * stop.share;
-                    let (by, blow) = (p.by, p.shot.blow());
-                    self.hit(&stop, way, by, false, blow.scar, blow.pierce);
+                    self.hit(&stop, way, p.by, Some((p.shot.blow(), p.many)));
                     return false;
                 }
                 Err(room) => p.clear = room,
@@ -2145,22 +2278,25 @@ impl State {
         p.many > 0 && p.left > 0.0
     }
 
-    /// Something ended at a station or a civil vessel, `place` in the fight.
-    fn hit(&mut self, stop: &Stop, place: Vec3, by: u32, warhead: bool, size: f64, pierce: f64) {
+    /// Something ended at a station or a civil vessel, `place` in the fight: so many rounds, or a
+    /// warhead.
+    fn hit(&mut self, stop: &Stop, place: Vec3, by: u32, rounds: Option<(Blow, u32)>) {
         if self.mirror {
             return;
         }
         let id = stop.thing.map_or(0, crate::scenery::Thing::id);
-        let what = if warhead {
-            Happening::MissileHit
-        } else {
-            Happening::RoundHit
+        let (what, size, pierce, harm) = match rounds {
+            None => (Happening::MissileHit, CRATER, 1.0, MISSILE_DAMAGE),
+            Some((b, many)) => {
+                let harm = b.harm * f64::from(many);
+                (Happening::RoundHit, b.scar, b.pierce, harm)
+            }
         };
         self.note(what, place, id, by);
         if id == 0 {
             return;
         }
-        let mark = if warhead {
+        let mark = if rounds.is_none() {
             Mark::Crater
         } else if self.rng.next_f64() < pierce || self.wear.open(id, stop.at) {
             Mark::Hole
@@ -2175,6 +2311,40 @@ impl State {
             since: self.time().0,
         };
         self.wear.add(id, 1.0, scar);
+        self.harm_vessel(id, harm, place, by);
+    }
+
+    /// A civil vessel loses so much of its hull. Nobody is credited with its end.
+    fn harm_vessel(&mut self, id: u32, harm: f64, place: Vec3, by: u32) {
+        let now = self.time();
+        let at = self.harmed.iter().position(|h| h.id == id);
+        let Some(n) = at.or_else(|| {
+            (id >= VESSELS).then(|| {
+                self.harmed.push(Harmed {
+                    id,
+                    hull: 1.0,
+                    since: now,
+                });
+                self.harmed.len() - 1
+            })
+        }) else {
+            return;
+        };
+        let h = &mut self.harmed[n];
+        let stood = h.hull > 0.0;
+        h.hull -= harm;
+        h.since = now;
+        if stood && h.hull <= 0.0 {
+            h.hull = 0.0;
+            self.note(Happening::ShipDown, place, id, by);
+        }
+    }
+
+    /// What is left of the hull of a civil vessel; at 0 it was destroyed.
+    #[must_use]
+    pub fn vessel_hull(&self, id: u32) -> f64 {
+        let hit = self.harmed.iter().find(|h| h.id == id);
+        hit.map_or(1.0, |h| h.hull)
     }
 
     /// Whether ship `i` can fire from `from` at something at `to` without hitting a station, a
@@ -2226,7 +2396,7 @@ impl State {
         for k in (0..self.missiles.len()).rev() {
             let m = self.missiles[k];
             // Where it was at the start of the step: its own push matters less than a centimetre.
-            if m.team == p.team {
+            if m.team == p.team && (!self.truce || m.by == p.by) {
                 continue;
             }
             let Some((off, _)) = passes(m.r - m.v * STEP.0, m.r) else {
