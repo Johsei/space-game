@@ -11,7 +11,7 @@
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
   - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater*, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
-  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
+  - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. Alle Körper bewegen sich nach berechneter Physik (E-076). An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
   - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen, Bezugsebene und einem Verzeichnis aller Stationen, Schiffe und Himmelskörper.
@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Körper, die sich physikalisch bewegen (AP-88), danach Aufträge und Lohn (AP-36b), Probe Löcher (AP-78), Rückmeldung (AP-46), Spaß-Test (AP-10).
+- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Aufträge und Lohn (AP-36b), Probe Löcher (AP-78), Rückmeldung (AP-46), Spaß-Test (AP-10).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Körper: Gehen, Rennen, Landen und Umfallen natürlich? Wippt der eigene Blick angenehm oder zu stark? Passt der Gang in Schwerelosigkeit mit Magnetschuhen? | AP-88, E-076 |
 | Verzeichnis der Karte: Findet man sich darin zurecht? Stimmen Reihenfolge und Menge der Angaben? Gefallen die kurzen Texte zu Stationen und Himmelskörpern (vorläufig)? | AP-87 |
 | Aufzug in *Heron* oder *Albatross*: Fühlt sich die Fahrt echt an? Ist sie zu langsam (3,5 m/s)? | AP-84, E-069 |
 | Karte zu Fuß oben rechts: groß genug, und stört sie nichts? | AP-85 |

@@ -121,6 +121,22 @@ describe("people: the skeleton", () => {
     near(turn(held([0, 0, 1], [0, -1, 1]), [0, 1, 0]), [0, -1, 0], 1e-6);
   });
 
+  it("a posture from the core puts feet, knees and hands where it says (AP-88)", () => {
+    // Somebody in the middle of a step, in the order of the core's joints: hips, chest, head, then left and right.
+    const joints = [0, 0.9, 0, 0, 1.38, 0.03, 0, 1.6, 0.05, 0.17, 1.36, 0.06, -0.17, 1.36, 0, 0.2, 1.09, -0.02, -0.2, 1.1, 0.02, 0.2, 0.85, 0.07, -0.2, 0.88, 0.16,
+      0.09, 0.9, 0, -0.09, 0.9, 0, 0.09, 0.5, 0.15, -0.09, 0.48, 0.05, 0.09, 0.09, 0.28, -0.09, 0.12, -0.18, 0.09, 0.02, 0.42, -0.09, 0.02, -0.06];
+    for (const sex of SEXES) {
+      const rig = new Rig(frames[sex]);
+      rig.play(moves[sex].stand, 0);
+      rig.solve();
+      rig.pose({ joints, shift: [0, 0, 0], share: 1 });
+      // Made up for somebody of middle size, so limbs cannot be exactly as long.
+      for (const [bone, j] of [["L Foot", 13], ["R Foot", 14], ["L Hand", 7], ["R Hand", 8], ["L Calf", 11], ["R Calf", 12]] as const) {
+        near(rig.joint(bone), joints.slice(3 * j, 3 * j + 3) as unknown as Vec, 0.1, `${sex} ${bone}`);
+      }
+    }
+  });
+
   it("wrists arrive where they are sent, and arms keep their length", () => {
     for (const sex of SEXES) {
       for (const [side, x] of [["L", 1], ["R", -1]] as const) {

@@ -89,6 +89,9 @@ function animate(person: Person, dt: number, who: { speed: number; seat?: Seat; 
 /** Seconds to go over from doing one thing to another, and to fall. */
 const CHANGE_S = 0.28;
 const FALL_S = 0.7;
+/** To sit down on a bench and to get up, and how far behind their feet they sit then, m: the core has them stand before it. */
+const SETTLE_S = 0.6;
+const BEHIND = 0.37;
 /** To take hold of a ladder, and to let go. */
 const GRAB_S = 0.3;
 /** To lose the floor, and to stand on it again. */
@@ -225,7 +228,8 @@ export class Walkers {
       if (p.doing !== s.doing) [s.before, s.doing, s.since] = [s.doing, p.doing, 0];
       const down = s.doing === PersonDoing.Down;
       const moves = p.body !== undefined && p.seat === undefined && (s.doing !== PersonDoing.Sit || s.speed > WALK);
-      s.moved = THREE.MathUtils.clamp(s.moved + (moves ? dt : -dt) / CHANGE_S, 0, 1);
+      s.moved = THREE.MathUtils.clamp(s.moved + (moves ? dt : -dt) / SETTLE_S, 0, 1);
+      const sits = p.body && !p.seat ? BEHIND * (1 - THREE.MathUtils.smoothstep(s.moved, 0, 1)) : 0;
       s.lying = p.body ? 0 : THREE.MathUtils.clamp(s.lying + (down ? dt : -dt) / FALL_S, 0, 1);
       s.away = 0;
       const { person } = s;
@@ -253,8 +257,10 @@ export class Walkers {
       const busy = [PersonDoing.Down, PersonDoing.Aim, PersonDoing.Guard, PersonDoing.Yield, PersonDoing.Work].includes(s.doing);
       const seen = !busy && s.speed < WALK && way.length() < 3.5 && way.z > 0.4;
       const share = THREE.MathUtils.smoothstep(s.moved, 0, 1) * (1 - THREE.MathUtils.smoothstep(s.climbs, 0, 1));
+      group.position.addScaledVector(up.set(0, 0, 1).applyQuaternion(group.quaternion), -sits);
       // The place they are drawn at comes after the one the body was worked out for.
       const behind = p.at.clone().sub(s.at).applyQuaternion(BACK.copy(group.quaternion).conjugate());
+      behind.z += sits;
       const body = p.body && share > 0 ? { joints: p.body.joints, limp: p.body.limp, shift: behind.toArray() as Vec, share } : undefined;
       const act = body ? computed(body, this.act(s, person, p), s) : this.act(s, person, p);
       animate(person, dt, { speed: p.adrift || p.climbs || body?.share === 1 ? 0 : s.speed, seat: p.seat, sits: s.doing === PersonDoing.Sit && s.speed < WALK }, seen ? { ...act, look: { at: way.toArray(), share: 0.8 } } : act);
