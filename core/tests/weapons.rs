@@ -73,6 +73,7 @@ fn a_bundle_hits_as_often_as_its_spread_says_and_less_from_afar() {
                 grow: GUN_SPREAD * v.x,
                 age: 0.0,
                 left: 10.0,
+                clear: 0.0,
             });
             for _ in 0..(5.0 / STEP.0) as u32 {
                 s.step(&[drift(), drift()]);
@@ -427,7 +428,7 @@ fn what_is_small_is_rarely_hit() {
         let way = Vec3::new(dice.gauss(), dice.gauss(), dice.gauss());
         let way = way / way.norm();
         s.rounds.push(Round {
-            by: 1,
+            by: 2,
             team: 2,
             shot: Shot::Slug,
             many: 60,
@@ -436,6 +437,7 @@ fn what_is_small_is_rarely_hit() {
             grow: 7.0,
             age: 0.0,
             left: 1.0,
+            clear: 0.0,
         });
         for _ in 0..60 {
             s.step(&[drift(), drift()]);

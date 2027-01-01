@@ -16,6 +16,7 @@ use sim::passage::Passage;
 use sim::person::{Person, Place as Whereto, Shot as GunShot, Walk, Who, wrapped};
 use sim::pilot::{Attitude, Port, Station};
 use sim::rail::Trip;
+use sim::scenery::STATIONS;
 use sim::sortie::{
     Cause, Clearance, Flight, Input, Mark, Parked, Phase, Pointing, Reference, State, Warning,
     Watch,
@@ -1039,19 +1040,25 @@ fn read_folk(rd: &mut Reader, s: &mut State) -> Option<Vec<GunShot>> {
     Some(shots)
 }
 
-/// A scar in 16 bytes, to a few centimetres.
-fn write_scar(w: &mut Writer, s: &Scar) {
+/// How exact the places of scars are, m: on a ship two centimetres, on a station, up to three
+/// kilometres from its middle, a hand's breadth.
+const fn fine(id: u32) -> f64 {
+    if id < STATIONS { 0.02 } else { 0.1 }
+}
+
+/// A scar in 16 bytes.
+fn write_scar(w: &mut Writer, s: &Scar, step: f64) {
     w.byte(place(&wear::Mark::ALL, &s.mark));
-    w.short3(s.at, 0.02);
+    w.short3(s.at, step);
     w.short3(s.way, UNIT);
     w.count((s.size * 100.0).round() as u32);
     w.count(((s.since - COLD).max(0.0) * 10.0) as u32);
 }
 
-fn read_scar(r: &mut Reader) -> Option<Scar> {
+fn read_scar(r: &mut Reader, step: f64) -> Option<Scar> {
     Some(Scar {
         mark: pick(&wear::Mark::ALL, r.byte()?)?,
-        at: r.short3(0.02)?,
+        at: r.short3(step)?,
         way: r.short3(UNIT)?,
         size: f64::from(r.count()?) / 100.0,
         since: f64::from(r.count()?) / 10.0 + COLD,
@@ -1544,6 +1551,7 @@ fn read_things(rd: &mut Reader, from: (Vec3, Vec3), f: &mut combat::State) -> Op
             r,
             v,
             left: rd.short(TIME)?,
+            clear: 0.0,
         });
     }
     for _ in 0..rd.count()? {
@@ -1763,7 +1771,7 @@ impl Tell {
                 for (id, scars) in &x.ships {
                     w.count(*id);
                     w.count(scars.len() as u32);
-                    scars.iter().for_each(|s| write_scar(&mut w, s));
+                    scars.iter().for_each(|s| write_scar(&mut w, s, fine(*id)));
                 }
             }
         }
@@ -1819,7 +1827,8 @@ impl Tell {
                 let mut ships = Vec::new();
                 for _ in 0..r.count()? {
                     let (id, many) = (r.count()?, r.count()?);
-                    let scars: Option<Vec<Scar>> = (0..many).map(|_| read_scar(r)).collect();
+                    let scars: Option<Vec<Scar>> =
+                        (0..many).map(|_| read_scar(r, fine(id))).collect();
                     ships.push((id, scars?));
                 }
                 Self::Wear(Scars { anew, ships })

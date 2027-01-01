@@ -70,6 +70,29 @@ const WAYS = {
     return S.now.timeS - (window.inside ?? Infinity) > 12 || (window.inside && S.now.foot.seated);
   }) },
   fight: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => (S.call(0), S.call(1))), s: 40 },
+  // Shots that end at a station and at a civil vessel, seen from close by (E-078).
+  struck: { ship: "Kestrel", start: "flight-start-fight", act: (page) => page.evaluate(() => {
+    const scar = (x, y, mark, size) => ({ mark, at: { x, y, z: 0 }, way: { x: -1, y: 0, z: 0 }, size, ageS: 1 });
+    const hull = { mark: 2, at: { x: 3, y: 2, z: 0 }, way: { x: 0, y: -1, z: 0 }, size: 1.7, ageS: 1 };
+    const { number } = S.now.traffic[0];
+    const worn = [{ id: 0xe0000000, version: 1, station: 0, part: 0 }, { id: 0xe0000001, version: 1, station: 0, part: 1 }, { id: 0xe0000011, version: 1, station: 1, part: 1 },
+      { id: 0xf0000000, version: 1, part: 0, vessel: number }];
+    const at = { 0xe0000000: [78, 520], 0xe0000001: [320, 330], 0xe0000011: [178, 0] };
+    const [draw, move] = [R.worn.draw.bind(R.worn), R.moveCamera.bind(R)];
+    R.worn.draw = (_, __, ...rest) => draw(worn, (id) => (at[id] ? [scar(...at[id], 2, 1.7), scar(at[id][0], at[id][1] + 4, 0, 0.14)] : [hull]), ...rest);
+    let n = 0;
+    R.moveCamera = (...a) => {
+      move(...a);
+      const known = R.worn.all.get(worn[Math.floor(n++ / 30) % worn.length].id);
+      const mark = known?.scars.all[0];
+      if (!mark) return;
+      const { matrixWorld } = known.plated.body;
+      const spot = R.dir.clone().fromArray(mark.at).applyMatrix4(matrixWorld);
+      R.camera.position.copy(spot).addScaledVector(R.dir.clone().fromArray(mark.out).transformDirection(matrixWorld), 60);
+      R.camera.lookAt(spot);
+      R.camera.updateMatrixWorld();
+    };
+  }), s: 6 },
   // Attackers of every class arrive, shoot and fall apart: the waves up to the fourth, with the ship's own pilot at the helm.
   waves: { ship: "Heron", start: "flight-start-fight", act: (page) => page.evaluate(() => S.order({ autopilot: true })), s: 260, dt: 1 / 15,
     end: (page) => page.evaluate(() => S.waves.held >= 4 || !S.running) },

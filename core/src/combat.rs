@@ -54,6 +54,7 @@ use crate::constants::PI;
 use crate::helm::{self, Around, Rules};
 use crate::pilot::{Attitude, STEP};
 use crate::rng::Rng;
+use crate::scenery::{Scenery, Stop};
 use crate::units::{Kilograms, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
 use crate::wear::{self, Mark, Scar, Wear};
@@ -157,6 +158,8 @@ const WEAVE_TIME: f64 = 5.0;
 const WEAVE_END: f64 = 0.4;
 /// See [`WEAVE_END`].
 const WEAVE_TURN: f64 = 2.4;
+/// So much room turrets leave beside everybody they must not hit, m.
+const LINE: f64 = 4.0;
 /// Two ships may touch this fast without harm, m/s; above, every metre per second costs
 /// [`RAM_DAMAGE`] of both hulls.
 const RAM_FREE: f64 = 3.0;
@@ -399,6 +402,8 @@ pub struct Round {
     pub age: f64,
     /// Seconds until it is out of the fight.
     pub left: f64,
+    /// It flies at least so far before it can meet a station, m, see [`Scenery::stop`].
+    pub clear: f64,
 }
 
 /// A burning decoy.
@@ -944,7 +949,7 @@ impl State {
                 helm::fly(&mut craft.ship, c, &craft.rules, &craft.around);
             }
         }
-        self.others(inputs, weightless);
+        self.others(inputs, weightless, &Scenery::default());
         if self.time().0 >= self.duration.0 {
             for craft in self.crafts.iter_mut().filter(|c| c.alive()) {
                 craft.outcome = Outcome::Survived;
@@ -982,7 +987,7 @@ impl State {
 
     /// Everything but the ships' own motion, for one step. The ships have moved already and
     /// know where they were.
-    pub(crate) fn others(&mut self, inputs: &[Controls], field: Field) {
+    pub(crate) fn others(&mut self, inputs: &[Controls], field: Field, scene: &Scenery) {
         self.steps += 1;
         for (i, craft) in self.crafts.iter_mut().enumerate() {
             craft.target = inputs.get(i).map_or(0, |c| c.target);
@@ -994,22 +999,22 @@ impl State {
         self.raise_waves();
         self.drop_decoys(inputs, field);
         let mut fired = self.fly_drones(field);
-        self.fly_missiles(field);
+        self.fly_missiles(field, scene);
         // Once both have moved: a step at 7.7 km/s is 128 m.
         self.guard_drones(&mut fired);
-        self.fly_rounds(field);
+        self.fly_rounds(field, scene);
         self.rounds.extend(fired);
         if self.mirror {
             return;
         }
-        let crafts = &self.crafts;
-        self.wear.follow(|id| {
+        let (crafts, now) = (&self.crafts, f64::from(self.steps) * STEP.0);
+        self.wear.follow(now, |id| {
             let c = crafts.iter().find(|c| c.id == id);
             c.map(|c| c.ship.hull)
         });
         for i in 0..self.crafts.len() {
             self.crafts[i].by_hand = inputs.get(i).is_some_and(|c| c.fire);
-            self.defend(i);
+            self.defend(i, scene);
         }
         for i in 0..self.crafts.len() {
             let c = &self.crafts[i];
@@ -1315,9 +1320,25 @@ impl State {
         }
     }
 
-    fn fly_missiles(&mut self, field: Field) {
+    fn fly_missiles(&mut self, field: Field, scene: &Scenery) {
         let mut all = std::mem::take(&mut self.missiles);
-        all.retain_mut(|m| self.fly_missile(m, field));
+        all.retain_mut(|m| {
+            let before = m.r;
+            if !self.fly_missile(m, field) {
+                return false;
+            }
+            // Whoever is on board steers round it.
+            let Some(stop) = scene
+                .stop(before, m.r, 0.0)
+                .ok()
+                .filter(|_| !m.kind.manned())
+            else {
+                return true;
+            };
+            let place = before + (m.r - before) * stop.share;
+            self.hit(&stop, place, m.by, true, CRATER, 1.0);
+            false
+        });
         self.missiles = all;
     }
 
@@ -1724,6 +1745,7 @@ impl State {
                     grow: 0.0,
                     age: 0.0,
                     left: 2.6,
+                    clear: 0.0,
                 });
             }
         }
@@ -1766,6 +1788,7 @@ impl State {
                 grow: GUN_SPREAD * GUN_SPEED,
                 age: 0.0,
                 left: t + 0.3,
+                clear: 0.0,
             });
         }
     }
@@ -1813,7 +1836,7 @@ impl State {
 
     /// The turrets of ship `i`: each picks a target it can see, swings there and fires. The
     /// soonest missile gets all of them; if several come, they share out, two turrets each.
-    fn defend(&mut self, i: usize) {
+    fn defend(&mut self, i: usize, scene: &Scenery) {
         let dt = STEP.0;
         let craft = self.crafts[i];
         self.crafts[i].firing = [0; MOUNTS];
@@ -1892,6 +1915,12 @@ impl State {
             if !(self.steps + 5 * k as u32).is_multiple_of(beat) {
                 continue;
             }
+            // Whoever aims by hand sees to it who stands there.
+            let from = ship.r + ship.attitude.apply(mount.at);
+            let there = from + ship.attitude.apply(way) * (GUN_SPEED * t);
+            if !by_hand && !self.free_line(i, from, there, scene) {
+                continue;
+            }
             let mut off = || self.rng.gauss() * lay;
             let off = Vec3::new(off(), off(), off());
             let aim = ship.attitude.apply(unit(way + off));
@@ -1905,6 +1934,7 @@ impl State {
                 grow: GUN_SPREAD * GUN_SPEED,
                 age: 0.0,
                 left: t + (0.2 * t).max(0.6),
+                clear: 0.0,
             });
         }
         let c = &mut self.crafts[i];
@@ -2028,16 +2058,16 @@ impl State {
         })
     }
 
-    fn fly_rounds(&mut self, field: Field) {
+    fn fly_rounds(&mut self, field: Field, scene: &Scenery) {
         let mut all = std::mem::take(&mut self.rounds);
-        all.retain_mut(|p| self.fly_round(p, field));
+        all.retain_mut(|p| self.fly_round(p, field, scene));
         // Debris of missiles shot down just now.
         all.append(&mut self.rounds);
         self.rounds = all;
     }
 
     /// Moves a bundle of rounds; answers whether any of it is still there.
-    fn fly_round(&mut self, p: &mut Round, field: Field) -> bool {
+    fn fly_round(&mut self, p: &mut Round, field: Field, scene: &Scenery) -> bool {
         let before = p.r;
         let fall = field(p.r);
         drift(&mut p.r, &mut p.v, fall);
@@ -2057,7 +2087,9 @@ impl State {
             let c = self.crafts[i];
             // Drones and debris have no side, 0, as a ship has none on board that nobody has boarded.
             let held = p.team != 0 && c.boarded == p.team;
-            if c.team == p.team || !c.alive() || c.shelter || held {
+            // Those of its own side are in the way like all others, but whoever fired it.
+            let own = c.id == p.by || (p.team == 0 && c.team == 0);
+            if own || !c.alive() || c.shelter || held {
                 continue;
             }
             let Some((off, way)) = passes(c.was.0, c.ship.r) else {
@@ -2098,7 +2130,71 @@ impl State {
         if (p.team != 0 || p.shot == Shot::Slug) && !self.mirror {
             self.graze(p, sigma, passes);
         }
+        if p.many > 0 {
+            p.clear -= (after - before).norm();
+            match scene.stop(before, after, p.clear) {
+                Ok(stop) => {
+                    let way = before + (after - before) * stop.share;
+                    let (by, blow) = (p.by, p.shot.blow());
+                    self.hit(&stop, way, by, false, blow.scar, blow.pierce);
+                    return false;
+                }
+                Err(room) => p.clear = room,
+            }
+        }
         p.many > 0 && p.left > 0.0
+    }
+
+    /// Something ended at a station or a civil vessel, `place` in the fight.
+    fn hit(&mut self, stop: &Stop, place: Vec3, by: u32, warhead: bool, size: f64, pierce: f64) {
+        if self.mirror {
+            return;
+        }
+        let id = stop.thing.map_or(0, crate::scenery::Thing::id);
+        let what = if warhead {
+            Happening::MissileHit
+        } else {
+            Happening::RoundHit
+        };
+        self.note(what, place, id, by);
+        if id == 0 {
+            return;
+        }
+        let mark = if warhead {
+            Mark::Crater
+        } else if self.rng.next_f64() < pierce || self.wear.open(id, stop.at) {
+            Mark::Hole
+        } else {
+            Mark::Pock
+        };
+        let scar = Scar {
+            mark,
+            at: stop.at,
+            way: stop.way,
+            size,
+            since: self.time().0,
+        };
+        self.wear.add(id, 1.0, scar);
+    }
+
+    /// Whether ship `i` can fire from `from` at something at `to` without hitting a station, a
+    /// civil vessel or its own side.
+    #[must_use]
+    pub fn free_line(&self, i: usize, from: Vec3, to: Vec3, scene: &Scenery) -> bool {
+        let me = &self.crafts[i];
+        let way = to - from;
+        let long = way.norm().max(1e-9);
+        let ours = |c: &&Craft| c.id != me.id && c.team == me.team && c.alive() && !c.shelter;
+        let in_line = |c: &Craft| {
+            c.ship.class.hull().iter().any(|b| {
+                let at = c.ship.r + c.ship.attitude.apply(b.0) - from;
+                let along = at.dot(way) / long;
+                let off = (at.dot(at) - along * along).max(0.0).sqrt();
+                // What misses goes on behind the target.
+                along > 0.0 && along < long + 300.0 && off < b.1 + LINE + 2.0 * GUN_SPREAD * along
+            })
+        };
+        !self.crafts.iter().filter(ours).any(in_line) && scene.sees(from, to, LINE)
     }
 
     /// Whether a bundle meets missiles or drones.
@@ -2153,6 +2249,7 @@ impl State {
                     grow: DEBRIS.1,
                     age: 0.0,
                     left: 3.0,
+                    clear: 0.0,
                 });
             }
         }

@@ -34,6 +34,8 @@
 //                                      to build it again and to fly on
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         scars:24,3                   the own ship has this many scars, 3 s old (E-078); the same ones each time
+//         struck:0,1,82,425,0,40      scars on part 1 of station 0, 82 m from its axis and 425 m high, camera 40 m before number 0;
+//                                     station -1: the civil vessel 1 of the list, at x and y of its hull
 //         bare                         only the picture, without buttons and writing
 //         spot:0,14                    camera 14 m before this scar of the own ship, in the order of `scars`
 //         look:{"yaw":1.2,"zoom":0.6}  camera
@@ -828,6 +830,31 @@ try {
       const { scars } = R;
       scars.fit(1e6, () => all);
       scars.fit = () => {};
+    }, arg.split(",").map(Number));
+    else if (what === "struck") await page.evaluate(([station, part, x, y, i, far]) => {
+      // A few scars side by side, and the camera before one of them; a station has the axes of sim::station.
+      const vessel = station < 0 ? S.now.traffic[part].number : undefined;
+      const id = vessel === undefined ? 0xe0000000 + 16 * station + part : 0xf0000000 + vessel;
+      const all = [[1, 1.7, 0], [0, 0.14, 5], [1, 0.8, 7.5], [0, 0.2, -4], [0, 0.14, -5.5], [2, 2.4, -11]].map(([mark, size, off]) => vessel === undefined
+        ? { mark: [1, 0, 2][mark], at: { x: x * Math.cos(off / x), y: y + off / 4, z: x * Math.sin(off / x) }, way: { x: -Math.cos(off / x), y: 0, z: -Math.sin(off / x) }, size, ageS: 4 }
+        : { mark: [1, 0, 2][mark], at: { x: x + off, y: y, z: off / 4 }, way: { x: 0, y: -1, z: 0 }, size, ageS: 4 });
+      R.unstruck ??= [R.worn.draw.bind(R.worn), R.moveCamera.bind(R)];
+      const [draw, usual] = R.unstruck;
+      R.worn.draw = (_, __, ...rest) => draw([{ id, version: 1, station: vessel === undefined ? station : undefined, part, vessel }], () => all, ...rest);
+      R.moveCamera = (...a) => {
+        usual(...a);
+        const known = R.worn.all.get(id);
+        if (!known) return;
+        const [V, { body }, scar] = [R.dir, known.plated, known.scars.all[i]];
+        body.updateWorldMatrix(true, false);
+        const at = V.clone().fromArray(scar.at).applyMatrix4(body.matrixWorld);
+        const out = V.clone().fromArray(scar.out).add(V.clone().set(0.25, 0.3, 0.2)).transformDirection(body.matrixWorld);
+        R.camera.position.copy(at).addScaledVector(out, far);
+        R.camera.up.copy(V.clone().set(0, 1, 0).transformDirection(body.matrixWorld));
+        R.camera.lookAt(at);
+        R.camera.clearViewOffset();
+        R.camera.updateMatrixWorld();
+      };
     }, arg.split(",").map(Number));
     else if (what === "spot") await page.evaluate(([i, far]) => {
       R.lookedAt = { i, far };

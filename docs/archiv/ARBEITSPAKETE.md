@@ -1024,3 +1024,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Stationen, zivile Schiffe und Innenräume fehlen noch (AP-79). Geparkte Schiffe Abwesender zeigen keine Spuren. Nicht auf einem iPhone gemessen.
 
 **Abnahme:** 🧑 Nach einem Gefecht das eigene Schiff von außen ansehen: Sieht es echt aus, und läuft es flüssig?
+
+## AP-79 Schüsse treffen alles `[x]` (E-073, E-079)
+
+- **Kern:** `sim::scenery` kennt alles, was Schüssen im Weg steht: Stationen, zivile und geparkte Schiffe. Geschosse treffen auch die eigene Seite. Türme und Computergegner prüfen vorher die Linie
+- **Spuren:** `sim::wear` führt sie auch für jedes Bauteil einer Station, das sich als Ganzes dreht, und für zivile Schiffe. Nach 20 Minuten sind sie geflickt
+- **Bild:** `probe3d/worn.ts`. Nur getroffene Flächen bekommen die teurere Oberfläche
+- **Ansehen:** `node tools/dev/flight.mjs undock bare struck:0,0,78,520,0,26 shot` (Schritt `struck`), auf Ruckler prüfen: `node tools/dev/hitch.mjs --ways struck`
+
+**Grenzen:** Der Umriss im Kern ist gröber als das Bild, in Lücken des Modells bleibt kein Loch zurück. Nichts davon gibt es im Universum, dort wird nicht geschossen. Von innen sieht man noch nichts (AP-91). Nicht auf einem iPhone gemessen.
+
+**Abnahme:** 🧑 Im Simulator an *Carillon* einmal mit den Geschützen auf die Station und auf einen Frachter halten, dann Deckung hinter der Station suchen.

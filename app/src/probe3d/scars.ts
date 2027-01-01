@@ -13,6 +13,7 @@ import {
 import * as THREE from "three/webgpu";
 
 import { type DamageView, ScarMark, type ScarView } from "@/core/combat";
+import type { Vector } from "@/core/pilot";
 
 import type { Glows } from "./effects";
 import { coarse, forget } from "./kit";
@@ -34,6 +35,8 @@ const PETALS = 6;
 const VENTS = 8;
 /** The balls of the core lie so far off the plates at most, m. */
 const REACH = 14;
+/** The same for a station, whose outline in the core is rougher. */
+const FAR_REACH = 60;
 const EMBER = new THREE.Color(1, 0.36, 0.1);
 
 const NOTHING = new THREE.Vector4();
@@ -208,13 +211,13 @@ export class ScarKit {
   }
 
   /** The outside of a class of ships, once: to find places on it. */
-  skin(look: ShipLook, body: THREE.Object3D): Skin {
-    const known = this.skins.get(look.model);
+  skin({ key, body, without }: Plated): Skin {
+    const known = this.skins.get(key);
     if (known) return known;
     body.updateMatrixWorld(true);
     const back = body.matrixWorld.clone().invert();
     const forms: THREE.BufferGeometry[] = [];
-    surfaces(body, (o) => {
+    surfaces(body, without, (o) => {
       if (o.userData.fine || !this.numbers.has(whole(o))) return;
       const from = coarse(o.geometry as THREE.BufferGeometry);
       const g = new THREE.BufferGeometry();
@@ -225,7 +228,7 @@ export class ScarKit {
     });
     const form = mergeGeometries(forms);
     const made = new Skin(form.getAttribute("position").array, form.index!.array);
-    this.skins.set(look.model, made);
+    this.skins.set(key, made);
     return made;
   }
 
@@ -253,8 +256,8 @@ export class ScarKit {
   }
 
   /** Everything that may be needed once somebody is hit, on tiny triangles: drawn once it is ready, and nothing stops. */
-  prepare(look: ShipLook, body: THREE.Object3D): THREE.Object3D[] {
-    this.skin(look, body);
+  prepare(plated: Plated): THREE.Object3D[] {
+    this.skin(plated);
     const fresh: THREE.Object3D[] = [];
     const tiny = (m: THREE.Material, shade: boolean) => {
       const g = new THREE.BufferGeometry();
@@ -269,7 +272,7 @@ export class ScarKit {
       mesh.frustumCulled = false;
       fresh.push(mesh);
     };
-    surfaces(body, (o) => {
+    surfaces(plated.body, plated.without, (o) => {
       const from = whole(o);
       if (from instanceof THREE.MeshStandardMaterial && !this.torn.has(from)) tiny(this.scarred(from), true);
     });
@@ -291,11 +294,27 @@ export class ScarKit {
 const whole = (o: THREE.Mesh): THREE.Material => (o.userData.whole as THREE.Material | undefined) ?? (o.material as THREE.Material);
 
 /** Every mesh of a ship itself, without what was added to it and what stands for it from afar. */
-function surfaces(o: THREE.Object3D, each: (o: THREE.Mesh) => void): void {
-  if (o.userData.apart || o.userData.afar) return;
-  if (o instanceof THREE.Mesh) each(o);
-  for (const x of o.children) surfaces(x, each);
+function surfaces(o: THREE.Object3D, without: readonly THREE.Object3D[] | undefined, each: (o: THREE.Mesh) => void): void {
+  if (o.userData.apart || o.userData.afar || without?.includes(o)) return;
+  if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) each(o);
+  for (const x of o.children) surfaces(x, without, each);
 }
+
+/** Something that can have scars. */
+export interface Plated {
+  /** The same for everything that looks the same. */
+  key: unknown;
+  body: THREE.Object3D;
+  /** Parts that turn and have scars of their own. */
+  without?: readonly THREE.Object3D[];
+  /** From the axes of the core to those of the model. Without, as for ships: there the nose is x, in the model y. */
+  axes?: THREE.Quaternion;
+  /** Where the model stands in those axes. */
+  stands?: THREE.Vector3;
+}
+
+/** A ship, with its look. */
+export const shipOf = (look: ShipLook, body: THREE.Object3D): Plated => ({ key: look.model, body });
 
 interface Placed {
   view: ScarView;
@@ -309,12 +328,11 @@ interface Placed {
 
 const Y = new THREE.Vector3(0, 1, 0);
 
-/** The scars of one ship. */
+/** The scars of one thing. */
 export class Scars {
-  /** Belongs into the ship's model. */
+  /** Belongs into its model. */
   readonly group = new THREE.Group();
-  private look!: ShipLook;
-  private body!: THREE.Object3D;
+  private on!: Plated;
   private version = 0;
   private row?: number;
   private readonly torn = new THREE.Vector4();
@@ -325,15 +343,15 @@ export class Scars {
   /** Where gas may come out: by size the biggest holes. */
   private vents: Placed[] = [];
 
-  constructor(private readonly kit: ScarKit, look: ShipLook, body: THREE.Object3D) {
+  constructor(private readonly kit: ScarKit, on: Plated) {
     this.group.userData.apart = true;
-    this.dress(look, body);
+    this.dress(on);
   }
 
-  /** Another ship, still whole. */
-  dress(look: ShipLook, body: THREE.Object3D): void {
-    if (this.body) this.heal();
-    [this.look, this.body, this.version] = [look, body, 0];
+  /** Something else, still whole. */
+  dress(on: Plated): void {
+    if (this.on) this.heal();
+    [this.on, this.version] = [on, 0];
   }
 
   /** The ship is as new. */
@@ -346,7 +364,7 @@ export class Scars {
     if (this.row === undefined) return;
     this.kit.give(this.row);
     this.row = undefined;
-    surfaces(this.body, (o) => {
+    surfaces(this.on.body, this.on.without, (o) => {
       if (!o.userData.whole) return;
       o.material = o.userData.whole as THREE.Material;
       delete o.userData.whole;
@@ -364,9 +382,9 @@ export class Scars {
     }
     this.row ??= this.kit.take();
     if (this.row === undefined) return;
-    const skin = this.kit.skin(this.look, this.body);
+    const skin = this.kit.skin(this.on);
     const known = this.all;
-    this.all = now.map((view) => this.place(view, known, skin));
+    this.all = now.flatMap((view) => this.place(view, known, skin) ?? []);
     this.torn.set(this.row, this.all.length, 0, 0);
     this.wear();
     const open = this.all.filter(({ view }) => view.mark === ScarMark.Hole || view.mark === ScarMark.Crater).sort((a, b) => b.view.size - a.view.size);
@@ -378,35 +396,44 @@ export class Scars {
   }
 
   /** Where it is on the plates that one sees. What has hardly moved stays where it was. */
-  private place(view: ScarView, known: readonly Placed[], skin: Skin): Placed {
+  private place(view: ScarView, known: readonly Placed[], skin: Skin): Placed | undefined {
     const born = this.kit.now - view.ageS;
     const old = known.find((o) => o.view.mark === view.mark && Math.hypot(o.view.at.x - view.at.x, o.view.at.y - view.at.y, o.view.at.z - view.at.z) < 0.03);
     if (old) return { ...old, view, born };
     // The ship's axes are x nose, y up, z right; the model's nose y and top -x.
-    const at: P3 = [-view.at.y, view.at.x, view.at.z];
-    const way: P3 = [-view.way.y, view.way.x, view.way.z];
+    const { axes, stands } = this.on;
+    const turned = ({ x, y, z }: Vector): P3 => (axes ? [x, y, z] : [-y, x, z]);
+    const [at, way] = [turned(view.at), turned(view.way)];
     // From the axis of the ship outwards: what comes out of it is looked for from outside, too.
-    const away = at[0] * way[0] + at[2] * way[2] > 0 || Math.abs(way[1]) > 0.9 && at[1] * way[1] > 0;
+    const away = !axes && (at[0] * way[0] + at[2] * way[2] > 0 || Math.abs(way[1]) > 0.9 && at[1] * way[1] > 0);
     const into: P3 = away ? [-way[0], -way[1], -way[2]] : way;
     const far = Math.hypot(at[0], at[2]);
     const middle: P3 = far > 0.5 ? [-at[0] / far, 0, -at[2] / far] : [0, -Math.sign(at[1]) || 1, 0];
-    const met = skin.meet(at, into, REACH) ?? skin.meet(at, middle, REACH) ?? { at, out: [-into[0], -into[1], -into[2]] as P3 };
+    const put = (p: P3): P3 => (axes ? new THREE.Vector3(...p).applyQuaternion(axes).toArray() : p);
+    const here = stands ? new THREE.Vector3(...put(at)).sub(stands).toArray() : put(at);
+    const met = skin.meet(here, put(into), axes ? FAR_REACH : REACH) ?? skin.meet(here, put(middle), REACH);
+    // Between the girders of a station a shot flies on; a hole in nothing would hang in space.
+    if (!met && axes) return undefined;
     const seed = Math.abs(Math.sin(view.at.x * 12.9898 + view.at.y * 78.233 + view.at.z * 37.719) * 437.5) % 50;
-    return { view, ...met, born, seed };
+    return { view, ...(met ?? { at, out: [-into[0], -into[1], -into[2]] }), born, seed };
   }
 
-  /** Surfaces with scars instead of plain ones, also on meshes that have come since. */
+  /** Surfaces with scars instead of plain ones, where there are any near, also on meshes that have come since. */
   private wear(): void {
     const back = new THREE.Matrix4();
-    this.body.updateMatrixWorld(true);
-    back.copy(this.body.matrixWorld).invert();
-    surfaces(this.body, (o) => {
+    this.on.body.updateMatrixWorld(true);
+    back.copy(this.on.body.matrixWorld).invert();
+    surfaces(this.on.body, this.on.without, (o) => {
       if (o.userData.whole) return;
       const from = o.material as THREE.Material;
       if (!(from instanceof THREE.MeshStandardMaterial)) return;
+      const on = back.clone().multiply(o.matrixWorld);
+      const form = o.geometry as THREE.BufferGeometry;
+      if (!form.boundingBox) form.computeBoundingBox();
+      const box = form.boundingBox!.clone().applyMatrix4(on);
+      if (!this.all.some((s) => box.distanceToPoint(new THREE.Vector3(...s.at)) < 4.5 * s.view.size + 0.5)) return;
       o.userData.whole = from;
       o.userData.torn = this.torn;
-      const on = back.clone().multiply(o.matrixWorld);
       if (on.elements.some((x, i) => Math.abs(x - SAME.elements[i]) > 1e-4)) o.userData.onHull = on;
       o.material = this.kit.scarred(from);
     });
@@ -450,8 +477,7 @@ export class Scars {
   }
 
   /** Lets gas out of the holes, and out of cabin and tanks if the core says so. */
-  blow(gas: Plumes, damage: DamageView, lost: boolean, dt: number): void {
-    const { hole, vents } = this.look;
+  blow(gas: Plumes, { hole, vents }: ShipLook, damage: DamageView, lost: boolean, dt: number): void {
     const near = (spot: THREE.Vector3) => {
       const far = (p: Placed) => spot.distanceTo(new THREE.Vector3(...p.at));
       const best = [...this.vents].sort((a, b) => far(a) - far(b))[0];
@@ -486,7 +512,16 @@ export class Scars {
     }
   }
 
-  /** The ship is gone. */
+  /** The same for a model that is in the picture as it is. */
+  glowOn(body: THREE.Object3D, glows: Glows, camera: THREE.Camera, time: number): void {
+    if (!this.vents.some((v) => heatOf(this.kit.now - v.born, v.view.size) >= 0.03)) return;
+    body.updateWorldMatrix(true, false);
+    const [p, q] = [new THREE.Vector3(), new THREE.Quaternion()];
+    body.matrixWorld.decompose(p, q, new THREE.Vector3());
+    this.glow(p, q, glows, camera, time);
+  }
+
+  /** It is gone. */
   dispose(): void {
     this.heal();
   }

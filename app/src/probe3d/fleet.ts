@@ -13,7 +13,7 @@ import { forget } from "./kit";
 import { Plumes } from "./plumes";
 import { Puffs } from "./puffs";
 import type { Quality } from "./quality";
-import { leakPlumes, NO_LEAKS, type ScarKit, Scars } from "./scars";
+import { leakPlumes, NO_LEAKS, type ScarKit, Scars, shipOf } from "./scars";
 import { FLAME, lookOf, MOST_ENGINES, type ShipLook, type Shipyard } from "./ships";
 import { MODEL_TURN } from "./stage";
 
@@ -91,7 +91,7 @@ export class Fleet {
     const g = this.yard.hull(look);
     this.afar.prepare(g);
     this.patterns.set(look.model, g);
-    const all = [g, ...this.scarring.prepare(look, g)];
+    const all = [g, ...this.scarring.prepare(shipOf(look, g))];
     for (const o of all) o.visible = false;
     this.scene.add(...all);
     return all;
@@ -100,7 +100,7 @@ export class Fleet {
   private hull(id: number, look: ShipLook): Hull {
     const group = this.patterns.get(look.model)?.clone() ?? this.yard.hull(look);
     group.visible = true;
-    const h: Hull = { group, look, scars: new Scars(this.scarring, look, group) };
+    const h: Hull = { group, look, scars: new Scars(this.scarring, shipOf(look, group)) };
     h.group.add(h.scars.group);
     this.ships.set(id, h);
     this.scene.add(h.group);
@@ -185,7 +185,7 @@ export class Fleet {
       const { group: g, scars } = this.ships.get(s.id)!;
       f.group.position.copy(g.position);
       f.group.quaternion.copy(g.quaternion);
-      scars.blow(f.leaks, s.damage, false, dt);
+      scars.blow(f.leaks, look, s.damage, false, dt);
       const push = s.engineMPerS2 / look.enginePush;
       f.main.update((i) => (push > 0.01 && !((s.damage.engines >> i) & 1) ? push : 0), dt);
       const side = vec(s.thrust);

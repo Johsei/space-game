@@ -14,6 +14,7 @@ use sim::class::Class;
 use sim::combat::Event;
 use sim::person::{Person, Place as Whereto, Shot, wrapped};
 use sim::pilot::{Attitude, STEP};
+use sim::scenery::STATIONS;
 use sim::sortie::{Input, Phase, State};
 use sim::trade::{Business, Deal};
 use sim::wear::Wear;
@@ -396,9 +397,9 @@ impl Client {
         while self.open.front().is_some_and(|x| x.number <= s.done) {
             self.open.pop_front();
         }
-        // Ships that are gone take their scars with them.
+        // Ships that are gone take their scars with them, stations stay.
         let crafts = &s.world.fight.crafts;
-        let there = |id| crafts.iter().any(|c| c.id == id);
+        let there = |id| id >= STATIONS || crafts.iter().any(|c| c.id == id);
         self.wear.all.retain(|t| there(t.of));
         s.world.fight.wear = self.wear.clone();
         let mut new = s.world.clone();

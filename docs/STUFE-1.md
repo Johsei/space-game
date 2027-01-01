@@ -2,7 +2,7 @@
 
 **Ziel:** 5–10 Testspieler fliegen echte Reisen über Nacht mit der Companion-App. Leitfrage: *Schauen sie am nächsten Tag freiwillig nach ihrem Schiff?* Zweite Frage: *Macht das Fliegen von Hand Spaß?*
 
-**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-91.
+**Hier stehen nur offene Arbeitspakete.** Erledigte liegen in [`archiv/ARBEITSPAKETE.md`](archiv/ARBEITSPAKETE.md), was Jojo noch ausprobieren soll, in [`STATUS.md`](STATUS.md). Ein Arbeitspaket ist so geschnitten, dass ein KI-Agent es in einer Sitzung erledigen und selbst prüfen kann. Ist es fertig, wandert es mit seinen Erkenntnissen ins Archiv. Nächste freie Nummer: AP-92.
 
 Legende: `[x]` erledigt · `[ ]` offen · 🧑 braucht menschliche Entscheidung oder Test
 
@@ -28,7 +28,7 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 |---|---|---|
 | 7 | AP-76 Konzept Antrieb und Wärme | Grundlage für alles darunter |
 | 8 | AP-77 Wärme im Spiel | macht Gefecht und Tarnung zu Entscheidungen |
-| 9 | AP-79 Schüsse treffen alles | baut auf den Löchern aus AP-78 auf |
+| 9 | AP-91 Löcher von innen | schließt AP-78 und AP-79 ab |
 | 10 | AP-80 Gefechtsbereit | Anzüge, Druck je Raum, Ton ohne Luft |
 | 11 | AP-83 Schiffsklassen | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
 
@@ -151,14 +151,6 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 
 **Abnahme:** 🧑 Ein Gefecht und eine Schleichfahrt, in denen man wegen der Wärme anders entscheidet.
 
-## AP-79 Schüsse treffen alles `[ ]` (baut auf AP-78 auf, E-078)
-
-- Stationen, zivile Schiffe, eigene Schiffe und Leute sind im Weg und nehmen Schaden. Türme schießen nicht, wenn Eigene in der Schusslinie sind
-- Löcher auch in Stationen und zivilen Schiffen, dauerhaft im Universum. Bei allen auch innen, im Raum dahinter, mit Blick auf die Sterne. Eigene Schiffe haben sie außen schon
-- **Vorher klären 🧑:** Wer flickt Stationen, wie schnell? Was droht dem, der sie trifft? Mitspieler bleiben im Universum unverwundbar (E-049)
-
-**Abnahme:** 🧑 Zwei Handys sehen dieselben Löcher, auch nach dem Wiederkommen und von innen.
-
 ## AP-80 Gefechtsbereit: Anzüge und Druck je Raum `[ ]`
 
 - Alle tragen im Gefecht Anzug und Helm, der Bordcomputer sorgt dafür. Wird man überrascht, zählt jede Sekunde
@@ -167,6 +159,14 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 - Ton: Ohne Luft wird es schon still (AP-75), dann auch je Raum
 
 **Abnahme:** 🧑 Ein Treffer in einen Raum mit Luft fühlt sich anders an als in einen ohne.
+
+## AP-91 Löcher von innen `[ ]` (E-078)
+
+- Jedes Loch auch im Raum dahinter: aufgerissene Wand an derselben Stelle, Blick auf die Sterne, Gas strömt hinaus
+- Im Schiff zuerst, dann in den Räumen der Stationen. Leute im Weg werden verletzt
+- Geparkte Schiffe Abwesender zeigen ihre Spuren
+
+**Abnahme:** 🧑 Nach einem Treffer durchs Schiff gehen und durch das Loch nach draußen sehen. Zwei Handys sehen dasselbe.
 
 ## AP-81 Funk mit Lichtgeschwindigkeit `[ ]` (nicht jetzt)
 

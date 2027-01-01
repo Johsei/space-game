@@ -96,3 +96,4 @@
 | 01.01.2027 | Karte: Bahnen und Versetzen | Gewähltes zeigt seine Umlaufbahn auch von nahem, Stationen sagen, um wen sie kreisen, ein Testknopf versetzt das Schiff sofort dorthin (AP-89) |
 | 01.01.2027 | Konto und Aufträge | Jede Station bietet eigene Aufträge, Anlegen liefert ab, der Lohn kommt aufs Konto und bezahlt Treibstoff, Reparatur und Munition (AP-36b, AP-90, E-077) |
 | 01.01.2027 | Löcher, wo es trifft | Jeder Treffer hinterlässt eine bleibende Spur am Schiff: Löcher mit Spanten dahinter, Ruß, Dellen. Alle sehen dieselben, Reparieren schließt sie (AP-78, E-078) |
+| 01.01.2027 | Schüsse treffen alles | Stationen und zivile Schiffe sind im Weg, geben Deckung und bekommen Löcher, die ihre Besatzung wieder flickt. Türme schonen Eigene und Unbeteiligte (AP-79, E-079) |

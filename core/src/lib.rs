@@ -44,6 +44,7 @@ pub mod rail;
 pub mod region;
 pub mod rng;
 pub mod scene;
+pub mod scenery;
 pub mod school;
 pub mod sight;
 pub mod sortie;

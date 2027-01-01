@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Schüsse treffen alles, auch Stationen (AP-79), Rückmeldung (AP-46), Spaß-Test (AP-10).
+- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Löcher auch von innen (AP-91), Rückmeldung (AP-46), Spaß-Test (AP-10).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Schüsse auf Stationen und zivile Schiffe: Sehen die Spuren gut aus? Hilft Deckung im Gefecht? Halten die Türme zu oft das Feuer? Was soll dem drohen, der Unbeteiligte trifft? | AP-79, E-079 |
 | Löcher nach Treffern: Sehen sie echt aus? Läuft ein Gefecht mit beschädigten Schiffen auf dem iPhone noch flüssig? Passt es, dass unter halber Hülle der Schub nachlässt? | AP-78, E-078 |
 | Aufträge und Konto: Versteht man ohne Erklärung, was zu tun ist? Lohnt es sich zu fliegen, oder ist Geld zu knapp oder egal? Gefallen die Aufträge je Station, halber Lohn bei Verspätung und der Name Perigäum-Bank? | AP-36b, AP-90, E-077 |
 | Karte: Sieht man jetzt gut, worum und wo eine Station kreist? Hilft „Ganze Bahn“? Liegt „Versetzen“ richtig? | AP-89 |

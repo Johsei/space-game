@@ -9,6 +9,7 @@
 //! torn off has no weight.
 
 use crate::class::Ball;
+use crate::scenery::STATIONS;
 use crate::vec3::Vec3;
 
 /// Most scars of a ship.
@@ -19,6 +20,8 @@ pub const WIDEST: f64 = 4.5;
 pub const WORN: f64 = 0.55;
 /// Seconds before the start at which everything kept from earlier happened: it is cold.
 pub const COLD: f64 = -1000.0;
+/// The crews of stations and civil vessels close a scar so long after it was made, s.
+pub const MENDED: f64 = 1200.0;
 /// The hull loses this much to heat before it shows.
 const SINGED: f64 = 0.01;
 
@@ -184,6 +187,12 @@ impl Wear {
         let close = pairs
             .filter(|&(i, j)| all[i].mark.joins(all[j].mark))
             .min_by(|x, y| gap(x).total_cmp(&gap(y)));
+        if id >= STATIONS && close.is_none_or(|p| gap(&p) > 3.0 * WIDEST) {
+            // So large that they are far apart: one of the smallest goes instead.
+            let small = (0..all.len()).min_by(|&i, &j| all[i].size.total_cmp(&all[j].size));
+            all.remove(small.unwrap_or(0));
+            return;
+        }
         // Five kinds, and more than five scars: there always are two that go together.
         if let Some((i, j)) = close {
             let last = all.remove(i);
@@ -216,9 +225,20 @@ impl Wear {
     }
 
     /// Takes note of how the hulls are now. What has got better was mended: the biggest scars are
-    /// closed first. `hull` is `None` for ships that are gone.
-    pub(crate) fn follow(&mut self, hull: impl Fn(u32) -> Option<f64>) {
+    /// closed first. `hull` is `None` for ships that are gone. Stations and civil vessels see to
+    /// theirs by themselves ([`MENDED`]).
+    pub(crate) fn follow(&mut self, now: f64, hull: impl Fn(u32) -> Option<f64>) {
         self.all.retain_mut(|t| {
+            if t.of >= STATIONS {
+                let many = t.scars.len();
+                t.scars.retain(|s| now - s.since < MENDED);
+                if t.scars.len() < many {
+                    self.version += 1;
+                    t.version = self.version;
+                }
+                // The list stays, empty: only so the others hear that it is.
+                return true;
+            }
             let Some(now) = hull(t.of) else {
                 return false;
             };
