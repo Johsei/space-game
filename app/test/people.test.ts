@@ -129,7 +129,7 @@ describe("people: the skeleton", () => {
       const rig = new Rig(frames[sex]);
       rig.play(moves[sex].stand, 0);
       rig.solve();
-      rig.pose({ joints, shift: [0, 0, 0], share: 1 });
+      rig.pose({ joints, limp: false, shift: [0, 0, 0], share: 1 });
       // Made up for somebody of middle size, so limbs cannot be exactly as long.
       for (const [bone, j] of [["L Foot", 13], ["R Foot", 14], ["L Hand", 7], ["R Hand", 8], ["L Calf", 11], ["R Calf", 12]] as const) {
         near(rig.joint(bone), joints.slice(3 * j, 3 * j + 3) as unknown as Vec, 0.1, `${sex} ${bone}`);
