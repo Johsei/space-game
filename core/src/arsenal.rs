@@ -148,6 +148,9 @@ pub struct Blow {
     pub depth: f64,
     /// The hole it leaves in a room with air, m².
     pub hole: f64,
+    /// Radius of what one sees of it on the hull, m (E-078): the round itself is much smaller,
+    /// but it chips off plate and paint all around.
+    pub scar: f64,
 }
 
 impl Shot {
@@ -160,24 +163,28 @@ impl Shot {
                 pierce: 0.08,
                 depth: 10.0,
                 hole: 0.002,
+                scar: 0.12,
             },
             Self::Shell => Blow {
                 harm: 0.016,
                 pierce: 0.4,
                 depth: 10.0,
                 hole: 0.003,
+                scar: 0.22,
             },
             Self::Debris => Blow {
                 harm: 0.003,
                 pierce: 0.3,
                 depth: 6.0,
                 hole: 0.002,
+                scar: 0.16,
             },
             Self::Splinter => Blow {
                 harm: 0.0,
                 pierce: 1.0,
                 depth: 12.0,
                 hole: 0.006,
+                scar: 0.2,
             },
         }
     }

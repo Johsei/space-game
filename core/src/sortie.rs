@@ -791,6 +791,8 @@ impl State {
         if self.universe.is_some() {
             self.fight.crafts[i].keep(&before);
         }
+        // Another hull: what the old one has seen stays with it.
+        self.fight.wear.set(before.id, before.ship.hull, Vec::new());
     }
 
     /// Fills up and mends ship `i`. While the game is being tested this works anywhere, not only
@@ -1384,10 +1386,14 @@ impl State {
         let v = ship.v.norm();
         let heat = SUTTON_GRAVES * (rho / NOSE_RADIUS).sqrt() * v * v * v / HEAT_LIMIT;
         self.flights[i].heat = heat;
+        let drag = ship.v * (-0.5 * rho * v * DRAG_AREA / helm::mass(ship.fuel).0);
         if heat > 1.0 {
-            ship.hull -= (heat - 1.0) * BURN_RATE * STEP.0;
+            let loss = (heat - 1.0) * BURN_RATE * STEP.0;
+            ship.hull -= loss;
+            let way = ship.v / v;
+            self.fight.singe(i, loss, way);
         }
-        ship.v * (-0.5 * rho * v * DRAG_AREA / helm::mass(ship.fuel).0)
+        drag
     }
 
     /// Whether another ship than `i` is in this port.
@@ -2091,7 +2097,8 @@ impl State {
         };
         let own = -p.v.dot(out);
         pilot::shove(p, -gap, out, v);
-        self.fight.bump(i, own);
+        let way = p.attitude.inverse().apply(-out);
+        self.fight.bump(i, own, way);
         if self.fight.crafts[i].ship.hull <= 0.0 {
             p.status = pilot::Status::Wrecked;
         }

@@ -16,6 +16,7 @@ use sim::person::{Person, Place as Whereto, Shot, wrapped};
 use sim::pilot::{Attitude, STEP};
 use sim::sortie::{Input, Phase, State};
 use sim::trade::{Business, Deal};
+use sim::wear::Wear;
 use sim::{Seconds, Vec3};
 
 use crate::book::{Member, identity};
@@ -105,6 +106,8 @@ pub struct Client {
     reserve: f64,
     waiting: f64,
     missed: u8,
+    /// What the host has told about hits on the hulls.
+    wear: Wear,
 }
 
 impl Client {
@@ -138,6 +141,7 @@ impl Client {
             reserve: 3.0,
             waiting: 3.0,
             missed: 0,
+            wear: Wear::default(),
         }
     }
 
@@ -233,6 +237,7 @@ impl Client {
             name: self.name.clone(),
             seen: ship.at,
             ship,
+            scars: now.fight.wear.of(now.own).to_vec(),
             business: self.business.clone()?,
         })
     }
@@ -345,6 +350,7 @@ impl Client {
                 self.open.clear();
                 self.unsent.clear();
                 self.seen = None;
+                self.wear.clear();
                 self.rest = 0.0;
             }
             Some(Tell::Refused(why)) => {
@@ -357,6 +363,14 @@ impl Client {
             }
             Some(Tell::Snapshot(s)) => self.look(*s),
             Some(Tell::Business(b)) => self.business = Some(*b),
+            Some(Tell::Wear(x)) => {
+                if x.anew {
+                    self.wear.clear();
+                }
+                for (id, scars) in x.ships {
+                    self.wear.set(id, 1.0, scars);
+                }
+            }
         }
         true
     }
@@ -382,6 +396,11 @@ impl Client {
         while self.open.front().is_some_and(|x| x.number <= s.done) {
             self.open.pop_front();
         }
+        // Ships that are gone take their scars with them.
+        let crafts = &s.world.fight.crafts;
+        let there = |id| crafts.iter().any(|c| c.id == id);
+        self.wear.all.retain(|t| there(t.of));
+        s.world.fight.wear = self.wear.clone();
         let mut new = s.world.clone();
         for step in &self.open {
             follow(&mut new, step);

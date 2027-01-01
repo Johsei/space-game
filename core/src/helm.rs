@@ -477,7 +477,7 @@ fn own_push(s: &Ship, rules: &Rules) -> f64 {
 /// usual if the crew has taken something.
 #[must_use]
 pub fn full(s: &Ship) -> f64 {
-    s.class.thrust().0 * BOOST * s.crew.vigour() * s.damage.engine(s.class)
+    s.class.thrust().0 * BOOST * s.crew.vigour() * s.engine_left()
 }
 
 /// Turning acceleration, rad/s², and rate, rad/s, that pull at nobody on board harder than
@@ -686,7 +686,7 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
     let nose = s.attitude.nose();
     let boost = c.boost && !s.exhausted;
     let side = side_power(s, rules);
-    let power = s.class.thrust().0 * s.damage.engine(s.class);
+    let power = s.class.thrust().0 * s.engine_left();
     let mut thrust = Vec3::ZERO;
     let mut jets = Vec3::ZERO;
     let along = v.dot(nose);
@@ -729,7 +729,7 @@ fn assist(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3
 fn direct(s: &Ship, c: &Controls, rules: &Rules, around: &Around) -> (Vec3, Vec3) {
     let side = side_power(s, rules);
     let nose = s.attitude.nose();
-    let left = s.damage.engine(s.class);
+    let left = s.engine_left();
     let power = s.class.thrust().0 * left;
     let vigour = s.crew.vigour();
     let most = power * if s.exhausted { MAIN } else { BOOST * vigour };

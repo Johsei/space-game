@@ -19,6 +19,7 @@ use sim::trade::jobs::{Job, Leg, Load, board};
 use sim::trade::supply::Ware;
 use sim::trade::{Business, Deal};
 use sim::universe::{Record, Whereabouts, axes};
+use sim::wear::{Mark, Scar};
 use sim::{Et, Kilograms, Seconds, Vec3};
 
 /// 24 December 2026, some time of the day.
@@ -494,6 +495,7 @@ fn no_more_than_a_hundred_belong_to_a_universe() {
             id: identity(&format!("secret-{i}")),
             name: format!("Pilot {i}"),
             seen: Et(DATE - 1e4 * i as f64),
+            scars: Vec::new(),
             business: Business::new(Et(DATE)),
             ship: Record::new(Class::ALL[i % 3], Et(DATE - 1e4 * i as f64)),
         };
@@ -783,6 +785,7 @@ fn what_is_kept_can_be_read_and_nonsense_does_no_harm() {
             },
             ..Record::new(Class::Albatross, Et(DATE))
         },
+        scars: Vec::new(),
         business: Business::new(Et(DATE)),
     };
     let text = m.encode();
@@ -1247,4 +1250,41 @@ fn an_inspection_counts_near_and_slow() {
     s.run(0.5);
     let b = s.business(a);
     assert!(b.tasks.is_empty() && b.account.balance.0 == OPENING.0 + job.pay.0);
+}
+
+#[test]
+fn scars_stay_and_are_the_same_for_everybody() {
+    let mut s = Server::new();
+    let a = s.join("Ada", Class::Kestrel, true);
+    let b = s.join("Ben", Class::Heron, false);
+    let high = Vec3::new(6.9e6, 0.0, 0.0);
+    s.put(a, high, Vec3::new(0.0, 0.0, 7.6e3));
+    let id = s.players[a].0.id().unwrap();
+    let dent = Scar {
+        mark: Mark::Dent,
+        at: Vec3::new(21.5, -3.25, 4.0),
+        way: Vec3::new(0.0, 0.6, -0.8),
+        size: 1.25,
+        since: 1.0,
+    };
+    let world = &mut s.host.as_mut().unwrap().arena_mut().world;
+    world.fight.wear.set(id, 0.7, vec![dent]);
+    s.run(1.0);
+    let same = |x: &[Scar]| {
+        let [y] = x else { panic!("{x:?}") };
+        assert_eq!((y.mark, y.size), (dent.mark, dent.size));
+        assert!((y.at - dent.at).norm() < 0.02 && (y.way - dent.way).norm() < 0.01);
+    };
+    for i in [a, b] {
+        same(s.sees(i).fight.wear.of(id));
+    }
+    // Everybody leaves, the server forgets all but what is kept.
+    s.cut(b);
+    s.cut(a);
+    assert!(s.host.is_none());
+    same(&s.kept("Ada").scars);
+    s.run(3600.0);
+    s.connect(a);
+    let id = s.players[a].0.id().unwrap();
+    same(s.sees(a).fight.wear.of(id));
 }
