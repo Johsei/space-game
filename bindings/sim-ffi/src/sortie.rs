@@ -474,6 +474,12 @@ pub struct SortieVessel {
     pub push_m_per_s2: f64,
     /// Fixed to a pier.
     pub docked: bool,
+    /// From nose to tail, m.
+    pub length_m: f64,
+    /// Where it is or comes from; unset in open space.
+    pub from: Option<SortieStation>,
+    /// Where it goes next.
+    pub to: Option<SortieStation>,
     /// How it moves against the player's ship.
     pub passing: Passing,
 }
@@ -1370,6 +1376,9 @@ pub(crate) fn view(
         engine_m_per_s2: x.engine,
         push_m_per_s2: x.push,
         docked: x.docked,
+        length_m: x.kind.length(),
+        from: x.way.0.map(Into::into),
+        to: x.way.1.map(Into::into),
         passing: past(s.by_wheel(body, x.r, x.v), x.kind.length() / 2.0),
     });
     SortieView {

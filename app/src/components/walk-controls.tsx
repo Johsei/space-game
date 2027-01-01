@@ -131,7 +131,7 @@ export function WalkControls({ session, where, top, bottom, right, wide, onTurn 
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none" testID="walk-controls">
       <View style={[styles.where, { top: top + 16 }]} pointerEvents="none">
         <Text style={styles.place} testID="walk-where">{ride ? "" : foot.riding ? where.replace(/ · .*/, foot.climbsUp === undefined ? " · Aufzug" : " · Leiter") : where}</Text>
-        <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>
+        {floor ? <Text style={styles.line} testID="walk-deck">{floor}</Text> : <Text style={styles.weight} testID="walk-weight">{weightWords(foot, session.walk.loose, session.now.phase === SortiePhase.Free)}</Text>}
         {(foot.health < 0.995 || armed) && ride === undefined && <View style={styles.health} testID="walk-health"><Progress share={foot.health} color={foot.health < 0.4 ? "#ff5a4d" : foot.health < 0.75 ? colors.warn : colors.good} /></View>}
         {news && (
           <View style={[styles.news, !wide && styles.aside]} testID="walk-news">
@@ -202,7 +202,6 @@ export function WalkControls({ session, where, top, bottom, right, wide, onTurn 
           </View>
         )}
       </>}
-      {floor && <View style={[styles.trip, { bottom: bottom + 16 }]} pointerEvents="none"><Text style={styles.line} testID="walk-deck">{floor}</Text></View>}
       {trip && (
         <View style={[styles.trip, { bottom: bottom + 40 }]} pointerEvents="none" testID="walk-trip">
           <Text style={styles.line}>{trip.text}</Text>

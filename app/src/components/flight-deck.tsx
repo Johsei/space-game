@@ -113,6 +113,7 @@ export function FlightDeck({
   const [ahead, setAhead] = useState(false);
   /** Lever, nose and time over the map. */
   const [helmOnMap, setHelmOnMap] = useState(false);
+  const [listed, setListed] = useState(false);
   const [mapBar, setMapBar] = useState(0);
   const [looked, setLooked] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -389,6 +390,8 @@ export function FlightDeck({
   const noWarp = now.canWarp ? undefined : now.threatened ? "Kein Zeitraffer, solange Gegner da sind."
     : now.body === SortieBody.Earth && now.heightM < session.place.warpFloorM ? "Kein Zeitraffer in der Atmosphäre."
       : now.body === SortieBody.Moon && now.heightM < session.place.moonWarpFloorM ? "Kein Zeitraffer so dicht über dem Mond." : "Zeitraffer ab drei Kilometern Abstand zu den Stationen.";
+  // Across the screen the directory of the map needs the corner of the dial.
+  const reading = wide && map && listed;
   const chartRoom = {
     top: insets.top + space.s, right: insets.right + 10, left: insets.left + 10,
     bottom: (flying && helmOnMap ? mapBar : insets.bottom + 10),
@@ -468,7 +471,7 @@ export function FlightDeck({
           }} />
       )}
       {visible && ready && (map || ahead) && (
-        <FlightChartView chart={chart} open={map} pause={moment} room={chartRoom} narrow={flying && helmOnMap} onShown={() => setCovered(true)}
+        <FlightChartView chart={chart} open={map} pause={moment} room={chartRoom} onList={setListed} narrow={flying && helmOnMap} onShown={() => setCovered(true)}
           onGoal={session.pilot ? (key) => session.aimFor(stationOf(key)!) : undefined}
           onAlign={flying ? () => session.align() : undefined}
           onAsk={session.pilot && flying ? (key) => session.ask(stationOf(key)!) : undefined}
@@ -526,7 +529,7 @@ export function FlightDeck({
       <View style={[styles.top, { paddingTop: insets.top + space.s, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]} pointerEvents="box-none">
         {manned ? (
           <HudCorner mirrored={mirrored}>
-            {(!onFoot || map) && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} rack={rack} notes={wide ? undefined : dialNotes} />}
+            {(!onFoot || map) && !reading && <StatusDial speed={pace(fight.speedMPerS)} arcs={arcs} onTap={toggleFold} rack={rack} notes={wide ? undefined : dialNotes} />}
             <View style={{ gap: 6 }} pointerEvents="box-none">
               <View style={[styles.beside, (map || wide) && { flexDirection: "row" }]} pointerEvents="box-none">
                 <TouchButton icon="menu" label="Menü" testID="flight-menu" active={fold} onTap={toggleFold} />
@@ -539,8 +542,8 @@ export function FlightDeck({
                 )}
                 {(looked || (rig && setup.cameraFree)) && !map && !onFoot && <TouchButton icon="centre" label="Geradeaus" testID="flight-look" onTap={() => renderer.current?.resetLook()} />}
               </View>
-              {wide && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
-              {wide && map && orbit && !hunt && !carried && <OrbitTable orbit={orbit} body={now.body} />}
+              {wide && !reading && (!onFoot || map) && <DialNotes notes={dialNotes} arcs={arcs} />}
+              {wide && map && orbit && !reading && !hunt && !carried && <OrbitTable orbit={orbit} body={now.body} />}
             </View>
           </HudCorner>
         ) : !menu && <TouchButton icon="back" label="Zurück" testID="flight-back" onTap={leave.go} />}

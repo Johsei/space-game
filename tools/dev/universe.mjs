@@ -98,11 +98,15 @@ await run(async () => {
     await a.tap("open-map");
     await a.tap("plane-orbit");
     await a.has("chart-scale", /Umlaufbahn · Ringe alle/);
+    await a.tap("chart-list");
+    await a.tap("shelf-bodies");
     await a.tap("focus-earth");
+    await a.has("about-earth", "Durchmesser");
     await a.page.waitForTimeout(2500);
     await a.has("chart-scale", /Ringe alle .*000 km/);
     check(true, "the map shows her orbit with a plane to measure by");
     await a.shot("map");
+    await a.tap("directory-close");
     await a.tap("map-back");
     await a.has("ship-class", "Heron");
   }

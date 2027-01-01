@@ -242,3 +242,51 @@ fn giant_planet_moons_match_horizons() {
         assert!(n > 50, "{body:?}: {n} rows");
     }
 }
+
+/// NASA planetary fact sheets: equatorial gravity from GM and radius alone, length of the sidereal
+/// day, sidereal orbit.
+#[test]
+fn bodies_have_the_gravity_day_and_year_of_the_fact_sheets() {
+    // Body, m/s², sidereal rotation in hours, sidereal orbit in days
+    for (body, gravity, hours, days) in [
+        (SceneBody::Mercury, 3.70, 1_407.6, 87.969),
+        (SceneBody::Venus, 8.87, -5_832.6, 224.701),
+        (SceneBody::Earth, 9.80, 23.934_5, 365.256),
+        (SceneBody::Moon, 1.62, 655.72, 27.321_7),
+        (SceneBody::Mars, 3.71, 24.622_9, 686.980),
+        (SceneBody::Jupiter, 24.79, 9.925_0, 4_332.589),
+        (SceneBody::Saturn, 10.44, 10.656, 10_759.22),
+        (SceneBody::Uranus, 8.87, -17.24, 30_685.4),
+        (SceneBody::Neptune, 11.15, 16.11, 60_189.0),
+        (SceneBody::Io, 1.80, 42.459, 1.769),
+        (SceneBody::Titan, 1.35, 382.69, 15.945),
+        (SceneBody::Triton, 0.78, 141.04, 5.877),
+    ] {
+        let f = scene::facts(body);
+        assert_near(f.gravity, gravity, 0.01);
+        assert!(
+            (f.turn.0 / 3_600.0 / hours - 1.0).abs() < 0.03,
+            "{body:?} {:?}",
+            f.turn
+        );
+        assert!(
+            (f.orbit.unwrap().0 / 86_400.0 / days - 1.0).abs() < 0.005,
+            "{body:?} {:?}",
+            f.orbit
+        );
+    }
+    assert!(scene::facts(SceneBody::Sun).orbit.is_none());
+}
+
+/// Light from the Sun to the Earth takes 499.0 s for one AU between the centres; the Sun's surface is 2.3 s closer.
+#[test]
+fn light_from_the_sun_needs_eight_minutes() {
+    let et = et_of(2027, 1, 1);
+    let earth = scene::position(SceneBody::Earth, et).unwrap();
+    let ways = scene::ways(earth, et).unwrap();
+    let (_, far, light) = ways[0];
+    // Early in January the Earth is closest to the Sun: 0.9833 AU.
+    assert_near(light.0, 499.005 * 0.983_3 - 2.32, 0.1);
+    assert_near(far.0, 0.983_3 * AU - 695.7e6, 2e7);
+    assert!(ways.iter().any(|w| w.0 == SceneBody::Earth && w.1.0 < 1e-9));
+}

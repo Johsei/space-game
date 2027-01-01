@@ -86,7 +86,7 @@ interface Spot {
 
 /** From metres to this spot of the plate. */
 function fit({ x, z, halfX, halfZ }: Span, to: Spot, most: number): { k: number; x: number; y: number } {
-  const k = Math.min(most, (to.w - 6) / (2 * halfX), (to.h - 6) / (2 * halfZ));
+  const k = Math.min(most, (to.w - 12) / (2 * halfX), (to.h - 12) / (2 * halfZ));
   return { k, x: to.x + to.w / 2 - k * x, y: to.y + to.h / 2 - k * z };
 }
 

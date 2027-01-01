@@ -181,6 +181,8 @@ pub struct Vessel {
     pub push: f64,
     /// Fixed to a pier.
     pub docked: bool,
+    /// Where it is or comes from, and where it goes next; nothing is a place in open space.
+    pub way: (Option<Station>, Option<Station>),
 }
 
 /// Where a vessel stops.
@@ -190,6 +192,15 @@ enum Stop {
     Pier(Station, u8),
     /// In open space, nose this way.
     Roads(Vec3, Vec3),
+}
+
+impl Stop {
+    const fn station(self) -> Option<Station> {
+        match self {
+            Self::Pier(station, _) => Some(station),
+            Self::Roads(..) => None,
+        }
+    }
 }
 
 /// A stop, how long to stay there, s, and corners on the way to the next one.
@@ -680,6 +691,7 @@ impl Piece {
             engine: 0.0,
             push: 0.0,
             docked: false,
+            way: (None, None),
         };
         let share = if whole > 0.0 { t / whole } else { 0.0 };
         match *self {
@@ -786,14 +798,14 @@ impl Route {
         let drive = self.kind.drive();
         let n = self.calls.len();
         // The whole round as pieces with their times.
-        let mut all: Vec<(Piece, Now, f64)> = Vec::new();
+        let mut all: Vec<(Piece, Now, f64, usize)> = Vec::new();
         for (i, call) in self.calls.iter().enumerate() {
             let mut now = self.berth(call.at);
             let docked = matches!(call.at, Stop::Pier(..));
-            all.push((Piece::Rest { docked }, now, call.stay));
+            all.push((Piece::Rest { docked }, now, call.stay, i));
             for piece in self.leg(call, &self.calls[(i + 1) % n]) {
                 let time = piece.time(drive, now.nose);
-                all.push((piece, now, time));
+                all.push((piece, now, time, i));
                 now = piece.end(now);
             }
         }
@@ -803,13 +815,25 @@ impl Route {
         all[0].2 += round - busy;
         let t = (time + self.ahead) / round;
         let mut t = (t - t.floor()) * round;
-        for (piece, now, whole) in &all {
+        let way = |i: usize| {
+            (
+                self.calls[i].at.station(),
+                self.calls[(i + 1) % n].at.station(),
+            )
+        };
+        for (piece, now, whole, i) in &all {
             if t < *whole {
-                return piece.during(self, *now, t, *whole);
+                return Vessel {
+                    way: way(*i),
+                    ..piece.during(self, *now, t, *whole)
+                };
             }
             t -= whole;
         }
-        all[0].0.during(self, all[0].1, 0.0, all[0].2)
+        Vessel {
+            way: way(0),
+            ..all[0].0.during(self, all[0].1, 0.0, all[0].2)
+        }
     }
 }
 

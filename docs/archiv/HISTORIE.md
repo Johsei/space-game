@@ -91,3 +91,4 @@
 | 31.12.2026 | Antrieb je Klasse, Reihenfolge | PR #90, nur Doku. Fusion für alle, Unterschiede je Schiffsklasse, offene Pakete in drei Etappen (E-074), AP-83 geplant |
 | 31.12.2026 | Ton nach echten Regeln | PR #91. Draußen still, an Bord Körperschall, Lüftung, Düsen, Klammern, Schritte, Türen und eigene Klänge der Stationen (AP-75) |
 | 01.01.2027 | Zum Mond und zurück | Das eigene Schiff reist im Universum in Echtzeit zwischen Erde und Mond, auch ohne App (AP-36a, E-075) |
+| 01.01.2027 | Aufzug, Karte zu Fuß, Kapseln, Verzeichnis | Der Aufzug fährt sichtbar mit Türen, oben rechts zeigt ein Querschnitt, wo man ist, Kapseln sinken auf einer Plattform in einen ausgebauten Tunnel, die Karte hat ein Verzeichnis mit Bildern (AP-84 bis AP-87) |

@@ -407,6 +407,85 @@ pub fn from_region(local: Vec3, et: Et) -> Result<Vec3, EphemerisError> {
     Ok(earth_state(et)?.r + equatorial_to_ecliptic(local))
 }
 
+/// What a list of bodies tells of one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Facts {
+    /// Gravity at the equator, m/s²: GM over the square of the equatorial radius, without what the rotation takes away.
+    /// Of the Sun and the giant planets at the height where their radius is measured.
+    pub gravity: f64,
+    /// Time of one turn against the stars; negative: backwards.
+    pub turn: Seconds,
+    /// Time of one orbit round its [`SceneBody::parent`]; nothing for the Sun.
+    pub orbit: Option<Seconds>,
+}
+
+/// GM of every body alone, km³/s², in the order of [`SceneBody`]. JPL DE440 and the satellite ephemerides JUP365, SAT441,
+/// URA111 and NEP097.
+const MASSES: [f64; 17] = [
+    132_712_440_041.279_4, // Sun
+    22_031.868_551,
+    324_858.592,
+    398_600.435_507,
+    4_902.800_118, // Moon
+    42_828.373_62,
+    126_686_531.9,
+    37_931_206.23,
+    5_793_951.256,
+    6_835_099.97,
+    5_959.915_5, // Io
+    3_202.712_1,
+    9_887.832_8,
+    7_179.283_4,
+    8_978.137_1, // Titan
+    226.943_7,
+    1_428.495_5,
+];
+
+/// Gravity, turn and orbit of a body.
+#[must_use]
+pub fn facts(body: SceneBody) -> Facts {
+    let Figure {
+        equatorial_radius: r,
+        w_rate_deg,
+        ..
+    } = body.figure();
+    let day = |deg: f64| Seconds(360.0 / deg * constants::SECONDS_PER_DAY);
+    let orbit = match body {
+        SceneBody::Sun => None,
+        SceneBody::Earth => AnalyticEphemeris
+            .sidereal_period(Body::EarthMoonBarycenter)
+            .ok(),
+        SceneBody::Moon => Some(SIDEREAL_MONTH),
+        _ => body
+            .moon_orbit()
+            .map(|m| day(m.rate_deg))
+            .or_else(|| AnalyticEphemeris.sidereal_period(body.planet()?).ok()),
+    };
+    Facts {
+        gravity: MASSES[body as usize] * 1e9 / (r.0 * r.0),
+        // The large moons turn one face to their planet.
+        turn: body
+            .moon_orbit()
+            .map_or_else(|| day(w_rate_deg), |m| day(m.rate_deg)),
+        orbit,
+    }
+}
+
+/// How far it is from a place of the scene to the surface of every body, and how long light needs for it, in the order of
+/// [`SceneBody::ALL`]. Bodies count as balls with their equatorial radius; on one of them it is 0.
+///
+/// # Errors
+/// [`EphemerisError`] outside 1800–2050.
+pub fn ways(from: Vec3, et: Et) -> Result<Vec<(SceneBody, Meters, Seconds)>, EphemerisError> {
+    SceneBody::ALL
+        .iter()
+        .map(|&b| {
+            let far = ((position(b, et)? - from).norm() - b.figure().equatorial_radius.0).max(0.0);
+            Ok((b, Meters(far), Seconds(far / constants::C)))
+        })
+        .collect()
+}
+
 /// Orientation of a body: unit vectors in the scene frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orientation {

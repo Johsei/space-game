@@ -1496,7 +1496,13 @@ impl Plan {
     /// What the rooms are for that one comes to on the deck at height `y`, every kind once: not the ways there.
     #[must_use]
     pub fn rooms_on(&self, y: f64) -> Vec<Kind> {
-        let way = [Kind::Lock, Kind::Door, Kind::Gap, Kind::Corridor, Kind::Lobby];
+        let way = [
+            Kind::Lock,
+            Kind::Door,
+            Kind::Gap,
+            Kind::Corridor,
+            Kind::Lobby,
+        ];
         let mut all = Vec::new();
         for a in self.areas {
             if (a.from.y - y).abs() < 1.0 && !way.contains(&a.kind) && !all.contains(&a.kind) {

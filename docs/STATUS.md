@@ -1,6 +1,6 @@
 # Status
 
-*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 31.12.2026*
+*Hier steht, wo das Projekt gerade ist. Aktualisieren im selben PR, der etwas ändert. Verlauf: [`archiv/HISTORIE.md`](archiv/HISTORIE.md). Stand: 01.01.2027*
 
 ## Aktueller Stand
 
@@ -14,14 +14,14 @@
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
   - *Andocken:* Station anfragen, Freigabe, Leitlichter, Bugkamera, Klammern.
-  - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen und Bezugsebene.
+  - *Karte:* vom Rumpf bis zu den Planeten, aus dem Flug mit langem Druck auf das Hologramm, mit Kontakten, Pfeilen, Bezugsebene und einem Verzeichnis aller Stationen, Schiffe und Himmelskörper.
   - *Einstieg:* geführter erster Flug in drei Minuten.
   - *Zusammen fliegen:* bis zu acht Spieler in einem Raum, Beitritt per Link, gegeneinander oder zusammen gegen Wellen, auch mit Computergegnern.
   - *Aufgabe des Tages:* Andocken auf Zeit, für alle dieselbe Aufgabe, mit Bestenliste.
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Aufträge und Lohn (AP-36b), Probe Löcher (AP-78), Rückmeldung (AP-46), Spaß-Test (AP-10).
+- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Körper, die sich physikalisch bewegen (AP-88), danach Aufträge und Lohn (AP-36b), Probe Löcher (AP-78), Rückmeldung (AP-46), Spaß-Test (AP-10).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -31,6 +31,10 @@
 
 | Frage | Paket |
 |---|---|
+| Verzeichnis der Karte: Findet man sich darin zurecht? Stimmen Reihenfolge und Menge der Angaben? Gefallen die kurzen Texte zu Stationen und Himmelskörpern (vorläufig)? | AP-87 |
+| Aufzug in *Heron* oder *Albatross*: Fühlt sich die Fahrt echt an? Ist sie zu langsam (3,5 m/s)? | AP-84, E-069 |
+| Karte zu Fuß oben rechts: groß genug, und stört sie nichts? | AP-85 |
+| Kapsel in *Carillon* und *Tidewater*: Sieht das Einsteigen, Sinken und Auftauchen jetzt richtig aus? | AP-86, E-070 |
 | Zum Mond: abends im Universum „Reise“ wählen, morgens bei *Tidewater* andocken. Passen die drei Arten und ihre Dauer (gut 4, 7 und 11 h)? Ist unterwegs genug zu sehen? Soll man auch nach der Zündung noch abbrechen können? | AP-36a, E-075 |
 | Ton (bitte mit Kopfhörern und einmal mit Handylautsprecher): Ist es draußen still und an Bord lebendig? Was ist zu laut, zu leise oder klingt falsch: Triebwerk, Düsen, Lüftung, Klammern, Schritte, Türen, Atem im Helm? | AP-75, E-072 |
 | Reihenfolge der offenen Pakete: Passt sie so? | E-074 |

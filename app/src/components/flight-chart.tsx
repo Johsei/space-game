@@ -4,18 +4,20 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { SCENE_NAMES } from "@/bodies";
-import { Scroll } from "@/components/scroll";
 import type { Passing } from "@/core/combat";
 import { SortieClearance, SortiePointing, SortieStation } from "@/core/sortie";
 import { STATION_LABELS } from "@/core/scene";
 import type { FlightChart } from "@/flight/chart";
+import { type Entry, onFlight } from "@/flight/directory";
 import { contactOf, hailed, markOf, stationKey, stationOf, STATIONS_AT } from "@/flight/contacts";
 import { toneOf } from "@/flight/signs";
 import { bearing, FEAR, isStill, mapLength, metres, SHIP_NAME, STATION_NAME } from "@/flight/words";
 import { PLACE_SHORT_BY_KEY } from "@/game-text";
+import { usePageSize } from "@/page-size";
 import type { FixedKey, FocusKey, PlaneKey, SolarRenderer } from "@/scene3d/renderer";
 import { colors, space, typeface } from "@/theme";
 
+import { Directory } from "./directory";
 import { frame, LOOKS } from "./frame";
 import type { IconName } from "./icon";
 import { SolarSystem3D } from "./solar-system-3d";
@@ -31,10 +33,8 @@ export function scaleLine(plane: PlaneKey | undefined, rings: number | undefined
   return `Ebene: ${name} · Ringe alle ${mapLength(rings)}${arrows ? ` · Pfeile: Weg in ${arrows} s` : ""}`;
 }
 
-const PLACES: readonly { key: FixedKey | "overview"; label: string }[] = [
-  { key: "carillon", label: "Carillon" }, { key: "highwatch", label: "Highwatch" }, { key: "longshore", label: "Longshore" }, { key: "tidewater", label: "Tidewater" },
-  { key: "earth", label: "Erde" }, { key: "moon", label: "Mond" }, { key: "sun", label: "Sonne" }, { key: "overview", label: "Planeten" },
-];
+/** How much of the map the directory takes: a column beside it, or the lower part, px. */
+export const directoryRoom = (width: number, height: number) => (width > height ? { wide: true, px: Math.min(350, Math.round(0.44 * width)) } : { wide: false, px: Math.round(0.47 * height) });
 
 export interface FlightChartViewProps {
   chart: FlightChart;
@@ -46,6 +46,8 @@ export interface FlightChartViewProps {
   room: { top: number; right: number; bottom: number; left: number };
   /** Below the buttons for the plane. */
   side?: ReactNode;
+  /** The directory has opened or closed. */
+  onList?: (open: boolean) => void;
   /** Something else needs the room of the places at the bottom. */
   narrow?: boolean;
   /** Make this the station to dock at. */
@@ -60,7 +62,7 @@ export interface FlightChartViewProps {
   onShown: () => void;
 }
 
-export function FlightChartView({ chart, open, pause, room, side, narrow = false, onGoal, onAsk, onTravel, onAlign, onShown }: FlightChartViewProps) {
+export function FlightChartView({ chart, open, pause, room, side, narrow = false, onGoal, onList, onAsk, onTravel, onAlign, onShown }: FlightChartViewProps) {
   const renderer = useRef<SolarRenderer>(undefined);
   const [plane, setPlane] = useState<PlaneKey | undefined>("orbit");
   // What was picked in the flight's picture is so here, and the other way round.
@@ -68,6 +70,15 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
   const [focus, setFocus] = useState<FocusKey | "overview">("own");
   const [scale, setScale] = useState<{ rings?: number; arrows?: number }>({});
   const { session } = chart;
+  const [listed, setListed] = useState(false);
+  const size = usePageSize();
+  const list = directoryRoom(size.width, size.height);
+  const listing = open && listed && !narrow;
+  useEffect(() => onList?.(listing), [listing]);
+  useEffect(() => renderer.current?.setCovered(listing && list.wide ? room.left + list.px : 0, listing && !list.wide ? room.bottom + list.px : 0), [listing, list.wide, list.px, room.left, room.bottom]);
+  // Distances twice a second are enough to read.
+  const beat = listing ? Math.floor(2 * session.now.timeS) : -1;
+  const groups = useMemo(() => (listing ? onFlight(chart) : []), [chart, beat, listing]);
   const ship = SHIP_NAME[session.now.model];
   const names = useMemo((): Record<FixedKey, string> => ({
     ...SCENE_NAMES, ...PLACE_SHORT_BY_KEY, ship: "", own: ship, ...STATION_LABELS,
@@ -104,6 +115,21 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
     // The own ship with everything around it, not its hull alone.
     if (key === "own") renderer.current?.setDistance(chart.reach / 1000);
   };
+  /** What can be done with something in sight, as buttons. */
+  const deeds = (key: FocusKey) => <>
+    {onAlign && markOf(session, key) && (
+      <TouchButton icon="align" label="Ausrichten" testID="chart-align" width={42} height={40}
+        active={session.orders.pointing === SortiePointing.Mark} onTap={onAlign} />
+    )}
+    {onGoal && stationOf(key) !== undefined && (
+      <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(key)} onTap={() => onGoal(key)} />
+    )}
+    {onAsk && hailed(session) !== undefined && hailed(session) === stationOf(key) && (
+      <TouchButton icon="hail" label="Andocken anfragen" testID="chart-ask" width={42} height={40}
+        active={chart.isGoal(key) && session.now.clearance !== SortieClearance.None} onTap={() => onAsk(key)} />
+    )}
+  </>;
+  const entryDeeds = (e: Entry) => (picked === e.go && contact ? <View style={styles.deeds}>{deeds(e.go)}</View> : undefined);
 
   return (
     <View style={[StyleSheet.absoluteFill, !open && styles.hidden]} pointerEvents={open ? "auto" : "none"} testID={open ? "flight-chart" : "flight-chart-ahead"}>
@@ -126,7 +152,7 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
         ))}
         {side}
       </View>}
-      {open && <View style={[styles.low, { bottom: room.bottom, paddingLeft: room.left, paddingRight: room.right }]} pointerEvents="box-none">
+      {open && !listing && <View style={[styles.low, { bottom: room.bottom, paddingLeft: room.left, paddingRight: room.right }]} pointerEvents="box-none">
         {contact && picked && (
           <View style={styles.card} testID="chart-contact">
             <View style={styles.words}>
@@ -134,30 +160,28 @@ export function FlightChartView({ chart, open, pause, room, side, narrow = false
               <Text style={styles.text}>{metres(contact.passing.distanceM)} · <Text style={{ color: tone(contact.passing) }}>{bearing(contact.passing)}{FEAR[contact.passing.danger] && ` · ${FEAR[contact.passing.danger]}`}</Text></Text>
             </View>
             <TouchButton icon="centre" label="In die Mitte" testID="chart-centre" width={42} height={40} active={focus === picked} onTap={() => go(picked)} />
-            {onAlign && markOf(session, picked) && (
-              <TouchButton icon="align" label="Ausrichten" testID="chart-align" width={42} height={40}
-                active={session.orders.pointing === SortiePointing.Mark} onTap={onAlign} />
-            )}
-            {onGoal && stationOf(picked) !== undefined && (
-              <TouchButton icon="dock" label="Als Ziel" testID="chart-goal" width={42} height={40} active={chart.isGoal(picked)} onTap={() => onGoal(picked)} />
-            )}
-            {onAsk && hailed(session) !== undefined && hailed(session) === stationOf(picked) && (
-              <TouchButton icon="hail" label="Andocken anfragen" testID="chart-ask" width={42} height={40}
-                active={chart.isGoal(picked) && session.now.clearance !== SortieClearance.None} onTap={() => onAsk(picked)} />
-            )}
+            {deeds(picked)}
             <TouchButton icon="close" label="Schließen" testID="chart-drop" width={42} height={40} onTap={() => setPicked(undefined)} />
           </View>
         )}
-        <Text style={styles.scale} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>
-        {!narrow && <Scroll horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.row}>
-          {[{ key: "own" as const, label: ship }, ...PLACES.filter(({ key }) => { const s = stationOf(key); return s === undefined || STATIONS_AT[session.now.body].includes(s); })].map((c) => (
-            <TouchButton key={c.key} label={c.label} testID={`focus-${c.key}`} height={36} active={focus === c.key} onTap={() => go(c.key)} />
-          ))}
-          {onTravel && ([SortieStation.Carillon, SortieStation.Tidewater] as const).filter((s) => !(session.docked && STATIONS_AT[session.now.body].includes(s))).map((s) => (
+        <View style={styles.foot} pointerEvents="box-none">
+          {!narrow && <TouchButton both icon="list" label="Verzeichnis" testID="chart-list" height={42} onTap={() => setListed(true)} />}
+          {!narrow && <TouchButton icon="ship" label={`Zurück zu ${ship}`} testID="focus-own" width={46} height={42} onTap={() => go("own")} />}
+          <Text style={[styles.scale, styles.fill]} testID="chart-scale">{scaleLine(plane, scale.rings, scale.arrows)}</Text>
+        </View>
+      </View>}
+      {listing && <Directory groups={groups} focus={focus} own={{ go: "own", name: ship }} actions={entryDeeds} onClose={() => setListed(false)}
+        style={list.wide ? { left: room.left, top: room.top + 50, bottom: room.bottom, width: list.px } : { left: room.left, right: room.right, bottom: room.bottom, height: list.px }}
+        onGo={(key) => {
+          // What is in sight is also chosen, as if it had been tapped on the map.
+          if (key !== "overview" && contactOf(session, key)) setPicked(key);
+          go(key);
+        }}
+        more={onTravel && <View style={styles.tests}>
+          {([SortieStation.Carillon, SortieStation.Tidewater] as const).filter((s) => !(session.docked && STATIONS_AT[session.now.body].includes(s))).map((s) => (
             <TouchButton key={s} label={`Test: nach ${STATION_NAME[s]}`} testID={`travel-${stationKey(s)}`} height={36} onTap={() => onTravel(s)} />
           ))}
-        </Scroll>}
-      </View>}
+        </View>} />}
     </View>
   );
 }
@@ -168,8 +192,10 @@ const styles = StyleSheet.create({
   hidden: { opacity: 0 },
   side: { position: "absolute", gap: 6 },
   low: { position: "absolute", left: 0, right: 0, gap: 6 },
-  row: { flexGrow: 0 },
-  chips: { gap: 6 },
+  foot: { flexDirection: "row", alignItems: "center", gap: 8 },
+  fill: { flex: 1 },
+  deeds: { flexDirection: "row", gap: 6 },
+  tests: { gap: 6, paddingTop: space.m, alignItems: "flex-start" },
   scale: { color: colors.text, fontFamily: typeface, fontSize: 11, textShadowColor: "#000", textShadowRadius: 5 },
   card: {
     flexDirection: "row", alignItems: "center", gap: 6, padding: space.s, paddingLeft: space.m, maxWidth: 420, ...frame(LOOKS.plate),

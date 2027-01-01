@@ -265,7 +265,8 @@ export class Hearing {
       hum.fans = ears.park ? 0.15 : 0.8;
       hum.station = ears.park ? 0.3 : 1;
     }
-    if (foot.riding && !foot.atLadder) hum.motor = Math.max(hum.motor, 0.7);
+    // The cab: a motor that works harder the faster it goes.
+    if (foot.riding && !foot.atLadder) hum.motor = Math.max(hum.motor, Math.min(1, 0.3 * Math.abs(foot.velocity.y)));
     if (foot.trip) {
       const { leftS, lastsS } = foot.trip;
       hum.rail = Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - leftS / lastsS))) ** 0.5;
@@ -334,11 +335,11 @@ export class Hearing {
       this.breathAt = this.t + 4.4 - 2.4 * pace;
     }
 
-    // The lift jerks as it starts and stops; the doors of a capsule.
-    const riding = foot.riding && !foot.atLadder;
+    // The lift jerks as it starts and stops. Its doors close before and open after that, like those of a capsule.
+    const riding = foot.riding && !foot.atLadder && Math.abs(foot.velocity.y) > 0.01;
     if (riding !== this.riding) add("lift", "hull");
     this.riding = riding;
-    const open = foot.trip && foot.trip.open > 0.5;
+    const open = foot.trip ? foot.trip.open > 0.5 : foot.cab && foot.cab.shut < 0.5;
     if (open !== undefined && this.tripOpen !== undefined && open !== this.tripOpen) add("door", "air");
     this.tripOpen = open;
 
