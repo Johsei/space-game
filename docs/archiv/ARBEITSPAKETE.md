@@ -923,7 +923,7 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 - **Ein Tippen genügt:** Das Schiff legt ab, gewinnt Abstand, zündet im richtigen Moment, dreht um, bremst und hält vor der Station. Bis zur Zündung lässt sich abbrechen. Unten steht, was es gerade tut und wie lange noch
 - **Echt bleibt:** Ort, Tempo und Lage jede Sekunde, der echte Stand des Mondes, Verbrauch nach der Raketengleichung, Schwere an Bord nach Schub. Erde und Mond wachsen und schrumpfen im Bild, die Karte zeigt die Linie
 - **Läuft ohne App weiter:** Die Startseite zeigt Ziel und Ankunft. Zwei Minuten nach der Ankunft dockt der Bordcomputer an, wenn niemand da ist
-- **Kern:** `sim::passage`. Eine Reise sind elf Werte, daraus rechnen alle denselben Weg in rund 2 ms
+- **Kern:** `sim::passage`. Eine Reise sind wenige Zahlen, daraus rechnen alle denselben Weg in rund 2 ms
 - **Tests:** `core/tests/passage.rs` (Weg, Abstände, Verbrauch, kein Sprung in Ort und Tempo), `net/tests/universe.rs` (ablegen, Server startet neu, morgens am Mond), `app/test/universe.test.ts`. Angesehen mit `tools/dev/passage.mjs`, das die Uhr vorstellt
 
 **Grenzen:** Unterwegs steuert niemand, ausgewichen wird nicht. Schiffe auf Reise sieht man noch nicht auf der Karte der anderen (AP-36c). Ereignisse, Lohn und Morgenbericht folgen mit AP-36b.

@@ -2,7 +2,7 @@
 // clock can be put forward, so that every part of a passage of hours can be looked at. Needs fresh
 // `npx expo export -p web` and tools/dev/wasm.sh. Run from app/:
 //
-//   (cd app && node --import tsx ../tools/dev/passage.mjs [--size 390x700] [--graphics low] [--pace 0|1|2] [--view bridge] [--only half,braking])
+//   (cd app && node --import tsx ../tools/dev/passage.mjs [--size 390x700] [--graphics low] [--pace 0|1|2] [--view bridge] [--only half,braking | home])
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -83,6 +83,14 @@ try {
   await page.getByTestId("passage-leg").waitFor();
   await page.waitForTimeout(25_000);
   await shot("leaving");
+  if (only?.includes("home")) {
+    // The start page while the ship is under way. Its clock is that of the browser: the passage has just begun.
+    await page.goto(origin);
+    await page.waitForTimeout(15_000);
+    await page.screenshot({ path: path.join(shots, `passage-home-${width}.png`), fullPage: true });
+    await browser.close();
+    process.exit();
+  }
   const left = (what) => page.evaluate((what) => S.now.passage[what], what);
   await later(await left("ignitionS") + 90);
   await shot("burn");
