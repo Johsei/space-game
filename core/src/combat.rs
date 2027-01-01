@@ -56,6 +56,7 @@ use crate::pilot::{Attitude, STEP};
 use crate::rng::Rng;
 use crate::units::{Kilograms, MetersPerSecond, Seconds};
 use crate::vec3::Vec3;
+use crate::wear::{self, Mark, Scar, Wear};
 
 /// How long the ship has to hold out.
 pub const DURATION: Seconds = Seconds(120.0);
@@ -99,6 +100,8 @@ pub const DEFENCE_RANGE: f64 = 2_200.0;
 const LONG_SHOT: f64 = 3.0;
 /// Share of the hull that the warhead of a missile takes.
 const MISSILE_DAMAGE: f64 = 0.34;
+/// Radius of the crater it leaves, m.
+const CRATER: f64 = 1.6;
 /// A ship that was taken has at least this much of its hull once its new crew has seen to it.
 const PRIZE_HULL: f64 = 0.5;
 const DRONE_PULL: f64 = 34.0;
@@ -257,6 +260,15 @@ pub struct Ship {
     pub crew: Crew,
     /// What is broken.
     pub damage: Damage,
+}
+
+impl Ship {
+    /// What the main engines still give, 0 to 1: as many as still burn, and no more than the
+    /// frames bear.
+    #[must_use]
+    pub fn engine_left(&self) -> f64 {
+        self.damage.engine(self.class) * wear::frames(self.hull)
+    }
 }
 
 /// What a missile follows.
@@ -726,6 +738,8 @@ pub struct State {
     pub mirror: bool,
     /// How long it takes until there is another decoy. Infinite: only a station has more.
     pub reload: Seconds,
+    /// What one sees of hits on the hulls.
+    pub wear: Wear,
     pub(crate) waves: Vec<Wave>,
     pub(crate) next_id: u32,
     rng: Rng,
@@ -823,6 +837,7 @@ impl State {
             duration: Seconds(f64::INFINITY),
             mirror: false,
             reload: Seconds(f64::INFINITY),
+            wear: Wear::default(),
             waves: Vec::new(),
             next_id: 1,
             rng: Rng::new(u64::from(seed), &[0xF164]),
@@ -987,6 +1002,11 @@ impl State {
         if self.mirror {
             return;
         }
+        let crafts = &self.crafts;
+        self.wear.follow(|id| {
+            let c = crafts.iter().find(|c| c.id == id);
+            c.map(|c| c.ship.hull)
+        });
         for i in 0..self.crafts.len() {
             self.crafts[i].by_hand = inputs.get(i).is_some_and(|c| c.fire);
             self.defend(i);
@@ -1027,6 +1047,36 @@ impl State {
         }
     }
 
+    /// Something has left its mark on ship `i`, in body axes.
+    fn scar(&mut self, i: usize, mark: Mark, at: Vec3, way: Vec3, size: f64) {
+        let c = &self.crafts[i];
+        let scar = Scar {
+            mark,
+            at,
+            way,
+            size,
+            since: self.time().0,
+        };
+        self.wear.add(c.id, c.ship.hull, scar);
+    }
+
+    /// The hull of ship `i` scrapes along something at `speed`; the `way` there in body axes.
+    fn dent(&mut self, i: usize, at: Vec3, way: Vec3, speed: f64) {
+        let size = (0.5 + (speed - RAM_FREE) * 0.08).min(3.0);
+        self.scar(i, Mark::Dent, at, way, size);
+    }
+
+    /// Heat has taken `loss` of the hull of ship `i`, which flies along `way` (length 1).
+    pub(crate) fn singe(&mut self, i: usize, loss: f64, way: Vec3) {
+        if self.mirror {
+            return;
+        }
+        let (since, c) = (self.time().0, &self.crafts[i]);
+        let ahead = c.ship.attitude.inverse().apply(way);
+        let at = wear::front(c.ship.class.target(), ahead);
+        self.wear.singe(c.id, c.ship.hull, loss, at, since);
+    }
+
     /// A ship is lost. Whoever harmed it last gets it counted.
     pub(crate) fn fall(&mut self, i: usize) {
         let c = &mut self.crafts[i];
@@ -1054,8 +1104,21 @@ impl State {
     /// 1), both in body axes: what it takes, and if it gets through, what it breaks inside.
     fn strike(&mut self, i: usize, at: Vec3, way: Vec3, blow: Blow, by: u32) {
         self.hurt(i, blow.harm, by);
-        if self.rng.next_f64() >= blow.pierce {
+        let (id, class) = (self.crafts[i].id, self.crafts[i].ship.class);
+        let luck = self.rng.next_f64();
+        let through = luck < blow.pierce || self.wear.open(id, at);
+        // Splinters start inside: of them one only sees where they come out.
+        if blow.harm > 0.0 {
+            let mark = if through { Mark::Hole } else { Mark::Pock };
+            self.scar(i, mark, at, way, blow.scar);
+        }
+        if !through {
             return;
+        }
+        if let Some(out) = skin(class, at, -way).filter(|o| (*o - at).dot(way) > 1.0)
+            && (out - at).norm() < blow.depth
+        {
+            self.scar(i, Mark::Hole, out, way, blow.scar);
         }
         let c = &mut self.crafts[i];
         let harms = condition::pierce(&mut c.ship, at, way, blow, &mut self.rng);
@@ -1098,6 +1161,7 @@ impl State {
         let out = unit(from - middle);
         let skin = middle + out * radius.min((from - middle).norm());
         let ahead = unit(back.apply(way) - out * 1.5);
+        self.scar(i, Mark::Crater, skin, ahead, CRATER);
         for _ in 0..SPLINTERS {
             let mut off = || self.rng.gauss() * 0.35;
             let way = unit(ahead + Vec3::new(off(), off(), off()));
@@ -2107,13 +2171,19 @@ impl State {
                 }
                 let deepest = a
                     .hull()
-                    .flat_map(|x| b.hull().map(move |y| (x.1 - y.1, x.2 + y.2)))
-                    .map(|(gap, room)| (gap, room - gap.norm()))
+                    .flat_map(|x| b.hull().map(move |y| (x, y)))
+                    .map(|(x, y)| ((x, y), x.2 + y.2 - (x.1 - y.1).norm()))
                     .max_by(|x, y| x.1.total_cmp(&y.1));
-                let Some((gap, deep)) = deepest.filter(|d| d.1 > 0.0) else {
+                let Some(((x, y), deep)) = deepest.filter(|d| d.1 > 0.0) else {
                     continue;
                 };
-                let out = unit(gap);
+                let out = unit(x.1 - y.1);
+                // Where they meet, on either hull.
+                let on = |s: &Ship, ball: (Vec3, Vec3, f64), way: Vec3| {
+                    let back = s.attitude.inverse();
+                    (back.apply(ball.1 - s.r + way * ball.2), back.apply(way))
+                };
+                let (here, there) = (on(&a.ship, x, -out), on(&b.ship, y, out));
                 let speed = -(a.ship.v - b.ship.v).dot(out);
                 let (ma, mb) = (a.ship.class.heft(), b.ship.class.heft());
                 // The heavy one gives way less.
@@ -2130,6 +2200,8 @@ impl State {
                 self.crafts[j].ship.v = self.crafts[j].ship.v - kick * sb;
                 if harm && !self.mirror && speed > RAM_FREE {
                     let harm = (speed - RAM_FREE) * RAM_DAMAGE;
+                    self.dent(i, here.0, here.1, speed);
+                    self.dent(j, there.0, there.1, speed);
                     self.hurt(i, harm, ib);
                     self.hurt(j, harm, ia);
                     self.note(Happening::Rammed, at, ia, ib);
@@ -2139,9 +2211,12 @@ impl State {
         }
     }
 
-    /// Ship `i` has run into something at `speed` that gives no way.
-    pub(crate) fn bump(&mut self, i: usize, speed: f64) {
+    /// Ship `i` has run into something at `speed` that gives no way; where it lies as seen from the
+    /// ship, in body axes, length 1.
+    pub(crate) fn bump(&mut self, i: usize, speed: f64, way: Vec3) {
         if !self.mirror && speed > RAM_FREE {
+            let at = wear::front(self.crafts[i].ship.class.hull(), way);
+            self.dent(i, at, way, speed);
             self.hurt(i, (speed - RAM_FREE) * RAM_DAMAGE, 0);
             let (at, id) = (self.crafts[i].ship.r, self.crafts[i].id);
             self.note(Happening::Rammed, at, id, 0);

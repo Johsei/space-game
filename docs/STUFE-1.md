@@ -17,7 +17,6 @@ Grundsatz: schnell etwas, das Spaß macht, danach wachsen Umfang und Realismus. 
 | 1 | AP-75 Ton | erledigt am 31.12.2026 |
 | 2 | AP-36a Zum Mond und zurück | erledigt am 01.01.2027 |
 | 3 | AP-36b Aufträge und Lohn | erledigt am 01.01.2027, mit Konto (AP-90) |
-| 4 | AP-78 Probe Löcher | größter sichtbarer Gewinn im Gefecht. Klappt die Probe nicht, kostet sie wenig |
 | 5 | AP-46 Rückmeldung | die Testspieler brauchen den Knopf |
 | 6 | AP-10 Spaß-Test 🧑 | entscheidet, was in Etappe 2 zuerst kommt |
 
@@ -29,7 +28,7 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 |---|---|---|
 | 7 | AP-76 Konzept Antrieb und Wärme | Grundlage für alles darunter |
 | 8 | AP-77 Wärme im Spiel | macht Gefecht und Tarnung zu Entscheidungen |
-| 9 | AP-79 Schüsse treffen alles | baut auf AP-78 |
+| 9 | AP-79 Schüsse treffen alles | baut auf den Löchern aus AP-78 auf |
 | 10 | AP-80 Gefechtsbereit | Anzüge, Druck je Raum, Ton ohne Luft |
 | 11 | AP-83 Schiffsklassen | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
 
@@ -152,18 +151,10 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 
 **Abnahme:** 🧑 Ein Gefecht und eine Schleichfahrt, in denen man wegen der Wärme anders entscheidet.
 
-## AP-78 Probe: Löcher, wo es trifft `[ ]`
-
-- Eine *Kestrel* mit der Schadenskarte aus Konzept §5.8, dazu feine Schusslöcher und ein aufgerissenes Stück mit Spanten darunter
-- Vergleichen mit dem Loch der Enterkapsel, das es schon gibt (E-065), und mit einfachen Aufklebern
-- Messen auf dem iPhone 14 und 15 Pro mit 0, 20 und 200 Löchern, dazu Speicher und Datenmenge im Netz
-
-**Abnahme:** 🧑 Sieht echt aus und kostet höchstens 1 ms je Bild. Sonst die einfachere Variante.
-
-## AP-79 Schüsse treffen alles `[ ]` (nach AP-78)
+## AP-79 Schüsse treffen alles `[ ]` (baut auf AP-78 auf, E-078)
 
 - Stationen, zivile Schiffe, eigene Schiffe und Leute sind im Weg und nehmen Schaden. Türme schießen nicht, wenn Eigene in der Schusslinie sind
-- Löcher in allen Schiffen und Stationen, außen und innen dieselben, dauerhaft im Universum
+- Löcher auch in Stationen und zivilen Schiffen, dauerhaft im Universum. Bei allen auch innen, im Raum dahinter, mit Blick auf die Sterne. Eigene Schiffe haben sie außen schon
 - **Vorher klären 🧑:** Wer flickt Stationen, wie schnell? Was droht dem, der sie trifft? Mitspieler bleiben im Universum unverwundbar (E-049)
 
 **Abnahme:** 🧑 Zwei Handys sehen dieselben Löcher, auch nach dem Wiederkommen und von innen.

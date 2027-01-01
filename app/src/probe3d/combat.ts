@@ -22,7 +22,7 @@ import { axesFor, rangeText, squeeze, stepFor, toMap } from "./scope-scale";
 import { lookOf, type ShipLook } from "./ships";
 import { type LightKey, LIGHTS, MODEL_TURN, Stage, type StageOptions } from "./stage";
 import { random } from "./textures";
-import { leakPlumes, lossAt, Wounds } from "./wounds";
+import { leakPlumes, NO_LEAKS, ScarKit, Scars } from "./scars";
 import { Wrecks } from "./wreck";
 
 export interface CombatOptions extends StageOptions {
@@ -78,7 +78,9 @@ export class CombatRenderer extends Stage {
   protected readonly streaks = new Streaks(2200);
   private readonly blasts = new Blasts();
   private wrecks!: Wrecks;
-  private wounds?: Wounds;
+  /** What hits have left on the ships, and on the own one. */
+  protected scarring!: ScarKit;
+  private scars?: Scars;
   private leaks?: ReturnType<typeof leakPlumes>;
   /** Hull of the ship in the last picture. */
   private hull?: number;
@@ -128,9 +130,10 @@ export class CombatRenderer extends Stage {
     this.puffs = new Puffs(this.look);
     this.ship.add(this.puffs.plumes.mesh);
     this.wrecks = new Wrecks(this.materials, this.yard, WRECKS);
-    this.wounds = new Wounds(this.look, this.yard.wounds(this.look));
+    this.scarring = new ScarKit(this.materials);
+    this.scars = new Scars(this.scarring, this.look, this.body!);
     this.leaks = leakPlumes(this.look);
-    this.ship.add(this.wounds.group, this.leaks.mesh);
+    this.ship.add(this.scars.group, this.leaks.mesh);
     const { gunSpeedMPerS, gunSpreadRad } = this.opt.session.scene;
     this.batteries = new Batteries(this.materials, this.rnd, gunSpeedMPerS, gunSpreadRad);
     this.gases.push(this.puffs.plumes, this.leaks, this.blasts, this.missiles.plumes);
@@ -149,18 +152,20 @@ export class CombatRenderer extends Stage {
 
   /** What may come out of the own ship. */
   private readyGas(): void {
-    this.soon.add(...this.wounds!.group.children, this.leaks!.mesh, this.puffs!.plumes.mesh);
+    const marks = this.scarring.prepare(this.look, this.body!);
+    for (const o of marks) o.visible = false;
+    this.scene.add(...marks);
+    this.soon.add(...marks, this.leaks!.mesh, this.puffs!.plumes.mesh);
   }
 
   protected override dress(look: ShipLook): void {
     super.dress(look);
     this.puffs?.dress(look);
-    if (!this.wounds) return;
-    this.wounds.dress(look, this.yard.wounds(look));
+    if (!this.scars) return;
+    this.scars.dress(look, this.body!);
     this.expect(look);
     this.readyGas();
-    if (this.wounds) this.ship.add(this.wounds.group);
-    this.leaks?.place(look.leaks, look.hole);
+    this.leaks?.place(NO_LEAKS, look.hole);
     this.hull = undefined;
   }
 
@@ -258,9 +263,10 @@ export class CombatRenderer extends Stage {
     if (lost && this.hull !== undefined && this.hull > 0) this.fallApart(view, this.look);
     // Another ship, somewhere else
     if (!lost && this.hull === 0) this.clearSparks();
-    const wounds = this.wounds!;
-    wounds.fit(view.hull, live, this.hull !== undefined);
-    this.leaks!.update((i) => (lost ? 0 : Math.max(wounds.leak(i), lossAt(i, view.damage))), dt);
+    this.scarring.begin(this.time);
+    const scars = this.scars!;
+    scars.fit(view.worn.find((w) => w.id === view.id)?.version ?? 0, () => this.opt.session.scars(view.id));
+    scars.blow(this.leaks!, view.damage, lost, dt);
     this.hull = Math.max(0, view.hull);
     this.moveCamera(view, nose, thrust, dt);
 
@@ -288,7 +294,7 @@ export class CombatRenderer extends Stage {
       this.glows.dot(p, 26 * beat, HOT, 7, this.camera);
       if (live && this.rnd() < 0.7) this.spark(p.add(here), vec(d.velocity), 14, 0.7, 3, FLAME, 2);
     }
-    if (!lost) wounds.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
+    if (!lost) scars.glow(new THREE.Vector3(), this.ship.quaternion, this.glows, this.camera, this.time);
     // What burns goes on burning when the clock stands after the end.
     const after = live || Math.min(dt, 0.05);
     this.wrecks.update(here, after, this.time, this.glows, this.camera, (g, p) => this.place(g, p),
@@ -452,19 +458,12 @@ export class CombatRenderer extends Stage {
   }
 
   /** Something hit another ship at `at`, seen from its middle. */
-  protected wound(_id: number, _at: THREE.Vector3): void {}
 
   private happen(e: CombatEvent, view: CombatView): void {
     const at = vec(e.at);
     const ours = e.to === view.id;
     const ship = ours ? view : this.other(e.to);
     const v = vec((ship ?? view).velocity);
-    const spot = ship && at.clone().sub(vec(ship.position));
-    if (spot && (e.what === CombatHappening.MissileHit || e.what === CombatHappening.RoundHit || e.what === CombatHappening.Rammed)) {
-      const a = view.attitude;
-      if (ours) this.wounds!.hit(spot, new THREE.Quaternion(a.x, a.y, a.z, a.w));
-      else this.wound(e.to, spot);
-    }
     switch (e.what) {
       case CombatHappening.MissileHit:
         this.explode(at, v, 1.5);
@@ -671,7 +670,7 @@ export class CombatRenderer extends Stage {
   }
 
   override dispose(): void {
-    for (const p of [this.glows, this.streaks, this.wrecks, this.batteries]) p?.dispose();
+    for (const p of [this.glows, this.streaks, this.wrecks, this.batteries, this.scarring]) p?.dispose();
     super.dispose();
   }
 }

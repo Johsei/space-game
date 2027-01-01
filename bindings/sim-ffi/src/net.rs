@@ -18,7 +18,7 @@ use sim::trade::jobs::JobId;
 use sim::units::{Et, Radians, Seconds, UnixTime};
 use sim::universe::{Sky, lit};
 
-use crate::combat::{CombatControls, CrewGear, HelmRules};
+use crate::combat::{self, CombatControls, CrewGear, HelmRules, ScarView};
 use crate::foot::FootWalk;
 use crate::passage::{self, PassageOffer};
 use crate::pilot::{Quaternion, Vector};
@@ -596,6 +596,15 @@ impl RoomClient {
         let view = sortie::view(&s, me, events, &shots);
         *open(&self.1) = Some(s);
         Some(view)
+    }
+
+    /// The scars of a ship, see [`crate::combat::CombatView::worn`].
+    #[must_use]
+    pub fn scars(&self, id: u32) -> Vec<ScarView> {
+        let c = open(&self.0);
+        c.world()
+            .map(|s| combat::scars(&s.fight, id))
+            .unwrap_or_default()
     }
 
     /// The orbit of the own ship as `points` + 1 places.

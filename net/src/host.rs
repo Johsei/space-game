@@ -16,7 +16,7 @@ use sim::{Et, Vec3};
 
 use crate::book::{Book, Member, identity};
 use crate::message::{
-    Absent, Ask, Entry, Hello, News, Place, Progress, Refusal, Roster, Step, Tell, snapshot,
+    Absent, Ask, Entry, Hello, News, Place, Progress, Refusal, Roster, Scars, Step, Tell, snapshot,
 };
 
 /// Steps of the world per [`Host::tick`]: twenty ticks a second.
@@ -34,6 +34,8 @@ const AWAY: u32 = 2 * 60 * 60;
 const DOCKING: u32 = 10 * 60 * 60;
 /// Every so many ticks a universe is written down with every small change: 15 s.
 const NOTE: u32 = 15 * 20;
+/// Every so many ticks everybody hears what hits have left on the hulls.
+const WEAR: u32 = 4;
 
 /// A connection, numbered by whoever carries the bytes.
 pub type Line = u32;
@@ -65,6 +67,8 @@ struct Guest {
     silent: u32,
     /// Which change of their business the player knows, see [`Book::business`].
     told: u32,
+    /// [`sim::wear::Wear::version`] as the player knows it; `None`: nothing yet.
+    worn: Option<u32>,
 }
 
 /// A room or a universe.
@@ -80,6 +84,8 @@ pub struct Host {
     book: Option<Book>,
     away: Vec<Absent>,
     ticks: u32,
+    /// Steps of the world after the last tick: fewer than before, and it is another one.
+    steps: u32,
 }
 
 impl Host {
@@ -95,6 +101,7 @@ impl Host {
             book: None,
             away: Vec::new(),
             ticks: 0,
+            steps: 0,
         }
     }
 
@@ -238,7 +245,7 @@ impl Host {
         let who = &self.guests[i].who;
         if book.deal(who, deal, &mut ship, now) {
             world.restock(n, &ship);
-            book.note(who, ship, true);
+            book.note(who, ship, None, true);
             self.tell_business();
         }
     }
@@ -256,6 +263,33 @@ impl Host {
                 self.letters.push(Letter {
                     line,
                     bytes: Tell::Business(Box::new(b.clone())).encode(),
+                    last: false,
+                });
+            }
+        }
+    }
+
+    /// Tells every player what has changed on the hulls since they heard of it last.
+    fn tell_wear(&mut self) {
+        let fight = &self.arena.world.fight;
+        let another = fight.steps < self.steps;
+        self.steps = fight.steps;
+        for g in &mut self.guests {
+            let Some(line) = g.line else {
+                continue;
+            };
+            let old = g.worn.filter(|_| !another);
+            let changed = fight.wear.all.iter();
+            let changed = changed.filter(|t| old.is_none_or(|v| t.version > v));
+            let scars = Scars {
+                anew: old.is_none(),
+                ships: changed.map(|t| (t.of, t.scars.clone())).collect(),
+            };
+            g.worn = Some(fight.wear.version);
+            if !scars.ships.is_empty() || another {
+                self.letters.push(Letter {
+                    line,
+                    bytes: Tell::Wear(scars).encode(),
                     last: false,
                 });
             }
@@ -290,6 +324,7 @@ impl Host {
         g.progress = Progress::default();
         g.silent = 0;
         g.told = 0;
+        g.worn = None;
         let id = g.id;
         self.arena.hand_over(id, Pilot::Player);
         self.send(line, &Tell::Welcome(id));
@@ -337,11 +372,16 @@ impl Host {
             input: Input::default(),
             silent: 0,
             told: 0,
+            worn: None,
         });
         // The ship no longer lies in its berth as one of those whose players are away.
         self.park();
         let id = match ship {
-            Some(ship) => self.arena.bring(&ship),
+            Some((ship, scars)) => {
+                let id = self.arena.bring(&ship);
+                self.arena.world.fight.wear.set(id, ship.hull, scars);
+                id
+            }
             None => self.arena.enter(Pilot::Player, hello.class),
         };
         if let Some(g) = self.guests.last_mut() {
@@ -355,7 +395,9 @@ impl Host {
         let g = self.guests.remove(i);
         if let (Some(book), Some(ship)) = (&mut self.book, self.arena.record(g.id)) {
             let short = g.silent < AWAY + SILENT;
-            book.note(&g.who, if short { ship } else { ship.alone() }, true);
+            let scars = self.arena.world.fight.wear.of(g.id);
+            let ship = if short { ship } else { ship.alone() };
+            book.note(&g.who, ship, Some(scars), true);
         }
         self.arena.leave(g.id);
         self.park();
@@ -374,7 +416,7 @@ impl Host {
         for (m, port) in away.iter_mut().zip(self.arena.park(&ships)) {
             if let Some(port) = port {
                 m.ship.place = Whereabouts::Docked(port);
-                book.note(&m.id, m.ship, false);
+                book.note(&m.id, m.ship, None, false);
             }
         }
         self.away = away
@@ -416,7 +458,7 @@ impl Host {
                 book.passed(&g.who, station, now);
             }
             if let Some(ship) = self.arena.record(g.id) {
-                book.note(&g.who, ship, all);
+                book.note(&g.who, ship, Some(world.fight.wear.of(g.id)), all);
             }
             if g.line.is_some() {
                 book.see(&g.who, now, false);
@@ -461,6 +503,9 @@ impl Host {
         let all = self.ticks.is_multiple_of(NOTE);
         self.note(all);
         self.tell_business();
+        if self.ticks.is_multiple_of(WEAR) {
+            self.tell_wear();
+        }
         if all {
             self.park();
         }

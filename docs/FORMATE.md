@@ -105,6 +105,7 @@ Je Spieler eines Universums ein Text aus Zeilen `Name Werte`, geschrieben und ge
 | `class` | `Kestrel`, `Heron` oder `Albatross` |
 | `fuel` | Treibstoff, kg |
 | `hull` | Hülle, 0 bis 1 |
+| `scar` | eine Spur an der Hülle (E-078): Art (`Pock`, `Hole`, `Crater`, `Dent`, `Burn`), Ort (m) und Richtung in Schiffsachsen (Bug, oben, rechts), Radius (m). Höchstens 24 |
 | `missiles`, `decoys` | Lenkwaffen und Köder an Bord |
 | `lost` | wie oft der Spieler ein Schiff verloren hat |
 | `at` | Zeitpunkt, für den der Ort gilt, TDB-Sekunden seit J2000 |

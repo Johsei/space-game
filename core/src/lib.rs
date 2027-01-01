@@ -60,6 +60,7 @@ pub mod universe;
 pub mod vec3;
 pub mod voyage;
 pub mod waves;
+pub mod wear;
 pub mod weight;
 
 pub use ephemeris::{

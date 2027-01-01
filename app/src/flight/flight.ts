@@ -2,7 +2,7 @@
 // (sortie.ts) or a room on the server decides (online/session.ts). No physics here.
 import { type CombatInput, type FightSource, Inputs, isIdle, type Moment } from "@/combat/session";
 import { type Fate, LastWords } from "@/combat/fate";
-import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene, combatScene, type CombatView, type HelmRules } from "@/core/combat";
+import { type CombatControls, type CombatEvent, type CrewGear, type CombatScene, combatScene, type CombatView, type HelmRules, type ScarView } from "@/core/combat";
 import type { Quaternion, Vector } from "@/core/pilot";
 import type { RoomSky } from "@/core/room";
 import {
@@ -198,6 +198,7 @@ export abstract class Flight implements FightSource {
   /** Gets into the capsule beside the player, which takes them to this stop of the rail (sim::rail). */
   abstract getIn(stop: number): void;
   abstract orbit(points: number): SortieOrbit;
+  abstract scars(id: number): ScarView[];
   /** Lets `dt` seconds pass; answers what to draw. */
   abstract advance(dt: number): Moment;
   protected abstract launch(target: number): void;

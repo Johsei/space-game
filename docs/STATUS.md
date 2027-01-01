@@ -9,7 +9,7 @@
   - *Universum:* Das eigene Schiff gibt es genau einmal, sein Stand liegt auf dem Server. Es reist in echter Zeit zum Mond und zurück, auch wenn die App zu ist. Freunde kommen mit einem Code dazu. Jede Station bietet Aufträge, der Lohn kommt aufs Konto und bezahlt Treibstoff, Reparatur und Munition (E-077).
   - *Startseite:* Zustand und Umgebung des Schiffs, Türen auf die Brücke und nach außen, Frachtfahrt, Simulator, Einladung.
   - *Frachtfahrt:* Aufträge und Reisen in Echtzeit im Revier Erde–Mond, mit Ereignissen, Dauerbefehlen, Morgenbericht, 3D-Karte und Cockpit.
-  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater*, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort, Anzüge und Helme.
+  - *Freier Flug* (Simulator): Umlaufbahn, drei Schiffe zur Wahl, jedes mit eigener Brücke und Crew, Andocken an drei Stationen, dazu der Mond mit der großen Station *Tidewater*, ziviler Verkehr und Gefecht in einem Flug. Raketen aus echten Rohren, PDCs, Schäden nach Trefferort mit bleibenden Löchern in der Hülle (E-078), Anzüge und Helme.
   - *Gefecht gegen Wellen* (Simulator): erst Drohnen, dann immer mehr Schiffe, die zusammenarbeiten, in drei Stufen.
   - *Zu Fuß:* aufstehen, durch Schiff und Schleuse in die Station, mit der Kapsel weiter, in *Tidewater* bis in den drehenden Zylinder, dessen Land man ganz ablaufen kann, und in seine Wohnebenen, andere treffen und auf ihr Schiff gehen, allein und zusammen. Besatzungen und Stationsleute gehen ihrem Tag nach. Alle Körper bewegen sich nach berechneter Physik (E-076). An Bord gilt echte Schwere: Schub drückt auf die Decks, sonst schwebt man oder geht in Magnetschuhen.
   - *Entern* (Simulator, Räume): mit Kapsel oder Anzug durch die Hülle feindlicher Schiffe, Kampf zu Fuß, Schiffe kapern. Computergegner entern hin und wieder auch.
@@ -21,7 +21,7 @@
   - *Schleichfahrt:* das eigene Schiff ungesehen an Jägern vorbei in den Hafen fliegen.
   - *Zeitraffer-Labor* mit Bots und Linter für Ereignisse.
 - **Plattform:** Das Spiel bleibt vorerst im Browser und bei three.js (Jojo, 25. und 26.12.2026, `docs/KONZEPT-NATIV.md`).
-- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Probe Löcher (AP-78), Rückmeldung (AP-46), Spaß-Test (AP-10).
+- **Als Nächstes** (auf Zuruf von Jojo, ganze Reihenfolge in `STUFE-1.md`): Schüsse treffen alles, auch Stationen (AP-79), Rückmeldung (AP-46), Spaß-Test (AP-10).
 - **Apple Developer Program:** bewusst noch nicht (Jojo, 22.12.2026). Die App bleibt Web-Version, Spieltests laufen im Browser des iPhones.
 - **Cloudflare:** Konto im Gratis-Plan, Adresse `lichtminuten-gamy.workers.dev`, Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` in GitHub. Der Server rechnet die Räume mit dem Spielkern.
 - **Expo:** Slug und Project ID stehen in `app/app.json`, `EXPO_TOKEN` liegt als GitHub-Secret vor.
@@ -31,6 +31,7 @@
 
 | Frage | Paket |
 |---|---|
+| Löcher nach Treffern: Sehen sie echt aus? Läuft ein Gefecht mit beschädigten Schiffen auf dem iPhone noch flüssig? Passt es, dass unter halber Hülle der Schub nachlässt? | AP-78, E-078 |
 | Aufträge und Konto: Versteht man ohne Erklärung, was zu tun ist? Lohnt es sich zu fliegen, oder ist Geld zu knapp oder egal? Gefallen die Aufträge je Station, halber Lohn bei Verspätung und der Name Perigäum-Bank? | AP-36b, AP-90, E-077 |
 | Karte: Sieht man jetzt gut, worum und wo eine Station kreist? Hilft „Ganze Bahn“? Liegt „Versetzen“ richtig? | AP-89 |
 | Körper: Gehen, Rennen, Landen und Umfallen natürlich? Wippt der eigene Blick angenehm oder zu stark? Passt der Gang in Schwerelosigkeit mit Magnetschuhen? | AP-88, E-076 |

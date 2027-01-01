@@ -5,6 +5,7 @@ use sim::arsenal::{Shot, layout};
 use sim::combat::{self as core, Controls, Happening, Lock, Outcome, State};
 use sim::condition::Gear;
 use sim::helm::{self, Jets, Rules, Steering};
+use sim::wear::{self, Mark};
 
 use crate::pilot::{Quaternion, Vector};
 
@@ -280,6 +281,66 @@ pub struct DamageView {
     pub air: f64,
     /// A tank loses fuel.
     pub leaking: bool,
+    /// Share of the thrust that the frames still bear.
+    pub frames: f64,
+}
+
+/// What kind of scar a hit has left, see [`sim::wear::Mark`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ScarMark {
+    /// A round was stopped by the plate.
+    Pock,
+    /// Something went through.
+    Hole,
+    /// A warhead has torn the hull open.
+    Crater,
+    /// The hull has run into something.
+    Dent,
+    /// Hot gas has eaten at it.
+    Burn,
+}
+
+/// A scar on a hull.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct ScarView {
+    /// What kind.
+    pub mark: ScarMark,
+    /// Where, in body axes, m.
+    pub at: Vector,
+    /// Which way went what made it, length 1.
+    pub way: Vector,
+    /// Radius, m.
+    pub size: f64,
+    /// Since the last hit, s.
+    pub age_s: f64,
+}
+
+/// A ship with scars.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WearView {
+    /// Its number.
+    pub id: u32,
+    /// Another one whenever the scars have changed.
+    pub version: u32,
+}
+
+pub(crate) fn scars(s: &State, id: u32) -> Vec<ScarView> {
+    let now = s.time().0;
+    let all = s.wear.of(id).iter();
+    all.map(|x| ScarView {
+        mark: match x.mark {
+            Mark::Pock => ScarMark::Pock,
+            Mark::Hole => ScarMark::Hole,
+            Mark::Crater => ScarMark::Crater,
+            Mark::Dent => ScarMark::Dent,
+            Mark::Burn => ScarMark::Burn,
+        },
+        at: x.at.into(),
+        way: x.way.into(),
+        size: x.size,
+        age_s: (now - x.since).max(0.0),
+    })
+    .collect()
 }
 
 /// A turret of the point defence.
@@ -318,6 +379,7 @@ pub(crate) fn damage(ship: &core::Ship) -> DamageView {
         breached: d.holes > 0.0,
         air: d.air,
         leaking: d.leak > 0.0,
+        frames: wear::frames(ship.hull),
     }
 }
 
@@ -520,6 +582,8 @@ pub struct CombatView {
     pub crew: CrewState,
     /// What is broken.
     pub damage: DamageView,
+    /// Ships that have scars, the own one among them.
+    pub worn: Vec<WearView>,
     /// What happened since the previous state.
     pub events: Vec<CombatEvent>,
     /// Missiles shot down.
@@ -698,6 +762,15 @@ pub(crate) fn view(s: &State, i: usize, events: Vec<CombatEvent>) -> CombatView 
         }),
         crew: crew(ship),
         damage: damage(ship),
+        worn: s
+            .wear
+            .all
+            .iter()
+            .map(|t| WearView {
+                id: t.of,
+                version: t.version,
+            })
+            .collect(),
         events,
         missiles_down: craft.tally.missiles_down,
         missiles_dodged: craft.tally.missiles_dodged,

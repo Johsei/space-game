@@ -69,7 +69,7 @@ describe("the player's ships", () => {
       assert.ok(Math.abs(box.max.y - f.portM) < 1.5, `${name}: port at ${box.max.y}, core ${f.portM}`);
       assert.ok(Math.abs(box.max.y - box.min.y - f.lengthM) < 0.08 * f.lengthM, `${name}: ${box.max.y - box.min.y} m, core ${f.lengthM}`);
       for (const e of look.engines) assert.ok(e.at.y < box.min.y + 0.2 * f.lengthM, `${name}: engines at the stern`);
-      for (const w of look.wounds) assert.ok(box.clone().expandByScalar(1).containsPoint(new m.three.Vector3(...w.at)), `${name}: hole on the hull`);
+      for (const w of look.vents) assert.ok(box.clone().expandByScalar(1).containsPoint(w.at), `${name}: leak on the hull`);
     }
   });
 

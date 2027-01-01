@@ -9,6 +9,7 @@ use sim::passage::Passage;
 use sim::pilot::{Attitude, Port, Station};
 use sim::trade::{Business, Deal};
 use sim::universe::{Record, Whereabouts};
+use sim::wear::{COLD, MOST, Mark, Scar, WIDEST};
 use sim::{Et, Kilograms, MetersPerSecondSquared, Vec3};
 
 use crate::ledger;
@@ -28,6 +29,8 @@ pub struct Member {
     pub seen: Et,
     /// The ship.
     pub ship: Record,
+    /// What one sees of hits on it.
+    pub scars: Vec<Scar>,
     /// Money and jobs; only for the player's own eyes.
     pub business: Business,
 }
@@ -88,11 +91,11 @@ impl Book {
     }
 
     /// Somebody comes in; answers how the ship is by `now`. New members get one of this class.
-    pub fn enter(&mut self, id: &str, name: &str, class: Class, now: Et) -> Record {
+    pub fn enter(&mut self, id: &str, name: &str, class: Class, now: Et) -> (Record, Vec<Scar>) {
         if let Some(p) = self.page(id) {
             p.fresh |= p.member.name != name;
             name.clone_into(&mut p.member.name);
-            return p.member.ship.by(now);
+            return (p.member.ship.by(now), p.member.scars.clone());
         }
         let member = Member::new(id, name, class, now);
         let ship = member.ship;
@@ -101,7 +104,7 @@ impl Book {
             fresh: true,
             turn: 1,
         });
-        ship
+        (ship, Vec::new())
     }
 
     /// Money and jobs of a player, and a number that changes with them.
@@ -142,8 +145,8 @@ impl Book {
     }
 
     /// Writes down how a ship is, and pays for what it has brought. A new place, class or loss counts at once, everything else
-    /// only if `all` is wanted: under way there is something new in every step.
-    pub fn note(&mut self, id: &str, ship: Record, all: bool) {
+    /// only if `all` is wanted: under way there is something new in every step. `scars`: if they are known.
+    pub fn note(&mut self, id: &str, ship: Record, scars: Option<&[Scar]>, all: bool) {
         let Some(p) = self.page(id) else {
             return;
         };
@@ -160,6 +163,11 @@ impl Book {
         let turned = (old.class, old.lost, port(&old)) != (ship.class, ship.lost, port(&ship));
         if turned || all && old != (Record { at: old.at, ..ship }) {
             p.member.ship = ship;
+            if let Some(scars) = scars {
+                // A new ship in place of a lost one has none.
+                let torn = ship.hull < 1.0;
+                p.member.scars = if torn { scars.to_vec() } else { Vec::new() };
+            }
             p.fresh = true;
         }
     }
@@ -206,6 +214,13 @@ pub fn identity(key: &str) -> String {
     hash.iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+const MARKS: [(&str, Mark); 5] = [
+    ("Pock", Mark::Pock),
+    ("Hole", Mark::Hole),
+    ("Crater", Mark::Crater),
+    ("Dent", Mark::Dent),
+    ("Burn", Mark::Burn),
+];
 const BODIES: [(&str, Body); 2] = [("Earth", Body::Earth), ("Moon", Body::Moon)];
 const CLASSES: [(&str, Class); 3] = [
     ("Kestrel", Class::Kestrel),
@@ -243,6 +258,7 @@ impl Member {
             name: clean(name),
             seen: now,
             ship: Record::new(class, now),
+            scars: Vec::new(),
             business: Business::new(now),
         }
     }
@@ -275,6 +291,14 @@ impl Member {
             format!("lost {}", s.lost),
             format!("at {}", s.at.0),
         ];
+        lines.extend(self.scars.iter().map(|s| {
+            let (at, way) = (s.at, s.way);
+            let mark = name(&MARKS, &s.mark);
+            format!(
+                "scar {mark} {:.2} {:.2} {:.2} {:.3} {:.3} {:.3} {:.2}",
+                at.x, at.y, at.z, way.x, way.y, way.z, s.size
+            )
+        }));
         match s.place {
             Whereabouts::Docked(p) => {
                 lines.push(format!(
@@ -377,8 +401,20 @@ impl Member {
                 goal: station("goal").unwrap_or(Station::Carillon),
             })
         };
+        let scar = |line: &str| {
+            let (mark, rest) = line.strip_prefix("scar ")?.split_once(' ')?;
+            let [x, y, z, a, b, c, size] = numbers(rest)?;
+            Some(Scar {
+                mark: named(&MARKS, mark)?,
+                at: Vec3::new(x, y, z),
+                way: Vec3::new(a, b, c),
+                size: size.clamp(0.0, WIDEST),
+                since: COLD,
+            })
+        };
         Some(Self {
             id,
+            scars: text.lines().filter_map(scar).take(MOST).collect(),
             name: clean(get("name").unwrap_or_default()),
             seen: one("seen").map_or(at, Et),
             business: ledger::read(text, at),

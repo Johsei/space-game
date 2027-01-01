@@ -23,6 +23,7 @@ use sim::sortie::{
 use sim::trade::jobs::JobId;
 use sim::trade::supply::Ware;
 use sim::trade::{Business, Deal};
+use sim::wear::{self, COLD, Scar};
 use sim::{Et, Kilograms, MetersPerSecond, MetersPerSecondSquared, Seconds, Vec3};
 
 use crate::wire::{Reader, UNIT, Writer};
@@ -201,6 +202,18 @@ pub enum Tell {
     /// The player's own money and jobs, when they come in and whenever something changes.
     /// The bank is at every station; that news from there takes its time is left out (E-073).
     Business(Box<Business>),
+    /// What one sees of hits on ships, whenever it changes: every scar knows where it is and since
+    /// when.
+    Wear(Scars),
+}
+
+/// The scars of the ships that were hit since the last time.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scars {
+    /// Forget everything from before.
+    pub anew: bool,
+    /// By the number of the ship, all scars of each.
+    pub ships: Vec<(u32, Vec<Scar>)>,
 }
 
 /// A name fit to show: no control characters, no long ones.
@@ -1026,6 +1039,25 @@ fn read_folk(rd: &mut Reader, s: &mut State) -> Option<Vec<GunShot>> {
     Some(shots)
 }
 
+/// A scar in 16 bytes, to a few centimetres.
+fn write_scar(w: &mut Writer, s: &Scar) {
+    w.byte(place(&wear::Mark::ALL, &s.mark));
+    w.short3(s.at, 0.02);
+    w.short3(s.way, UNIT);
+    w.count((s.size * 100.0).round() as u32);
+    w.count(((s.since - COLD).max(0.0) * 10.0) as u32);
+}
+
+fn read_scar(r: &mut Reader) -> Option<Scar> {
+    Some(Scar {
+        mark: pick(&wear::Mark::ALL, r.byte()?)?,
+        at: r.short3(0.02)?,
+        way: r.short3(UNIT)?,
+        size: f64::from(r.count()?) / 100.0,
+        since: f64::from(r.count()?) / 10.0 + COLD,
+    })
+}
+
 /// The player's own ship, bit for bit: only so the prediction comes out the same.
 fn write_own(w: &mut Writer, c: &Craft, f: &Flight) {
     let s = &c.ship;
@@ -1724,6 +1756,16 @@ impl Tell {
                 w.byte(4);
                 w.page(&crate::ledger::write(b));
             }
+            Self::Wear(x) => {
+                w.byte(5);
+                w.byte(x.anew.into());
+                w.count(x.ships.len() as u32);
+                for (id, scars) in &x.ships {
+                    w.count(*id);
+                    w.count(scars.len() as u32);
+                    scars.iter().for_each(|s| write_scar(&mut w, s));
+                }
+            }
         }
         w.0
     }
@@ -1772,6 +1814,16 @@ impl Tell {
             }
             3 => Self::Snapshot(Box::new(read_snapshot(r)?)),
             4 => Self::Business(Box::new(crate::ledger::read(&r.page()?, Et(0.0)))),
+            5 => {
+                let anew = r.byte()? != 0;
+                let mut ships = Vec::new();
+                for _ in 0..r.count()? {
+                    let (id, many) = (r.count()?, r.count()?);
+                    let scars: Option<Vec<Scar>> = (0..many).map(|_| read_scar(r)).collect();
+                    ships.push((id, scars?));
+                }
+                Self::Wear(Scars { anew, ships })
+            }
             _ => return None,
         })
     }

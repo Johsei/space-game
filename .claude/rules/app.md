@@ -22,7 +22,7 @@ paths:
 
 ## 3D-Bild (`src/probe3d`)
 
-- **Schiffsklassen:** Alles, was vom Schiff abhängt (Triebwerke, Düsen, Wunden, Kameraabstand), steht in `ShipLook` (`probe3d/ships.ts`). `Stage.dress` zieht dem eigenen Schiff eine Klasse an, `Fleet` den anderen. Nie Maße der Kestrel fest eintragen.
+- **Schiffsklassen:** Alles, was vom Schiff abhängt (Triebwerke, Düsen, Lecks, Kameraabstand), steht in `ShipLook` (`probe3d/ships.ts`). `Stage.dress` zieht dem eigenen Schiff eine Klasse an, `Fleet` den anderen. Nie Maße der Kestrel fest eintragen.
 - **Modelle** baut `Kit`. `new Kit(true)` nimmt grobe Rundungen, `build(…, fine)` legt Kleinteile in eigene Netze, die `detail()` in der Ferne ausblendet. `node tools/dev/model.mjs heron,ferry three` zeigt ein Modell allein, `app/test/models.test.ts` prüft Maße und Docks gegen den Kern.
 - **Ohne Grafikkarte** dauert ein Bild an Carillon hier über eine Sekunde, und der Flug wartet darauf. `room.mjs` zeichnet deshalb nur, wo ein Bild gebraucht wird (`draw`). Alle Test-Handys teilen sich einen Grafikprozess: Karten, die niemand ansieht, hält `still` an, und `dark` vor dem Einsteigen erspart die ersten Bilder. Lädt ein Handy, kann das andere Sekunden stehen, dann übernimmt auf dem Server sein Bordcomputer: erst alle an Bord, dann fliegen. Nachstellen lässt sich die kleine CI-Maschine mit `taskset -c 0,1`. An einer Station starten Tests rückwärts, nach vorn hält der Kollisionsschutz fest.
 - **Tippen im Test:** Chrome gibt einen Finger bis etwa 10 Pixel neben einer Taste der Taste, obwohl `elementFromPoint` das Bild nennt. Wer ins Bild tippt, hält 30 Pixel Abstand (`marks` in `flight.mjs`).
@@ -61,6 +61,8 @@ paths:
 - **Ebenen (`far.ts`):** Auf `HULL` liegt, was nur Schatten wirft und in der Bugkamera zu sehen ist: der eigene Rumpf, solange man auf der Brücke ist.
 - **Luft der Erde bei Nacht (`night-air.ts`)** gilt für Flug (`backdrop.ts`) und Reise (`sky.ts`). Der Rand liegt mit `VEIL` über den Sternen und deckt sie ab; Sterne und Planeten müssen deshalb vor ihm gezeichnet werden.
 - **Was es mehrfach gibt, teilt sich die Knoten seines Materials.** three.js schreibt für jeden neuen Knoten einen neuen Shader, auch wenn er gleich aussieht. Was sich unterscheidet, steht in `userData` und kommt über `materialReference` hinein (`people/skin.ts`).
+- **`transformNormalToView` normiert.** Ein Vektor der Länge 0 wird dadurch zu NaN und die Fläche schwarz, und die Länge geht verloren: vorher merken, danach damit malnehmen (`scars.ts`).
+- **Spuren von Treffern** (E-078): Neue Teile am Rumpf bekommen sie von selbst, wenn sie ein `MeshStandardMaterial` haben. Angehängtes, das keine bekommen soll, trägt `userData.apart`. Der Kern kennt nur Kugeln, die sichtbare Platte sucht `skin.ts`.
 - **Leinwände, die Texturen werden** und sich oft ändern: `getContext("2d", { willReadFrequently: true })`, sonst liest Safari sie jedes Mal vom Grafikchip zurück.
 - **An Bord zuerst der Raum:** Seine Wände (`wallsOf` in `stage.ts`) verdecken draußen über die Tiefe. Was draußen gezeichnet wird, braucht deshalb `depthTest`, auch der Himmel, sonst wird es hinter den Wänden umsonst gerechnet.
 - **Kette vom Szenenbild zum Bildschirm:** nur eine (`compose` in `stage.ts`), für draußen und drinnen. `thrift.ts` greift ins Innere von three.js 0.188: nach einem Update zuerst dort nachsehen, `perf.mjs` zeigt, ob es noch wirkt.
