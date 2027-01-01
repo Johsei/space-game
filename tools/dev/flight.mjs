@@ -35,7 +35,7 @@
 //         near:Morning Line 2          camera beside this civil vessel; without a name back to the ship
 //         scars:24,3                   the own ship has this many scars, 3 s old (E-078); the same ones each time
 //         bare                         only the picture, without buttons and writing
-//         spot:8,3,6,14                camera 14 m from this place of the own ship (nose, up, right), straight above the hull
+//         spot:0,14                    camera 14 m before this scar of the own ship, in the order of `scars`
 //         look:{"yaw":1.2,"zoom":0.6}  camera
 //         stroll:25,0;27,0             on foot (after `tap:walk-stand`): to these places x,z in the plan of core/src/inside.rs
 //         eyes:180,-10                 where to look on foot: degrees to the left of the nose or port, and up
@@ -829,17 +829,16 @@ try {
       scars.fit(1e6, () => all);
       scars.fit = () => {};
     }, arg.split(",").map(Number));
-    else if (what === "spot") await page.evaluate(([x, y, z, far]) => {
-      R.lookedAt = { x, y, z, far };
+    else if (what === "spot") await page.evaluate(([i, far]) => {
+      R.lookedAt = { i, far };
       if (R.usualSpot) return;
       R.usualSpot = R.moveCamera.bind(R);
       R.moveCamera = (...a) => {
         R.usualSpot(...a);
         const V = R.dir, o = R.lookedAt;
-        const q = R.ship.quaternion;
-        const at = V.clone().set(-o.y, o.x, o.z).applyQuaternion(q);
-        const up = V.clone().set(-o.y, 0, o.z).normalize();
-        R.camera.position.copy(up.clone().multiplyScalar(0.85).add(V.clone().set(0.25, -0.45, 0.1)).normalize().multiplyScalar(o.far).applyQuaternion(q)).add(at);
+        const q = R.ship.quaternion, scar = R.scars.all[o.i];
+        const at = V.clone().fromArray(scar.at).applyQuaternion(q);
+        R.camera.position.fromArray(scar.out).multiplyScalar(0.9).add(V.clone().set(0.2, -0.35, 0.15)).normalize().multiplyScalar(o.far).applyQuaternion(q).add(at);
         R.camera.up.set(0, 1, 0).applyQuaternion(q);
         R.camera.lookAt(at);
         R.camera.clearViewOffset();

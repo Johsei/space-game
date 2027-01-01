@@ -341,7 +341,6 @@ Der Maßstab ist Designregel 6: Magie ist nur der Antrieb. Hier steht, wo das Sp
 |---|---|---|
 | Abwärme zählt nur bei den PDCs, Radiatoren sind Zierde | Wärme ist die härteste Grenze echter Raumschiffe | Konzept AP-76, dann AP-77 |
 | Schüsse gehen durch Stationen, zivile Schiffe und eigene Leute | sie treffen | AP-79 |
-| Schäden sitzen an wenigen festen Stellen des Modells | Löcher sind dort, wo es traf | Probe AP-78 |
 | Anzüge im Gefecht sind ein Befehl, die Crew sitzt für Treffer in einem Raum, beim Entern im Anzug entweicht keine Luft | alle im Anzug, Räume verlieren einzeln Druck | AP-80 |
 | Funk im Flug kommt sofort an | Lichtlaufzeit, zum Mond 1,3 s | AP-81, nicht jetzt |
 | Unterwegs zum Mond steuert nur der Bordcomputer, ausgewichen wird nicht | man könnte eingreifen | später 🧑 (E-075). Die Schnellreise bleibt nur zum Testen |
@@ -442,10 +441,13 @@ Auf Reisen kommen nah heran nur Lenkwaffen und unbemannte Drohnen. Schiff gegen 
 - *Schäden* treffen, was auf dem Weg des Geschosses liegt: Düsen, Triebwerk, Türme, Rohre, Tank, Kabine, Crew, sehr selten den Reaktorkern.
 - *Crew:* Anzüge (15 s, nur unter 1,6 g) und Helme (3 s) retten sie bei Druckverlust, ohne Helm bleiben im Vakuum 12 s. Ein Stim-Cocktail (zwei Dosen, 75 s) bringt 1,7 g mehr auf Dauer, 35 % mehr Schub und 25 % schnelleres Drehen, danach eine Minute Schwäche.
 
-**Löcher, wo es trifft (E-073, AP-78 und AP-79, noch nicht umgesetzt):** Der Kern weiß bei jedem Treffer schon, wo er sitzt und was auf seinem Weg liegt. Daraus soll ein bleibendes Loch werden, hinein und oft auch wieder hinaus:
-- *Eine Liste je Schiff und Station:* Ort, Richtung, Größe, Zeit. Wenige Bytes je Treffer, für alle Spieler gleich. Alte kleine Löcher verschmelzen zu größeren Schadstellen, damit die Liste begrenzt bleibt.
-- *Dasselbe Loch überall:* von außen, im Raum dahinter mit Blick auf die Sterne und in der Rechnung für Luft und Bauteile. Licht fällt hindurch, Luft und Treibstoff strömen aus, der Rand glüht und kühlt ab.
-- *Vorschlag für die Technik 🧑:* Das Modell wird nicht zerschnitten. Eine kleine räumliche Schadenskarte je Schiff sagt der Grafik für jeden Punkt der Hülle, ob er fehlt, verbogen oder verkohlt ist. Damit kosten hundert Löcher kaum mehr als eins. Für kleine Schusslöcher ist sie zu grob, die kommen als feine Einzelstücke dazu. Große Schäden zeigen darunter Spanten und Leitungen. Ob das auf dem iPhone flüssig bleibt, klärt eine Probe.
+**Löcher, wo es trifft (E-078, AP-78 umgesetzt für Schiffe von außen, AP-79 offen):** Jeder Treffer hinterlässt eine bleibende Spur, genau dort, wo er saß:
+- *Eine Liste je Schiff:* Ort, Richtung, Größe, Zeit und Art (Kerbe, Durchschuss, Krater, Delle, Brandfleck). Höchstens 24 je Schiff, für alle Spieler gleich. Was sich berührt, wächst zusammen, bis höchstens 4,5 m.
+- *Größe:* Sie hängt am Geschoss, von 0,12 m für ein kleines Geschoss bis 1,6 m für die Explosion einer Rakete. Wo die Hülle offen ist, hält sie nichts mehr auf.
+- *Folgen:* Unter der halben Hülle trägt das Gerippe weniger Schub, am Ende noch 40 %. Kabine und Tank lecken aus dem nächsten Loch.
+- *Im Bild:* ausgefranste Ränder, die glühen und abkühlen, verbogene Bleche, Ruß, blankes Metall, dahinter Spanten und Leitungen. Heile Schiffe kosten dabei nichts.
+- *Reparieren* schließt die größten Spuren zuerst. Im Universum bleiben sie bis dahin.
+- *Noch offen (AP-79):* Stationen und zivile Schiffe, und dasselbe Loch im Raum dahinter mit Blick auf die Sterne.
 
 **Gefechtsbereit (E-073, AP-80, noch nicht umgesetzt):** Im Gefecht tragen alle Anzug und Helm. Löcher sind dann kein Todesurteil, sondern Alltag. Vorschlag 🧑: Der Bordcomputer pumpt vor dem Kampf die Luft aus den Räumen in Tanks. Dann reißt kein Loch jemanden mit, nichts brennt, und an Bord wird es still (E-072). Beim Entern dichtet die Kapsel an der Hülle ab, bevor sie schneidet. Der einzelne Enteranzug kann das nicht, dort entweicht Luft.
 

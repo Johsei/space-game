@@ -11,10 +11,10 @@ export interface Pit {
 }
 
 const SIDES = 24;
-/** Rings of the dark space: how far out, in radii of the hole, and which share of its depth they have. */
-const RINGS: readonly [far: number, deep: number][] = [[1, 0], [0.8, 0.45], [0.62, 0.9], [0.3, 1], [0, 1]];
-/** So far beyond the hole it reaches under the plates, and how near to them, m. */
-const UNDER = [1.7, 1.35, 1.12] as const;
+/** Where one feels for the plates around the middle, in radii of the hole. The edge is ragged and reaches a little beyond 1. */
+const FELT = [0.35, 0.7, 1, 1.22] as const;
+/** Rings of the dark space from outside: number of `FELT`, and which share of its depth they have. */
+const RINGS: readonly [felt: number, deep: number][] = [[3, 0], [2, 0.45], [1, 0.9], [0, 1]];
 const GAP = 0.06;
 /** From outside one feels for plates at most so high above the middle, m, and as deep below it. */
 const FEEL = 2.5;
@@ -50,24 +50,28 @@ export function pitOf(skin: Skin, at: P3, out: P3, r: number, seed: number): Pit
   const axis: P3 = Math.abs(out[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   const v = unit(cross(out, axis));
   const u = cross(v, out);
-  /** How far the plates have gone down, and how far out there still are some. */
+  /** How far the plates have gone down around the middle. */
   const rim = Array.from({ length: SIDES }, (_, i) => {
     const a = (i / SIDES) * 2 * Math.PI;
     const way = add([u[0] * Math.cos(a), u[1] * Math.cos(a), u[2] * Math.cos(a)], v, Math.sin(a));
-    for (const k of UNDER) {
+    let last = 0;
+    const down = FELT.map((k) => {
       const met = skin.meet(add(at, way, k * r), into, FEEL);
-      if (met) return { way, far: k * r, down: Math.max(0, -dot([met.at[0] - at[0], met.at[1] - at[1], met.at[2] - at[2]], out)) };
-    }
-    return { way, far: r, down: 0.15 * r };
+      const low = met ? -dot([met.at[0] - at[0], met.at[1] - at[1], met.at[2] - at[2]], out) : last + 0.3 * r;
+      // Past the edge of a plate what lies far behind it does not count, and neither does what stands on it.
+      return (last = Math.max(0, Math.min(low, last + 0.5 * r)));
+    });
+    return { way, down };
   });
-  /** How far below the middle the plate lies there. Round hulls fall away with the square of the way. */
+  /** How far below the middle the plate lies there. */
   const sag = (x: number, y: number): number => {
-    const d = Math.hypot(x, y);
-    if (d < 1e-6) return 0;
-    const i = ((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * SIDES;
-    const [p, q] = [rim[Math.floor(i) % SIDES], rim[(Math.floor(i) + 1) % SIDES]];
-    const f = i - Math.floor(i);
-    return (p.down * (1 - f) * (d / p.far) ** 2) + (q.down * f * (d / q.far) ** 2);
+    const d = Math.hypot(x, y) / r;
+    const { down } = rim[Math.round(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * SIDES) % SIDES];
+    const k = FELT.findIndex((f) => f >= d);
+    if (k < 0) return down[FELT.length - 1];
+    const [from, to] = [k ? FELT[k - 1] : 0, FELT[k]];
+    const was = k ? down[k - 1] : 0;
+    return was + ((down[k] - was) * (d - from)) / (to - from);
   };
   const pit: Pit = { at: [], out: [], what: [], index: [] };
   const corner = (p: P3, n: P3, what: number): number => {
@@ -76,16 +80,19 @@ export function pitOf(skin: Skin, at: P3, out: P3, r: number, seed: number): Pit
     pit.what.push(what);
     return pit.what.length - 1;
   };
-  for (const [k, [far, share]] of RINGS.entries()) {
-    rim.forEach(({ way, far: wide, down }, i) => {
-      const low = Math.min(room - 0.1, down * far * far + GAP + share * deep);
+  const under = (down: number, share: number): number => Math.min(room - 0.1, down + GAP + share * deep);
+  for (const [k, [felt, share]] of RINGS.entries()) {
+    const far = FELT[felt] * r;
+    rim.forEach(({ way, down }, i) => {
       const n = unit(add([-way[0], -way[1], -way[2]], out, 0.3 + 2 * share));
-      corner(add([way[0] * wide * far, way[1] * wide * far, way[2] * wide * far], out, -low), n, 0);
+      corner(add([way[0] * far, way[1] * far, way[2] * far], out, -under(down[felt], share)), n, 0);
       if (k === 0) return;
       const [a, b, c, d] = [(k - 1) * SIDES + i, (k - 1) * SIDES + ((i + 1) % SIDES), k * SIDES + i, k * SIDES + ((i + 1) % SIDES)];
       pit.index.push(a, b, c, b, d, c);
     });
   }
+  const floor = corner([-out[0] * under(0, 1), -out[1] * under(0, 1), -out[2] * under(0, 1)], out, 0);
+  for (let i = 0; i < SIDES; i++) pit.index.push((RINGS.length - 1) * SIDES + i, (RINGS.length - 1) * SIDES + ((i + 1) % SIDES), floor);
   // Frames: as far as they still stand, bent inwards where they were torn.
   const bar = (along: P3, beside: P3, off: number, turned: boolean, number: number): void => {
     const long = Math.sqrt(Math.max(0, (1.15 * r) ** 2 - off * off));

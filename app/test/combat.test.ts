@@ -9,6 +9,7 @@ import { LastWords, weapon } from "../src/combat/fate";
 import { headline } from "../src/combat/words";
 import { initCore } from "../src/core";
 import { CombatHappening } from "../src/core/combat";
+import { pitOf } from "../src/probe3d/pit";
 import { Skin } from "../src/probe3d/skin";
 import { SortieStart } from "../src/core/sortie";
 import { SortieSession } from "../src/flight/sortie";
@@ -94,6 +95,20 @@ test("a hit is shown on the plate that one sees", () => {
   // Past it, and from behind: nothing there.
   equal(skin.meet([3, 7, 1], [-1, 0, 0], 10), undefined);
   equal(skin.meet([0, 1, 1], [1, 0, 0], 10), undefined);
+});
+
+test("what one sees in a hole lies behind the plates, and a thin one is open to the other side", () => {
+  // A box 10 m wide and `thick` m deep, its front at x = 0
+  const box = (thick: number) => new Skin(
+    [0, -5, -5, 0, 5, -5, 0, 5, 5, 0, -5, 5, -thick, -5, -5, -thick, 5, -5, -thick, 5, 5, -thick, -5, 5],
+    [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6],
+  );
+  equal(pitOf(box(0.3), [0, 0, 0], [1, 0, 0], 1, 1), undefined);
+  for (const [thick, deepest] of [[1, 1], [8, 2.6]]) {
+    const pit = pitOf(box(thick), [0, 0, 0], [1, 0, 0], 2, 1)!;
+    ok(pit.index.length % 3 === 0 && pit.index.every((i) => i < pit.what.length));
+    for (let i = 0; i < pit.at.length; i += 3) ok(pit.at[i] < 0 && pit.at[i] > -deepest, `${pit.at[i]} m in ${thick} m`);
+  }
 });
 
 test("a tap on the decoy between two pictures counts, once", () => {

@@ -1013,3 +1013,14 @@ Ziel von Jojo (25.12.2026): die schönste Grafik, die ein Handy flüssig zeigen 
 **Grenzen:** Annehmen geht nur an Bord. Ladung sieht man nicht und wiegt im Flug nichts. Ereignisse, Morgenbericht und Logbuch der Frachtfahrt sind noch nicht im Universum (jetzt AP-36d).
 
 **Abnahme:** 🧑 Auftrag annehmen, abliefern, Geld bekommen und es für Tank oder Reparatur ausgeben.
+
+## AP-78 Löcher, wo es trifft `[x]` (E-073, E-078)
+
+- **Kern:** `sim::wear` führt je Schiff höchstens 24 Spuren (Kerbe, Durchschuss, Krater, Delle, Brandfleck). Offene Stellen schützen nicht mehr, ein zerschossenes Gerippe trägt weniger Schub, Reparieren schließt die größten zuerst
+- **Netz:** Alle sehen dieselben Spuren, auch wer später dazukommt. Im Universum bleiben sie gespeichert
+- **Bild:** `probe3d/scars.ts` (Oberflächen mit Spuren), `skin.ts` (welche Platte man dort sieht), `pit.ts` (Hohlraum mit Spanten). Gas strömt aus den Löchern, der Rand glüht und kühlt ab
+- **Ansehen:** `node tools/dev/flight.mjs --ship heron fight bare frames:30 scars:24,20 spot:7,12 wait:500 shot`
+
+**Grenzen:** Stationen, zivile Schiffe und Innenräume fehlen noch (AP-79). Geparkte Schiffe Abwesender zeigen keine Spuren. Nicht auf einem iPhone gemessen.
+
+**Abnahme:** 🧑 Nach einem Gefecht das eigene Schiff von außen ansehen: Sieht es echt aus, und läuft es flüssig?

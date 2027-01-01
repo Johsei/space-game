@@ -27,7 +27,7 @@ const MOST = 24;
 const SHIPS = 32;
 /** Numbers of four for each scar. */
 const WIDE = 3;
-/** Holes smaller than this only show as holes, m. */
+/** Smaller holes are only painted black: nothing is built behind them, and one would see the Earth through the whole ship. */
 const TORN = 0.5;
 /** Plates stand around so many of the biggest holes, and gas comes out of so many. */
 const PETALS = 6;
@@ -89,10 +89,11 @@ export class ScarKit {
     this.free.push(row);
   }
 
-  write(row: number, scars: readonly Placed[]): void {
+  /** `cut`: those that really leave something out. */
+  write(row: number, scars: readonly Placed[], cut: ReadonlySet<Placed>): void {
     const at = 4 * WIDE * MOST * row;
     scars.slice(0, MOST).forEach((s, i) => {
-      this.table.set([...s.at, s.view.size, ...s.out, s.view.mark, s.born, s.seed, 0, 0], at + 4 * WIDE * i);
+      this.table.set([...s.at, s.view.size, ...s.out, s.view.mark, s.born, s.seed, cut.has(s) ? 1 : 0, 0], at + 4 * WIDE * i);
     });
     this.picture.needsUpdate = true;
   }
@@ -106,7 +107,7 @@ export class ScarKit {
 
   /** Goes through all scars near `p`; `each` gets the place against the middle, how far that is along the plate, and the rest. */
   private each(which: THREE.Node<"vec4">, p: Vec3, reach: (r: Float) => Float,
-    each: (s: { d: Vec3; far: Float; r: Float; out: Vec3; mark: Float; age: Float; rag: Float }) => void): void {
+    each: (s: { d: Vec3; far: Float; r: Float; out: Vec3; mark: Float; age: Float; rag: Float; cut: Float }) => void): void {
     const row = int(which.x);
     Loop({ start: int(0), end: int(which.y), type: "int" }, ({ i }: { i: THREE.Node<"int"> }) => {
       const cell = (k: number) => textureLoad(this.picture, ivec2(i.mul(WIDE).add(k), row));
@@ -121,7 +122,7 @@ export class ScarKit {
         const flat = d.sub(how.xyz.mul(up.mul(0.55))).toVar();
         const seed = more.y;
         const rag = mx_noise_float(d.mul(float(2.1).div(r.add(0.15))).add(seed)).add(mx_noise_float(d.mul(float(6.3).div(r.add(0.15))).add(seed)).mul(0.45));
-        each({ d: flat, far: length(flat).toVar(), r, out: how.xyz, mark: how.w, age: this.time.sub(more.x).max(0), rag: rag.toVar() });
+        each({ d: flat, far: length(flat).toVar(), r, out: how.xyz, mark: how.w, age: this.time.sub(more.x).max(0), rag: rag.toVar(), cut: more.z });
       });
     });
   }
@@ -141,8 +142,8 @@ export class ScarKit {
     const all = Fn(() => {
       const gone = float(-1).toVar();
       const [soot, bare, heat] = [float(0).toVar(), float(0).toVar(), float(0).toVar()];
-      const lean = vec3(0).toVar();
-      this.each(which, p, (r) => r.mul(4.5).add(0.5), ({ d, far, r, mark, age, rag }) => {
+      const [lean, black] = [vec3(0).toVar(), float(0).toVar()];
+      this.each(which, p, (r) => r.mul(4.5).add(0.5), ({ d, far, r, mark, age, rag, cut }) => {
         const side = d.div(far.max(0.001));
         const open = step(0.5, mark).mul(step(mark, 2.5));
         const pock = step(mark, 0.5);
@@ -151,33 +152,37 @@ export class ScarKit {
         // Inside of the ragged edge, m
         const within = r.mul(rag.mul(0.3).add(1)).sub(far).toVar();
         const beyond = within.negate().max(0).div(r).toVar();
-        gone.assign(max(gone, mix(float(-1), within, open)));
+        gone.assign(max(gone, mix(float(-1), within, open.mul(cut))));
+        black.assign(max(black, smoothstep(0, 0.02, within).mul(open).mul(cut.oneMinus())));
         const rays = rag.mul(0.9).add(0.62).clamp(0, 1);
-        soot.assign(max(soot, exp(beyond.mul(-2.1)).mul(rays).mul(open.mul(0.96).add(pock.mul(0.55))).add(
+        soot.assign(max(soot, exp(beyond.mul(-1.6)).mul(rays).mul(open.mul(0.96).add(pock.mul(0.55))).add(
           smoothstep(1.7, 0.2, far.div(r)).mul(rag.mul(0.6).add(0.7)).mul(burn))));
         const chipped = smoothstep(0.34, 0.12, beyond.add(rag.mul(0.16)));
         // Scraped along one way, in long strokes
         const strokes = smoothstep(0.05, 0.35, mx_noise_float(vec3(d.x.mul(7), d.y.mul(0.8), d.z.mul(7))).add(float(1).sub(far.div(r)).mul(0.5)));
         bare.assign(max(bare, chipped.mul(open.add(pock)).add(strokes.mul(smoothstep(1.15, 0.5, far.div(r))).mul(dent))));
         const hot = exp(age.negate().div(r.mul(9).add(2)));
-        heat.assign(max(heat, exp(beyond.mul(-6)).mul(hot).mul(open).add(soot.mul(hot).mul(0.45).mul(burn))));
+        heat.assign(max(heat, exp(beyond.mul(-6)).mul(hot).mul(open).add(smoothstep(0.75, 0.1, far.div(r)).mul(rag.mul(1.1).add(0.35).clamp(0, 1)).mul(hot).mul(0.3).mul(burn))));
         // The plate leans into the hole, and a dent is a bowl.
         const slope = exp(beyond.mul(-2.4)).mul(0.8).mul(open.add(pock)).add(sin(far.div(r).clamp(0, 1).mul(Math.PI)).mul(rag.mul(0.3).add(1)).mul(0.75).mul(dent));
         lean.subAssign(side.mul(slope));
       });
       tilt.assign(lean);
-      return vec4(gone, soot.clamp(0, 1), bare.clamp(0, 1), heat.clamp(0, 1));
+      return vec4(gone, max(soot.clamp(0, 1), black.mul(2)), bare.clamp(0, 1).mul(black.oneMinus()), heat.clamp(0, 1).mul(black.mul(0.7).oneMinus()));
     })();
-    const [soot, bare, heat] = [all.y, all.z, all.w];
+    const [soot, bare, heat] = [all.y.min(1), all.z, all.w];
+    /** Deep in a small hole. */
+    const black = step(1.5, all.y);
     m.maskNode = all.x.lessThan(0);
     // No shadow is so sharp that one would see it, and it would have to look up all scars, too.
     m.maskShadowNode = float(1).greaterThan(0);
     const metal = mix(materialColor, vec3(0.34, 0.33, 0.32), bare.mul(0.85));
-    m.colorNode = mix(metal, vec3(0.012, 0.011, 0.011), soot.mul(0.93));
+    m.colorNode = mix(metal, vec3(0.012, 0.011, 0.011), soot.mul(0.93)).mul(black.oneMinus());
     m.roughnessNode = mix(mix(materialRoughness, float(0.42), bare), float(0.95), soot);
-    m.metalnessNode = mix(mix(materialMetalness, float(0.9), bare), float(0.1), soot);
+    m.metalnessNode = mix(mix(materialMetalness, float(0.9), bare), float(0.1), soot).mul(black.oneMinus());
     m.emissiveNode = materialEmissive.mul(soot.oneMinus()).add(ember(heat));
-    m.normalNode = materialNormal.add(transformNormalToView(tilt)).normalize();
+    // The turn into the view also makes it 1 long, and of nothing it makes no number at all: a black hull.
+    m.normalNode = materialNormal.add(transformNormalToView(tilt.add(1e-5)).mul(length(tilt))).normalize();
     this.torn.set(from, m);
     return m;
   }
@@ -362,13 +367,13 @@ export class Scars {
     const skin = this.kit.skin(this.look, this.body);
     const known = this.all;
     this.all = now.map((view) => this.place(view, known, skin));
-    this.kit.write(this.row, this.all);
     this.torn.set(this.row, this.all.length, 0, 0);
     this.wear();
     const open = this.all.filter(({ view }) => view.mark === ScarMark.Hole || view.mark === ScarMark.Crater).sort((a, b) => b.view.size - a.view.size);
     this.vents = open.slice(0, VENTS - 2);
-    const torn = open.filter(({ view }) => view.size >= TORN).slice(0, PETALS);
-    this.bend(torn);
+    const torn = open.filter(({ view }) => view.size >= TORN);
+    this.kit.write(this.row, this.all, new Set(torn));
+    this.bend(torn.slice(0, PETALS));
     this.dig(torn, skin);
   }
 
