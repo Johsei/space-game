@@ -15,6 +15,20 @@ Die Skripte hinter dem Konzept-Trailer (englisch, rund 100 Sekunden, 2,39:1, 24 
 | `system.py` | Zoom über das Sonnensystem bis zum Titel. Planeten stehen wie am 2. Januar 2027, Reisezeiten kommen aus dem Sim-Kern (`simplan`, 1 g) |
 | `cutlist.py`, `cut.py`, `sound.py`, `post.py` | Reihenfolge und Texte, Schnitt, Ton, Farbe |
 
+**Zweite Fassung (in Arbeit, Ordner `v2/`):**
+
+| Datei | Inhalt |
+|---|---|
+| `v2/relief.py`, `v2/steel.py` | Oberflächen: Reliefs für Schutzplatten, Gerüst und Tankwand, daraus Fugen, Schmutz und Abrieb; Werkzeug zum Bauen kantiger Rümpfe |
+| `v2/gunboat.py`, `v2/warship.py` | Kanonenboot und großes Schiff |
+| `v2/fx.py` | Raketenausstoß und Staub als echte Volumen |
+| `v2/orch.py`, `v2/music.py` | Orchester aus Aufnahmen echter Instrumente, Hörprobe der Musik |
+| `v2/scenes.py`, `v2/look_ship.py`, `v2/look_gb.py` | Standbilder |
+
+Wie die Schiffe gebaut sind: innen ein dunkles tragendes Gerüst, außen helle Schutzplatten mit Abstand. Technik liegt nur dort offen, wo die Platten enden. Jede Leitung führt irgendwohin, jedes Anbauteil hat eine Aufgabe. Hell ist Schild, dunkel Gerüst, blank Tank, Gelb zum Festhalten, Rot Gefahr. Weiß, weil eine weiße Schicht Wärme abstrahlt und wenig Sonne aufnimmt.
+
+Instrumente: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0 1.0), nicht im Repo; `VSCO` zeigt auf den Ordner.
+
 Ablauf: Python-Umgebung mit `bpy`, `numpy`, `scipy`, `pillow`; `TRAILER` zeigt auf ein Arbeitsverzeichnis mit `assets/`. Dann je Einstellung
 
 ```bash

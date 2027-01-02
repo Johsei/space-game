@@ -196,7 +196,10 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 Jojo möchte das neue Kanonenboot aus dem Trailer später im Spiel haben, dazu alles andere aus der Arbeit am Video, was passt. Die Liste wächst, solange der Trailer entsteht; die Skripte liegen in `tools/trailer/`.
 
 - **Kanonenboot** (Arbeitsname *Shrike* 🧑): kantig, rund 34 m, vier bis fünf Personen, Stummelflügel mit schwenkbaren Triebwerken, Turm auf dem Rücken, Bugkanone, Raketenkästen, klappbare Radiatoren, Fahrwerk und Rampe. Kann All und Atmosphäre. Gehört fachlich zu AP-83; Landen auf Planeten gibt es im Spiel noch nicht
-- **Oberflächen:** Panzerplatten, abgeriebene Kanten, Ruß und Laufspuren, vorab in Texturen gerechnet
+- **Großes Kriegsschiff** (Arbeitsname *Grey Harbour* 🧑): rund 240 m, Decks quer zum Schub, Tanks um ein Gerüst, Radiatoren als X, Hangar, Raketenschächte, schräg gepanzerter Bug
+- **Regeln für das Aussehen** (von Jojo mit erarbeitet, 02.01.2027): innen dunkles Gerüst, außen helle Schutzplatten; ruhige Flächen und wenige dichte Stellen; jedes Teil hat eine Aufgabe; gebraucht, aber nicht dreckig; keine Nieten und kein Zufallskram. Ausführlich in `tools/trailer/README.md`
+- **Oberflächen:** die Reliefs für Schutzplatten, Gerüst und Tankwand, vorab in Texturen gerechnet
+- **Raketenstart:** Ausstoß, der aufquillt und die Hülle beleuchtet
 - **Musik:** Aufnahmen echter Instrumente aus der Sammlung VSCO 2 CE (gemeinfrei, CC0), vorab gemischt
 - **Treffer hören:** Einschläge wie an einer angeschlagenen Metallplatte berechnet (`tools/trailer/sound.py`)
 - **Gefecht ansehen:** blasse, kurze Leuchtspuren statt farbiger
