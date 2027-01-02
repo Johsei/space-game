@@ -30,7 +30,7 @@ AP-76 (Konzept Antrieb und Wärme) kann jederzeit dazwischen, es ändert am Spie
 | 8 | AP-77 Wärme im Spiel | macht Gefecht und Tarnung zu Entscheidungen |
 | 9 | AP-78, AP-79, AP-91 Echte Treffer | erledigt am 01.01.2027 |
 | 10 | AP-80 Gefechtsbereit, AP-92 Löcher auf der Brücke | Anzüge, Druck je Raum, Ton ohne Luft |
-| 11 | AP-83 Schiffsklassen | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
+| 11 | AP-83 Schiffsklassen, dazu das Kanonenboot aus AP-94 | nutzt Antrieb, Wärme und Schäden, bringt neue Schiffe |
 
 **Etappe 3: Umfang und strenger Realismus**
 
@@ -190,3 +190,16 @@ Nichts davon anfangen, bevor Jojo es sagt. Reihenfolge: siehe oben.
 - Danach neue Klassen einzeln bauen, jede als eigenes Paket. Aussehen nach Skizzen oder Vorschlägen, die Jojo auswählt 🧑
 
 **Abnahme:** 🧑 Jede Klasse fliegt und kämpft spürbar anders, und keine gewinnt gegen alle.
+
+## AP-94 Aus dem Trailer ins Spiel `[ ]` (Wunsch von Jojo, 02.01.2027, nicht jetzt)
+
+Jojo möchte das neue Kanonenboot aus dem Trailer später im Spiel haben, dazu alles andere aus der Arbeit am Video, was passt. Die Liste wächst, solange der Trailer entsteht; die Skripte liegen in `tools/trailer/`.
+
+- **Kanonenboot** (Arbeitsname *Shrike* 🧑): kantig, rund 34 m, vier bis fünf Personen, Stummelflügel mit schwenkbaren Triebwerken, Turm auf dem Rücken, Bugkanone, Raketenkästen, klappbare Radiatoren, Fahrwerk und Rampe. Kann All und Atmosphäre. Gehört fachlich zu AP-83; Landen auf Planeten gibt es im Spiel noch nicht
+- **Oberflächen:** Panzerplatten, abgeriebene Kanten, Ruß und Laufspuren, vorab in Texturen gerechnet
+- **Musik:** Aufnahmen echter Instrumente aus der Sammlung VSCO 2 CE (gemeinfrei, CC0), vorab gemischt
+- **Treffer hören:** Einschläge wie an einer angeschlagenen Metallplatte berechnet (`tools/trailer/sound.py`)
+- **Gefecht ansehen:** blasse, kurze Leuchtspuren statt farbiger
+- **Karte:** der Zug vom Planeten hinaus über das ganze Sonnensystem
+
+**Abnahme:** 🧑 Jojo wählt aus, was zuerst kommt; daraus werden eigene Pakete.
