@@ -26,7 +26,7 @@ def flash(p,d,s,e):
 import fx
 if ARG[0] in('hero','mid','aft'):
     for y,z,r in((0,0,4.9),(-7.,6.,3.5),(7.,6.,3.5),(-7.,-6.,3.5),(7.,-6.,3.5)): hull_flame(o,(-95.5-r*2.8,y,z),(-1,0,0),r*34)(1.,0)
-    for g_,to in(('pdc1-',(190,-150,95)),('pdc0-',(60,-190,120)),('pdc2-',(260,-120,60)),('pdc4-',(190,-130,-70))): burst(g_,to)
+    for g_,to in(('pdc1-',(190,-150,95)),('pdc0-',(60,-190,120)),('pdc2-',(260,-120,60)),('pdc4-',(190,-130,-70)))[:3 if ARG[0]=='hero' else 4]: burst(g_,to) # in the wide view the last one would fire across its own escort
     for g_ in('gun0','gun1'): M_=O[g_].matrix_world; [flash(M_@V((16.6,y,1.5)),(M_@V((17.6,y,1.5))-M_@V((16.6,y,1.5))).normalized(),1.7,60) for y in(-1.05,1.05)]
     def missile(at,d,k=1.):
         f=Build(); f.lathe((0,0,0),(1,0,0),[(0,.34),(.1,.42),(5.,.42),(5.5,.34),(6.1,.16),(6.4,0)],'light',26); [f.box((.6,.62*math.cos(a),.62*math.sin(a)),(1.,.5,.06),'dark',Quaternion((1,0,0),a)) for a in(0,1.57,3.14,4.71)]; f.lathe((1.6,0,0),(1,0,0),[(0,.425),(0,.435),(.35,.435),(.35,.425)],'accent',20,False); x=f.done('ms',.01); x.location=at; x.rotation_mode='QUATERNION'; x.rotation_quaternion=V(d).to_track_quat('X','Z'); hull_flame(x,(0,0,0),(-1,0,0),26*k,('core',))(1.,3); return x

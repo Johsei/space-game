@@ -24,8 +24,8 @@ def mars_(shot):
         for n in('pod_l','pod_r'): hull_flame(O[n],(-3.,0,0),(-1,0,0),17)(1.,0)
         for a in((6.6,.9,-1.5),(6.6,-.9,-1.5)): hull_flame(o,a,(0,0,-1),11)(.9,0)
         l=bpy.data.lights.new('jet','POINT'); l.color=(.55,.70,1); l.energy=5e3; l.shadow_soft_size=1.5; lo=link(bpy.data.objects.new('jet',l)); lo.location=(-2,0,z0+2.5)
-        import fx; fx.splash((-2,0,z0-.02),(0,0,1),38,10,dens=.16,seed=2.,col=(.78,.44,.24),hole=.10,name='dust'); fx.splash((-3,1,z0-.02),(0,0,1),17,3.2,dens=.22,seed=5.,col=(.80,.47,.27),name='dust2')
-        camera((25,17,z0+2.4),(-1.5,-.5,z0+5.6),31); save('gb_land',1.1)
+        import fx; fx.splash((-2,0,z0-.02),(0,0,1),27,9,dens=.55,seed=2.,col=(.84,.50,.29),name='dust')
+        camera((31,21,z0+3.1),(-1.5,-.5,z0+5.0),36); save('gb_land',1.1)
     else:
         O=GB.gunboat(gear=1,ramp=1,tilt=84,radiators=.0,turret=(-30,0)); o=O['body']; o.location=(0,0,z0+4.05); o.rotation_mode='QUATERNION'
         for k,(key,x,y,d) in enumerate((('f1',12.5,7.4,(1,.35)),('m2',9.6,8.6,(.9,.1)),('m4',1.2,4.9,(-1,.2)))): p=Person(key,mark=((.8,.3,.05),(.1,.45,.55),(.6,.6,.62))[k],suited=True); p.root.location=(x,y,z0); p.root.rotation_quaternion=facing(d); p.act(.3+k*.7,'stand' if k!=1 else 'walk')
