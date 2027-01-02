@@ -40,7 +40,7 @@ class Cam:
     def see(s,p): q=np.asarray(p,float)-s.at; z=q@s.fw; z_=np.maximum(z,1e-9); return np.stack([W/2+FL*(q@s.rt)/z_,H/2-FL*(q@s.up)/z_,z],-1)
 FL=1750.; AZ0=math.atan2(SAT[1],SAT[0])+math.radians(155); RING=300.; DEND=FL*30.07/RING # Neptune's orbit ends as a circle of RING pixels
 from scipy.interpolate import PchipInterpolator as PC
-LOGD=PC([0,46,90,150,238],np.log([9.0e5/AU,.022,4.6,15.,DEND]))
+LOGD=PC([0,8,48,90,150,238],np.log([2.2e5/AU,2.6e5/AU,.020,4.6,15.,DEND])) # starts as large as in the shot before
 SS=2
 def draw(f):
     c=Cam(f); im=np.zeros((H,W,3),np.float32); out=ease(RF-40,RF,f) # what is not the ring goes
@@ -82,9 +82,9 @@ def draw(f):
     if q[2]>0:
         yy,xx=np.mgrid[0:H,0:W]; r=np.hypot(xx-q[0],yy-q[1]); k=(1-out)*(.35+.65*sm(0,120,f)); im+=(np.exp(-(r/3.2)**2)*9+1.1/(1+(r/9)**2)**1.25+.05*np.exp(-r/130))[...,None]*np.array([1,.80,.52])*k
     # Saturn itself, as long as it is more than a dot
-    px=2*FL*(60268/AU)/c.D; s_=px/SATPX; sz=(int(1600*s_),int(900*s_)); q=c.see(SAT)
+    px=2*FL*(60268/AU)/c.D; s_=px/SATPX; sz=(int(SP.shape[1]*s_),int(SP.shape[0]*s_)); q=c.see(SAT)+np.array([222,-215,0])*(1-ease(10,48,f)) # where the shot before left it
     if px>1.5 and f<90:
-        t=Image.fromarray; lay4=[np.array(t(SP[...,k]).resize(sz,Image.LANCZOS if s_<1 else Image.BICUBIC)) for k in range(4)]; x0,y0=int(round(q[0]-sz[0]/2)),int(round(q[1]-sz[1]/2)); X0,Y0,X1,Y1=max(0,x0),max(0,y0),min(W,x0+sz[0]),min(H,y0+sz[1]); cut=np.stack([a[Y0-y0:Y1-y0,X0-x0:X1-x0] for a in lay4],-1); al=np.clip(cut[...,3:],0,1); im[Y0:Y1,X0:X1]=im[Y0:Y1,X0:X1]*(1-al)+np.maximum(cut[...,:3],0)*1.35
+        t=Image.fromarray; lay4=[np.array(t(SP[...,k]).resize(sz,Image.LANCZOS if s_<1 else Image.BICUBIC)) for k in range(4)]; x0,y0=int(round(q[0]-sz[0]/2)),int(round(q[1]-sz[1]/2)); X0,Y0,X1,Y1=max(0,x0),max(0,y0),min(W,x0+sz[0]),min(H,y0+sz[1]); cut=np.stack([a[Y0-y0:Y1-y0,X0-x0:X1-x0] for a in lay4],-1); al=np.clip(cut[...,3:],0,1); im[Y0:Y1,X0:X1]=im[Y0:Y1,X0:X1]*(1-al)+(lambda x:x*x/(x+.035))(np.maximum(cut[...,:3],0))*1.42
     air=sm(RF-22,RF+26,f)
     if air>0:
         z_=1+.035*max(0,f-RF)/FPS/3; rp=RINGPIC; im=im*(1-air)+air*(1.0+.10*math.sin(f*.05))*np.stack([map_coordinates(rp[...,k],[(np.arange(H)[:,None]-H/2)/z_+H/2+0*np.arange(W)[None],(np.arange(W)[None]-W/2)/z_+W/2+0*np.arange(H)[:,None]],order=1) for k in range(3)],-1)
@@ -107,6 +107,6 @@ def draw(f):
     if e_<1: o=Image.blend(Image.new('RGBA',(W,H),(0,0,0,255)),o,float(e_))
     return o.convert('RGB')
 if __name__=='__main__':
-    SP=np.load(A+'saturn.npy'); RINGPIC=np.load(A+'ring.npy'); a=SP[...,3]; SATPX=1600/36*50*2*100/900. # diameter of the globe in the still, px
+    SP=np.load(A+'saturn.npy'); RINGPIC=np.load(A+'ring.npy'); a=SP[...,3]; SATPX=SP.shape[1]/36*50*2*100/900. # diameter of the globe in the still, px
     import os; out=sys.argv[1]; fs=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 else range(NF); os.makedirs(out,exist_ok=True)
     for f in fs: draw(f).save(f'{out}/{f:04d}.png')

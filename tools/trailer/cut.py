@@ -19,7 +19,9 @@ def write(im,texts,f):
     return im
 def picture(a):
     folder,f0,W=a; H=round(W*804/1920/2)*2; i=max(k for k in range(len(CUT)) if START[k]<=f0); c=CUT[i]; f=f0-START[i]; n=c[1]+f
-    if c[0]=='system': im=Image.open(f'sys/{n:04d}.png').convert('RGB'); im=im if im.size==(W,H) else im.resize((W,H),Image.LANCZOS)
+    if c[0]=='system':
+        im=Image.open(f'sys/{n:04d}.png').convert('RGB'); im=im if im.size==(W,H) else im.resize((W,H),Image.LANCZOS)
+        if f<10: import post; o=CUT[i-1]; y=Image.fromarray(post.finish(post.read(f'{folder}/saturn/{o[1]+o[2]+f:04d}.exr'),o[3],seed=f0,grain=0.)).resize((W,H),Image.LANCZOS); g=(f+1)/11; im=Image.blend(y,im,g*g*(3-2*g)) # the shot of Saturn runs on under the way out
     else:
         import post; src=n; p=lambda k:f'{folder}/{c[0]}/{k:04d}.exr'
         while not os.path.exists(p(src)) and src>0: src-=1
@@ -27,7 +29,6 @@ def picture(a):
         if i==0: k=min(1,f/22)
         if c[0]=='entry': k=min(1,max(0,(f-5)/14))
         if c[0]=='landing': k=min(1,(f+2)/8)
-        if c[0]=='saturn': k=min(1,(LEN['saturn']*FPS-f)/8)
         if not os.path.exists(p(src)): y=np.zeros((H,W,3),np.float32)+30
         else:
             y=post.finish(post.read(p(src)),c[3],seed=f0,grain=0.); im=Image.fromarray(y)
@@ -39,7 +40,7 @@ if __name__=='__main__':
     folder,out=sys.argv[1:3]; W=int(sys.argv[3]) if len(sys.argv)>3 else 1920; step=int(sys.argv[4]) if len(sys.argv)>4 else 1; from multiprocessing import get_context; ff=None
     with get_context('spawn').Pool(4) as p:
         for b,H in p.imap(picture,[(folder,f,W) for f in range(0,TOTAL,step)],chunksize=4):
-            if not ff: ff=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',f'{FPS}/{step}','-i','-','-i','sound.wav','-r','24','-vf','format=yuv420p','-c:v','libx264','-crf','17','-preset','slow' if step==1 else 'veryfast','-c:a','aac','-b:a','256k','-shortest','-movflags','+faststart',out],stdin=subprocess.PIPE)
+            if not ff: ff=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',f'{FPS}/{step}','-i','-','-i','sound.wav','-r','24','-vf','format=yuv420p','-c:v','libx264','-crf','17','-preset','slow' if step==1 else 'veryfast','-af','volume=-1.8dB','-c:a','aac','-b:a','256k','-shortest','-movflags','+faststart',out],stdin=subprocess.PIPE)
             ff.stdin.write(b)
         ff.stdin.close(); ff.wait()
     print(TOTAL,'pictures',round(TOTAL/FPS,1),'s',out)
