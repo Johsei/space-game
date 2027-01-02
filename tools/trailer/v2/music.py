@@ -3,8 +3,8 @@ import sys,time; from orch import *
 B=.5; R=np.random.default_rng(5)
 I={}
 def inst(k):
-    D=dict(vc=("Strings/Cello Section/susvib",.30,.7),vn=("Strings/Violin Section/susVib",-.42,.7),vns=("Strings/Violin Section/Spic",-.45,.7),va=("Strings/Viola Section/susvib",.12,.7),vas=("Strings/Viola Section/spic",.15,.7),vcs=("Strings/Cello Section/spic",.34,.7),cbs=("Strings/Solo Contrabass/Spic",.48,.6),cb=("Strings/Solo Contrabass/SusVib",.48,.6),hn=("Brass/F Horn/sus",-.22,.7),tb=("Brass/Tenor Trombone/sus",.32,.6),tbs=("Brass/Tenor Trombone/stac",.32,.6),tu=("Brass/Tuba/sus",.42,.6),tp=("Brass/Trumpet/sus",.10,.6),hp=("Strings/Harp",-.6,.7),fl=("Woodwinds/Flute/susvib",-.08,.5),ob=("Woodwinds/Oboe/Vib",.06,.5),gl=("Percussion/Glock",-.3,.5))
-    if k not in I: I[k]=Inst(D[k][0]); I[k].at=D[k][1:]
+    D=dict(vc=("Strings/Cello Section/susvib",.30,.7),vn=("Strings/Violin Section/susVib",-.42,.7),vns=("Strings/Violin Section/Spic",-.45,.7),va=("Strings/Viola Section/susvib",.12,.7),vas=("Strings/Viola Section/spic",.15,.7),vcs=("Strings/Cello Section/spic",.34,.7),cbs=("Strings/Solo Contrabass/Spic",.48,.6),cb=("Strings/Solo Contrabass/SusVib",.48,.6),hn=("Brass/F Horn/sus",-.22,.7),tb=("Brass/Tenor Trombone/sus",.32,.6),tbs=("Brass/Tenor Trombone/stac",.32,.6),tu=("Brass/Tuba/sus",.42,.6),tp=("Brass/Trumpet/sus",.10,.6),hp=("Strings/Harp",-.6,.7),fl=("Woodwinds/Flute/susvib",-.08,.5),ob=("Woodwinds/Oboe/Vib",.06,.5),pn=("Keys/Upright Nr1",.05,.8),gl=("Percussion/Glock",-.3,.5))
+    if k not in I: I[k]=Inst(D[k][0],only='_mf_' if k=='pn' else None); I[k].at=D[k][1:]
     return I[k]
 N_={'C':0,'D':2,'E':4,'F':5,'G':7,'A':9,'B':11}
 def m(n): a=n[0]; r=n[1:]; s=r.count('#')-r.count('b'); return N_[a]+s+12*(int(r.replace('#','').replace('b',''))+1)

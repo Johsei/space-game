@@ -57,7 +57,7 @@ class Hall:
 class Score:
     def __init__(s,seconds): s.n=int(seconds*SR); s.b={}
     def add(s,stem,y,t,g=1.,pan=0.,width=.6):
-        b=s.b.setdefault(stem,np.zeros((s.n,2))); m=y.mean(1,keepdims=True); y=m+(y-m)*width; L,R=np.cos((pan+1)*np.pi/4)*1.414,np.sin((pan+1)*np.pi/4)*1.414; i=int(t*SR)
+        b=s.b.setdefault(stem,np.zeros((s.n,2),np.float32)); m=y.mean(1,keepdims=True); y=m+(y-m)*width; L,R=np.cos((pan+1)*np.pi/4)*1.414,np.sin((pan+1)*np.pi/4)*1.414; i=int(t*SR)
         if i<0: y=y[-i:]; i=0
         e=min(s.n,i+len(y)); e>i and b.__setitem__(slice(i,e),b[i:e]+y[:e-i]*[L,R]*g)
 def loud(x):

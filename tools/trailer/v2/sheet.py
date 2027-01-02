@@ -1,0 +1,3 @@
+import sys; sys.path[:0]=[__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))]; import post,lib,os; from PIL import Image; import numpy as np
+s=sys.argv[1]; F=[int(x) for x in sys.argv[2].split(',')]; d=lib.ROOT+'v2/t/'+s+'/'; ex=float(sys.argv[3]) if len(sys.argv)>3 else 1.; I=[Image.fromarray(post.finish(post.read(d+f'{f:04d}.exr'),ex)) for f in F if os.path.exists(d+f'{f:04d}.exr')]
+if I: w,h=I[0].size; n=1 if w>900 else 2; r=-(-len(I)//n); S=Image.new('RGB',(w*n,h*r)); [S.paste(i,((k%n)*w,(k//n)*h)) for k,i in enumerate(I)]; S.save(d+'sheet.png')

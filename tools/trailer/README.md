@@ -22,9 +22,17 @@ Die Skripte hinter dem Konzept-Trailer (englisch, rund 100 Sekunden, 2,39:1, 24 
 | `v2/relief.py`, `v2/steel.py` | Oberflächen: Reliefs für Schutzplatten, Gerüst und Tankwand, daraus Fugen, Schmutz und Abrieb; Werkzeug zum Bauen kantiger Rümpfe |
 | `v2/gunboat.py`, `v2/warship.py` | Kanonenboot und großes Schiff |
 | `v2/fx.py` | Raketenausstoß und Staub als echte Volumen |
-| `v2/orch.py`, `v2/music.py` | Orchester aus Aufnahmen echter Instrumente, Hörprobe der Musik |
+| `v2/arms.py`, `v2/fleet.py`, `v2/war.py` | Türme, Raketen mit Ausstoß, Einschläge, Feuerleitung: Jede Garbe hat ein Ziel, jedes Geschoss endet an der Hülle, die es trifft |
+| `v2/shots4.py`, `v2/siege.py`, `v2/inside.py` | Drehung und Flotten, großes Schiff unter Beschuss außen und innen |
+| `v2/mars4.py` | Kanonenboot: Eintritt, Sinkflug, Rampe |
+| `v2/table.py`, `v2/home.py` | Route am Hologrammtisch; Zimmer bei Nacht mit Handy und PC |
+| `v2/orch.py`, `v2/music.py`, `v2/music2.py` | Orchester aus Aufnahmen echter Instrumente, Hörprobe, Musik des ganzen Films |
+| `v2/cutlist3.py`, `v2/sound3.py`, `v2/cut3.py` | Reihenfolge und Texte, Geräusche und Mischung, Schnitt |
+| `v2/worker.sh`, `v2/shot.sh`, `v2/sheet.py`, `v2/contact.py` | Warteschlange zum Rechnen, Testbilder, Übersichten |
 | `v2/night_map.py`, `v2/opening.py` | Lichter Europas bei Nacht mit 500 m je Bildpunkt, Eröffnung: Flug nach Osten in den Sonnenaufgang |
 | `v2/scenes.py`, `v2/look_ship.py`, `v2/look_gb.py` | Standbilder |
+
+Die Melodie: drei Töne steigen auf und warten (D, E, A), die Antwort kommt später und von weit her. Sie trägt alles, vom einzelnen Cello am Anfang über Hörner im Gefecht und Klavier im Schlafzimmer bis zum vollen Orchester. Geschnitten wird meist auf einen Schlag, zwölf Bilder lang.
 
 Wie die Schiffe gebaut sind: innen ein dunkles tragendes Gerüst, außen helle Schutzplatten mit Abstand. Technik liegt nur dort offen, wo die Platten enden. Jede Leitung führt irgendwohin, jedes Anbauteil hat eine Aufgabe. Hell ist Schild, dunkel Gerüst, blank Tank, Gelb zum Festhalten, Rot Gefahr. Weiß, weil eine weiße Schicht Wärme abstrahlt und wenig Sonne aufnimmt.
 

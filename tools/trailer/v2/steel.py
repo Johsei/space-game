@@ -76,6 +76,7 @@ def clean(n):
     if n=='foil': q_=g('ShaderNodeTexVoronoi',{'Vector':tc,'Scale':3.2},feature='F1').outputs['Color']; nor={'Normal':g('ShaderNodeBump',{'Height':g('ShaderNodeTexNoise',{'Vector':tc,'Scale':4.5,'Detail':3,'Distortion':1.6}).outputs[0],'Distance':.16,'Strength':1.}).outputs[0]}
     if wear:
         bv=g('ShaderNodeBevel',{'Radius':.05},samples=4); w=g.m('MULTIPLY',g.smooth(.015,.10,g.m('SUBTRACT',1,g.dot(bv.outputs[0],geo.outputs['Normal']))),g.m('MULTIPLY',g.smooth(.52,.64,fine),wear*.7)); col=mixf(col,(.36,.35,.335,1),w)
+    col=g.mix(1,col,g('ShaderNodeObjectInfo').outputs['Color'],'MULTIPLY') # paint of the side it belongs to
     b=g('ShaderNodeBsdfPrincipled',{'Base Color':col,'Roughness':rough,'Metallic':metal,**nor}); g.put(out.inputs[0],b.outputs[0]); return m
 EMIT={'window':((1,.80,.52),7.,.45),'windowcold':((.62,.80,1),6.,.4),'lamp':((1,.92,.80),30.,.1),'red':((1,.06,.03),60.,0),'green':((.1,1,.35),40.,0),'strip':((.75,1,.55),3.2,0),'cabin':((1,.62,.30),1.6,.5),'glow':((1,.22,.06),5.,.3),'heat':((1,.16,.03),1.7,.35)}
 def hotplate():
