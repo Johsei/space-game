@@ -1,0 +1,66 @@
+--- a/tools/dev/flight.mjs
++++ b/tools/dev/flight.mjs
+@@ -63,9 +63,10 @@
+ import fs from "node:fs";
+ import path from "node:path";
+ 
+-import { draw, drawn, grab, launch, phone, reach, serve, shots } from "./browser.mjs";
+-import { cost, instrument, report } from "./cost.mjs";
++import { draw, drawn, grab, launch, phone, reach, serve, shots } from "./browser.mjs";
++import { cost, instrument, report } from "./cost.mjs";
+ 
++const OUT = process.env.TRAILER + "/assets/";
+ const args = process.argv.slice(2);
+ const option = (name, or) => {
+   const i = args.indexOf(`--${name}`);
+@@ -744,6 +745,50 @@
+     } else if (what === "storm") console.log(`storm: ${JSON.stringify(await storm(arg.split(";").map((p) => p.split(",").map(Number))))}`);
+     else if (what === "touch") await touch();
+     else if (what === "gas") await gas();
++    else if (what === "dump") {
++      fs.mkdirSync(OUT + arg, { recursive: true });
++      await page.exposeFunction("put", (n, b64) => fs.writeFileSync(OUT + arg + "/" + n, Buffer.from(b64, "base64")));
++      const log = await page.evaluate(async () => {
++        const b64 = (a) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
++        const B = R.bridge; const shows = new Map(); { const seen = new Set(); const walk = (o, d) => { if (!o || typeof o !== "object" || seen.has(o) || d > 6 || o instanceof Element) return; seen.add(o); if (o.g instanceof CanvasRenderingContext2D && o.mesh) { shows.set(o.mesh.material, o.g.canvas); return; } if (o.isObject3D || ArrayBuffer.isView(o)) return; for (const v of o instanceof Map ? o.values() : Object.values(o)) walk(v, d + 1); }; walk(B, 0); }
++        const list = [], mats = new Map(), tex = new Map(), chunks = []; let size = 0;
++        const add = (a) => { const at = size; chunks.push(a); size += a.length * 4; return [at, a.length]; };
++        const img = async (t) => { if (!t?.image) return; if (tex.has(t.uuid)) return tex.get(t.uuid); const i = t.image, w = i.width, h = i.height; if (!w) return; const n = "t" + tex.size + ".png"; const r = { file: n, rep: t.repeat?.toArray?.(), flip: t.flipY }; tex.set(t.uuid, r);
++          try { const k = Math.min(1, 2048 / w); const c = new OffscreenCanvas(w * k, h * k), g = c.getContext("2d"); if (i.data) { if (i.data.length !== w * h * 4) { r.bad = i.data.length / w / h; return r; } g.putImageData(new ImageData(new Uint8ClampedArray(i.data.buffer, i.data.byteOffset, i.data.length), w, h), 0, 0); } else g.drawImage(i, 0, 0, w * k, h * k); await put(n, b64(new Uint8Array(await (await c.convertToBlob()).arrayBuffer()))); } catch (e) { r.err = String(e); } return r; };
++        const mat = async (m) => { if (!m) return; if (!mats.has(m.uuid)) { const u = m.userData ?? {}; const d = { name: m.name, type: m.type, color: m.color?.toArray(), rough: m.roughness, metal: m.metalness, em: m.emissive?.toArray(), ei: m.emissiveIntensity, op: m.opacity, tr: m.transparent, add: m.blending === 2, side: m.side, user: {} };
++            mats.set(m.uuid, [mats.size, d]); for (const k of ["map", "normalMap", "roughnessMap", "emissiveMap"]) d[k] = await img(m[k]);
++            for (const [k, v] of Object.entries(u)) d.user[k] = v?.isTexture ? await img(v) : v?.toArray ? v.toArray() : typeof v === "number" || typeof v === "string" ? v : undefined; } return mats.get(m.uuid)[0]; };
++        B.scene.updateMatrixWorld(true);
++        const all = []; B.scene.traverseVisible((o) => { if (o.isMesh || o.isLight) all.push(o); });
++        for (const o of all) {
++          if (o.isLight) { list.push({ light: o.type, color: o.color.toArray(), power: o.intensity, m: o.matrixWorld.toArray() }); continue; }
++          const g = o.geometry, e = { name: o.name, path: [o.parent?.name, o.parent?.parent?.name].join("/"), type: o.constructor.name, m: o.matrixWorld.toArray(), attrs: Object.keys(g.attributes), mats: [] };
++          for (const m of [o.material].flat()) e.mats.push(await mat(m));
++          const n = g.attributes.position.count, p = new Float32Array(n * 3), q = new Float32Array(n * 2), P = g.attributes.position;
++          for (let i = 0; i < n; i++) { p[3 * i] = P.getX(i); p[3 * i + 1] = P.getY(i); p[3 * i + 2] = P.getZ(i); if (g.attributes.uv) { q[2 * i] = g.attributes.uv.getX(i); q[2 * i + 1] = g.attributes.uv.getY(i); } }
++          if (o.isSkinnedMesh) { o.skeleton.update(); const M = o.skeleton.boneMatrices, I = g.attributes.skinIndex, W = g.attributes.skinWeight, a = [0, 0, 0]; e.skinned = true;
++            for (let i = 0; i < n; i++) { a.fill(0); let s = 0; for (const k of ["X", "Y", "Z", "W"]) { const w = W["get" + k](i), b = I["get" + k](i) * 16; if (!w) continue; s += w; for (let r = 0; r < 3; r++) a[r] += w * (M[b + r] * p[3 * i] + M[b + 4 + r] * p[3 * i + 1] + M[b + 8 + r] * p[3 * i + 2] + M[b + 12 + r]); } for (let r = 0; r < 3; r++) p[3 * i + r] = a[r] / (s || 1); } }
++          if (shows.has([o.material].flat()[0])) { const c = shows.get([o.material].flat()[0]), n = 's' + list.length + '.png'; await put(n, b64(new Uint8Array(await (await new Promise((r) => c.toBlob(r))).arrayBuffer()))); e.screen = n; }
++          if (o.isSkinnedMesh) { const P0 = new Float32Array(n * 3), SI = new Float32Array(n * 4), SW = new Float32Array(n * 4); for (let i = 0; i < n; i++) { P0[3*i]=P.getX(i);P0[3*i+1]=P.getY(i);P0[3*i+2]=P.getZ(i); for (let c = 0; c < 4; c++) { SI[4*i+c]=g.attributes.skinIndex['get'+'XYZW'[c]](i); SW[4*i+c]=g.attributes.skinWeight['get'+'XYZW'[c]](i); } } e.rest = add(P0); e.si = add(SI); e.sw = add(SW); e.skel = (window.skels ??= []).indexOf(o.skeleton) < 0 ? skels.push(o.skeleton) - 1 : skels.indexOf(o.skeleton); }
++          e.pos = add(p); if (g.attributes.uv) e.uv = add(q);
++          for (const k of g.attributes ? Object.keys(g.attributes) : []) if (!["position", "normal", "uv", "skinIndex", "skinWeight", "tangent"].includes(k)) { const a = g.attributes[k], s = a.itemSize, v = new Float32Array(n * s); for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) v[s * i + c] = a["get" + "XYZW"[c]](i); (e.extra ??= {})[k] = [s, ...add(v)]; }
++          if (g.index) e.index = add(Uint32Array.from(g.index.array)); e.groups = g.groups; e.range = [g.drawRange.start, Number.isFinite(g.drawRange.count) ? g.drawRange.count : -1];
++          if (o.isInstancedMesh) { e.inst = add(Float32Array.from(o.instanceMatrix.array.subarray(0, o.count * 16))); if (o.instanceColor) e.icol = add(Float32Array.from(o.instanceColor.array.subarray(0, o.count * 3))); }
++          list.push(e);
++        }
++        const big = new Uint8Array(size); let at = 0; for (const c of chunks) { big.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), at); at += c.byteLength; }
++        const cam = B.camera; await put("mesh.bin", b64(big)); await put("mesh.json", btoa(unescape(encodeURIComponent(JSON.stringify({ list, mats: [...mats.values()].map((x) => x[1]), cam: cam.matrixWorld.toArray() })))));
++        return list.filter((e) => !e.light).map((e) => `${e.type}|${e.name}|${e.path}|${e.pos[1] / 3}|${e.mats}|${Object.keys(e.extra ?? {})}`).join("\n") + "\nMATS " + [...mats.values()].map((x) => `${x[0]}:${x[1].name}/${x[1].type}/${Object.keys(x[1].user)}`).join(" ");
++      });
++      fs.writeFileSync(OUT + arg + "/log.txt", log);
++    }
++    else if (what === "dress") await page.evaluate(() => { const B = R.bridge, f = B.setData.bind(B); B.setData = (d) => f({ ...d, dressed: 2, threatened: true }); })
++    else if (what === "motion") {
++      const [to, n, step] = arg.split(",");
++      const all = await page.evaluate(async ([n, step]) => { const out = []; for (let i = 0; i < n; i++) { S.advance(step); if (i === 30) S.setInput('tool', { yaw: 0, pitch: 0, roll: 0, right: 0, up: 0, forward: 0, throttle: 1, halt: false, stop: false, boost: true, brake: false, drift: false, decoy: false, fire: false, missile: false }); R.time += step; R.frame(step); skels.forEach((k) => { k.update(); out.push(Float32Array.from(k.boneMatrices)); }); }
++        let L = 0; for (const a of out) L += a.length; const all = new Float32Array(L); L = 0; for (const a of out) { all.set(a, L); L += a.length; } const u = new Uint8Array(all.buffer); let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); await put("motion.bin", btoa(s)); return skels.map((k) => k.boneMatrices.length / 16); }, [+n, +step]);
++      console.log("bones", all.join());
++    }
+     else if (what === "bridge") await bridge();
+     else if (what === "slow") await slow();
+     else if (what === "chip") await chip();
