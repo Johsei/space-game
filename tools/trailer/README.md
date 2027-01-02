@@ -23,11 +23,14 @@ Die Skripte hinter dem Konzept-Trailer (englisch, rund 100 Sekunden, 2,39:1, 24 
 | `v2/gunboat.py`, `v2/warship.py` | Kanonenboot und großes Schiff |
 | `v2/fx.py` | Raketenausstoß und Staub als echte Volumen |
 | `v2/orch.py`, `v2/music.py` | Orchester aus Aufnahmen echter Instrumente, Hörprobe der Musik |
+| `v2/night_map.py`, `v2/opening.py` | Lichter Europas bei Nacht mit 500 m je Bildpunkt, Eröffnung: Flug nach Osten in den Sonnenaufgang |
 | `v2/scenes.py`, `v2/look_ship.py`, `v2/look_gb.py` | Standbilder |
 
 Wie die Schiffe gebaut sind: innen ein dunkles tragendes Gerüst, außen helle Schutzplatten mit Abstand. Technik liegt nur dort offen, wo die Platten enden. Jede Leitung führt irgendwohin, jedes Anbauteil hat eine Aufgabe. Hell ist Schild, dunkel Gerüst, blank Tank, Gelb zum Festhalten, Rot Gefahr. Weiß, weil eine weiße Schicht Wärme abstrahlt und wenig Sonne aufnimmt.
 
 Instrumente: [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0 1.0), nicht im Repo; `VSCO` zeigt auf den Ordner.
+
+Nachtlichter: [World Bank – Light Every Night](https://registry.opendata.aws/wb-light-every-night/) (VIIRS von NOAA und Earth Observation Group, CC BY 4.0). Bei einer Veröffentlichung des Trailers nennen.
 
 Ablauf: Python-Umgebung mit `bpy`, `numpy`, `scipy`, `pillow`; `TRAILER` zeigt auf ein Arbeitsverzeichnis mit `assets/`. Dann je Einstellung
 

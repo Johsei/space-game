@@ -199,6 +199,7 @@ Jojo möchte das neue Kanonenboot aus dem Trailer später im Spiel haben, dazu a
 - **Großes Kriegsschiff** (Arbeitsname *Grey Harbour* 🧑): rund 240 m, Decks quer zum Schub, Tanks um ein Gerüst, Radiatoren als X, Hangar, Raketenschächte, schräg gepanzerter Bug
 - **Regeln für das Aussehen** (von Jojo mit erarbeitet, 02.01.2027): innen dunkles Gerüst, außen helle Schutzplatten; ruhige Flächen und wenige dichte Stellen; jedes Teil hat eine Aufgabe; gebraucht, aber nicht dreckig; keine Nieten und kein Zufallskram. Ausführlich in `tools/trailer/README.md`
 - **Oberflächen:** die Reliefs für Schutzplatten, Gerüst und Tankwand, vorab in Texturen gerechnet
+- **Nachtlichter der Erde:** scharfe Satellitendaten (500 m je Bildpunkt, CC BY 4.0) statt der groben Karte, als Kacheln erst beim Näherkommen geladen
 - **Raketenstart:** Ausstoß, der aufquillt und die Hülle beleuchtet
 - **Musik:** Aufnahmen echter Instrumente aus der Sammlung VSCO 2 CE (gemeinfrei, CC0), vorab gemischt
 - **Treffer hören:** Einschläge wie an einer angeschlagenen Metallplatte berechnet (`tools/trailer/sound.py`)

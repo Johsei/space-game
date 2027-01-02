@@ -117,7 +117,7 @@ def warship(aim=(0,0,0,0),cells=2,seed=3,**_):
     for s in(-1,1):
         Y=s*12.9; 
         for z in(-HZ,HZ): b.box(((X0+X1)/2,s*12.55,z*1.02),(X1-X0+1.2,1.1,.5),'slate',cut=.0)
-        for x in(X0-.3,X1+.3): b.box((x,s*12.55,0),(.6,1.1,2*HZ+.9),'slate')
+        for x in(X0-.3,X1+.3): b.box((x,s*12.55,0),(.6,1.1,2*(HZ*1.02-.255)),'slate')
         b.box(((X0+X1)/2,s*4.2,0),(X1-X0,.3,2*HZ),'frame'); b.box((X0+.1,s*8.4,0),(.4,8.4,2*HZ),'frame'); b.box((X1-.1,s*8.4,0),(.3,8.4,2*HZ),'plate')
         for z in(-HZ-.05,HZ+.05): b.box(((X0+X1)/2,s*8.4,z),(X1-X0,8.4,.3),'plate')
         for x in(1.,5.,9.): b.box((x,s*8.6,HZ-.18),(.35,6.5,.10),'lamp'); b.box((x,s*4.5,0),(.35,.35,2*HZ),'slate')
@@ -194,7 +194,7 @@ def warship(aim=(0,0,0,0),cells=2,seed=3,**_):
         N_=(math.pi if s<0 else 0); up=-1 if s<0 else 1
         mark(57,N_+up*-.0,11.6,4.05,'no',.50); mark(57,math.pi/2+.80 if s<0 else math.pi/2-.80,7,.36,'warn',0) if 0 else None; mark(-11,N_-up*.62,26,2.7,'name',.05) if 0 else mark(1.5,N_-up*-.62,28,2.9,'name',.06) if 0 else mark(.6,N_+(.785 if s<0 else -.785),24.5,2.6,'name',.03); mark(36,N_+up*.38,3.4,.8,'dock',.04); mark(16.8,math.pi/2+(.98 if s<0 else -.98),2.3,.32,'lock',.03)
         p,n=surf(57,math.pi/2+.80 if s<0 else math.pi/2-.80); q=on(0,n,(1,0,0)); [b.box(tuple(p+n*.02+q@V((0,y,0))),(15.2,.10,.05),'red_',q) for y in(-2.95,2.95)]; [b.box(tuple(p+n*.02+q@V((x,0,0))),(.10,6.,.05),'red_',q) for x in(-7.55,7.55)]
-    for s in(-1,1): T_=math.pi/2+(.80 if s<0 else -.80); mark(57,T_,19,9.5,'soot',.49 if 0 else .015); [mark(x,math.pi/2+(a if s<0 else -a),8,4.2,'soot',.02) for x,a in((23.5,1.02),(75,1.02),(28.2,2.2))]; [mark(x,math.pi/2+(a if s<0 else -a),7,7,'soot',.02) for x,a in((46,.785),(46,2.356))]
+    for s in(-1,1): T_=math.pi/2+(.80 if s<0 else -.80); mark(57,T_,19,9.5,'soot',.49 if 0 else .015); [mark(x,math.pi/2+(a if s<0 else -a),8,4.2,'soot',.02) for x,a in((26.,1.02),(70.4,1.02),(28.2,2.2))]; [mark(x,math.pi/2+(a if s<0 else -a),7,7,'soot',.02) for x,a in((46,.785),(46,2.356))]
     b.both=False
     def loc(x,t_): p,n=surf(x,t_); return p,n,on(0,n,(1,0,0))
     def grip(x,t_,along=True,L=.55): p,n,q=loc(x,t_); d=q@(V((1,0,0)) if along else V((0,1,0))); [b.tube(tuple(p+d*s*L/2),tuple(p+d*s*L/2+n*.20),.028,.028,'yellow',7) for s in(-1,1)]; b.tube(tuple(p-d*L/2+n*.20),tuple(p+d*L/2+n*.20),.032,.032,'yellow',7)
@@ -219,11 +219,11 @@ def warship(aim=(0,0,0,0),cells=2,seed=3,**_):
     for s in(1,-1): # mirrored left and right; a counts from straight up
         for x in(-24.7,-18.2,-11.4,14.,20.4,27.4,44.2,50.6,65.2,70.2): [grip(x,U+s*a,False) for a in(.50,.58,.98,1.06,1.30,1.84,2.02,2.14)] # by every frame, to work your way round
         for x in np.arange(-10,12,2.2): grip(x,U+s*1.13); grip(x,U+s*2.02)
-        for x,a in((-16.2,1.13),(23.,1.13),(60.,1.13),(-5.,1.13)): step_(x,U+s*a)
+        for x,a in((-7.,1.13),(15.,1.13),(60.,1.13),(-5.,1.13)): step_(x,U+s*a)
         stars_(-27.0,U+s*.35); stars_(75.5,U+s*.16); eye(30.6,U+s*.55); eye(-20.5,U+s*1.95,.5); eye(74.2,U+s*1.98,.6); eye(-91.,U+s*1.05,.5)
-        array(67.6,U+s*1.57,4.3,5.0); array(-7.6,U+s*2.36,6.2,5.0); decoy(28.,U+s*.92); decoy(48.2,U+s*1.36); decoy(-27.2,U+s*2.3); laser(23.,U+s*.30); laser(-90.5,U+s*.5)
+        array(67.6,U+s*1.57,4.3,5.0); array(-7.6,U+s*2.36,6.2,5.0); decoy(28.,U+s*.62); decoy(48.2,U+s*1.36); decoy(-27.2,U+s*2.3); laser(23.,U+s*.30); laser(-90.5,U+s*.5)
         lampcam(-3.8,U+s*1.15,1.,-.6*s); lampcam(13.9,U+s*1.15,-1.,-.6*s); lampcam(31.2,U+s*1.3,1.,0); lampcam(41.,U+s*1.3,-1.,0); lampcam(49.,U+s*.55,1.,s*.4); lampcam(65.,U+s*.55,-1.,s*.4)
-        grapple(8.5,U+s*.72); grapple(-14.,U+s*.50); grapple(69.5,U+s*.62); dump(-22.,U+s*1.72); dump(17.5,U+s*2.1); dump(-90.,U+s*1.9)
+        grapple(8.5,U+s*.72); grapple(-14.,U+s*.50); grapple(68.8,U+s*.5); dump(-22.,U+s*1.72); dump(17.5,U+s*2.1); dump(-90.,U+s*1.9)
         for x,a in((83.5,.1),(88.5,.72),(100.,.16),(104.5,.80)): blade(x,U+s*a,.6)
         for x in(88.2,105.): p,n,q=loc(x,U+s*1.57); b.box(tuple(p+n*.05),(2.4,1.0,.14),'black',q,cut=.2); b.box(tuple(p+n*.12),(1.9,.5,.06),'glass',q) # slits for eyes in the bow
         p,n,q=loc(20.,U+s*.16); b.tube(tuple(p),tuple(p+n*7.5+V((-1.5,s*1.2,0))),.07,.025,'metal',8); p,n,q=loc(-27.8,U+s*.75); b.tube(tuple(p),tuple(p+n*9+V((-3,0,0))),.08,.03,'metal',8); b.box(tuple(p+n*9+V((-3,0,0))),(.4,.25,.25),'foil') # boom with the field meter, far from the iron
@@ -242,8 +242,8 @@ def warship(aim=(0,0,0,0),cells=2,seed=3,**_):
         c.lathe((0,-.0,0),(0,0,1),[(1.08*math.sin(a),1.08*math.cos(a)) for a in np.linspace(-math.pi/2,math.pi/2,26)],'plate',48); [c.lathe((0,s*1.02,0),(0,s,0),[(0,.42),(.14,.42),(.18,.34),(.18,0)],'slate',28) for s in(-1,1)]; c.box((.75,0,0),(1.1,.78,.78),'slate',cut=.14); c.tube((1.2,0,0),(2.2,0,0),.36,.34,'slate',28); [c.tube((2.1,.19*math.cos(k*math.pi/3),.19*math.sin(k*math.pi/3)),(4.9,.19*math.cos(k*math.pi/3),.19*math.sin(k*math.pi/3)),.066,.066,'gun',10) for k in range(6)]; [c.lathe((x,0,0),(1,0,0),[(0,.29),(.12,.29)],'gun',28,False) for x in(3.2,4.2,4.6)]; c.box((.45,.0,.98),(.7,.55,.34),'slate',cut=.1); c.box((.81,0,.99),(.04,.38,.20),'glass'); c.tube((-.4,.62,.6),(.9,.50,.55),.12,.12,'metal',10)
     Z=lambda a:Quaternion((0,0,1),math.radians(a)); dn=Quaternion((1,0,0),math.pi)
     for i,(x,u) in enumerate(((8,1),(50,1),(4,-1),(60,-1))): p,n=surf(x,math.pi/2*u); part(f'gun{i}',big,tuple(p+n*.25),Z(aim[i]) if u>0 else dn@Z(-aim[i]),scale=1.32)
-    for i,(x,a) in enumerate(((-21,.98),(20.6,1.02),(72,1.02),(-22.,2.2),(25.5,2.2),(70,2.2),(-90.5,1.57))):
-        for s in(-1,1): p,n=surf(x,math.pi/2+(a if s<0 else -a)); (part(f'foot{i}{"+" if s>0 else "-"}',foot,tuple(p+n*.2),on(0,n,(1,0,0)),scale=1.18),part(f'pdc{i}{"+" if s>0 else "-"}',pdc,tuple(p+n*.95),on(0,n,(1,0,0))@Quaternion((0,1,0),-.22),scale=1.18))
+    for i,(x,a) in enumerate(((-15.6,1.0),(23.,1.02),(67.6,1.02),(-22.,2.2),(25.5,2.2),(70,2.2),(-90.5,1.57))):
+        for s in(-1,1): p,n=surf(x,math.pi/2+(a if s<0 else -a)); face_=round((math.pi/2+(a if s<0 else -a))/(math.pi/4))%8; assert not any(f==face_ and xa-1.4<x<xe+1.4 for f,xa,xe in XB+XW+hang),(i,x); (part(f'foot{i}{"+" if s>0 else "-"}',foot,tuple(p+n*.2),on(0,n,(1,0,0)),scale=1.18),part(f'pdc{i}{"+" if s>0 else "-"}',pdc,tuple(p+n*.95),on(0,n,(1,0,0))@Quaternion((0,1,0),-.22),scale=1.18))
     def rad(c): # thin black plates on a swept frame; hot liquid comes in at the root and is cool at the rim
         c.mats['hp']=hotplate(); SW=.34; H0,H1=3.,37.; L0,L1=22.,12.5; X=lambda u,h:(lerp(L0,L1,(h-H0)/(H1-H0)))*(2*u-1)-SW*(h-H0)
         for i in range(4):
