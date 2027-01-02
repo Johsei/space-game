@@ -7,6 +7,8 @@ def spaced(d,x,y,t,f,track):
     for ch in t: d.text((x,y),ch,font=f,fill=255,anchor='ls'); x+=d.textlength(ch,font=f)+track
 def write(im,texts,f):
     W,H=im.size; u=W/1920
+    k0=max([0]+[max(0,min(1,(f-a)/9,(b-f)/9)) for t,a,b,place in texts if place=='low'])
+    if k0>0: y=np.linspace(0,1,H)[:,None,None]; x=np.linspace(-1,1,W)[None,:,None]; im=Image.fromarray((np.asarray(im,np.float32)*(1-.55*k0*np.clip((y-.72)/.2,0,1)**1.3*np.exp(-(x/.62)**4))).astype(np.uint8)) # a soft shade under the writing
     for t,a,b,place in texts:
         k=max(0,min(1,(f-a)/(9 if place=='low' else 4),(b-f)/(9 if place=='low' else 4)))
         if k<=0: continue

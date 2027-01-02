@@ -138,9 +138,9 @@ def main():
     # 5. air. First a thread of sound, then a roar
     d=LEN['entry']+.35; q=t(d); g=np.clip(q/d,0,1)**1.25*np.clip((d-q)/.4,0,1); b=brown(d); hi=flt(nz(d,2),250,3200); x=flt(b,30,260)*1.1+hi*.17*slow(d,13,.45,1.1)[:,None]+flt(nz(d,2),3000,9000)*.035*(slow(d,24)**3)[:,None]; put(fx,x*g[:,None],quiet+.25,.95); [put(fx,through(plate(40,.8,40,7,.3,.003,.2),800),quiet+1+a,.22+.06*a,R.uniform(-.6,.6)) for a in(.3,.9,1.25,1.8,2.1)]
     put(mus,pad((38,45,50,57),LEN['entry']+.4,1.6,.5,520),quiet+.5,.42); put(mus,bell(74,4),quiet+.95,.22); put(mus,bell(69,4),quiet+2.2,.20,.3)
-    ds=A['descent']; d=LEN['descent']; q=t(d+.3); near=1/(1+((q-3.3)/1.5)**2); x=(flt(brown(d+.3),35,900)*.9+flt(nz(d+.3,2),200,2600)*.13*slow(d+.3,17,.5,1.1)[:,None]); on=np.clip((q-1.5)/.5,0,1)*np.clip((d+.1-q)/.5,0,1); put(fx,x*((.10*np.clip((1.9-q)/.6,0,1)*np.clip(q/.15,0,1)+on*(.22+.75*near)))[:,None],ds,.85); put(fx,flt(nz(d-2.6),900,6000)*env(d-2.6,1.,.5)*.05,ds+2.6,.9) # wind, jets, dust
-    for m,t0,t1 in(((34,46,53,58,62,65),ds,ds+2.4),((36,48,55,60,64,67),ds+2.4,A['landing'])): put(mus,pad(m,t1-t0+.5,.4,.6,1500),t0,.52); put(mus,bell(m[-1]+12,3),t0,.20); put(mus,boom(2.6,42),t0,.34)
-    for j in range(8): put(mus,bell((77,74,70,74,79,76,72,76)[j],1.8),ds+.3+j*.6,.12,(-.5,.5)[j%2])
+    ds=A['descent']; d=LEN['descent']; q=t(d+.3); near=1/(1+((q-2.5)/1.4)**2); x=(flt(brown(d+.3),35,900)*.9+flt(nz(d+.3,2),200,2600)*.13*slow(d+.3,17,.5,1.1)[:,None]); on=np.clip((q-.75)/.5,0,1)*np.clip((d+.1-q)/.5,0,1); put(fx,x*((.10*np.clip((1.2-q)/.5,0,1)*np.clip(q/.15,0,1)+on*(.22+.75*near)))[:,None],ds,.85); put(fx,flt(nz(d-1.9),900,6000)*env(d-1.9,1.,.5)*.05,ds+1.9,.9) # wind, jets, dust
+    for m,t0,t1 in(((34,46,53,58,62,65),ds,ds+2.),((36,48,55,60,64,67),ds+2.,A['landing'])): put(mus,pad(m,t1-t0+.5,.4,.6,1500),t0,.52); put(mus,bell(m[-1]+12,3),t0,.20); put(mus,boom(2.6,42),t0,.34)
+    for j in range(8): put(mus,bell((77,74,70,74,79,76,72,76)[j],1.8),ds+.2+j*.5,.12,(-.5,.5)[j%2])
     # 6. a rock without air: only the own hull, the own breath
     la=A['landing']; put(mus,pad((26,38,45),LEN['landing']+LEN['eva']+.4,.6,.9,420),la,.42); put(fx,engine(3.35,.5,.05,.25),la,.5); put(fx,thud(1.4,42,1.),X('landing',84),.55); put(fx,through(plate(48,1.8,50,3.5,.2,.004,.1),600),X('landing',84),.4)
     for m,x in((62,.5),(69,1.3),(74,2.1),(72,2.9)): put(mus,bell(m),la+x,.28,(-.2,.2)[int(x)%2])

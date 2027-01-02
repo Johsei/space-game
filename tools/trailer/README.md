@@ -21,6 +21,6 @@ Ablauf: Python-Umgebung mit `bpy`, `numpy`, `scipy`, `pillow`; `TRAILER` zeigt a
 python shots3.py descent --w 1280 --spp 10 --step 1 --out fin --sky 8192
 ```
 
-(vorhandene Bilder werden übersprungen), danach `system.py`, `sound.py` und `cut.py`. Auf vier Kernen dauert ein Bild 10 bis 20 Sekunden, der ganze Film eine Nacht.
+(vorhandene Bilder werden übersprungen), danach `system.py`, `sound.py` und `cut.py`. Auf vier Kernen dauert ein Bild 15 bis 65 Sekunden, der ganze Film eine Nacht.
 
 Texturen: siehe `app/public/textures/CREDITS.md`. Bei einer Veröffentlichung des Trailers gehören die dort genannten Quellen dazu.
